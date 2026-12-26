@@ -15,6 +15,7 @@ import { NewMessage } from './new';
 import { Thread } from './thread';
 
 const PAGE = 50;
+const MOST = 500;
 type View = 'all' | 'unread' | 'archived';
 const VIEWS: [View, string][] = [
   ['all', 'All'],
@@ -41,23 +42,33 @@ export const Inbox = () => {
     if (!device) return;
     const wanted = {
       device,
-      limit: PAGE * pages(),
       query: query() || undefined,
       unread: view() === 'unread' || undefined,
       archived: view() === 'archived' ? true : query() ? undefined : false,
     };
+    // The gateway gives at most 500 in one answer, so a long list is asked for in parts.
+    const size = PAGE * pages();
+    const asked = Array.from({ length: Math.ceil(size / MOST) }, (_, n) =>
+      ask(
+        'GET /devices/{device}/chats',
+        { ...wanted, limit: Math.min(MOST, size - n * MOST), offset: n * MOST },
+        { quiet: turn > 1 && !query() },
+      ),
+    );
     const [found, inside] = await Promise.all([
-      ask('GET /devices/{device}/chats', wanted, { quiet: turn > 1 && !query() }),
+      Promise.all(asked),
       query().length > 1
         ? ask('GET /devices/{device}/messages/search', { device, query: query(), limit: 20 }).catch(() => ({ messages: [], names: {} }))
         : { messages: [] as Message[], names: {} },
     ]);
     // A slower answer to an older question must not replace a newer one.
     if (mine !== turn) return;
-    setChats(reconcile(found.chats, { key: 'id' }));
+    // A message that comes between two parts moves a chat, and it may then stand in both.
+    const all = new Map(found.flatMap((part) => part.chats).map((c) => [c.id, c]));
+    setChats(reconcile([...all.values()], { key: 'id' }));
     setWords(inside.messages);
     setNames(inside.names);
-    setTotal(found.total);
+    setTotal(found[0].total);
   };
   createEffect(on(id, () => (setChats([]), setTotal(undefined), setPages(1)), { defer: true }));
   createEffect(on([id, view, pages], () => void read().catch(wrong)));
