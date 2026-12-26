@@ -4,9 +4,9 @@ import { ask, miss, Refusal } from '../api';
 import { devices } from '../state';
 import type { Key, NewKey, Scope } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, copy, Empty, Field, Head, Note, Sheet, sure, Tick, tell } from '../ui/parts';
+import { Act, copy, Empty, Field, Fold, Head, Note, Sheet, sure, Tick, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
-import { count, inText, phone } from '../words';
+import { count, inText, many, phone } from '../words';
 import { Days, here } from './schedules';
 
 const MAY: [Scope, string, string][] = [
@@ -26,6 +26,19 @@ const NewSheet = (p: { onClose: () => void; done: (key: NewKey) => void }) => {
   const [asks, setAsks] = createSignal(false);
   const [hours, setHours] = createSignal(false);
   const [days, setDays] = createSignal([1, 2, 3, 4, 5]);
+  const [typed, setTyped] = createSignal<Record<string, string>>({});
+  const type = (e: { currentTarget: HTMLInputElement | HTMLTextAreaElement }) =>
+    setTyped({ ...typed(), [e.currentTarget.name]: e.currentTarget.value.trim() });
+  const limited = () =>
+    [
+      asks() && 'asks first',
+      typed().most && `${typed().most} messages a day`,
+      typed().to && 'only to some',
+      hours() && 'at certain hours',
+      typed().ends && 'ends by itself',
+    ]
+      .filter(Boolean)
+      .join(', ');
   let form!: HTMLDivElement;
   const value = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value.trim() ?? '';
   const save = async () => {
@@ -63,72 +76,84 @@ const NewSheet = (p: { onClose: () => void; done: (key: NewKey) => void }) => {
       }
     >
       <div class="form" ref={form}>
-        <Field label="For" hint="The person or the program that uses it.">
+        <Field label="Who uses it" hint="A person or a program, so you know which key to end later.">
           <input class="in" name="name" maxlength="60" placeholder="Web shop" />
         </Field>
-        <section class="ticks">
-          <h3>It may</h3>
-          <For each={MAY}>
-            {([name, word, hint]) => (
-              <Tick
-                on={may().includes(name)}
-                set={(on) => setMay(on ? [...may(), name] : may().filter((x) => x !== name))}
-                label={word}
-                hint={hint}
-              />
-            )}
-          </For>
-        </section>
-        <section class="ticks">
-          <h3>With</h3>
-          <Tick on={all()} set={setAll} label="All numbers, also those that come later" />
-          <Show when={!all()}>
-            <For each={devices}>
-              {(d) => (
-                <Tick
-                  on={only().includes(d.id)}
-                  set={(on) => setOnly(on ? [...only(), d.id] : only().filter((x) => x !== d.id))}
-                  label={d.name ?? d.id}
-                  hint={d.jid ? phone(d.jid) : 'Not linked yet'}
-                />
-              )}
-            </For>
-          </Show>
-        </section>
-        <Show when={may().includes('send')}>
-          <section class="form">
-            <h3>Limits</h3>
-            <Tick
-              on={asks()}
-              set={setAsks}
-              label="A person says yes to each message first"
-              hint="Good for a robot. The messages wait in the Outbox."
-            />
-            <div class="two">
-              <Field label="Messages each day" hint="Empty means no limit.">
-                <input class="in num" name="most" type="number" min="1" />
-              </Field>
-              <Field label="Ends on" hint="Empty means never.">
-                <input class="in num" name="ends" type="date" />
-              </Field>
+        <div class="folds">
+          <Fold
+            title="What it may do"
+            now={
+              may().length
+                ? MAY.filter(([name]) => may().includes(name))
+                    .map(([, word]) => word)
+                    .join(', ')
+                : 'Nothing yet'
+            }
+          >
+            <div class="ticks">
+              <For each={MAY}>
+                {([name, word, hint]) => (
+                  <Tick
+                    on={may().includes(name)}
+                    set={(on) => setMay(on ? [...may(), name] : may().filter((x) => x !== name))}
+                    label={word}
+                    hint={hint}
+                  />
+                )}
+              </For>
             </div>
-            <Field label="Only to" hint="Numbers or groups, one on each line. Empty means anyone.">
-              <textarea class="in num" name="to" rows="2" />
-            </Field>
-            <Tick on={hours()} set={setHours} label="Only at certain hours" />
-            <Show when={hours()}>
+          </Fold>
+          <Fold title="Which numbers" now={all() ? 'All, also those that come later' : many(only().length, 'number')}>
+            <div class="ticks">
+              <Tick on={all()} set={setAll} label="All numbers, also those that come later" />
+              <Show when={!all()}>
+                <For each={devices}>
+                  {(d) => (
+                    <Tick
+                      on={only().includes(d.id)}
+                      set={(on) => setOnly(on ? [...only(), d.id] : only().filter((x) => x !== d.id))}
+                      label={d.name ?? d.id}
+                      hint={d.jid ? phone(d.jid) : 'Not linked yet'}
+                    />
+                  )}
+                </For>
+              </Show>
+            </div>
+          </Fold>
+          <Show when={may().includes('send')}>
+            <Fold title="Limits" now={limited() || 'None'}>
+              <Tick
+                on={asks()}
+                set={setAsks}
+                label="A person says yes to each message first"
+                hint="Good for a robot. The messages wait in the Outbox."
+              />
               <div class="two">
-                <Field label="From">
-                  <input class="in num" name="from" type="time" value="08:00" />
+                <Field label="Messages each day" hint="Empty means no limit.">
+                  <input class="in num" name="most" type="number" min="1" onInput={type} />
                 </Field>
-                <Field label="Until" hint={here}>
-                  <input class="in num" name="until" type="time" value="20:00" />
+                <Field label="Ends on" hint="Empty means never.">
+                  <input class="in num" name="ends" type="date" onInput={type} />
                 </Field>
               </div>
-              <Days on={days()} set={setDays} />
-            </Show>
-          </section>
-        </Show>
+              <Field label="Only to" hint="Numbers or groups, one on each line. Empty means anyone.">
+                <textarea class="in num" name="to" rows="2" onInput={type} />
+              </Field>
+              <Tick on={hours()} set={setHours} label="Only at certain hours" />
+              <Show when={hours()}>
+                <div class="two">
+                  <Field label="From">
+                    <input class="in num" name="from" type="time" value="08:00" />
+                  </Field>
+                  <Field label="Until" hint={here}>
+                    <input class="in num" name="until" type="time" value="20:00" />
+                  </Field>
+                </div>
+                <Days on={days()} set={setDays} />
+              </Show>
+            </Fold>
+          </Show>
+        </div>
       </div>
     </Sheet>
   );

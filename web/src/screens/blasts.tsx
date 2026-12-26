@@ -6,7 +6,7 @@ import { id, limited, may } from '../state';
 import type { Blast, Content, NewBlast, Preview, Recipient } from '../types';
 import { Text } from '../ui/content';
 import { Icon } from '../ui/icons';
-import { Act, Empty, Field, Head, Note, Sheet, sure, Tick, tell } from '../ui/parts';
+import { Act, Empty, Field, Fold, Head, Note, Sheet, sure, Tick, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { count, inText, lasts, many, moment, phone } from '../words';
 import { local } from './extras';
@@ -82,6 +82,7 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
   const [people, setPeople] = createSignal('');
   const [picture, setPicture] = createSignal<File>();
   const [check, setCheck] = createSignal(true);
+  const [pace, setPace] = createSignal('');
   // While WhatsApp limits the number a blast would only stand still, so it is planned for the moment after that.
   const [later, setLater] = createSignal(!!limited());
   const first = () => local(Math.max(Date.now() + 3_600_000, limited() ? (limited()! + 60) * 1000 : 0));
@@ -115,7 +116,7 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
       starts_at: later() && at?.value ? Math.floor(new Date(at.value).getTime() / 1000) : undefined,
     };
   };
-  const mark = () => `${csv()}|${text()}|${picture()?.name}|${check()}`;
+  const mark = () => `${csv()}|${text()}|${picture()?.name}|${check()}|${pace()}`;
   const look = async () => {
     const of = mark();
     setSeen({ of, is: await ask('POST /devices/{device}/blasts/preview', { device: id(), ...(await wish()) }) });
@@ -163,9 +164,6 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
       }
     >
       <div class="form">
-        <Field label="Name" hint="Only you see it.">
-          <input class="in" ref={name} maxlength="100" placeholder="News in January" />
-        </Field>
         <Field
           label="People"
           hint={
@@ -224,12 +222,6 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
             />
           </label>
         </div>
-        <Tick
-          on={check()}
-          set={setCheck}
-          label="Leave out numbers that are not on WhatsApp"
-          hint="Asked shortly before each message goes out."
-        />
         <Show when={limited()}>
           {(until) => (
             <Note kind="ask">
@@ -239,15 +231,37 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
           )}
         </Show>
         <Tick on={later()} set={(on) => setLater(on || !!limited())} label="Start later" />
-        <div class="two">
-          <Show when={later()}>
-            <Field label="Start">
-              <input class="in num" type="datetime-local" ref={at} value={first()} min={limited() ? first() : local(Date.now())} />
-            </Field>
-          </Show>
-          <Field label="Seconds between two messages" hint="Slower is safer for the number.">
-            <input class="in num" type="number" min="1" max="3600" ref={gap} placeholder="As set for this number" />
+        <Show when={later()}>
+          <Field label="Start">
+            <input class="in num" type="datetime-local" ref={at} value={first()} min={limited() ? first() : local(Date.now())} />
           </Field>
+        </Show>
+        <div class="folds">
+          <Fold
+            title="More options"
+            now={`${check() ? 'Leaves out' : 'Also tries'} numbers that are not on WhatsApp, ${pace() ? `${pace()} seconds between two` : 'speed as set for this number'}`}
+          >
+            <Tick
+              on={check()}
+              set={setCheck}
+              label="Leave out numbers that are not on WhatsApp"
+              hint="Asked shortly before each message goes out."
+            />
+            <Field label="Seconds between two messages" hint="Slower is safer for the number.">
+              <input
+                class="in num"
+                type="number"
+                min="1"
+                max="3600"
+                ref={gap}
+                placeholder="As set for this number"
+                onInput={(e) => setPace(e.currentTarget.value)}
+              />
+            </Field>
+            <Field label="Name" hint="Only you see it.">
+              <input class="in" ref={name} maxlength="100" placeholder="News in January" />
+            </Field>
+          </Fold>
         </div>
         <Show when={fresh()}>
           {(is) => (
