@@ -1,52 +1,52 @@
 {
-  "measured": "2026-12-25",
+  "measured": "2026-12-25, and on 2026-12-26 wigwag 1.1.0, gowa, wuzapi and waxum",
   "rounds": 5,
   "gateways": {
     "wigwag": {
       "starts": 5,
-      "readyMs": 479,
-      "withHelpersMs": 479,
-      "restMB": 19.8,
+      "readyMs": 421,
+      "withHelpersMs": 421,
+      "restMB": 21.1,
       "processes": [
-        "wigwag: wigwag x1 19.5"
+        "wigwag: wigwag x1 20.8"
       ],
       "everyRestMB": [
-        19.5,
-        19.9,
-        19.7,
-        19.9,
-        19.8
+        20.8,
+        21.1,
+        21.4,
+        21.2,
+        21.1
       ],
       "everyReadyMs": [
-        501,
-        416,
-        431,
-        479,
-        506
+        438,
+        399,
+        402,
+        421,
+        500
       ],
       "errors": []
     },
     "gowa": {
       "starts": 5,
-      "readyMs": 635,
-      "withHelpersMs": 635,
-      "restMB": 42.2,
+      "readyMs": 595,
+      "withHelpersMs": 595,
+      "restMB": 34.7,
       "processes": [
-        "gowa: whatsapp x1 43.0"
+        "gowa: whatsapp x1 34.7"
       ],
       "everyRestMB": [
-        43,
-        42.8,
-        41.9,
-        42.2,
-        41.6
+        34.7,
+        35.5,
+        34.6,
+        35.1,
+        34.1
       ],
       "everyReadyMs": [
-        738,
-        606,
-        635,
-        727,
-        634
+        578,
+        621,
+        595,
+        599,
+        586
       ],
       "errors": []
     },
@@ -191,25 +191,25 @@
     },
     "wuzapi": {
       "starts": 5,
-      "readyMs": 648,
-      "withHelpersMs": 648,
-      "restMB": 26.9,
+      "readyMs": 599,
+      "withHelpersMs": 599,
+      "restMB": 27.1,
       "processes": [
-        "wuzapi: wuzapi x1 27.3"
+        "wuzapi: wuzapi x1 28.5"
       ],
       "everyRestMB": [
-        27.3,
-        26.9,
-        26.9,
-        28.8,
-        26.9
+        28.5,
+        27.1,
+        27,
+        27,
+        27.1
       ],
       "everyReadyMs": [
-        615,
-        538,
-        648,
-        763,
-        715
+        639,
+        536,
+        662,
+        584,
+        599
       ],
       "errors": []
     },
@@ -245,25 +245,25 @@
     },
     "waxum": {
       "starts": 5,
-      "readyMs": 609,
-      "withHelpersMs": 609,
-      "restMB": 31.1,
+      "readyMs": 592,
+      "withHelpersMs": 592,
+      "restMB": 31,
       "processes": [
-        "waxum: waxum x1 31.0"
+        "waxum: waxum x1 31.3"
       ],
       "everyRestMB": [
+        31.3,
+        30.9,
         31,
-        31,
-        31.2,
-        31.1,
+        30.9,
         31.1
       ],
       "everyReadyMs": [
-        552,
-        626,
-        546,
-        681,
-        609
+        684,
+        685,
+        589,
+        555,
+        592
       ],
       "errors": []
     }

@@ -5,7 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 
 export const devices = 40, people = 25;
-const port = 18795, base = `http://127.0.0.1:${port}`;
+const port = Number(process.env.BENCH_PORT ?? 18795), base = `http://127.0.0.1:${port}`;
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wigwag-bench-'));
 let child, key, program;
 

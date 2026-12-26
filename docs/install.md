@@ -125,6 +125,20 @@ WantedBy=multi-user.target
 
 `systemctl enable --now wigwag`, then `journalctl -u wigwag` shows the link.
 
+## Check a download
+
+Every release has its checksums in `SHA256SUMS`, signed with a key that is not on GitHub. The public half is
+[docs/release-signers](release-signers). In the folder with the files of a release:
+
+```sh
+curl -O https://raw.githubusercontent.com/blackshrub/wigwag/main/docs/release-signers
+ssh-keygen -Y verify -f release-signers -I wigwag -n file -s SHA256SUMS.sig < SHA256SUMS
+sha256sum --check --ignore-missing SHA256SUMS
+```
+
+`wigwag-1.1.0-parts.json` lists every part of others inside, with its version, in the CycloneDX format that scanners read. No release goes out
+while one of them has a known hole with a repair.
+
 ## When it does not start
 
 `wigwag doctor` looks at the folder, the port, the clock, the disk and the way to WhatsApp, and says what to do for each. In Docker:

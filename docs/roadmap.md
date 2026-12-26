@@ -62,7 +62,7 @@ how Wigwag stands beside the other gateways is in [comparison.md](comparison.md)
 
 - [x] Export or delete everything about one person
 - [x] A mode that keeps states and no message text
-- [ ] Signed releases with a list of parts
+- [x] Signed releases with a list of parts
 
 ## Very easy to start
 

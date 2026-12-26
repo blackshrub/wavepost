@@ -31,7 +31,7 @@ and it starts again at once. A message counts from the moment the API has answer
 | --- | ---: |
 | Messages the API promised | 10,000 |
 | Times the gateway was killed | 100 |
-| Messages under way at each kill, on average | 2,956 |
+| Messages under way at each kill, on average | 2,188 |
 | Messages accepted, each under its promised id | 10,000 |
 | **Messages lost** | **0** |
 
@@ -40,8 +40,8 @@ and it starts again at once. A message counts from the moment the API has answer
 | Requests, three at the same moment for each message | 30,000 |
 | Messages they became, each with one id | 10,000 |
 | Times the gateway was killed | 20 |
-| Webhook calls | 16,203 |
-| Calls that failed: the receiver hung up, answered with an error, or took the event and then hung up | 6,142 |
+| Webhook calls | 16,048 |
+| Calls that failed: the receiver hung up, answered with an error, or took the event and then hung up | 6,019 |
 | Times the receiver was gone altogether | 10 |
 | **Duplicates** | **0** |
 | **Events lost** | **0** |
@@ -63,10 +63,10 @@ settings of its quick start, together with the database it needs. No number was 
 
 | Gateway | Memory at rest | With one browser open | First answer after | Download |
 | --- | ---: | ---: | ---: | ---: |
-| **Wigwag** | **20 MB** | none needed | **0.48 s** | 106 MB |
-| WuzAPI | 27 MB | none needed | 0.65 s | 243 MB |
-| waxum | 31 MB | none needed | 0.61 s | 80 MB |
-| GOWA | 42 MB | none needed | 0.64 s | 101 MB |
+| **Wigwag** | **21 MB** | none needed | **0.42 s** | 108 MB |
+| WuzAPI | 27 MB | none needed | 0.60 s | 243 MB |
+| waxum | 31 MB | none needed | 0.59 s | 80 MB |
+| GOWA | 35 MB | none needed | 0.59 s | 101 MB |
 | Evolution Go with PostgreSQL | 90 MB | none needed | 5.2 s | 206 MB |
 | WPPConnect Server | 148 MB | 489 MB | 2.2 s | 1,080 MB |
 | OpenWA | 183 MB | not measured | 4.6 s | 597 MB |
@@ -74,7 +74,7 @@ settings of its quick start, together with the database it needs. No number was 
 | WAHA, engine GOWS | 528 MB | none needed | 7.8 s | 757 MB |
 | WAHA as it comes | 574 MB | 939 MB | 7.4 s | 1,070 MB |
 
-- Wigwag ran from the published image of version 1.0.0.
+- Wigwag ran from the published image of version 1.1.0.
 - The first answer is the list of devices, asked with a login. The two Evolution gateways refuse every request with
   `503 LICENSE_REQUIRED` until the server is registered online, so for them that refusal is the first answer.
 - Memory is the share of every process the gateway needs, 20 seconds after the first answer. Pages that two processes use count once.
@@ -90,7 +90,7 @@ Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every 
 
 | | Wigwag | OpenWA | Evolution API | WAHA | GOWA | WuzAPI | WPPConnect Server | Evolution Go | waxum |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Version | 1.0 | 0.42 | 2.4 | 2026.11 | 10.9 | 1.1 | 2.10 | 0.7 | 0.19 |
+| Version | 1.1 | 0.42 | 2.4 | 2026.11 | 10.9 | 1.1 | 2.10 | 0.7 | 0.19 |
 | On GitHub since | 2026 | 2026 | 2023 | 2020 | 2022 | 2022 | 2021 | 2026 | 2025 |
 | Stars | new | 18,069 | 10,423 | 8,164 | 5,354 | 1,088 | 1,075 | 1,028 | 160 |
 | Written in | Rust | TypeScript | TypeScript | TypeScript | Go | Go | TypeScript | Go | Rust |
@@ -102,7 +102,7 @@ Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every 
 | Failed webhook | tries for hours, on disk | tries again, on disk | 10 tries, in memory | 15 tries, in memory | 5 tries, in memory | 2 tries, then a file or queue | 3 tries, in memory | 5 tries, in memory | list of failures on disk |
 | Signed webhooks | yes | yes | JWT in a header | yes | yes | yes | no | no | yes |
 | Live events | WebSocket and HTTP, continue after any event | WebSocket | WebSocket | WebSocket | WebSocket | no | WebSocket | WebSocket | HTTP |
-| Tools for AI agents (MCP) | 258 | yes | no | yes | yes, with OAuth | no | no | no | no |
+| Tools for AI agents (MCP) | 281 | yes | no | yes | yes, with OAuth | no | no | no | no |
 | API keys limited to devices | yes, also by kind of work and time | yes, also by chat, address and time | one per device | yes | for MCP | one per device | one per device | one per device | one per device |
 | Voice and video calls | yes | no | rings only | no | yes | no | no | no | yes |
 | Blasts with a result for each person | yes | bulk send | no | no | yes | no | no | no | yes |
@@ -127,16 +127,16 @@ repository when they pass.
 
 ## Under load
 
-Measured on 26 December 2026 with version 1.0.0 against GOWA 10.9, the most direct match in design, with [`bench/gateways/run.mjs`](../bench/gateways/run.mjs):
+Measured on 26 December 2026 with version 1.1.0 against GOWA 10.9, the most direct match in design, with [`bench/gateways/run.mjs`](../bench/gateways/run.mjs):
 `GET /devices` with a login from 64 connections, five rounds, middle value.
 
 | | GOWA | Wigwag |
 | --- | ---: | ---: |
-| Requests per second | 131,598 | 116,791 |
-| Slowest 1% of requests | 6.11 ms | 1.27 ms |
-| Memory after the load | 67.1 MB | 20.7 MB |
+| Requests per second | 129,757 | 112,609 |
+| Slowest 1% of requests | 6.55 ms | 1.15 ms |
+| Memory after the load | 60.8 MB | 21.6 MB |
 
-Wigwag's slowest answers come back almost five times sooner, on less than a third of the memory. GOWA answers 13% more of these requests per second.
+Wigwag's slowest answers come back 5.7 times sooner, on less than half of the memory. GOWA answers 15% more of these requests per second.
 
 ## Coming from GOWA
 

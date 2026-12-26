@@ -2,7 +2,8 @@
 # Makes what people download, for Intel, AMD and ARM: the program files, and one Docker image for all of them.
 #   scripts/release.sh            builds everything and tries it, publishes nothing
 #   scripts/release.sh publish    then pushes the image and makes the release on GitHub, for the commit you are on
-# Needs cargo-zigbuild with zig, Docker, and for publishing gh. OUT is a folder with a few hundred MB of room.
+# Needs cargo-zigbuild with zig, Docker and trivy, and for publishing gh and the key that signs. OUT is a folder with a few
+# hundred MB of room, KEY the file with the key.
 set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd)
@@ -10,7 +11,13 @@ image=ghcr.io/blackshrub/wigwag
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 out=${OUT:-$root/target/release-files}
 target=${CARGO_TARGET_DIR:-$root/target}
-[ "${1:-}" != publish ] || [ -z "$(git status --porcelain)" ] || { echo "Commit first, a release is made from a commit." >&2; exit 1; }
+key=${KEY:-$HOME/.config/wigwag/release-key}
+if [ "${1:-}" = publish ]; then
+  [ -z "$(git status --porcelain)" ] || { echo "Commit first, a release is made from a commit." >&2; exit 1; }
+  [ -f "$key" ] || { echo "The key that signs is not at $key." >&2; exit 1; }
+fi
+# Takes seconds, so it comes before the long part.
+scripts/try-release.sh parts
 
 # Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. Both at once, because the last step of each
 # is mostly one thread. The full link-time optimisation of Cargo.toml takes minutes longer than "thin" and makes the program 18 MB smaller.
@@ -24,6 +31,8 @@ make() {
 }
 make x86_64 amd64 & intel=$!
 make aarch64 arm64 & arm=$!
+# In the meantime Docker builds the commit from nothing, as somebody does who has only the code.
+scripts/try-release.sh source & source=$!
 wait $intel
 wait $arm
 
@@ -36,6 +45,9 @@ for kind in amd64 arm64; do
   # The folder takes the place of the stage that compiles, so the image holds the very same program.
   docker buildx build --quiet --provenance=false --platform "linux/$kind" --build-context "build=$out/$kind" --load -t "wigwag-try:$kind" . >/dev/null
 done
+# Every part of others inside, with its version, in the CycloneDX format.
+trivy fs --quiet --format cyclonedx --output "$out/wigwag-$version-parts.json" Cargo.lock
+files="$files wigwag-$version-parts.json"
 # shellcheck disable=SC2086
 (cd "$out" && sha256sum $files >SHA256SUMS && cat SHA256SUMS)
 
@@ -47,6 +59,9 @@ at=$(docker port "$box" 3000)
 for _ in 1 2 3 4 5 6 7 8 9 10; do curl -sf -o /dev/null "http://$at/health" && break; sleep 0.5; done
 curl -sf "http://$at/health" >/dev/null && echo "The image answers on http://$at"
 docker exec "$box" sh -c 'test -s /data/api-key && ffmpeg -version | head -1'
+scripts/try-release.sh image
+scripts/try-release.sh programs "$out"
+wait $source
 
 [ "${1:-}" = publish ] || exit 0
 gh auth token | docker login ghcr.io --username blackshrub --password-stdin >/dev/null
@@ -58,6 +73,8 @@ docker buildx imagetools create --tag "$image:$version" --tag "$image:latest" "$
 digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}'; }
 [ "$(digest latest)" = "$(digest "$version")" ] || { echo "latest is not $version in the registry" >&2; exit 1; }
 docker logout ghcr.io >/dev/null
+rm -f "$out/SHA256SUMS.sig" && ssh-keygen -q -Y sign -f "$key" -n file "$out/SHA256SUMS"
 # shellcheck disable=SC2086
-(cd "$out" && gh release create "v$version" $files SHA256SUMS --repo blackshrub/wigwag --target "$(git -C "$root" rev-parse HEAD)" \
+(cd "$out" && gh release create "v$version" $files SHA256SUMS SHA256SUMS.sig --repo blackshrub/wigwag --target "$(git -C "$root" rev-parse HEAD)" \
   --title "Wigwag $version" --notes-file "$root/docs/releases/$version.md")
+scripts/try-release.sh published "$version"

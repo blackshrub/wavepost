@@ -11,7 +11,7 @@ import { begin, call, end, follow, kill, send, sleep, start } from './practice.m
 const [program, messages = 10000, kills = 100] = [process.argv[2], ...process.argv.slice(3).map(Number)];
 const pause = 800;
 // A little longer than the kills take, so that the last one also falls into the middle.
-const every = (kills * pause * 1.12) / messages;
+const every = (kills * pause * 1.5) / messages;
 
 await begin(program);
 const began = Date.now(), promised = new Map(), refused = [];

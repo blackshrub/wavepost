@@ -272,10 +272,10 @@ def journey():
 
 # Name, MB at rest, MB with one browser open. From bench/gateways/field.json.
 FIELD = [
-    ("Wigwag", 19.8, 0),
-    ("WuzAPI", 26.9, 0),
-    ("waxum", 31.1, 0),
-    ("GOWA", 42.2, 0),
+    ("Wigwag", 21.1, 0),
+    ("WuzAPI", 27.1, 0),
+    ("waxum", 31, 0),
+    ("GOWA", 34.7, 0),
     ("Evolution Go, PostgreSQL", 90.2, 0),
     ("WPPConnect Server", 148.1, 488.8),
     ("OpenWA", 182.6, 0),
@@ -309,7 +309,7 @@ def journey_narrow():
 
 def overview_narrow():
     w, h = 390, 742
-    rows = [("Your app", "258 operations over HTTP"), ("Your old client", "same paths, same fields"), ("Your AI agent", "255 tools over MCP"), ("Your screen", "live events"), ("Your server", "signed webhooks")]
+    rows = [("Your app", "284 operations over HTTP"), ("Your old client", "same paths, same fields"), ("Your AI agent", "281 tools over MCP"), ("Your screen", "live events"), ("Your server", "signed webhooks")]
     inside = [("Keys and limits", "new chats are paced"), ("Queue on disk", "stored first, sent once"), ("Rules, blasts, schedules", "with opt-outs"), ("Media and calls", "converted, recorded")]
     body = flag("flag") + f'<rect width="{w}" height="{h}" rx="20" fill="{INK}"/>'
     for i, (name, about) in enumerate(rows):
@@ -359,9 +359,9 @@ def overview():
     """What connects to the one program, and what sits inside it."""
     w, h = 1280, 560
     left = [
-        ("Your app", "HTTP: 258 operations under /v1"),
+        ("Your app", "HTTP: 284 operations under /v1"),
         ("Your old client", "the paths of GOWA, others follow"),
-        ("Your AI agent", "MCP: 255 of them as tools"),
+        ("Your AI agent", "MCP: 281 of them as tools"),
         ("Your screen", "live events, continued where you left"),
         ("Your server", "signed webhooks, repeated for hours"),
     ]
