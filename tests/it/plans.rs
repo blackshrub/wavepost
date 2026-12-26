@@ -71,6 +71,7 @@ async fn no_list_reads_a_whole_table() {
         ("devices.health", json!({})),
         ("server.metrics", json!({})),
     ];
+    let count = lists.len();
     for (name, input) in lists {
         api.call(name, input).await;
     }
@@ -79,7 +80,7 @@ async fn no_list_reads_a_whole_table() {
         let all = ASKED.lock().unwrap();
         all.iter().filter(|(_, f)| std::path::Path::new(f) == file).map(|(text, _)| text.clone()).collect()
     };
-    assert!(asked.len() > 40, "only {} questions were heard", asked.len());
+    assert!(asked.len() > count, "{count} lists asked only {} questions", asked.len());
     let db = rusqlite::Connection::open(&file).unwrap();
     let mut slow = Vec::new();
     for text in asked.iter().filter(|t| !t.starts_with("--") && !t.to_uppercase().starts_with("PRAGMA")) {

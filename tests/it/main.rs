@@ -34,5 +34,6 @@ mod people;
 mod plans;
 mod reach;
 mod receipts;
+mod shop;
 mod start;
 mod story;

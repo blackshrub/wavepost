@@ -204,6 +204,14 @@ async fn probe(path: &Path, kind: &str, what: &str) -> Result<Probe, ApiError> {
     Ok(probe)
 }
 
+/// A picture as JPEG, for places that take nothing else.
+pub async fn as_jpeg(bytes: Vec<u8>) -> Result<Vec<u8>, ApiError> {
+    if bytes.starts_with(&[0xff, 0xd8]) {
+        return Ok(bytes);
+    }
+    tokio::task::spawn_blocking(move || jpeg(&picture(&bytes)?, 90)).await.map_err(anyhow::Error::from)?
+}
+
 fn jpeg(picture: &DynamicImage, quality: u8) -> Result<Vec<u8>, ApiError> {
     let mut out = Vec::new();
     // JPEG has no transparency. Without this, see-through parts of a logo turn black.

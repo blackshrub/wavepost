@@ -14,6 +14,7 @@ pub mod moved;
 mod news;
 pub mod proxy;
 mod read;
+mod shop;
 mod voice;
 mod world;
 

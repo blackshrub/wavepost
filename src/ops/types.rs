@@ -552,6 +552,8 @@ pub struct Product {
     pub sale_price: Option<Price>,
     pub in_stock: Option<bool>,
     pub hidden: bool,
+    /// What WhatsApp decided about it: `approved`, `pending` or `rejected`. Nobody sees it before it is approved.
+    pub review: Option<String>,
     pub pictures: Vec<String>,
 }
 
@@ -566,6 +568,13 @@ pub struct Collection {
     pub id: Option<String>,
     pub name: Option<String>,
     pub products: Vec<Product>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct CollectionState {
+    pub id: String,
+    /// What WhatsApp decided about it: `approved`, `pending` or `rejected`.
+    pub review: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]

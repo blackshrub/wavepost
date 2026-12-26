@@ -31,6 +31,12 @@ pub struct World {
     privacy: Privacy,
     pub new_chats: NewChatLimit,
     business: Business,
+    /// What this number sells, and whether people can put it in a cart.
+    products: Vec<Product>,
+    collections: Vec<Collection>,
+    pub cart: Option<bool>,
+    /// How many things of the catalog this number made.
+    made: usize,
     /// The calls this number declined.
     pub declined: Vec<String>,
     /// The messages this number deleted for itself.
@@ -586,9 +592,73 @@ impl World {
                 b.email = a.email.or(b.email.take());
                 b.address = a.address.or(b.address.take());
                 b.websites = a.websites.unwrap_or_else(|| std::mem::take(&mut b.websites));
+                self.cart = a.cart.or(self.cart);
                 Ok(DONE)
             }
-            A::BusinessProducts(_) => return answer(Products { products: vec![mug()], next: None }),
+            A::BusinessAddProduct(a) => {
+                self.made += 1;
+                let price = |p: f64| Price { amount_1000: (p * 1000.0) as i64, currency: a.currency.clone() };
+                self.products.push(Product {
+                    id: format!("P{}", 100 + self.made),
+                    code: a.code,
+                    name: Some(a.name),
+                    description: a.description,
+                    url: a.url,
+                    price: a.price.map(price),
+                    sale_price: a.sale_price.map(price),
+                    in_stock: Some(true),
+                    hidden: a.hidden.unwrap_or(false),
+                    review: Some("pending".into()),
+                    pictures: a.pictures.into_iter().filter_map(|p| p.id).collect(),
+                });
+                return answer(self.products.last());
+            }
+            A::BusinessChangeProduct(a) => {
+                let p = self.products.iter_mut().find(|p| p.id == a.product).ok_or_else(|| unknown("product"))?;
+                p.name = a.name.or(p.name.take());
+                p.hidden = a.hidden.unwrap_or(p.hidden);
+                if let Some(price) = a.price {
+                    let currency = a.currency.or(p.price.take().and_then(|p| p.currency));
+                    p.price = (price > 0.0).then_some(Price { amount_1000: (price * 1000.0) as i64, currency });
+                }
+                if let Some(pictures) = a.pictures {
+                    p.pictures = pictures.into_iter().filter_map(|p| p.id).collect();
+                }
+                return answer(p);
+            }
+            A::BusinessDeleteProduct(a) => {
+                let before = self.products.len();
+                self.products.retain(|p| p.id != a.product);
+                self.collections.iter_mut().for_each(|c| c.products.retain(|p| p.id != a.product));
+                if self.products.len() < before { Ok(DONE) } else { Err(unknown("product")) }
+            }
+            A::BusinessAddCollection(a) => {
+                self.made += 1;
+                let id = format!("C{}", self.made);
+                let products = self.products.iter().filter(|p| a.products.contains(&p.id)).cloned().collect();
+                self.collections.push(Collection { id: Some(id.clone()), name: Some(a.name), products });
+                return answer(CollectionState { id, review: Some("pending".into()) });
+            }
+            A::BusinessChangeCollection(a) => {
+                let known = self.collections.iter_mut().find(|c| c.id.as_ref() == Some(&a.collection));
+                let c = known.ok_or_else(|| unknown("collection"))?;
+                c.name = a.name.or(c.name.take());
+                c.products.retain(|p| !a.remove.contains(&p.id));
+                c.products.extend(self.products.iter().filter(|p| a.add.contains(&p.id)).cloned());
+                return answer(CollectionState { id: a.collection, review: Some("approved".into()) });
+            }
+            A::BusinessDeleteCollection(a) => {
+                let before = self.collections.len();
+                self.collections.retain(|c| c.id.as_ref() != Some(&a.collection));
+                if self.collections.len() < before { Ok(DONE) } else { Err(unknown("collection")) }
+            }
+            A::BusinessProducts(a) => {
+                let own = if a.business.0 == me { self.products.clone() } else { vec![] };
+                return answer(Products { products: [vec![mug()], own].concat(), next: None });
+            }
+            A::BusinessCollections(a) if a.business.0 == me && !self.collections.is_empty() => {
+                return answer(Collections { collections: self.collections.clone(), next: None });
+            }
             A::BusinessCollections(_) => {
                 let one = Collection { id: Some("1".into()), name: Some("Kitchen".into()), products: vec![mug()] };
                 return answer(Collections { collections: vec![one], next: None });

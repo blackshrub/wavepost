@@ -68,7 +68,7 @@ pub use business::{
     BusinessProfileUpdate, BusinessProfileUpdateError, Catalog, CatalogOptions, Collection,
     CollectionOptions, Collections, CoverPhotoUpload, DayOfWeek, ImporterAddress, Order,
     OrderPriceDetails, OrderProduct, Price, Product, ProductAvailability, ProductImage,
-    ProductVideo, SalePrice, VariantProperty,
+    ProductVideo, SalePrice, VariantProperty, read_product,
 };
 
 pub use chat_actions::{

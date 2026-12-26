@@ -501,7 +501,7 @@ impl Core {
     pub async fn act<A: Act>(&self, device: &str, input: A) -> Result<A::Output, ApiError> {
         let link = self.online_link(device).await?;
         let mut action = input.action();
-        if let Some(media) = action.media() {
+        for media in action.media() {
             self.media.fill(media).await?;
         }
         let name = action.name();

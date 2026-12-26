@@ -97,7 +97,11 @@ pub enum BusinessError {
     CatalogHttp(#[from] HttpStatusError),
 
     #[error("catalog GraphQL request was rejected (code: {code:?})")]
-    CatalogGraphQl { code: Option<i64> },
+    CatalogGraphQl {
+        code: Option<i64>,
+        /// The words of the server for the first error.
+        message: Option<String>,
+    },
 
     #[error("MEX request failed")]
     Mex(#[from] MexError),
@@ -539,6 +543,17 @@ impl<'a> Business<'a> {
         parse_collections(&data)
     }
 
+    /// Run one operation on the catalog of the linked account. `doc_id` names
+    /// the persisted operation, `variables` are its input.
+    pub async fn own_catalog(
+        &self,
+        doc_id: &'static str,
+        variables: Value,
+    ) -> Result<Value, BusinessError> {
+        self.execute_owner_catalog(doc_id, variables, "own catalog")
+            .await
+    }
+
     async fn execute_visitor_catalog(
         &self,
         doc_id: &'static str,
@@ -581,7 +596,10 @@ impl<'a> Business<'a> {
             .await;
         if matches!(
             result,
-            Err(BusinessError::CatalogGraphQl { code: Some(190) })
+            Err(BusinessError::CatalogGraphQl {
+                code: Some(190),
+                ..
+            })
         ) && let Some(state) = self.client.catalog_owner_token.get()
         {
             let mut cached = state.lock().await;
@@ -776,7 +794,15 @@ fn parse_catalog_http_response(
             } else {
                 first_code
             };
-            return Err(BusinessError::CatalogGraphQl { code });
+            let first = envelope
+                .get("error")
+                .filter(|value| !value.is_null())
+                .unwrap_or(&envelope["errors"][0]);
+            let message = ["error_user_msg", "description", "message"]
+                .iter()
+                .find_map(|name| first[name].as_str())
+                .map(str::to_owned);
+            return Err(BusinessError::CatalogGraphQl { code, message });
         }
     }
     if !(200..300).contains(&response.status_code) {
@@ -970,6 +996,11 @@ fn parse_videos(
             thumbnail_url: opt_str(&video["thumbnail_url"]),
         })
         .collect())
+}
+
+/// Reads one product as the management operations return it.
+pub fn read_product(value: &Value) -> Result<Product, BusinessError> {
+    parse_product(value, "own catalog")
 }
 
 fn parse_product(value: &Value, operation: &'static str) -> Result<Product, BusinessError> {
@@ -1261,7 +1292,8 @@ mod tests {
         assert!(matches!(
             parse_catalog_http_response(error, "catalog"),
             Err(BusinessError::CatalogGraphQl {
-                code: Some(2498052)
+                code: Some(2498052),
+                ..
             })
         ));
 
@@ -1281,7 +1313,10 @@ mod tests {
             let response = crate::http::HttpResponse::new(200, payload.to_vec());
             assert!(matches!(
                 parse_catalog_http_response(response, "catalog"),
-                Err(BusinessError::CatalogGraphQl { code: Some(190) })
+                Err(BusinessError::CatalogGraphQl {
+                    code: Some(190),
+                    ..
+                })
             ));
         }
     }
@@ -1294,7 +1329,10 @@ mod tests {
         );
         assert!(matches!(
             parse_catalog_http_response(response, "catalog"),
-            Err(BusinessError::CatalogGraphQl { code: Some(100) })
+            Err(BusinessError::CatalogGraphQl {
+                code: Some(100),
+                ..
+            })
         ));
     }
 

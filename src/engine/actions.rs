@@ -24,6 +24,7 @@ use whatsapp_rust::wacore_binary::JidExt;
 use whatsapp_rust::waproto::codec::message_to_vec;
 use whatsapp_rust::waproto::whatsapp as wa;
 
+use super::shop;
 use crate::core::ApiError;
 use crate::ops::DONE;
 use crate::ops::types::{self as t, Address, Key};
@@ -32,12 +33,17 @@ use crate::ops::whatsapp::{Action, ChannelDirectory, ChannelLiveFor, RawMessage}
 pub(super) type Answer = Result<Value, ApiError>;
 type Fault = Box<dyn std::error::Error + Send + Sync>;
 
+pub(super) fn offline() -> ApiError {
+    ApiError::new(409, "DEVICE_NOT_READY", "WhatsApp is disconnected. Try again when the device is online.")
+}
+
 /// WhatsApp's refusals in words that say what to do next.
 fn explain(error: &(dyn std::error::Error + 'static)) -> ApiError {
-    let offline =
-        || ApiError::new(409, "DEVICE_NOT_READY", "WhatsApp is disconnected. Try again when the device is online.");
     let mut cause = Some(error);
     while let Some(e) = cause {
+        if let Some(BusinessError::CatalogGraphQl { code, message }) = e.downcast_ref() {
+            return shop::refused(*code, message.as_deref());
+        }
         if let Some(GroupError::DescriptionConflict) = e.downcast_ref::<GroupError>() {
             let text = "Somebody else changed the description at the same moment. Try again.";
             return ApiError::new(409, "WA_CONFLICT", text);
@@ -147,7 +153,7 @@ fn price(p: &Price) -> t::Price {
     t::Price { amount_1000: p.amount_1000, currency: p.currency.clone() }
 }
 
-fn product(p: &Product) -> t::Product {
+pub(super) fn product(p: &Product) -> t::Product {
     let picture = |i: &ProductImage| i.original_image_url.clone().or_else(|| i.request_image_url.clone());
     t::Product {
         id: p.id.clone(),
@@ -159,6 +165,7 @@ fn product(p: &Product) -> t::Product {
         sale_price: p.sale_price.as_ref().map(|s| price(&s.price)),
         in_stock: p.availability.as_ref().map(|a| matches!(a, ProductAvailability::InStock)),
         hidden: p.is_hidden.unwrap_or(false),
+        review: p.review_status.as_ref().map(|s| s.to_lowercase()),
         pictures: p.images.iter().filter_map(picture).collect(),
     }
 }
@@ -356,7 +363,7 @@ fn channel(c: &NewsletterMetadata) -> t::Channel {
     }
 }
 
-async fn bytes(media: &t::Media) -> Result<Vec<u8>, ApiError> {
+pub(super) async fn bytes(media: &t::Media) -> Result<Vec<u8>, ApiError> {
     let missing = || ApiError::new(400, "MEDIA_REQUIRED", "Send a picture.");
     let path = media.file.as_ref().ok_or_else(missing)?;
     tokio::fs::read(path).await.map_err(|e| anyhow::Error::from(e).into())
@@ -1143,12 +1150,24 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             })
         }),
         A::BusinessChange(a) => Box::pin(async move {
-            let mut update = BusinessProfileUpdate::default();
-            (update.description, update.email) = (a.description, a.email);
-            (update.address, update.websites) = (a.address, a.websites);
-            client.business().update_profile(&update).await.map_err(failed)?;
+            if let Some(cart) = a.cart {
+                shop::cart(client, cart).await?;
+            }
+            let rest = a.description.is_some() || a.email.is_some() || a.address.is_some() || a.websites.is_some();
+            if rest || a.cart.is_none() {
+                let mut update = BusinessProfileUpdate::default();
+                (update.description, update.email) = (a.description, a.email);
+                (update.address, update.websites) = (a.address, a.websites);
+                client.business().update_profile(&update).await.map_err(failed)?;
+            }
             answer(DONE)
         }),
+        A::BusinessAddProduct(a) => Box::pin(shop::add(client, a)),
+        A::BusinessChangeProduct(a) => Box::pin(shop::change(client, a)),
+        A::BusinessDeleteProduct(a) => Box::pin(shop::delete(client, a.product)),
+        A::BusinessAddCollection(a) => Box::pin(shop::add_collection(client, a)),
+        A::BusinessChangeCollection(a) => Box::pin(shop::change_collection(client, a)),
+        A::BusinessDeleteCollection(a) => Box::pin(shop::delete_collection(client, a.collection)),
         A::BusinessProducts(a) => Box::pin(async move {
             let mut options = CatalogOptions::default().with_limit(a.limit.unwrap_or(20).clamp(1, 100));
             if let Some(after) = a.after {

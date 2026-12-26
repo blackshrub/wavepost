@@ -247,6 +247,7 @@ async fn every_operation_answers() {
     crate::chatwoot::every_operation(&mut api).await;
     crate::condition::every_operation(&mut api).await;
     crate::people::connection(&mut api).await;
+    crate::shop::every_operation(&mut api).await;
     api.call("devices.logout", json!({})).await;
     api.call("devices.delete", json!({})).await;
 

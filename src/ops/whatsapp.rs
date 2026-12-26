@@ -322,6 +322,69 @@ actions! {
             email: Option<String>,
             address: Option<String>,
             websites: Option<Vec<String>>,
+            /// Whether people can put products in a cart and order them.
+            cart: Option<bool>,
+        } -> Done;
+        /// Add a product to the catalog of this number. The first one makes the catalog too.
+        "business.add_product" Post "/business/products" Privacy BusinessAddProduct {
+            name: String,
+            /// 1 to 10 pictures, the first one is the cover. WhatsApp takes no product without a picture.
+            pictures: Vec<Media>,
+            description: Option<String>,
+            /// Page of the product in your shop.
+            url: Option<String>,
+            /// The number your business uses for it. No two products share one.
+            code: Option<String>,
+            /// Such as `12.5`. A product may go without a price.
+            price: Option<f64>,
+            sale_price: Option<f64>,
+            /// Three letters, such as `IDR`. Needed with a price.
+            currency: Option<String>,
+            /// Keep it in the catalog without showing it to anybody.
+            hidden: Option<bool>,
+        } -> Product;
+        /// Change, hide or show a product of this number. Only the fields you send change.
+        "business.change_product" Patch "/business/products/{product}" Privacy BusinessChangeProduct {
+            product: String,
+            name: Option<String>,
+            /// Takes the place of all present pictures.
+            pictures: Option<Vec<Media>>,
+            /// An empty text takes it away. The same goes for `url` and `code`.
+            description: Option<String>,
+            url: Option<String>,
+            code: Option<String>,
+            /// 0 takes the price away.
+            price: Option<f64>,
+            /// 0 ends the sale.
+            sale_price: Option<f64>,
+            currency: Option<String>,
+            hidden: Option<bool>,
+        } -> Product;
+        /// Delete a product from the catalog of this number.
+        "business.delete_product" Delete "/business/products/{product}" Privacy BusinessDeleteProduct {
+            product: String,
+        } -> Done;
+        /// Put products of this number together under one name.
+        "business.add_collection" Post "/business/collections" Privacy BusinessAddCollection {
+            /// At most 30 characters.
+            name: String,
+            /// The ids of the products.
+            products: Vec<String>,
+        } -> CollectionState;
+        /// Rename a collection of this number, or put products in and take them out.
+        "business.change_collection" Patch "/business/collections/{collection}" Privacy BusinessChangeCollection {
+            collection: String,
+            name: Option<String>,
+            /// Ids of products to put in.
+            #[serde(default)]
+            add: Vec<String>,
+            /// Ids of products to take out.
+            #[serde(default)]
+            remove: Vec<String>,
+        } -> CollectionState;
+        /// Delete a collection of this number. Its products stay in the catalog.
+        "business.delete_collection" Delete "/business/collections/{collection}" Privacy BusinessDeleteCollection {
+            collection: String,
         } -> Done;
         /// List the products a business sells on WhatsApp.
         "business.products" Get "/business/{business}/products" Read BusinessProducts {
@@ -549,13 +612,16 @@ pub struct RawMessage {
 }
 
 impl Action {
-    /// The file this action carries, so it can be fetched before the engine is asked.
-    pub fn media(&mut self) -> Option<&mut Media> {
+    /// The files this action carries, so they can be fetched before the engine is asked.
+    pub fn media(&mut self) -> &mut [Media] {
+        use std::slice::from_mut;
         match self {
-            Self::GroupSetPicture(a) => Some(&mut a.picture),
-            Self::ProfileSetPicture(a) => Some(&mut a.picture),
-            Self::ChannelSetPicture(a) => Some(&mut a.picture),
-            _ => None,
+            Self::GroupSetPicture(a) => from_mut(&mut a.picture),
+            Self::ProfileSetPicture(a) => from_mut(&mut a.picture),
+            Self::ChannelSetPicture(a) => from_mut(&mut a.picture),
+            Self::BusinessAddProduct(a) => &mut a.pictures,
+            Self::BusinessChangeProduct(a) => a.pictures.as_deref_mut().unwrap_or_default(),
+            _ => &mut [],
         }
     }
 }

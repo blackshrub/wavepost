@@ -17,7 +17,6 @@ fn wigwag(data: &Path, settings: &[(&str, &str)]) -> Command {
     program
 }
 
-/// Below the ports that the system hands out by itself, so that no other test gets it in the meantime.
 pub fn free_port() -> String {
     let free = |port: &u16| std::net::TcpListener::bind(("0.0.0.0", *port)).is_ok();
     let mut any = std::iter::repeat_with(|| 20_000 + (uuid::Uuid::new_v4().as_u128() % 12_000) as u16);
@@ -35,18 +34,23 @@ impl Drop for Running {
 
 /// Starts it and reads its log up to the line with the dashboard.
 pub fn started(data: &Path, settings: &[(&str, &str)]) -> (Running, String) {
-    let mut child = wigwag(data, settings).arg("--demo").spawn().unwrap();
-    let mut log = String::new();
-    for line in BufReader::new(child.stdout.take().unwrap()).lines() {
-        log += &line.unwrap();
-        log.push('\n');
-        if log.contains("/dashboard/") {
-            return (Running(child), log);
+    for wait in [1, 3, 0] {
+        let mut child = wigwag(data, settings).arg("--demo").spawn().unwrap();
+        let mut log = String::new();
+        for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+            log += &line.unwrap();
+            log.push('\n');
+            if log.contains("/dashboard/") {
+                return (Running(child), log);
+            }
         }
+        // Its log has ended, so the program has too.
+        let why = told(&child.wait_with_output().unwrap());
+        // Any program on this computer may have got the port for a call of its own since `free_port` looked.
+        assert!(why.contains("in use") && wait > 0, "it did not start: {log}{why}");
+        std::thread::sleep(Duration::from_secs(wait));
     }
-    // Its log has ended, so the program has too.
-    let why = told(&child.wait_with_output().unwrap());
-    panic!("it did not start: {log}{why}");
+    unreachable!()
 }
 
 fn stop(mut child: Running) {

@@ -31,11 +31,16 @@ use super::{Outgoing, SendFailure};
 struct Stored {
     url: String,
     direct_path: String,
-    handle: String,
+    handle: Option<String>,
 }
 
 /// Uploads a file the way channels want it. `kind` is `image`, `video`, `audio` or `document`.
 pub(super) async fn upload(client: &Client, bytes: Vec<u8>, kind: &str) -> Result<Place, SendFailure> {
+    upload_open(client, bytes, &format!("newsletter/newsletter-{kind}")).await
+}
+
+/// Uploads a file that anybody may read, to one of the folders of WhatsApp's file servers.
+pub(super) async fn upload_open(client: &Client, bytes: Vec<u8>, folder: &str) -> Result<Place, SendFailure> {
     let hash = Sha256::digest(&bytes).to_vec();
     let token = URL_SAFE_NO_PAD.encode(&hash);
     let (length, body) = (bytes.len() as u64, axum::body::Bytes::from(bytes));
@@ -45,7 +50,7 @@ pub(super) async fn upload(client: &Client, bytes: Vec<u8>, kind: &str) -> Resul
         let servers = client.refresh_media_conn(attempt > 0).await.map_err(again)?;
         for host in servers.hosts.iter().take(3) {
             let auth = serde_urlencoded::to_string([("auth", &servers.auth), ("token", &token)]).map_err(again)?;
-            let url = format!("https://{}/newsletter/newsletter-{kind}/{token}?{auth}", host.hostname);
+            let url = format!("https://{}/{folder}/{token}?{auth}", host.hostname);
             let request = HttpRequest::post(url)
                 .with_header("Origin", "https://web.whatsapp.com")
                 .with_header("Referer", "https://web.whatsapp.com/")
@@ -59,12 +64,12 @@ pub(super) async fn upload(client: &Client, bytes: Vec<u8>, kind: &str) -> Resul
                         direct_path: stored.direct_path,
                         file_sha256: hash,
                         file_length: length,
-                        handle: Some(stored.handle),
+                        handle: stored.handle,
                         ..Place::default()
                     });
                 }
                 Ok(Ok(answer)) if answer.status_code == 413 => {
-                    return Err(permanent("FILE_TOO_LARGE", "WhatsApp says this file is too large for a channel."));
+                    return Err(permanent("FILE_TOO_LARGE", "WhatsApp says this file is too large."));
                 }
                 Ok(Ok(answer)) => last = again(format!("the file server answered {}", answer.status_code)),
                 Ok(Err(e)) => last = again(e),

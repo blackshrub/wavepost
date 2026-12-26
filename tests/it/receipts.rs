@@ -162,8 +162,11 @@ async fn a_post_in_a_channel_keeps_its_number() {
     api.whatsapp.deliver("shop", post).await.unwrap();
     assert_eq!(api.call("messages.get", json!({ "id": "P1" })).await["origin"]["server_id"], 117);
     api.call("messages.react", json!({ "id": "P1", "emoji": "👍" })).await;
-    let asked = api.whatsapp.asked.lock().last().cloned();
-    assert!(matches!(asked, Some(Action::React(r)) if r.server_id == Some(117) && r.key.chat == channel));
+    // The gateway asks for the live updates of a channel by itself, at any moment.
+    let asked = api.whatsapp.asked.lock().clone();
+    let reactions: Vec<_> =
+        asked.iter().filter_map(|a| if let Action::React(r) = a { Some(r) } else { None }).collect();
+    assert!(matches!(reactions[..], [r] if r.server_id == Some(117) && r.key.chat == channel));
 }
 
 #[tokio::test]
