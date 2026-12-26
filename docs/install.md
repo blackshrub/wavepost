@@ -24,7 +24,7 @@ docker compose pull && docker compose up -d
 ```
 
 The numbers stay linked. Messages that arrive in between are delivered when it is back. To go back, put the older version behind `image:`,
-such as `ghcr.io/blackshrub/wigwag:1.0.0`.
+such as `ghcr.io/blackshrub/wigwag:1.1.0`.
 
 ## On a hosting panel
 
