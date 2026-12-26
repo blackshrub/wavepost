@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use wigwag::content::Content;
 use wigwag::core::now;
-use wigwag::engine::{CallNews, Change, Inbound, LinkEvent};
+use wigwag::engine::{CallNews, Change, Inbound, LinkEvent, Mark};
 use wigwag::ops::types::Origin;
 
 use crate::common::Api;
@@ -444,7 +444,7 @@ async fn an_agent_answers_and_sees_what_became_of_it() {
         chat: FRIEND.into(),
         from: FRIEND.into(),
         lid: None,
-        read: true,
+        mark: Mark::Read,
         at: now(),
     };
     api.whatsapp.tell("shop", read).await;
@@ -515,7 +515,7 @@ async fn nothing_of_an_agent_gets_lost_without_a_word() {
         chat: "6281200000009@s.whatsapp.net".into(),
         from: "6281200000009@s.whatsapp.net".into(),
         lid: None,
-        read: true,
+        mark: Mark::Read,
         at: now(),
     };
     api.whatsapp.tell("shop", read).await;
@@ -784,7 +784,7 @@ async fn only_what_people_write_opens_a_conversation() {
     api.call("messages.send_text", json!({ "to": FRIEND, "text": "From a program", "wait_seconds": 5 })).await;
     let id = api.whatsapp.sent.lock()[0].id.clone();
     let from: String = FRIEND.into();
-    let read = LinkEvent::Receipt { ids: vec![id], chat: from.clone(), from, lid: None, read: true, at: now() };
+    let read = LinkEvent::Receipt { ids: vec![id], chat: from.clone(), from, lid: None, mark: Mark::Read, at: now() };
     api.whatsapp.tell("shop", read).await;
     let thumb = Change::Reaction { target: "NOBODY".into(), emoji: "👍".into() };
     let own = Inbound { from_me: true, ..received("T1", words(""), Some(thumb)) };

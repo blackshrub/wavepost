@@ -132,7 +132,12 @@ pub(super) async fn counts(
     }
     let question = InfoQuery::get("newsletter", channel.clone(), Some(NodeContent::Nodes(vec![node.build()])));
     let answer = client.send_iq(question).await?;
-    let updates = answer.get().get_optional_child("message_updates");
+    Ok(counted(answer.get()))
+}
+
+/// What WhatsApp answers about the posts of a channel. A count it leaves out stays unknown.
+fn counted(answer: &NodeRef<'_>) -> Vec<ChannelMessage> {
+    let updates = answer.get_optional_child("message_updates");
     let messages = updates.and_then(|u| u.get_optional_child("messages")).and_then(|m| m.children());
     let number = |node: &NodeRef<'_>, name: &str| node.get_attr(name).and_then(|v| v.as_str().parse::<u64>().ok());
     let one = |m: &NodeRef<'_>| {
@@ -152,5 +157,31 @@ pub(super) async fn counts(
             reactions: reactions.iter().filter_map(reaction).collect(),
         })
     };
-    Ok(messages.unwrap_or_default().iter().filter_map(one).collect())
+    messages.unwrap_or_default().iter().filter_map(one).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_count_that_whatsapp_leaves_out_stays_unknown() {
+        let with = |name: &'static str, count: &'static str| NodeBuilder::new(name).attr("count", count).build();
+        let love = NodeBuilder::new("reaction").attr("code", "❤️").attr("count", "4").build();
+        let first = NodeBuilder::new("message").attr("server_id", "101").attr("t", "1700000000").children([
+            with("views_count", "250"),
+            with("forwards_count", "3"),
+            NodeBuilder::new("reactions").children([love]).build(),
+        ]);
+        let second = NodeBuilder::new("message").attr("server_id", "102");
+        let nobody = NodeBuilder::new("message").attr("t", "1700000000");
+        let list = NodeBuilder::new("messages").children([first.build(), second.build(), nobody.build()]).build();
+        let answer = NodeBuilder::new("iq").children([NodeBuilder::new("message_updates").children([list]).build()]);
+        let posts = counted(&answer.build().as_node_ref());
+        assert_eq!(
+            posts.iter().map(|p| (p.server_id, p.views, p.forwards)).collect::<Vec<_>>(),
+            [(101, Some(250), Some(3)), (102, None, None)]
+        );
+        assert_eq!((posts[0].reactions[0].name.as_str(), posts[0].reactions[0].count), ("❤️", 4));
+    }
 }

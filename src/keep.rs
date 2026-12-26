@@ -338,6 +338,8 @@ impl Core {
                 let gone = |sql: &str| c.execute(sql, params_from_iter(&who));
                 let reactions = gone("DELETE FROM reactions WHERE device_id = ?1 AND sender IN (?2, ?3, ?4)")?;
                 let votes = gone("DELETE FROM votes WHERE device_id = ?1 AND voter IN (?2, ?3, ?4)")?;
+                gone("DELETE FROM receipts WHERE person IN (?2, ?3, ?4)
+                    AND message IN (SELECT seq FROM messages WHERE device_id = ?1)")?;
                 let calls = gone("DELETE FROM calls WHERE device_id = ?1 AND (caller IN (?2, ?3, ?4) OR creator IN (?2, ?3, ?4))")?;
                 gone("DELETE FROM chats WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM people_more WHERE device_id = ?1 AND id IN (?2, ?3, ?4)")?;

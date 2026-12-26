@@ -121,6 +121,8 @@ impl Core {
                 };
                 self.carry(there, device, &told, attempts).await.map(drop)
             }
+            // Written before this number was linked, or an edit that nobody here can open.
+            "message.edited" if payload["known"] == false || payload["body"].is_null() => Ok(()),
             "message.edited" => {
                 let words = format!("**Edited:** {}", words::to_markdown(text("body")));
                 self.remark(there, device, chat, text("original_message_id"), words, payload, false).await
@@ -181,7 +183,7 @@ impl Core {
                 }
             }
             "message.ack" => {
-                let status = if text("receipt_type") == "read" { "read" } else { "delivered" };
+                let status = if matches!(text("receipt_type"), "read" | "played") { "read" } else { "delivered" };
                 for id in payload["ids"].as_array().into_iter().flatten().filter_map(Value::as_str) {
                     if let Some((message, conversation)) = self.there(device, id).await? {
                         self.show_progress(there, conversation, message, status, None).await?;

@@ -94,8 +94,12 @@ pub enum LinkEvent {
         from: String,
         /// WhatsApp's hidden id of the same person.
         lid: Option<String>,
-        read: bool,
+        mark: Mark,
         at: i64,
+    },
+    /// The messages of a chat were read or played on another device of this number.
+    ReadElsewhere {
+        chat: String,
     },
     /// WhatsApp limits this number. `until` is unix seconds when WhatsApp says so. `None` in `reason` lifts it.
     Restricted {
@@ -115,7 +119,7 @@ pub enum LinkEvent {
         lid: Option<String>,
         state: &'static str,
     },
-    /// `event` is `group.participants`, `group.info` or `group.joined`, `data` what changed.
+    /// `event` is `group.participants`, `group.info`, `group.joined` or `community.groups`, `data` what changed.
     Group {
         event: &'static str,
         data: Value,
@@ -146,6 +150,15 @@ pub enum LinkEvent {
         event: &'static str,
         data: Value,
     },
+}
+
+/// How far a message got with one person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Mark {
+    Delivered,
+    Read,
+    /// A voice note or a video that was played.
+    Played,
 }
 
 #[derive(Debug, Clone)]
@@ -239,6 +252,12 @@ pub enum Change {
         target: String,
         content: Box<Content>,
     },
+    /// An edit encrypted with the secret that came with the message.
+    SealedEdit {
+        target: String,
+        sealed: Vec<u8>,
+        nonce: Vec<u8>,
+    },
     /// `by_admin` when WhatsApp says that an admin of the group did it.
     Revoke {
         target: String,
@@ -324,7 +343,7 @@ pub struct Outgoing {
     pub raw: Option<Vec<u8>>,
 }
 
-/// A vote and what is needed to open it.
+/// A vote or an edit, and what is needed to open it.
 #[derive(Debug, Clone)]
 pub struct Sealed {
     pub message: String,
@@ -406,6 +425,8 @@ pub trait Link: Send + Sync {
     async fn download(&self, raw: &[u8], to: PathBuf) -> Result<(), ApiError>;
     /// The chosen options of a vote, or `going`, `not_going` or `maybe` for an event.
     async fn unseal(&self, vote: Sealed) -> Option<Vec<String>>;
+    /// What a message says after an edit that came encrypted.
+    async fn unseal_edit(&self, edit: Sealed) -> Option<Content>;
     /// One question to WhatsApp, such as creating a group. The answer has the shape the action promises.
     async fn act(&self, action: Action) -> Result<Value, ApiError>;
     async fn dial(&self, to: &str, wires: Wires) -> Result<Arc<dyn Talk>, ApiError>;

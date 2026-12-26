@@ -52,9 +52,9 @@ pub struct Media {
     /// Found from the file itself when left out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mime: Option<String>,
-    /// What the gateway found out about the file. Anything given here is ignored.
+    /// What the gateway found out about the file.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    #[schemars(skip)]
+    #[schemars(skip_deserializing)]
     pub facts: Option<Facts>,
     /// Where the bytes are, filled in before the engine sees it.
     #[serde(skip)]
@@ -113,6 +113,9 @@ pub struct Origin {
     pub quoted_body: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replied_to_sender: Option<String>,
+    /// The number of a post in a channel. Its file, its counts and the posts before it are asked for with it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server_id: Option<u64>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
@@ -310,7 +313,8 @@ pub struct Channel {
     pub id: String,
     pub name: String,
     pub description: Option<String>,
-    pub followers: u64,
+    /// Empty when WhatsApp does not say.
+    pub followers: Option<u64>,
     pub verified: bool,
     /// `active`, `suspended` or `geosuspended`.
     pub state: String,

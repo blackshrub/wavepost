@@ -270,7 +270,8 @@ async fn note(cx: &Context, sent: &Sent, m: &Message, change: Change) -> Result<
 
 async fn react(cx: &Context, id: String, emoji: String) -> Result<Sent, ApiError> {
     let (key, m) = target(cx, &id).await?;
-    let sent = cx.core.act(&cx.device, React { key, emoji: emoji.clone() }).await?;
+    let server_id = m.origin.as_ref().and_then(|o| o.server_id);
+    let sent = cx.core.act(&cx.device, React { key, emoji: emoji.clone(), server_id }).await?;
     note(cx, &sent, &m, Change::Reaction { target: id, emoji }).await?;
     Ok(sent)
 }
@@ -709,17 +710,26 @@ fn messages() -> Vec<Op> {
             |cx, i: OneMessage| async move { cx.core.story(&cx.device, &i.id).await },
         ),
         op(
+            "messages.receipts",
+            Get,
+            "/devices/{device}/messages/{id}/receipts",
+            Read,
+            "List who got, read and played a sent message, with the times. For a status these are its viewers.",
+            |cx, i: OneMessage| async move { cx.core.readers(&cx.device, &i.id).await },
+        ),
+        op(
             "messages.edit",
             Put,
             "/devices/{device}/messages/{id}",
             Send,
-            "Change the text of a sent message. WhatsApp allows this for 15 minutes.",
+            "Change the text of a sent message. WhatsApp allows this for 15 minutes, and for 30 days in a channel.",
             |cx, i: EditMessage| async move {
                 let (key, m) = target(&cx, &i.id).await?;
                 if !key.from_me {
                     let text = "Only messages sent by this number can be edited.";
                     return Err(ApiError::new(403, "NOT_YOUR_MESSAGE", text));
                 }
+                cx.core.may_still_edit(&m).await?;
                 let caption = m.content.as_ref().and_then(Content::file).is_some();
                 let raw = if caption { cx.core.raw_message(&cx.device, &i.id)? } else { None };
                 let sent = cx.core.act(&cx.device, Edit { key, text: i.text.clone(), raw }).await?;

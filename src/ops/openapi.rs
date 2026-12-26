@@ -1,5 +1,7 @@
 //! The OpenAPI 3.1 description of every operation.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use schemars::generate::SchemaSettings;
 use serde_json::{Map, Value, json};
 
@@ -9,9 +11,53 @@ fn path_fields(path: &str) -> Vec<&str> {
     path.split('{').skip(1).filter_map(|part| part.split('}').next()).collect()
 }
 
+/// Where the schemas of answers stand until they get their place among those of requests.
+const ANSWERS: &str = "#/components/answers/";
+
+/// Changes every reference in a schema.
+fn follow(schema: &mut Value, to: &impl Fn(&str) -> Option<String>) {
+    match schema {
+        Value::Object(fields) => {
+            if let Some(Value::String(link)) = fields.get_mut("$ref")
+                && let Some(new) = to(link)
+            {
+                *link = new;
+            }
+            fields.values_mut().for_each(|v| follow(v, to));
+        }
+        Value::Array(list) => list.iter_mut().for_each(|v| follow(v, to)),
+        _ => {}
+    }
+}
+
+/// The same type can promise more in an answer than it asks for in a request: what has a default may be left out
+/// there and always comes back. Only such types get a second name.
+fn places(requests: &Map<String, Value>, answers: &Map<String, Value>) -> BTreeMap<String, String> {
+    let mut apart: BTreeSet<&str> = BTreeSet::new();
+    loop {
+        let before = apart.len();
+        for (name, answer) in answers {
+            let mut same = answer.clone();
+            follow(&mut same, &|link| {
+                let name = link.strip_prefix(ANSWERS)?;
+                Some(if apart.contains(name) { link.into() } else { format!("#/components/schemas/{name}") })
+            });
+            if requests.get(name).is_some_and(|request| *request != same) {
+                apart.insert(name);
+            }
+        }
+        if apart.len() == before {
+            break;
+        }
+    }
+    let place = |name: &String| if apart.contains(name.as_str()) { format!("{name}Answer") } else { name.clone() };
+    answers.keys().map(|name| (name.clone(), place(name))).collect()
+}
+
 pub fn document(registry: &Registry, base: &str) -> Value {
-    let mut generator =
-        SchemaSettings::draft2020_12().with(|s| s.definitions_path = "/components/schemas".into()).into_generator();
+    let named = |path: &str| SchemaSettings::draft2020_12().with(|s| s.definitions_path = path.to_owned().into());
+    let mut generator = named("/components/schemas").into_generator();
+    let mut answers = named("/components/answers").for_serialize().into_generator();
     let mut paths: Map<String, Value> = Map::new();
     let mut areas: Vec<&str> = Vec::new();
     for op in registry.ops() {
@@ -68,7 +114,7 @@ pub fn document(registry: &Registry, base: &str) -> Value {
         let good = if op.is_file {
             json!({ "*/*": { "schema": { "type": "string", "format": "binary" } } })
         } else {
-            json!({ "application/json": { "schema": (op.output)(&mut generator).to_value() } })
+            json!({ "application/json": { "schema": (op.output)(&mut answers).to_value() } })
         };
         operation["responses"] = json!({
             op.status.to_string(): {
@@ -80,6 +126,19 @@ pub fn document(registry: &Registry, base: &str) -> Value {
         let path = paths.entry(format!("/v1{}", op.path)).or_insert_with(|| json!({}));
         path[op.verb.name()] = operation;
     }
+    let mut schemas = generator.take_definitions(true);
+    let found = answers.take_definitions(true);
+    let places = places(&schemas, &found);
+    let to = |link: &str| {
+        let name = link.strip_prefix(ANSWERS)?;
+        Some(format!("#/components/schemas/{}", places.get(name).map_or(name, String::as_str)))
+    };
+    for (name, mut schema) in found {
+        follow(&mut schema, &to);
+        schemas.insert(places.get(&name).cloned().unwrap_or(name), schema);
+    }
+    let mut paths = Value::Object(paths);
+    follow(&mut paths, &to);
     json!({
         "openapi": "3.1.0",
         "info": {
@@ -87,12 +146,13 @@ pub fn document(registry: &Registry, base: &str) -> Value {
             "version": env!("CARGO_PKG_VERSION"),
             "description": "WhatsApp gateway. Every operation here is also an MCP tool with the same name.",
         },
-        "servers": [{ "url": format!("{base}/") }],
+        // Clients put the paths, which begin with a slash, right behind this.
+        "servers": [{ "url": if base.is_empty() { "/" } else { base } }],
         "security": [{ "key": [] }, { "login": [] }],
         "tags": areas.iter().map(|a| json!({ "name": a })).collect::<Vec<_>>(),
         "paths": paths,
         "components": {
-            "schemas": generator.take_definitions(true),
+            "schemas": schemas,
             "securitySchemes": {
                 "key": { "type": "http", "scheme": "bearer" },
                 "login": { "type": "http", "scheme": "basic" },

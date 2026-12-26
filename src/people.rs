@@ -273,7 +273,14 @@ impl Core {
         if let Echo::Label(event, data) = echo {
             return self.device_event(device, event, data).await;
         }
-        if let Echo::Chat(chat, change) = &echo {
+        // Reading a chat that has nothing unread changes nothing. The phone tells of it twice.
+        let silent = match &echo {
+            Echo::Chat(chat, ChatChange::Read(true)) => self.unread(device, chat)? == 0,
+            _ => false,
+        };
+        if let Echo::Chat(chat, change) = &echo
+            && !silent
+        {
             let (name, value) = match change {
                 ChatChange::Archived(on) => ("archived", json!(on)),
                 ChatChange::Pinned(on) => ("pinned", json!(on)),
@@ -294,6 +301,13 @@ impl Core {
                 Echo::Label(..) => Ok(()),
             })
             .await
+    }
+
+    fn unread(&self, device: &str, chat: &str) -> Result<i64> {
+        let sql = "SELECT unread FROM chats WHERE device_id = ?1 AND chat = ?2";
+        let found =
+            self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device, chat], |r| r.get(0)).optional())?;
+        Ok(found.unwrap_or(0))
     }
 
     pub(crate) async fn learn_people(&self, device: &str, people: Vec<Known>) -> Result<()> {
@@ -410,8 +424,8 @@ impl Core {
     /// The people who can see a status when nobody is named: everyone in the address book.
     pub(crate) async fn audience(&self, device: &str) -> Result<Vec<Address>, ApiError> {
         let device = device.to_owned();
-        let sql =
-            "SELECT id FROM people WHERE device_id = ?1 AND saved_name IS NOT NULL AND id LIKE '%@s.whatsapp.net'";
+        let sql = "SELECT id FROM people WHERE device_id = ?1 AND saved_name IS NOT NULL
+                AND (id LIKE '%@s.whatsapp.net' OR id LIKE '%@lid')";
         let read =
             move |c: &Connection| c.prepare_cached(sql)?.query_map([device], |r| r.get(0).map(Address))?.collect();
         Ok(self.store.read(read).await?)

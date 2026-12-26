@@ -1,8 +1,9 @@
 //! A gateway without WhatsApp behind it, reached over HTTP.
 
-use std::collections::BTreeSet;
-use std::sync::Arc;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{Arc, LazyLock, Mutex};
 
+use jsonschema::Validator;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 use wigwag::core::{Core, Settings};
@@ -103,7 +104,31 @@ impl Api {
         let body = if bare { Value::Null } else { Value::Object(body) };
         let (status, answer) = self.ask("owner", &op.verb.name().to_uppercase(), &path, body).await;
         assert_eq!(status, op.status, "{name}: {answer}");
+        if !op.is_file {
+            fits_its_description(name, &answer);
+        }
         self.called.insert(name.into());
         answer
     }
+}
+
+/// Every answer in these tests is compared with what the published description promises for it.
+pub fn fits_its_description(name: &str, answer: &Value) {
+    static DESCRIPTION: LazyLock<Value> = LazyLock::new(|| wigwag::ops::openapi::document(&wigwag::ops::all(), ""));
+    static READY: LazyLock<Mutex<HashMap<String, Arc<Validator>>>> = LazyLock::new(Mutex::default);
+    let ready = READY.lock().unwrap().get(name).cloned();
+    let promised = ready.unwrap_or_else(|| {
+        let registry = wigwag::ops::all();
+        let op = registry.find(name).unwrap();
+        let described = &DESCRIPTION["paths"][format!("/v1{}", op.path)][op.verb.name()]["responses"];
+        let mut schema = described[op.status.to_string()]["content"]["application/json"]["schema"].clone();
+        if schema.is_object() {
+            schema["components"] = DESCRIPTION["components"].clone();
+        }
+        let made = Arc::new(jsonschema::draft202012::new(&schema).unwrap_or_else(|e| panic!("{name}: {e}")));
+        READY.lock().unwrap().insert(name.into(), made.clone());
+        made
+    });
+    let wrong: Vec<String> = promised.iter_errors(answer).map(|e| format!("{}: {e}", e.instance_path())).collect();
+    assert!(wrong.is_empty(), "{name} answers what its description does not promise: {wrong:#?}\n{answer}");
 }

@@ -615,7 +615,8 @@ impl Core {
         }
         if let Some(emoji) = &wish.react {
             let key = Key { chat: m.chat.clone(), id: m.id.clone(), sender: Some(m.sender.clone()), from_me: false };
-            self.act(device, React { key, emoji: emoji.clone() }).await?;
+            let server_id = m.origin.as_ref().and_then(|o| o.server_id);
+            self.act(device, React { key, emoji: emoji.clone(), server_id }).await?;
         }
         if let Some(label) = &wish.label {
             self.act(device, LabelAdd { label: label.clone(), chat: Address(m.chat.clone()) }).await?;

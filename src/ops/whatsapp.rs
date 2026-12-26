@@ -219,6 +219,10 @@ actions! {
         "communities.participants" Get "/communities/{community}/participants" Read CommunityParticipants {
             community: Address,
         } -> Vec<Participant>;
+        /// Add people to a community. They land in its announcement group.
+        "communities.add" Post "/communities/{community}/participants" Manage CommunityAdd {
+            community: Address, participants: Vec<Address>,
+        } -> Vec<Change>;
         /// Remove people from a community and all its groups.
         "communities.remove" Post "/communities/{community}/participants/remove" Manage CommunityRemove {
             community: Address, participants: Vec<Address>,
@@ -491,7 +495,11 @@ actions! {
         /// Delete a message on the devices of this number only.
         DeleteForMe { key: Key, sent_at: i64, keep_media: bool } -> Done;
         /// React to a message. An empty emoji takes the reaction back.
-        React { key: Key, emoji: String } -> Sent;
+        React {
+            key: Key, emoji: String,
+            /// The number of a post in a channel, when it is known.
+            #[serde(default)] server_id: Option<u64>,
+        } -> Sent;
         /// Vote in a poll. The options replace an earlier vote, and none takes it back.
         Vote { question: Question, options: Vec<String> } -> Sent;
         /// Answer an invitation to an event.

@@ -13,7 +13,7 @@ use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::sync::broadcast;
 use tokio::task::JoinSet;
-use tokio::time::{Instant, timeout_at};
+use tokio::time::{Instant, timeout, timeout_at};
 
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, Line, STATUS, Settings, now, recipient};
@@ -23,7 +23,7 @@ use crate::health::Counts;
 use crate::inbox::{self, Reaction};
 use crate::limits::{self, Bound, WAITS};
 use crate::ops::types::{Address, Media, Origin};
-use crate::ops::whatsapp::ChannelRaw;
+use crate::ops::whatsapp::{ChannelRaw, CommunityGroups, GroupGet};
 use crate::{convert, people, preview, rules, webhook};
 
 pub const FAILED: i64 = -1;
@@ -292,6 +292,27 @@ impl Core {
         self.send_by(None, new).await
     }
 
+    /// Nobody can read what goes to the address of a community itself, and WhatsApp does not say so. Asked only
+    /// before the first message to a group that never wrote here.
+    async fn no_community(&self, device: &str, chat: &str) -> Result<(), ApiError> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE device_id = ?1 AND chat = ?2)";
+        if self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device, chat], |r| r.get(0)))? {
+            return Ok(());
+        }
+        let group = Address(chat.to_owned());
+        let asked = timeout(Duration::from_secs(5), self.act(device, GroupGet { group: group.clone() })).await;
+        // Without an answer the message goes its usual way.
+        if !matches!(&asked, Ok(Ok(found)) if found.is_community) {
+            return Ok(());
+        }
+        let inside = self.act(device, CommunityGroups { community: group }).await.unwrap_or_default();
+        let mut text = "This is the address of a community, which has no chat of its own.".to_owned();
+        if let Some(place) = inside.iter().find(|g| g.is_announcement_group) {
+            text += &format!(" Its announcement group is {}.", place.id);
+        }
+        Err(ApiError::new(422, "COMMUNITY_ADDRESS", text))
+    }
+
     /// The same for a caller, within the limits of its key.
     pub async fn send_by(&self, by: Option<Arc<Bound>>, mut new: NewMessage) -> Result<Message, ApiError> {
         let line = self.line(&new.device)?;
@@ -331,6 +352,9 @@ impl Core {
                 let text = "Nobody would see this status: the address book is empty. Name people in \"audience\".";
                 return Err(ApiError::new(422, "NO_AUDIENCE", text));
             }
+        }
+        if group {
+            self.no_community(&new.device, &chat).await?;
         }
         convert::prepare(&self.media, &mut new.content).await?;
         preview::fill(&self.media, &mut new.content).await?;

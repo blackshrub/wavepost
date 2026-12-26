@@ -31,6 +31,8 @@ END;
 
 /// Rows looked through for the deliveries of one message. A receiver that is far behind has its own list.
 const LOOK_BACK: i64 = 20_000;
+/// How long WhatsApp shows people the new text of a message.
+const EDIT_SECONDS: i64 = 15 * 60;
 /// Events put into the queue of a webhook in one transaction.
 const AT_ONCE: i64 = 500;
 
@@ -85,6 +87,21 @@ impl Core {
         }));
         let next = self.advice(device, &message);
         Ok(Story { message, steps, webhooks, next })
+    }
+
+    /// WhatsApp takes an edit that comes too late and shows nobody the new text, so it is refused here.
+    pub(crate) async fn may_still_edit(&self, m: &Message) -> Result<(), ApiError> {
+        if m.chat.ends_with("@newsletter") {
+            return Ok(());
+        }
+        let (seq, sql) = (m.seq, "SELECT min(at_ms) / 1000 FROM steps WHERE message = ?1 AND state = ?2");
+        let sent: Option<i64> =
+            self.store.read(move |c| c.prepare_cached(sql)?.query_row([seq, ACCEPTED], |r| r.get(0))).await?;
+        if now() - sent.unwrap_or(m.created_at) <= EDIT_SECONDS {
+            return Ok(());
+        }
+        let text = "WhatsApp allows a new text for 15 minutes after sending. Send a new message instead.";
+        Err(ApiError::new(409, "TOO_LATE_TO_EDIT", text))
     }
 
     fn advice(&self, device: &str, m: &Message) -> String {

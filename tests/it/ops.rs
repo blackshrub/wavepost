@@ -35,6 +35,7 @@ async fn every_operation_answers() {
     assert_eq!(api.call("messages.list", json!({ "chat": friend, "limit": 10 })).await["messages"][0]["id"], id);
     assert_eq!(api.call("messages.get", json!({ "id": id })).await["text"], "Hello");
     assert_eq!(api.call("messages.story", json!({ "id": id })).await["steps"][0]["state"], "queued");
+    assert!(api.call("messages.receipts", json!({ "id": id })).await["people"].is_array());
     api.call("messages.edit", json!({ "id": id, "text": "Hello there" })).await;
     assert_eq!(api.call("messages.get", json!({ "id": id })).await["text"], "Hello there");
     api.call("messages.react", json!({ "id": id, "emoji": "👍" })).await;
@@ -157,6 +158,8 @@ async fn every_operation_answers() {
         api.call("communities.link", json!({ "community": community, "groups": [group, "120363099999@g.us"] })).await;
     assert_eq!((&linked["groups"][0], &linked["failed"][0]), (&group, &json!("120363099999@g.us")));
     assert_eq!(api.call("communities.groups", json!({ "community": community })).await[0]["id"], group);
+    let added = api.call("communities.add", json!({ "community": community, "participants": [friend] })).await;
+    assert_eq!(added[0]["ok"], true, "{added}");
     api.call("communities.participants", json!({ "community": community })).await;
     api.call("communities.join_group", json!({ "community": community, "group": group })).await;
     api.call("communities.remove", json!({ "community": community, "participants": [friend] })).await;
@@ -358,6 +361,24 @@ async fn the_description_and_the_tools_list_every_operation() {
     assert_eq!(refused["result"]["isError"], true);
 }
 
+/// openapi.json there is the schema of the OpenAPI Initiative for version 3.1, of 2022-10-07.
+#[test]
+fn the_description_is_valid_openapi() {
+    let rules: Value = serde_json::from_str(include_str!("openapi.json")).unwrap();
+    let document = wigwag::ops::openapi::document(&wigwag::ops::all(), "");
+    let rules = jsonschema::draft202012::new(&rules).unwrap();
+    let wrong: Vec<String> = rules.iter_errors(&document).map(|e| format!("{}: {e}", e.instance_path())).collect();
+    assert!(wrong.is_empty(), "{:#?}", &wrong[..wrong.len().min(20)]);
+    // Every schema in it follows the rules for schemas too, and no two operations share a name.
+    for (name, schema) in document["components"]["schemas"].as_object().unwrap() {
+        assert!(jsonschema::draft202012::meta::is_valid(schema), "{name}");
+    }
+    let mut names = std::collections::BTreeSet::new();
+    for op in document["paths"].as_object().unwrap().values().flat_map(|p| p.as_object().unwrap().values()) {
+        assert!(names.insert(op["operationId"].as_str().unwrap()), "{}", op["operationId"]);
+    }
+}
+
 #[tokio::test]
 async fn mcp_follows_the_current_version() {
     let api = Api::start().await;
@@ -400,7 +421,7 @@ async fn a_path_goes_in_front_of_every_address() {
     assert_eq!(ask(&api, "/health").await.0, 200, "a container looks here");
     api.base += "/whatsapp";
     assert_eq!(ask(&api, "/v1/devices").await.0, 200);
-    assert_eq!(ask(&api, "/v1/openapi.json").await.1["servers"][0]["url"], "/whatsapp/");
+    assert_eq!(ask(&api, "/v1/openapi.json").await.1["servers"][0]["url"], "/whatsapp");
     assert_eq!(ask(&api, "/devices").await.0, 200, "the paths of GOWA too");
     api.call("devices.create", json!({ "id": "shop" })).await;
     let scan = api.call("devices.qr", json!({})).await;

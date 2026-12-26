@@ -167,6 +167,7 @@ pub const EVENTS: &[&str] = &[
     "contact.blocked",
     "contact.favorites",
     "contact.number_changed",
+    "community.groups",
     "contact.opted_in",
     "contact.opted_out",
     "contact.phone_note",

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde_json::{Value, json};
 use wigwag::content::{Button, ContactCard, Content};
-use wigwag::engine::{Change, Inbound, LinkEvent};
+use wigwag::engine::{Change, Inbound, LinkEvent, Mark};
 use wigwag::ops::types::{Address, AlbumSize, Facts, Media, Origin};
 
 use crate::common::Api;
@@ -136,6 +136,7 @@ fn from_an_ad() -> Origin {
         album: Some(AlbumSize { expected_image_count: 2, expected_video_count: 1 }),
         quoted_body: text("Before"),
         replied_to_sender: text(FRIEND_JID),
+        server_id: None,
     }
 }
 
@@ -170,7 +171,7 @@ async fn webhooks_carry_the_fields_gowa_documents() {
     let lid = || text("77@lid");
     let ids = vec![sent["id"].as_str().unwrap().to_owned()];
     for event in [
-        LinkEvent::Receipt { ids, chat: who(), from: who(), lid: lid(), read: true, at: 1_700_000_000 },
+        LinkEvent::Receipt { ids, chat: who(), from: who(), lid: lid(), mark: Mark::Read, at: 1_700_000_000 },
         LinkEvent::Typing { chat: who(), who: who(), lid: lid(), state: "composing" },
         LinkEvent::Presence { who: who(), online: false, last_seen: Some(1_700_000_000) },
         LinkEvent::Group {

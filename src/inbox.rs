@@ -11,7 +11,7 @@ use serde_json::{Map, Value, json};
 
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, STATUS, now};
-use crate::engine::{Change, Inbound, Sealed};
+use crate::engine::{Change, Inbound, Link, Sealed};
 use crate::gowa;
 use crate::guard;
 use crate::health::Counts;
@@ -230,8 +230,18 @@ fn changed(
             tell("message.reaction", target, json!({ "reaction": emoji, "reacted_message_id": target }))
         }
         Change::Edit { target, content } => {
-            if !wrote(&author(target)?) {
+            let known = author(target)?;
+            let mut more = json!({ "original_message_id": target, "body": content.text(), "content": light(content) });
+            if known.is_none() {
+                // Written before this number was linked, or not kept. Whoever knows the message still hears of it.
+                more["known"] = false.into();
+                return Ok(tell("message.edited", target, more));
+            }
+            if !wrote(&known) {
                 return Ok(None);
+            }
+            if matches!(**content, Content::Unreadable { .. }) {
+                return Ok(tell("message.edited", target, more));
             }
             let sql = "SELECT content FROM messages WHERE device_id = ?1 AND id = ?2 AND chat = ?3";
             let old: Option<String> = c.prepare_cached(sql)?.query_row([device, target, &m.chat], |r| r.get(0))?;
@@ -243,7 +253,7 @@ fn changed(
                 "UPDATE messages SET body = ?4, content = ?5, edited_at = ?6 WHERE device_id = ?1 AND id = ?2 AND chat = ?3",
             )?
             .execute(params![device, target, m.chat, after.text(), text_of(&after), m.at])?;
-            let more = json!({ "original_message_id": target, "body": after.text(), "content": light(&after) });
+            (more["body"], more["content"]) = (json!(after.text()), json!(light(&after)));
             tell("message.edited", target, more)
         }
         Change::Revoke { target, by_admin } => {
@@ -260,6 +270,8 @@ fn changed(
             let more = json!({ "revoked_message_id": target, "revoked_from_me": from_me, "revoked_chat": m.chat });
             tell("message.revoked", target, more)
         }
+        // Opened before it comes here.
+        Change::SealedEdit { .. } => None,
         // Told already. Whoever asks for the file from now on gets the better one.
         Change::Finer { target, content } => {
             if !wrote(&author(target)?) {
@@ -422,12 +434,14 @@ fn only_noted(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<()>
 }
 
 impl Core {
-    /// Opens a vote with the secret that came with its poll. Nothing when the poll is not known here.
-    async fn opened(&self, device: &str, m: &Inbound) -> Result<Option<Vec<String>>> {
+    /// A vote or an edit together with what opens it. Nothing when the message it is about is not known here.
+    async fn sealed(&self, device: &str, m: &Inbound) -> Result<Option<(Sealed, Arc<dyn Link>)>> {
         let (target, sealed, nonce) = match &m.change {
-            Some(Change::Vote { target, sealed, nonce } | Change::Answer { target, sealed, nonce }) => {
-                (target.clone(), sealed.clone(), nonce.clone())
-            }
+            Some(
+                Change::Vote { target, sealed, nonce }
+                | Change::Answer { target, sealed, nonce }
+                | Change::SealedEdit { target, sealed, nonce },
+            ) => (target.clone(), sealed.clone(), nonce.clone()),
             _ => return Ok(None),
         };
         type Found = (Option<String>, bool, Option<String>, Option<String>, Option<Vec<u8>>);
@@ -455,15 +469,31 @@ impl Core {
             sealed,
             nonce,
         };
-        let link = self.line(device).ok();
-        let link = match &link {
-            Some(line) => line.link.lock().await.clone(),
-            None => None,
+        let Ok(line) = self.line(device) else { return Ok(None) };
+        let link = line.link.lock().await.clone();
+        Ok(link.map(|link| (question, link)))
+    }
+
+    /// The same messages, with every encrypted edit turned into a plain one.
+    async fn with_open_edits(&self, device: &str, batch: Arc<Vec<Inbound>>) -> Result<Arc<Vec<Inbound>>> {
+        let target = |m: &Inbound| match &m.change {
+            Some(Change::SealedEdit { target, .. }) => Some(target.clone()),
+            _ => None,
         };
-        Ok(match link {
-            Some(link) => link.unseal(question).await,
-            None => None,
-        })
+        if !batch.iter().any(|m| target(m).is_some()) {
+            return Ok(batch);
+        }
+        let mut open = Vec::clone(&batch);
+        for m in &mut open {
+            let Some(target) = target(m) else { continue };
+            let content = match self.sealed(device, m).await? {
+                Some((edit, link)) => link.unseal_edit(edit).await,
+                None => None,
+            };
+            let content = Box::new(content.unwrap_or_else(|| Content::Unreadable { reason: "edit".into() }));
+            m.change = Some(Change::Edit { target, content });
+        }
+        Ok(Arc::new(open))
     }
 
     /// A message deleted for this number only. Its text and file are gone here too.
@@ -507,8 +537,13 @@ impl Core {
     /// Returns only after everything is on disk.
     pub(crate) async fn receive(&self, device: &str, batch: Arc<Vec<Inbound>>) -> Result<()> {
         let mut opened: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+        let batch = self.with_open_edits(device, batch).await?;
         for (index, m) in batch.iter().enumerate() {
-            if let Some(votes) = self.opened(device, m).await? {
+            let votes = match self.sealed(device, m).await? {
+                Some((vote, link)) => link.unseal(vote).await,
+                None => None,
+            };
+            if let Some(votes) = votes {
                 opened.insert(index, votes);
             } else if matches!(m.change, Some(Change::Vote { .. } | Change::Answer { .. })) {
                 tracing::info!(device, id = m.id, "a vote for a poll that is not known here");

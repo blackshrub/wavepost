@@ -403,9 +403,10 @@ pub(super) async fn compose(
                 let up = upload(client, uploaded, picture, MediaType::LinkThumbnail, open).await?;
                 body.thumbnail_direct_path = Some(up.direct_path);
                 body.thumbnail_sha256 = Some(up.file_sha256.to_vec());
-                body.thumbnail_enc_sha256 = Some(up.file_enc_sha256.to_vec());
-                body.media_key = Some(up.media_key.to_vec());
-                body.media_key_timestamp = Some(up.media_key_timestamp);
+                // A picture in a channel is not encrypted. An empty key in its place shows a blurred one.
+                let some = |bytes: &[u8]| Some(bytes.to_vec()).filter(|b| !b.is_empty());
+                (body.thumbnail_enc_sha256, body.media_key) = (some(&up.file_enc_sha256), some(&up.media_key));
+                body.media_key_timestamp = Some(up.media_key_timestamp).filter(|t| *t > 0);
                 (body.thumbnail_width, body.thumbnail_height) = (facts(picture).width, facts(picture).height);
             }
             body.context_info = with.context();
@@ -657,6 +658,7 @@ mod tests {
     use serde_json::Value;
     use whatsapp_rust::store::{SqliteDatabase, SqliteDatabaseConfig};
     use whatsapp_rust::wacore::event::encrypt_event_response_with_secret;
+    use whatsapp_rust::wacore::message_edit::{MessageEditContext, encrypt_message_edit};
     use whatsapp_rust::wacore::poll::encrypt_poll_vote_with_secret;
 
     use super::super::read;
@@ -838,6 +840,55 @@ mod tests {
         assert_eq!(read::unseal(&client, vote.clone()).await, Some(vec!["maybe".to_owned()]));
         vote.voter = "6289999999999@s.whatsapp.net".into();
         assert_eq!(read::unseal(&client, vote).await, None, "only the voter's own vote opens");
+    }
+
+    #[tokio::test]
+    async fn an_encrypted_edit_opens_with_the_secret_of_its_message() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = client(dir.path()).await;
+        let (writer, other) = ("6281200000001@s.whatsapp.net", "6289999999999@s.whatsapp.net");
+        let mut whole = wa::Message::default();
+        whole.conversation = Some("Two boxes".into());
+        let mut about = wa::MessageContextInfo::default();
+        about.message_secret = Some(vec![7; 32]);
+        whole.message_context_info = MessageField::some(about);
+
+        // The new text travels the way a phone wraps an edit.
+        let mut text = wa::Message::default();
+        text.conversation = Some("Three boxes".into());
+        let mut change = part::ProtocolMessage::default();
+        change.r#type = Some(part::protocol_message::Type::MESSAGE_EDIT);
+        change.edited_message = MessageField::some(text);
+        let mut inner = wa::Message::default();
+        inner.protocol_message = MessageField::some(change);
+        let ctx = MessageEditContext { original_msg_id: "A1", original_sender_jid: writer, editor_jid: writer };
+        let (sealed, nonce) = encrypt_message_edit(&inner, &[7; 32], &ctx).unwrap();
+
+        let mut key = wa::MessageKey::default();
+        key.id = Some("A1".into());
+        let mut envelope = part::SecretEncryptedMessage::default();
+        envelope.target_message_key = MessageField::some(key);
+        (envelope.enc_payload, envelope.enc_iv) = (Some(sealed), Some(nonce.to_vec()));
+        envelope.secret_enc_type = Some(part::secret_encrypted_message::SecretEncType::MESSAGE_EDIT);
+        let mut arrives = wa::Message::default();
+        arrives.secret_encrypted_message = MessageField::some(envelope);
+
+        let Some(Change::SealedEdit { target, sealed, nonce }) = read::change(&arrives) else { panic!("no edit") };
+        let mut edit = Sealed {
+            message: target,
+            author: Some(writer.into()),
+            voter: writer.into(),
+            secret: None,
+            raw: Some(whole.encode_to_vec()),
+            options: Vec::new(),
+            is_event: false,
+            sealed,
+            nonce,
+        };
+        let after = read::unseal_edit(&client, &edit).await.unwrap();
+        assert_eq!(after.text(), Some("Three boxes"));
+        edit.voter = other.into();
+        assert!(read::unseal_edit(&client, &edit).await.is_none(), "only its writer can edit a message");
     }
 
     #[tokio::test]

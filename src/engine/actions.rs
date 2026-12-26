@@ -294,7 +294,7 @@ async fn directory(client: &Client, a: ChannelDirectory) -> Answer {
             id: own(&c["id"])?,
             name: own(&meta["name"]["text"]).unwrap_or_default(),
             description: own(&meta["description"]["text"]),
-            followers: number(&meta["subscribers_count"]).unwrap_or(0),
+            followers: number(&meta["subscribers_count"]),
             verified: meta["verification"].as_str().is_some_and(|v| v.eq_ignore_ascii_case("verified")),
             state: "active".into(),
             picture_url: own(&meta["picture"]["direct_path"]).map(|p| format!("https://pps.whatsapp.net{p}")),
@@ -310,6 +310,16 @@ async fn directory(client: &Client, a: ChannelDirectory) -> Answer {
     answer(t::Directory { channels: channels.collect(), next })
 }
 
+/// The number of a post, which reactions need. Channels tell it only in their list, so it is looked for there.
+async fn number_of(client: &Client, channel: &Jid, id: &str) -> Result<u64, ApiError> {
+    let posts = client.newsletter().get_messages(channel.clone(), 100, None).await.map_err(failed)?;
+    let same = |p: &&NewsletterMessage| p.message_id.as_ref().is_some_and(|m| m == id);
+    posts.iter().find(same).map(|p| p.server_id).ok_or_else(|| {
+        let text = "WhatsApp does not list this post among the newest 100 of the channel.";
+        ApiError::new(404, "MESSAGE_NOT_FOUND", text)
+    })
+}
+
 fn channel(c: &NewsletterMetadata) -> t::Channel {
     let role = |r: &NewsletterRole| match r {
         NewsletterRole::Owner => "owner",
@@ -321,7 +331,8 @@ fn channel(c: &NewsletterMetadata) -> t::Channel {
         id: text(&c.jid),
         name: c.name.clone(),
         description: c.description.clone(),
-        followers: c.subscriber_count,
+        // The library makes 0 of an answer without a number, and a channel somebody can see has one follower at least.
+        followers: Some(c.subscriber_count).filter(|n| *n > 0),
         verified: matches!(c.verification, NewsletterVerification::Verified),
         state: match &c.state {
             NewsletterState::Active => "active".into(),
@@ -606,6 +617,7 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
                 owner: g.owner.as_ref().map(text),
                 created_at: g.creation,
                 participant_count: g.participant_count,
+                is_announcement_group: g.is_default_sub_group,
                 community: Some(a.community.0.clone()),
                 ..t::Group::default()
             };
@@ -630,6 +642,14 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
         A::CommunityParticipants(a) => Box::pin(async move {
             let list = communities.get_linked_groups_participants(jid(&a.community.0)?).await.map_err(failed)?;
             answer(list.iter().map(participant).collect::<Vec<_>>())
+        }),
+        A::CommunityAdd(a) => Box::pin(async move {
+            let people = jids(&a.participants)?;
+            let inside = communities.get_subgroups(&jid(&a.community.0)?).await.map_err(failed)?;
+            let place = inside.into_iter().find(|g| g.is_default_sub_group).ok_or_else(|| {
+                ApiError::new(404, "NO_ANNOUNCEMENT_GROUP", "WhatsApp lists no announcement group in this community.")
+            })?;
+            changes(groups.add_participants(place.id, &people).await.map_err(failed)?)
         }),
         A::CommunityRemove(a) => Box::pin(async move {
             let people = jids(&a.participants)?;
@@ -959,11 +979,20 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
                 body.conversation = Some(a.text);
                 body
             });
+            if target.chat.is_newsletter() {
+                channels.edit_message_raw(&target.chat, target.key.id.as_str(), body).await.map_err(failed)?;
+                return answer(t::Sent { id: target.key.id });
+            }
             sent(client.edit_message(EditRequest::new(target.get()?, body)).await.map_err(failed)?)
         }),
-        A::Revoke(a) => {
-            Box::pin(async move { sent(client.revoke_message(&Target::of(a.key)?.get()?).await.map_err(failed)?) })
-        }
+        A::Revoke(a) => Box::pin(async move {
+            let target = Target::of(a.key)?;
+            if target.chat.is_newsletter() {
+                channels.revoke_message_raw(&target.chat, target.key.id.as_str()).await.map_err(failed)?;
+                return answer(t::Sent { id: target.key.id });
+            }
+            sent(client.revoke_message(&target.get()?).await.map_err(failed)?)
+        }),
         A::DeleteForMe(a) => Box::pin(async move {
             let target = Target::of(a.key)?;
             chats
@@ -972,11 +1001,18 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
                 .map_err(failed)
                 .and_then(done)
         }),
-        A::React(a) => {
-            Box::pin(
-                async move { sent(client.send_reaction(&Target::of(a.key)?.get()?, &a.emoji).await.map_err(failed)?) },
-            )
-        }
+        A::React(a) => Box::pin(async move {
+            let target = Target::of(a.key)?;
+            if target.chat.is_newsletter() {
+                let number = match a.server_id {
+                    Some(number) => number,
+                    None => number_of(client, &target.chat, &target.key.id).await?,
+                };
+                let id = channels.send_reaction_raw(&target.chat, number, &a.emoji).await.map_err(failed)?;
+                return answer(t::Sent { id: text(id.as_str()) });
+            }
+            sent(client.send_reaction(&target.get()?, &a.emoji).await.map_err(failed)?)
+        }),
         A::Vote(a) => Box::pin(async move {
             let (key, secret, author) = opened(client, a.question)?;
             let result = client.polls().vote_raw(jid(&key.chat)?, &key.id, &author, &secret, &a.options).await;

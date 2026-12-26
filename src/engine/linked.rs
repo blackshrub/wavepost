@@ -30,13 +30,14 @@ use whatsapp_rust_tokio_transport::TokioWebSocketTransportFactory;
 use crate::content::Content;
 use crate::core::ApiError;
 use crate::guard;
+use crate::ops::types::Origin;
 use crate::ops::whatsapp::Action;
 
 use super::careful::Careful;
 use super::compose::{Uploaded, compose};
 use super::moved::{Adopted, Keys};
 use super::voice::{self, Offers};
-use super::{Change, Engine, Inbound, Link, LinkEvent, Outgoing, Proxy, Sealed, SendFailure, Sink, Talk, Wires};
+use super::{Change, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Proxy, Sealed, SendFailure, Sink, Talk, Wires};
 
 const WATCHED: [EventKind; 45] = [
     EventKind::NoteEditUpdate,
@@ -267,6 +268,14 @@ pub(super) fn hidden(source: &MessageSource) -> Option<String> {
     both.into_iter().flatten().map(|id| id.to_non_ad().to_string()).find(|id| id.ends_with("@lid"))
 }
 
+/// A post in a channel has a number besides its id, and channels name their posts by it.
+fn with_number(origin: Option<Origin>, number: Option<u64>) -> Option<Origin> {
+    match number {
+        Some(_) => Some(Origin { server_id: number, ..origin.unwrap_or_default() }),
+        None => origin,
+    }
+}
+
 fn inbound(m: &InboundMessage) -> Inbound {
     let source = &m.info.source;
     let (reply_to, mentions) = super::read::reply_to(&m.message);
@@ -286,7 +295,7 @@ fn inbound(m: &InboundMessage) -> Inbound {
         mentions,
         sender_lid: hidden(source),
         username: m.info.sender_username().map(str::to_owned),
-        origin: super::read::origin(&m.message),
+        origin: with_number(super::read::origin(&m.message), m.info.newsletter_server_id),
         raw: Some(m.message.encode_to_vec()),
         at: m.info.timestamp.as_secs(),
     }
@@ -357,12 +366,20 @@ fn translate(event: &Event, client: &Client) -> Option<LinkEvent> {
         Event::ServerAck(a) if a.class.as_deref() == Some("message") => {
             LinkEvent::Ack { id: a.id.clone(), refused: a.error.clone() }
         }
-        Event::Receipt(r) if matches!(r.r#type, ReceiptType::Delivered | ReceiptType::Read) => LinkEvent::Receipt {
+        Event::Receipt(r) if matches!(r.r#type, ReceiptType::ReadSelf | ReceiptType::PlayedSelf) => {
+            LinkEvent::ReadElsewhere { chat: person(&r.source.chat, None) }
+        }
+        Event::Receipt(r) => LinkEvent::Receipt {
+            mark: match r.r#type {
+                ReceiptType::Delivered => Mark::Delivered,
+                ReceiptType::Read => Mark::Read,
+                ReceiptType::Played => Mark::Played,
+                _ => return None,
+            },
             ids: r.message_ids.iter().map(ToString::to_string).collect(),
             chat: person(&r.source.chat, r.source.sender_alt.as_ref().filter(|_| !r.source.is_group)),
             from: person(&r.source.sender, r.source.sender_alt.as_ref()),
             lid: hidden(&r.source),
-            read: matches!(r.r#type, ReceiptType::Read),
             at: r.timestamp.as_secs(),
         },
         Event::ReachoutTimelockUpdate(u) => {
@@ -514,6 +531,10 @@ impl Link for Session {
         super::read::unseal(&self.client, vote).await
     }
 
+    async fn unseal_edit(&self, edit: Sealed) -> Option<Content> {
+        super::read::unseal_edit(&self.client, &edit).await
+    }
+
     async fn send(&self, message: &Outgoing) -> Result<(), SendFailure> {
         let permanent = |code, reason: String| SendFailure::Permanent { code, reason };
         let to: Jid = message.chat.parse().map_err(|_| permanent("INVALID_JID", "The address is not valid.".into()))?;
@@ -605,10 +626,10 @@ mod tests {
         let engine = Linked::open(&folder.path().join("keys.db")).await.unwrap().through(Some(&way)).unwrap();
         let asked = tokio::spawn(async move {
             let (mut stream, _) = listener.accept().await.unwrap();
-            let mut ask = vec![0; 2048];
-            let n = stream.read(&mut ask).await.unwrap();
+            let mut ask = Vec::new();
+            while !ask.ends_with(b"\r\n\r\n") && stream.read_buf(&mut ask).await.unwrap() > 0 {}
             stream.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").await.unwrap();
-            String::from_utf8_lossy(&ask[..n]).into_owned()
+            String::from_utf8_lossy(&ask).into_owned()
         });
         // The proxy says no, and there is no second, direct way.
         assert!(engine.renew().await.is_err());

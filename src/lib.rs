@@ -39,6 +39,7 @@ pub mod outbox;
 pub mod people;
 pub mod person;
 mod preview;
+mod receipts;
 pub mod rules;
 pub mod schedule;
 mod sealed;

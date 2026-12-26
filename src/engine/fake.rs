@@ -20,8 +20,8 @@ use crate::ops::whatsapp::Action;
 use super::moved::{Adopted, Keys};
 use super::world::World;
 use super::{
-    CallNews, Engine, Inbound, Link, LinkEvent, Outgoing, Passkey, Past, PastChat, Proxy, Reach, Sealed, SendFailure,
-    Sink, Talk, TalkNews, Wires,
+    CallNews, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Passkey, Past, PastChat, Proxy, Reach, Sealed,
+    SendFailure, Sink, Talk, TalkNews, Wires,
 };
 
 type Peers = Arc<Mutex<HashMap<String, async_channel::Sender<()>>>>;
@@ -69,6 +69,10 @@ pub struct Fake {
     pub world: Arc<Mutex<World>>,
     /// Everything "WhatsApp" accepted, in order.
     pub sent: Arc<Mutex<Vec<Outgoing>>>,
+    /// Everything a test asked "WhatsApp" to do, in order.
+    pub asked: Arc<Mutex<Vec<Action>>>,
+    /// Nobody gets or reads a message by themselves. The test says who does, with `tell`.
+    pub no_eyes: Arc<AtomicBool>,
     /// How long an upload takes, in milliseconds.
     pub upload_ms: Arc<AtomicU64>,
     sinks: Arc<Mutex<HashMap<String, Arc<dyn Sink>>>>,
@@ -162,6 +166,8 @@ struct FakeLink {
     sink: Arc<dyn Sink>,
     seen: Arc<Mutex<HashMap<String, u32>>>,
     sent: Arc<Mutex<Vec<Outgoing>>>,
+    asked: Arc<Mutex<Vec<Action>>>,
+    no_eyes: Arc<AtomicBool>,
     upload_ms: Arc<AtomicU64>,
     lose_answers: Arc<AtomicBool>,
     breaks: Arc<Mutex<HashSet<String>>>,
@@ -276,6 +282,8 @@ impl Engine for Fake {
             sink: sink.clone(),
             seen: self.seen.clone(),
             sent: self.sent.clone(),
+            asked: self.asked.clone(),
+            no_eyes: self.no_eyes.clone(),
             upload_ms: self.upload_ms.clone(),
             lose_answers: self.lose_answers.clone(),
             breaks: self.breaks.clone(),
@@ -382,6 +390,11 @@ impl Link for FakeLink {
         Some(vote.sealed.iter().filter_map(|i| vote.options.get(usize::from(*i))).cloned().collect())
     }
 
+    /// Nor is an edit: it is the new text.
+    async fn unseal_edit(&self, edit: Sealed) -> Option<Content> {
+        String::from_utf8(edit.sealed).ok().map(|text| Content::Text { text, link_preview: false })
+    }
+
     async fn send(&self, message: &Outgoing) -> Result<(), SendFailure> {
         self.may_break(&message.chat);
         // Only tests ask for these two lists, and in a playground they would grow for ever.
@@ -409,21 +422,22 @@ impl Link for FakeLink {
             self.sent.lock().push(message.clone());
         }
         self.sink.event(&self.device, LinkEvent::Ack { id: message.id.clone(), refused }).await;
-        if accepted && !(self.lively && habit == Habit::IsOff) {
+        let silent = self.no_eyes.load(Ordering::Relaxed) || self.lively && habit == Habit::IsOff;
+        if accepted && !silent {
             let (sink, device, id, chat) =
                 (self.sink.clone(), self.device.clone(), message.id.clone(), message.chat.clone());
             let steps = if self.lively && habit == Habit::LeavesUnread { 1 } else { 2 };
             let answer = (self.lively && habit == Habit::Answers).then(|| reply(message));
             let pauses = if self.lively { [700, 1100] } else { [20, 20] };
             tokio::spawn(async move {
-                for (read, pause) in [false, true].into_iter().zip(pauses).take(steps) {
+                for (mark, pause) in [Mark::Delivered, Mark::Read].into_iter().zip(pauses).take(steps) {
                     tokio::time::sleep(Duration::from_millis(pause)).await;
                     let event = LinkEvent::Receipt {
                         ids: vec![id.clone()],
                         chat: chat.clone(),
                         from: chat.clone(),
                         lid: None,
-                        read,
+                        mark,
                         at: crate::core::now(),
                     };
                     sink.event(&device, event).await;
@@ -439,6 +453,9 @@ impl Link for FakeLink {
 
     async fn act(&self, action: Action) -> Result<Value, ApiError> {
         self.may_break("act");
+        if !self.lively {
+            self.asked.lock().push(action.clone());
+        }
         if matches!(action, Action::Decline(_)) && self.refuses.lock().contains("decline") {
             return Err(ApiError::new(502, "WA_REFUSED", "WhatsApp did not take the refusal."));
         }

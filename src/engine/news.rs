@@ -6,6 +6,7 @@ use whatsapp_rust::types::call::{CallAction, IncomingCall};
 use whatsapp_rust::types::events::{Event, GroupUpdate, LazyHistorySync, NewsletterLiveUpdateMessage};
 use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus};
 use whatsapp_rust::wacore::stanza::groups::{GroupNotificationAction as G, GroupParticipantInfo};
+use whatsapp_rust::wacore_binary::Node;
 use whatsapp_rust::waproto::whatsapp as wa;
 
 use super::linked::person;
@@ -198,6 +199,18 @@ fn call(c: &IncomingCall) -> Option<LinkEvent> {
     }))
 }
 
+/// Groups that came into a community, or left it.
+fn within(community: &str, node: &Node, linked: bool, reason: Option<&str>, by: Option<&str>) -> Option<LinkEvent> {
+    let node = node.as_node_ref();
+    let groups: Vec<String> = node
+        .get_children_by_tag("group")
+        .filter_map(|g| Some(g.get_attr("jid")?.as_str().into_owned()))
+        .map(|id| if id.contains('@') { id } else { format!("{id}@g.us") })
+        .collect();
+    let data = json!({ "chat_id": community, "groups": groups, "linked": linked, "reason": reason, "by": by });
+    (!groups.is_empty()).then_some(LinkEvent::Group { event: "community.groups", data })
+}
+
 fn group(g: &GroupUpdate) -> Option<LinkEvent> {
     let id = plain(&g.group_jid);
     let by = g.participant.as_ref().map(|p| person(p, g.participant_pn.as_ref()));
@@ -243,6 +256,11 @@ fn group(g: &GroupUpdate) -> Option<LinkEvent> {
         G::Suspended => changed("suspended", "suspended", true.into()),
         G::Unsuspended => changed("suspended", "suspended", false.into()),
         G::Delete { reason, .. } => changed("deleted", "reason", json!(reason)),
+        // The community tells of it, and so does every group in it. One of them is enough.
+        G::Link { link_type, raw, .. } if link_type == "sub_group" => within(&id, raw, true, None, by.as_deref()),
+        G::Unlink { unlink_type, unlink_reason, raw, .. } if unlink_type == "sub_group" => {
+            within(&id, raw, false, unlink_reason.as_deref(), by.as_deref())
+        }
         G::Create { .. } => Some(LinkEvent::Group { event: "group.joined", data: json!({ "chat_id": id, "by": by }) }),
         _ => None,
     }
@@ -308,4 +326,66 @@ fn past(h: &LazyHistorySync) -> Option<Past> {
         }
     }
     Some(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use whatsapp_rust::wacore::stanza::groups::GroupNotification;
+    use whatsapp_rust::wacore_binary::builder::NodeBuilder;
+
+    use super::*;
+
+    /// What a change of a group becomes here, read from the lines WhatsApp sends.
+    fn told(change: Node) -> Vec<(&'static str, Value)> {
+        let node = NodeBuilder::new("notification")
+            .attr("from", "120363000000000001@g.us")
+            .attr("participant", "6281200000001@s.whatsapp.net")
+            .attr("t", "1700000000")
+            .children([change])
+            .build();
+        let news = GroupNotification::try_from_node_ref(&node.as_node_ref()).unwrap();
+        let one = |action: &G| {
+            let update = GroupUpdate::builder()
+                .group_jid(news.group_jid.clone())
+                .maybe_participant(news.participant.clone())
+                .timestamp(whatsapp_rust::Timestamp::from_secs(1_700_000_000).unwrap())
+                .is_lid_addressing_mode(false)
+                .action(Box::new(action.clone()))
+                .build();
+            match group(&update)? {
+                LinkEvent::Group { event, data } => Some((event, data)),
+                _ => None,
+            }
+        };
+        news.actions.iter().filter_map(one).collect()
+    }
+
+    #[test]
+    fn groups_that_join_or_leave_a_community_are_told() {
+        let sub =
+            || NodeBuilder::new("group").attr("jid", "120363000000000002@g.us").attr("subject", "Class 1").build();
+        let news = told(NodeBuilder::new("link").attr("link_type", "sub_group").children([sub()]).build());
+        let (event, data) = news.first().unwrap();
+        assert_eq!(
+            (*event, &data["linked"], &data["chat_id"]),
+            ("community.groups", &json!(true), &json!("120363000000000001@g.us"))
+        );
+        assert_eq!(
+            (&data["groups"], &data["by"]),
+            (&json!(["120363000000000002@g.us"]), &json!("6281200000001@s.whatsapp.net"))
+        );
+        let out = NodeBuilder::new("unlink").attr("unlink_type", "sub_group").attr("unlink_reason", "unlink_group");
+        let news = told(out.children([sub()]).build());
+        assert_eq!((&news[0].1["linked"], &news[0].1["reason"]), (&json!(false), &json!("unlink_group")));
+        // The group says the same about its community.
+        assert!(told(NodeBuilder::new("link").attr("link_type", "parent_group").children([sub()]).build()).is_empty());
+    }
+
+    #[test]
+    fn a_member_who_joins_through_the_community_is_told() {
+        let person = NodeBuilder::new("participant").attr("jid", "6281200000009@s.whatsapp.net").build();
+        let news = told(NodeBuilder::new("add").attr("reason", "linked_group_join").children([person]).build());
+        assert_eq!((news[0].0, &news[0].1["type"]), ("group.participants", &json!("join")));
+        assert_eq!(news[0].1["jids"], json!(["6281200000009@s.whatsapp.net"]));
+    }
 }

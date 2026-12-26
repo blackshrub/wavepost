@@ -7,6 +7,7 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value, json};
 use whatsapp_rust::Jid;
 use whatsapp_rust::download::{DownloadLimits, Downloadable};
+use whatsapp_rust::features::message_edit::{decrypt, extract_envelope, rewrap_as_legacy_edit};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::wacore::proto_helpers::MessageExt;
 use whatsapp_rust::waproto::whatsapp as wa;
@@ -440,6 +441,10 @@ pub(super) fn change(whole: &wa::Message) -> Option<Change> {
             _ => Some(Change::Nothing),
         };
     }
+    if let Some(edit) = extract_envelope(m) {
+        let target = edit.target_id()?.to_owned();
+        return Some(Change::SealedEdit { target, sealed: edit.enc_payload.to_vec(), nonce: edit.enc_iv.to_vec() });
+    }
     if let Some(p) = m.pin_in_chat_message.as_option() {
         let on = p.r#type == Some(part::pin_in_chat_message::Type::PIN_FOR_ALL);
         return Some(Change::Pin { target: p.key.as_option()?.id.clone()?, on });
@@ -628,6 +633,23 @@ pub(super) async fn unseal(client: &Client, vote: Sealed) -> Option<Vec<String>>
         if let Ok(picked) = client.polls().decrypt_vote_raw(sealed, &secret, &vote.message, author, &voter).await {
             let named = |option: &&String| picked.iter().any(|hash| hash.as_slice() == compute_option_hash(option));
             return Some(vote.options.iter().filter(named).cloned().collect());
+        }
+    }
+    None
+}
+
+/// What a message says after an edit that came encrypted with the secret of the message itself.
+pub(super) async fn unseal_edit(client: &Client, edit: &Sealed) -> Option<Content> {
+    let secret = secret(edit.raw.as_deref()?)?;
+    let editors = both(client, &edit.voter.parse().ok()?).await;
+    // Only its writer edits a message, and either address of the writer may have gone into the seal.
+    for author in &editors {
+        for editor in &editors {
+            let (author, editor): (Jid, Jid) = (author.parse().ok()?, editor.parse().ok()?);
+            if let Ok(inner) = decrypt(&edit.sealed, &edit.nonce, &secret, &edit.message, &author, &editor) {
+                let whole = rewrap_as_legacy_edit(inner)?;
+                return Some(content(whole.protocol_message.as_option()?.edited_message.as_option()?));
+            }
         }
     }
     None

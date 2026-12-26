@@ -377,8 +377,9 @@ impl Store {
         conn.execute_batch("BEGIN IMMEDIATE")?;
         upgrade(&conn, STEPS, fresh)?;
         conn.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} COMMIT;",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} COMMIT;",
             crate::story::SCHEMA,
+            crate::receipts::SCHEMA,
             crate::limits::SCHEMA,
             crate::session::SCHEMA,
             crate::condition::SCHEMA,

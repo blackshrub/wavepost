@@ -244,7 +244,14 @@ impl World {
             A::CommunityList(_) => {
                 return answer(self.groups.values().filter(|g| g.is_community).map(brief).collect::<Vec<_>>());
             }
-            A::CommunityCreate(a) => return answer(self.create(me, a.name, a.description, &[], true)),
+            A::CommunityCreate(a) => {
+                let community = self.create(me, a.name.clone(), a.description, &[], true);
+                let place = self.create(me, a.name, None, &[], false).id;
+                if let Some(place) = self.groups.get_mut(&place) {
+                    (place.community, place.is_announcement_group) = (Some(community.id.clone()), true);
+                }
+                return answer(community);
+            }
             A::CommunityClose(a) => {
                 self.groups.remove(&a.community.0).ok_or_else(|| unknown("community"))?;
                 self.groups
@@ -291,6 +298,12 @@ impl World {
                 self.group(&a.community)?;
                 let inside = self.groups.values().filter(|g| g.community.as_ref() == Some(&a.community.0));
                 return answer(inside.flat_map(|g| g.participants.clone()).collect::<Vec<_>>());
+            }
+            A::CommunityAdd(a) => {
+                return self.change(&a.community, &a.participants, |g, id| {
+                    g.participants.push(person(id, "member"));
+                    true
+                });
             }
             A::CommunityRemove(a) => {
                 return self.change(&a.community, &a.participants, |g, id| {
@@ -374,7 +387,7 @@ impl World {
                     id: id.clone(),
                     name: a.name,
                     description: a.description,
-                    followers: 1,
+                    followers: Some(1),
                     verified: false,
                     state: "active".into(),
                     picture_url: None,
@@ -429,7 +442,7 @@ impl World {
                 let mut found = Channel {
                     id: "120363000000000001@newsletter".into(),
                     name: "Demo news".into(),
-                    followers: 1200,
+                    followers: Some(1200),
                     verified: true,
                     state: "active".into(),
                     ..Channel::default()

@@ -19,15 +19,16 @@ use tokio::time::timeout;
 use crate::access::Access;
 use crate::away::Away;
 use crate::bucket::Bucket;
-use crate::engine::{Engine, Inbound, Link, LinkEvent, Passkey, Proxy, Reach, Sink};
+use crate::engine::{ChatChange, Engine, Inbound, Link, LinkEvent, Passkey, Proxy, Reach, Sink};
 use crate::guard;
 use crate::health::{Counts, Health};
 use crate::media::MediaStore;
 use crate::ops::types::{NewChatLimit, Presence};
 use crate::ops::whatsapp::{Act, Action, ContactBlocked, DeviceNewChatLimit};
-use crate::outbox::{ACCEPTED, DELIVERED, READ, run_queue};
+use crate::outbox::{ACCEPTED, run_queue};
 pub use crate::outbox::{Message, NewMessage};
 use crate::people::{self, Echo};
+use crate::receipts::Receipt;
 use crate::rules::DeviceSettings;
 use crate::store::Store;
 use crate::talk::Live;
@@ -1158,27 +1159,22 @@ impl Core {
                 self.fail(device, &id, "WA_REFUSED", &format!("WhatsApp refused the message with code {code}{why}."))
                     .await?;
             }
-            LinkEvent::Receipt { ids, chat, from, lid, read, at } => {
-                let kind = if read { "read" } else { "delivered" };
-                let means = if read {
-                    "the user opened the chat and saw the message."
-                } else {
-                    "means the message was delivered to the device (but the user might not have noticed)."
-                };
-                let mut payload = json!({
-                    "ids": ids, "chat_id": chat, "from": from, "sender_display_name": self.shown(device, &from),
-                    "receipt_type": kind, "receipt_type_description": means, "at": webhook::rfc3339(at),
-                });
-                if let Some(lid) = lid {
-                    payload["from_lid"] = lid.into();
-                }
-                let to = if read { READ } else { DELIVERED };
-                self.advance(device, ids, to, Some(("message.ack", payload))).await?;
+            LinkEvent::Receipt { ids, chat, from, lid, mark, at } => {
+                self.receipt(device, Receipt { ids, chat, from, lid, mark, at }).await?;
+            }
+            // The phone tells the same again as a change of the chat, and only the first of the two is news.
+            LinkEvent::ReadElsewhere { chat } => {
+                let chat = self.known_as(device, chat).unwrap_or_default();
+                self.apply_echo(device, Echo::Chat(chat, ChatChange::Read(true))).await?;
             }
             LinkEvent::Restricted { until, reason } => self.restrict(device, until, reason).await?,
             LinkEvent::Presence { who, online, last_seen } => {
                 let state = if online { "available" } else { "unavailable" };
-                let mut data = json!({ "from": who, "state": state });
+                let known = self.known_as(device, who.clone()).unwrap_or_default();
+                let mut data = json!({ "from": known, "state": state });
+                if who.ends_with("@lid") {
+                    data["from_lid"] = who.into();
+                }
                 if let Some(at) = last_seen {
                     data["last_seen"] = webhook::rfc3339(at).into();
                 }
