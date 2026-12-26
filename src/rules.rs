@@ -68,6 +68,9 @@ pub struct DeviceSettings {
     /// Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until
     /// somebody opens it, and WhatsApp removes old files.
     pub fetch_files_mb: u32,
+    /// How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left
+    /// out WhatsApp chooses. It counts the next time the number is linked.
+    pub history_days: Option<u32>,
 }
 
 impl Default for DeviceSettings {
@@ -92,6 +95,7 @@ impl Default for DeviceSettings {
             send_hours: None,
             only_send: false,
             fetch_files_mb: 0,
+            history_days: None,
         }
     }
 }
@@ -419,9 +423,12 @@ impl Core {
                 return Err(ApiError::new(400, "VALIDATION_ERROR", format!("{name}: 0 or more. 0 means no limit.")));
             }
         }
+        if new.history_days.is_some_and(|days| days > 1095) {
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "history_days: 0 to 1095."));
+        }
         new.send_hours.as_ref().map_or(Ok(()), Hours::check)?;
         let old = self.device_settings(device)?;
-        let renamed = old.name_on_phone != new.name_on_phone;
+        let renamed = (&old.name_on_phone, old.history_days) != (&new.name_on_phone, new.history_days);
         self.keep_settings(device, &new).await?;
         if old.send_hours != new.send_hours {
             let row = device.to_owned();
@@ -432,7 +439,7 @@ impl Core {
         if old.show_online != new.show_online && self.is_online(device) {
             self.appear(device, new.show_online).await?;
         }
-        // A code that waits for its scan carries the old name.
+        // A code that waits for its scan carries the old name and the old number of days.
         if renamed && line.qr.lock().is_some() {
             self.reconnect(device).await?;
         }

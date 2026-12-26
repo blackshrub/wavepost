@@ -19,7 +19,7 @@ use tokio::time::timeout;
 use crate::access::Access;
 use crate::away::Away;
 use crate::bucket::Bucket;
-use crate::engine::{ChatChange, Engine, Inbound, Link, LinkEvent, Passkey, Proxy, Reach, Sink};
+use crate::engine::{ChatChange, Engine, Inbound, Link, LinkEvent, Passkey, Proxy, Reach, Shown, Sink};
 use crate::guard;
 use crate::health::{Counts, Health};
 use crate::media::MediaStore;
@@ -657,7 +657,9 @@ impl Core {
             let turn = line.turn.fetch_add(1, Ordering::Relaxed) + 1;
             let ear = Ear { core: self.arc(), line: Arc::downgrade(line), turn };
             let proxy = self.proxy(id)?;
-            let shown = self.device_settings(id)?.name_on_phone.unwrap_or_else(|| self.name_on_phone.clone());
+            let settings = self.device_settings(id)?;
+            let name = settings.name_on_phone.unwrap_or_else(|| self.name_on_phone.clone());
+            let shown = Shown { name, history_days: settings.history_days };
             *link = Some(
                 self.engine
                     .open(id, line.session.load(Ordering::Relaxed), proxy.as_ref(), &shown, Arc::new(ear))
@@ -1343,6 +1345,7 @@ impl Core {
             LinkEvent::Chat { chat, change, old: true } => self.apply_old(device, chat, change).await?,
             LinkEvent::Chat { chat, change, old: false } => self.apply_echo(device, Echo::Chat(chat, change)).await?,
             LinkEvent::Past(past) => self.remember(device, past).await?,
+            LinkEvent::PastLost => self.device_event(device, "history.failed", json!({})).await?,
         }
         Ok(())
     }

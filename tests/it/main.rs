@@ -19,6 +19,7 @@ mod flow;
 mod gowa;
 mod groups;
 mod guests;
+mod history;
 mod hooks;
 mod keep;
 mod labels;

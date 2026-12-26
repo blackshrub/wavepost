@@ -386,6 +386,25 @@ fn store_one(
     Ok(told)
 }
 
+/// Tells about a vote that nobody here can read, so that a program can ask the person again.
+fn unopened(c: &Connection, hooks: &Webhooks, device: &str, m: &Inbound) -> rusqlite::Result<Option<Told>> {
+    let (event, target, name) = match &m.change {
+        Some(Change::Vote { target, .. }) => ("message.poll_vote", target, "poll_message_id"),
+        Some(Change::Answer { target, .. }) => ("message.event_answer", target, "event_message_id"),
+        _ => return Ok(None),
+    };
+    let mut told = about(c, device, m)?;
+    let field = if event == "message.poll_vote" { "options" } else { "answer" };
+    told.extend([
+        (name.into(), json!(target)),
+        (field.into(), Value::Null),
+        ("reason".into(), json!("This vote does not open with the key of its poll.")),
+    ]);
+    let payload = Value::Object(told);
+    webhook::enqueue(c, hooks, device, event, &payload)?;
+    Ok(Some((event, target.clone(), payload)))
+}
+
 /// What a message changes for the messages that go to this chat: a word that ends the blasts or starts them again, and
 /// the end of a wait for the sending hours, because now they are answers.
 fn wishes(
@@ -537,16 +556,22 @@ impl Core {
     /// Returns only after everything is on disk.
     pub(crate) async fn receive(&self, device: &str, batch: Arc<Vec<Inbound>>) -> Result<()> {
         let mut opened: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+        // Votes that do not open although their poll is here.
+        let mut closed = Vec::new();
         let batch = self.with_open_edits(device, batch).await?;
         for (index, m) in batch.iter().enumerate() {
-            let votes = match self.sealed(device, m).await? {
-                Some((vote, link)) => link.unseal(vote).await,
-                None => None,
-            };
-            if let Some(votes) = votes {
-                opened.insert(index, votes);
-            } else if matches!(m.change, Some(Change::Vote { .. } | Change::Answer { .. })) {
-                tracing::info!(device, id = m.id, "a vote for a poll that is not known here");
+            let is_vote = matches!(m.change, Some(Change::Vote { .. } | Change::Answer { .. }));
+            match self.sealed(device, m).await? {
+                Some((vote, link)) => match link.unseal(vote).await {
+                    Some(votes) => _ = opened.insert(index, votes),
+                    None if is_vote => {
+                        tracing::warn!(device, id = m.id, "a vote does not open with the key of its poll");
+                        closed.push(index);
+                    }
+                    None => {}
+                },
+                None if is_vote => tracing::info!(device, id = m.id, "a vote waits for its poll"),
+                None => {}
             }
         }
         let (row, hooks) = (device.to_owned(), self.webhooks.clone());
@@ -573,6 +598,10 @@ impl Core {
                     let sealed = matches!(m.change, Some(Change::Vote { .. } | Change::Answer { .. }));
                     let votes = opened.get(&index);
                     if sealed && votes.is_none() {
+                        match closed.contains(&index) {
+                            true => stored.extend(unopened(c, &hooks, &row, m)?),
+                            false => crate::late_votes::keep(c, &row, m)?,
+                        }
                         continue;
                     }
                     let told = store_one(c, &hooks, &row, m, votes.map_or(&[], Vec::as_slice), &settings)?;
@@ -598,6 +627,7 @@ impl Core {
         }
         self.hooks_due.notify_one();
         self.line(device).ok().inspect(|line| line.wake.notify_one());
+        self.count_late(device, &fresh).await?;
         let (core, device) = (self.arc(), device.to_owned());
         let mut groups: Vec<String> =
             fresh.iter().filter(|m| m.chat.ends_with("@g.us")).map(|m| m.chat.clone()).collect();

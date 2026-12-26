@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::content::Content;
 use crate::content::Extras;
 use crate::core::{ApiError, Core, Message, STATUS, now};
 use crate::engine::{ChatChange, Known, Past};
@@ -284,6 +285,32 @@ pub(crate) fn set_timer(c: &Connection, device: &str, chat: &str, seconds: u32) 
     c.prepare_cached(sql)?.execute(params![device, chat, seconds]).map(drop)
 }
 
+/// Keeps every row it can. When one is refused the others stay, and the number of those left out comes back.
+fn each<T>(c: &Connection, rows: &[T], keep: impl Fn(&T) -> rusqlite::Result<()>) -> rusqlite::Result<usize> {
+    c.execute_batch("SAVEPOINT part")?;
+    if rows.iter().try_for_each(&keep).is_ok() {
+        c.execute_batch("RELEASE part")?;
+        return Ok(0);
+    }
+    c.execute_batch("ROLLBACK TO part; RELEASE part")?;
+    let mut left_out = 0;
+    for row in rows {
+        c.execute_batch("SAVEPOINT part")?;
+        if let Err(e) = keep(row) {
+            use rusqlite::ErrorCode::{ConstraintViolation, TooBig, TypeMismatch};
+            // A full disk or a broken file is no fault of the row.
+            if !matches!(e.sqlite_error_code(), None | Some(ConstraintViolation | TooBig | TypeMismatch)) {
+                return Err(e);
+            }
+            tracing::warn!(error = %e, "a row of the history from the phone was left out");
+            left_out += 1;
+            c.execute_batch("ROLLBACK TO part")?;
+        }
+        c.execute_batch("RELEASE part")?;
+    }
+    Ok(left_out)
+}
+
 impl Core {
     /// The phone lists its chats after linking. That is no news.
     pub(crate) async fn apply_old(&self, device: &str, chat: String, change: ChatChange) -> Result<()> {
@@ -342,27 +369,30 @@ impl Core {
     pub(crate) async fn remember(&self, device: &str, mut past: Past) -> Result<()> {
         // Newest first, because each one is filed below the one before.
         past.messages.sort_by_key(|m| std::cmp::Reverse(m.at));
-        let (chats, messages) = (past.chats.len(), past.messages.len());
+        let (chats, messages, past_progress) = (past.chats.len(), past.messages.len(), past.progress);
         let row = device.to_owned();
-        self.store
+        let (left_out, polls) = self
+            .store
             .write(move |c| {
-                // A name in the history may be older than the one a person uses now.
-                for known in &past.people {
+                let settings = crate::rules::settings(c, &row)?;
+                // What somebody asked for later comes without a progress, and all of it is wanted.
+                let days = past.progress.and(settings.history_days);
+                let first = days.map_or(i64::MIN, |days| now() - i64::from(days) * 86_400);
+                let mut left_out = each(c, &past.people, |known| {
+                    // A name in the history may be older than the one a person uses now.
                     let sql = "SELECT own_name FROM people WHERE device_id = ?1 AND id = ?2";
                     let now: Option<Option<String>> =
                         c.prepare_cached(sql)?.query_row([&row, &known.id], |r| r.get(0)).optional()?;
                     let own_name = now.flatten().or_else(|| known.own_name.clone());
-                    learn(c, &row, &Known { own_name, ..known.clone() })?;
-                }
-                // A number that only sends keeps who wrote before, for the limits on new chats, and nothing else.
-                if crate::rules::settings(c, &row)?.only_send {
-                    for chat in &past.chats {
+                    learn(c, &row, &Known { own_name, ..known.clone() })
+                })?;
+                left_out += each(c, &past.chats, |chat| {
+                    // Of the others only who wrote before is kept, for the limits on new chats.
+                    if settings.only_send || chat.last_at.unwrap_or(0) < first {
                         let sql = "INSERT OR IGNORE INTO chats (device_id, chat, last_in_at) VALUES (?1, ?2, coalesce(?3, 1))";
                         c.prepare_cached(sql)?.execute(params![row, chat.id, chat.last_at])?;
+                        return Ok(());
                     }
-                    return Ok(());
-                }
-                for chat in &past.chats {
                     c.prepare_cached(
                         "INSERT INTO chats (device_id, chat, name, last_at, unread, archived, pinned_at, muted_until,
                             disappearing, last_in_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, coalesce(?4, 1))
@@ -381,12 +411,17 @@ impl Core {
                         chat.muted_until,
                         chat.disappearing
                     ])?;
-                }
-                past.messages.iter().try_for_each(|m| inbox::remember(c, &row, m))
+                    Ok(())
+                })?;
+                past.messages.retain(|m| !settings.only_send && m.at >= first);
+                left_out += each(c, &past.messages, |m| inbox::remember(c, &row, m))?;
+                past.messages.retain(|m| matches!(m.content, Content::Poll { .. } | Content::Quiz { .. } | Content::Event { .. }));
+                Ok((left_out, past.messages))
             })
             .await?;
-        tracing::info!(device, chats, messages, "took over history from the phone");
-        let data = json!({ "chats": chats, "messages": messages, "progress": past.progress });
+        self.count_late(device, &polls).await?;
+        tracing::info!(device, chats, messages, left_out, "took over history from the phone");
+        let data = json!({ "chats": chats, "messages": messages, "left_out": left_out, "progress": past_progress });
         self.device_event(device, "history.received", data).await
     }
 

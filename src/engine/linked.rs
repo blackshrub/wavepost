@@ -21,6 +21,7 @@ use whatsapp_rust::types::message::{EditAttribute, MessageInfo, MessageSource};
 use whatsapp_rust::types::presence::ReceiptType;
 use whatsapp_rust::version::fetch_latest_app_version;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
+use whatsapp_rust::wacore::store::device::default_history_sync_config;
 use whatsapp_rust::wacore::version::WA_WEB_VERSION_STR;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::waproto::whatsapp::device_props::PlatformType;
@@ -37,7 +38,9 @@ use super::careful::Careful;
 use super::compose::{Uploaded, compose};
 use super::moved::{Adopted, Keys};
 use super::voice::{self, Offers};
-use super::{Change, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Proxy, Sealed, SendFailure, Sink, Talk, Wires};
+use super::{
+    Change, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Proxy, Sealed, SendFailure, Shown, Sink, Talk, Wires,
+};
 
 const WATCHED: [EventKind; 45] = [
     EventKind::NoteEditUpdate,
@@ -177,7 +180,8 @@ pub async fn check(folder: &Path, wait: Duration) -> Result<Check> {
     }
     let started = Instant::now();
     let (tx, mut events) = mpsc::unbounded_channel();
-    let link = engine.open("check", engine.create().await?, None, "Wigwag", Arc::new(Probe(tx))).await?;
+    let shown = Shown { name: "Wigwag".into(), history_days: None };
+    let link = engine.open("check", engine.create().await?, None, &shown, Arc::new(Probe(tx))).await?;
     let answer = tokio::time::timeout(wait, events.recv()).await;
     link.stop().await;
     match answer {
@@ -429,7 +433,7 @@ impl Engine for Linked {
         device: &str,
         session: i32,
         proxy: Option<&Proxy>,
-        shown: &str,
+        shown: &Shown,
         sink: Arc<dyn Sink>,
     ) -> Result<Arc<dyn Link>> {
         Ok(Arc::new(self.session(device, session, proxy, shown, sink).await?))
@@ -445,13 +449,30 @@ impl Engine for Linked {
     }
 }
 
+/// How this device presents itself, and how far back it asks the phone to go.
+fn introduced(shown: &Shown) -> DevicePropsOverride {
+    // WhatsApp Web speaks as a browser, and an iPhone files a kind it does not know under "other devices".
+    let props = DevicePropsOverride::new().with_os(shown.name.as_str()).with_platform_type(PlatformType::CHROME);
+    let Some(days) = shown.history_days else { return props };
+    let mut wish = default_history_sync_config();
+    // A browser asks for the last months at most. For more, WhatsApp's program for Windows asks in its own way.
+    if days <= 90 {
+        wish.recent_sync_days_limit = Some(days.max(1));
+        return props.with_history_sync_config(wish);
+    }
+    wish.full_sync_days_limit = Some(days);
+    wish.on_demand_ready = Some(true);
+    wish.complete_on_demand_ready = Some(true);
+    props.with_platform_type(PlatformType::UWP).with_require_full_sync(true).with_history_sync_config(wish)
+}
+
 impl Linked {
     async fn session(
         &self,
         device: &str,
         session: i32,
         proxy: Option<&Proxy>,
-        shown: &str,
+        shown: &Shown,
         sink: Arc<dyn Sink>,
     ) -> Result<Session> {
         let durable = Durable { device: device.into(), sink: sink.clone() };
@@ -480,8 +501,7 @@ impl Linked {
             .with_inbound_durability_hook(durable)
             // While a linked device shows itself as online, WhatsApp keeps the phone silent for new messages.
             .with_presence_policy(PresencePolicy::Manual)
-            // WhatsApp Web speaks as a browser, and an iPhone files a kind it does not know under "other devices".
-            .with_device_props(DevicePropsOverride::new().with_os(shown).with_platform_type(PlatformType::CHROME))
+            .with_device_props(introduced(shown))
             .on_event_for(&WATCHED, move |event, client| {
                 let (device, sink) = (device.clone(), sink.clone());
                 ringing.note(&event);
@@ -621,6 +641,10 @@ impl Link for Session {
 mod tests {
     use super::*;
 
+    fn shown() -> Shown {
+        Shown { name: "Wigwag".into(), history_days: None }
+    }
+
     /// Proxies and routers forget a connection that says nothing, many of them after a minute.
     #[test]
     fn a_quiet_connection_gives_a_sign_of_life_twice_a_minute() {
@@ -675,7 +699,7 @@ mod tests {
         // Nothing listens there, so this test never reaches WhatsApp.
         let nowhere = Proxy::parse("socks5://127.0.0.1:9").unwrap();
         let sink = Arc::new(Probe(mpsc::unbounded_channel().0));
-        let link = engine.session("shop", session, Some(&nowhere), "Wigwag", sink).await.unwrap();
+        let link = engine.session("shop", session, Some(&nowhere), &shown(), sink).await.unwrap();
         assert_eq!(link.client.presence_policy(), PresencePolicy::Manual);
         link.stop().await;
     }
@@ -690,7 +714,7 @@ mod tests {
         let session = engine.create().await.unwrap();
         let nowhere = Proxy::parse("socks5://127.0.0.1:9").unwrap();
         let sink = Arc::new(Probe(mpsc::unbounded_channel().0));
-        let link = engine.session("shop", session, Some(&nowhere), "Wigwag", sink).await.unwrap();
+        let link = engine.session("shop", session, Some(&nowhere), &shown(), sink).await.unwrap();
         let key =
             || Key { chat: "120363000000000001@newsletter".into(), id: "3EB0AA".into(), sender: None, from_me: true };
         let changes = [
@@ -736,5 +760,17 @@ mod tests {
                 assert!(name.is_empty() || asked.contains(&name), "{name} is read but not in WATCHED");
             }
         }
+    }
+
+    #[test]
+    fn the_phone_hands_over_as_many_days_as_you_want() {
+        let asked = |history_days| introduced(&Shown { name: "Shop".into(), history_days });
+        let limits = |days| {
+            let wish = asked(days).history_sync_config.unwrap();
+            (wish.recent_sync_days_limit, wish.full_sync_days_limit)
+        };
+        assert!(asked(None).history_sync_config.is_none(), "WhatsApp chooses");
+        assert_eq!((limits(Some(0)), limits(Some(30))), ((Some(1), None), (Some(30), None)));
+        assert_eq!((limits(Some(365)), asked(Some(365)).require_full_sync), ((None, Some(365)), Some(true)));
     }
 }

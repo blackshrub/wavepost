@@ -363,3 +363,33 @@ fn the_pace_in_the_docs_is_the_pace_of_the_program() {
         assert!(text.contains(&row), "{row}");
     }
 }
+
+/// Each step stops the release, and a step that somebody takes out by mistake would be missed by nobody.
+#[test]
+fn a_release_is_tried_before_it_goes_out() {
+    let read = |name: &str| std::fs::read_to_string(format!("{}/{name}", env!("CARGO_MANIFEST_DIR"))).unwrap();
+    let (release, tries, image) = (read("scripts/release.sh"), read("scripts/try-release.sh"), read("Dockerfile"));
+    let at = |words: &str| release.find(words).unwrap_or_else(|| panic!("release.sh lacks {words}"));
+    let steps = [
+        "scripts/try-release.sh parts",
+        "cargo zigbuild",
+        "scripts/try-release.sh source",
+        "scripts/try-release.sh image",
+        "scripts/try-release.sh programs",
+        "wait $source",
+        "docker push",
+        "ssh-keygen -q -Y sign",
+        "gh release create",
+        "scripts/try-release.sh published",
+    ];
+    assert!(steps.map(at).is_sorted(), "the steps of a release are out of order");
+    for words in
+        ["debian:10-slim ubuntu:20.04", "-cpu qemu64", "linux/arm64", "--no-cache --pull", "ssh-keygen -Y verify"]
+    {
+        assert!(tries.contains(words), "try-release.sh lacks {words}");
+    }
+    // Nobody can put another image in the place of one that is named with its digest.
+    let of_others = image.lines().filter(|l| l.starts_with("FROM ") || l.contains("--from=mwader"));
+    assert!(of_others.clone().count() >= 5 && of_others.clone().all(|l| l.contains("@sha256:")));
+    assert_eq!(read("docs/release-signers").lines().count(), 1);
+}

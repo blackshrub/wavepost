@@ -190,6 +190,7 @@ pub const EVENTS: &[&str] = &[
     "group.info",
     "group.joined",
     "group.participants",
+    "history.failed",
     "history.received",
     "label.association",
     "label.edit",

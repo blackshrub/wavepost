@@ -22,7 +22,7 @@ use super::moved::{Adopted, Keys};
 use super::world::World;
 use super::{
     CallNews, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Passkey, Past, PastChat, Proxy, Reach, Sealed,
-    SendFailure, Sink, Talk, TalkNews, Wires,
+    SendFailure, Shown, Sink, Talk, TalkNews, Wires,
 };
 
 type Peers = Arc<Mutex<HashMap<String, async_channel::Sender<()>>>>;
@@ -265,7 +265,7 @@ impl Engine for Fake {
         device: &str,
         session: i32,
         _proxy: Option<&Proxy>,
-        shown: &str,
+        shown: &Shown,
         sink: Arc<dyn Sink>,
     ) -> Result<Arc<dyn Link>> {
         let known = self.moved.lock().get(&session).cloned();
@@ -301,7 +301,7 @@ impl Engine for Fake {
             silent: self.silent.clone(),
         });
         self.sinks.lock().insert(device.into(), sink.clone());
-        self.shown.lock().insert(device.into(), shown.into());
+        self.shown.lock().insert(device.into(), shown.name.clone());
         let device = device.to_owned();
         let outdated = self.outdated.load(Ordering::Relaxed);
         let dead = self.dead.lock().contains(&session);
@@ -398,6 +398,9 @@ impl Link for FakeLink {
     /// A simulated vote is not encrypted: it is the numbers of the chosen options.
     async fn unseal(&self, vote: Sealed) -> Option<Vec<String>> {
         self.may_break(&vote.message);
+        if vote.nonce == b"another key" {
+            return None;
+        }
         if vote.is_event {
             return String::from_utf8(vote.sealed).ok().map(|word| vec![word]);
         }

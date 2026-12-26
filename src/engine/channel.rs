@@ -1,10 +1,13 @@
 //! Files to channels, and status updates. Channels take files without encryption, which the library cannot upload, so
 //! the upload and the message around it are made here.
 
+use std::collections::HashMap;
+use std::sync::LazyLock;
 use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use parking_lot::Mutex;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use whatsapp_rust::features::StatusSendOptions;
@@ -109,13 +112,38 @@ pub(super) async fn status(client: &Client, message: &Outgoing, body: wa::Messag
         return Err(permanent("NO_AUDIENCE", "No contact can see this status. Name people in \"audience\"."));
     }
     let id = message.id.clone().try_into().map_err(|_| permanent("INVALID_ID", "The message id is empty."))?;
-    let options = StatusSendOptions::default().with_message_id(id);
-    match client.status().send_raw(body, &people, options).await {
-        Ok(_) => Ok(()),
-        Err(
-            e @ (SendError::InvalidRequest(_) | SendError::PrimaryDeviceRejected(_) | SendError::NoRecipientDevice(_)),
-        ) => Err(permanent("WA_REFUSED", e.to_string())),
-        Err(e) => Err(again(e)),
+    for (index, part) in parts_left(&message.id, &people) {
+        let options = StatusSendOptions::default().with_message_id(Clone::clone(&id));
+        match client.status().send_raw(body.clone(), part, options).await {
+            Ok(_) => part_out(&message.id, index, people.len()),
+            Err(
+                e @ (SendError::InvalidRequest(_)
+                | SendError::PrimaryDeviceRejected(_)
+                | SendError::NoRecipientDevice(_)),
+            ) => return Err(permanent("WA_REFUSED", e.to_string())),
+            Err(e) => return Err(again(e)),
+        }
+    }
+    Ok(())
+}
+
+/// WhatsApp takes one post of at most 16 MB, and each person in it brings a key for every phone and computer they use.
+const PART: usize = 4000;
+
+/// How many parts of a large status are out already, so that a second try goes on behind them.
+static DONE: LazyLock<Mutex<HashMap<String, usize>>> = LazyLock::new(Mutex::default);
+
+/// The parts of a large audience that did not go out yet. They follow each other, all under the same message id.
+fn parts_left<'a, T>(id: &str, people: &'a [T]) -> impl Iterator<Item = (usize, &'a [T])> + use<'a, T> {
+    let done = DONE.lock().get(id).copied().unwrap_or(0);
+    people.chunks(PART).enumerate().skip(done)
+}
+
+fn part_out(id: &str, index: usize, people: usize) {
+    let mut done = DONE.lock();
+    match (index + 1) * PART < people {
+        true => _ = done.insert(id.to_owned(), index + 1),
+        false => _ = done.remove(id),
     }
 }
 
@@ -183,5 +211,24 @@ mod tests {
             [(101, Some(250), Some(3)), (102, None, None)]
         );
         assert_eq!((posts[0].reactions[0].name.as_str(), posts[0].reactions[0].count), ("❤️", 4));
+    }
+
+    #[test]
+    fn a_status_for_very_many_people_goes_out_in_parts() {
+        let people: Vec<usize> = (0..PART * 2 + 5).collect();
+        let (mut reached, mut calls) = (Vec::new(), 0);
+        for _ in 0..2 {
+            for (index, part) in parts_left("S1", &people) {
+                calls += 1;
+                // The third part fails once.
+                if calls == 3 {
+                    break;
+                }
+                reached.extend_from_slice(part);
+                part_out("S1", index, people.len());
+            }
+        }
+        assert_eq!((reached, calls), (people, 4), "each person once, and only the failed part again");
+        assert!(!DONE.lock().contains_key("S1"));
     }
 }

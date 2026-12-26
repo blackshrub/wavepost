@@ -163,7 +163,7 @@ pub(super) fn translate(event: &Event) -> Option<LinkEvent> {
             let data = json!({ "id": s.message_id, "chat_id": plain(&s.chat_jid), "starred": starred });
             LinkEvent::Person { event: "message.starred", data }
         }
-        Event::HistorySync(h) => return Some(LinkEvent::Past(past(h)?)),
+        Event::HistorySync(h) => return Some(past(h).map_or(LinkEvent::PastLost, LinkEvent::Past)),
         _ => return None,
     })
 }
@@ -293,7 +293,10 @@ fn seconds(time: Option<u64>) -> Option<i64> {
 }
 
 fn past(h: &LazyHistorySync) -> Option<Past> {
-    let all = h.get()?;
+    let Some(all) = h.get() else {
+        tracing::error!("a part of the history from the phone could not be read");
+        return None;
+    };
     let mut out = Past { progress: all.progress, ..Past::default() };
     for c in &all.conversations {
         let (Ok(jid), phone) = (c.id.parse::<Jid>(), c.pn_jid.as_deref().and_then(|j| j.parse::<Jid>().ok())) else {
@@ -414,5 +417,31 @@ mod tests {
         let news = told(NodeBuilder::new("add").attr("reason", "linked_group_join").children([person]).build());
         assert_eq!((news[0].0, &news[0].1["type"]), ("group.participants", &json!("join")));
         assert_eq!(news[0].1["jids"], json!(["6281200000009@s.whatsapp.net"]));
+    }
+
+    #[test]
+    fn a_label_changed_on_the_phone_is_told_and_the_repeat_of_all_is_not() {
+        use whatsapp_rust::types::events::{LabelAssociationUpdate, LabelEditUpdate};
+        use whatsapp_rust::waproto::whatsapp::sync_action_value::{LabelAssociationAction, LabelEditAction};
+        let at = whatsapp_rust::Timestamp::from_secs(1_700_000_000).unwrap();
+        let edit = |full| {
+            let mut action = LabelEditAction::default();
+            (action.name, action.color) = (Some("Paid".into()), Some(2));
+            let news = LabelEditUpdate::builder().label_id("3".into()).timestamp(at).action(Box::new(action));
+            translate(&Event::LabelEditUpdate(news.from_full_sync(full).build())).unwrap()
+        };
+        let put = |full| {
+            let news = LabelAssociationUpdate::builder().label_id("3".into()).timestamp(at);
+            let news = news.chat_jid("6281200000001@s.whatsapp.net".parse().unwrap());
+            let mut action = LabelAssociationAction::default();
+            action.labeled = Some(true);
+            let news = news.action(Box::new(action)).from_full_sync(full).build();
+            translate(&Event::LabelAssociationUpdate(news)).unwrap()
+        };
+        let LinkEvent::Label { event: "label.edit", data } = edit(false) else { panic!("no news of the label") };
+        assert_eq!((&data["label_id"], &data["name"], &data["deleted"]), (&json!("3"), &json!("Paid"), &json!(false)));
+        let LinkEvent::Label { event: "label.association", data } = put(false) else { panic!("no news of the chat") };
+        assert_eq!((&data["labeled"], &data["chat_id"]), (&json!(true), &json!("6281200000001@s.whatsapp.net")));
+        assert!(matches!((edit(true), put(true)), (LinkEvent::LabelsRead, LinkEvent::LabelsRead)));
     }
 }

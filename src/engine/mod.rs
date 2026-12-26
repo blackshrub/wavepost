@@ -138,6 +138,8 @@ pub enum LinkEvent {
         old: bool,
     },
     Past(Past),
+    /// A part of the history that nobody can read.
+    PastLost,
     /// Linking this number needs a passkey that is registered with it.
     Passkey(Passkey),
     /// Views, reactions and votes of a channel that is followed live.
@@ -221,6 +223,15 @@ pub enum ChatChange {
     Read(bool),
     Cleared,
     Deleted,
+}
+
+/// What the phone learns about this device when the number is linked.
+#[derive(Debug, Clone)]
+pub struct Shown {
+    /// The name under Linked devices.
+    pub name: String,
+    /// How far back the phone hands over messages. WhatsApp chooses when it is left out.
+    pub history_days: Option<u32>,
 }
 
 /// Chats and messages from before this device was linked, or asked for later.
@@ -452,13 +463,12 @@ pub trait Engine: Send + Sync {
     async fn create(&self) -> Result<i32>;
     /// Makes a session from the keys of another gateway.
     async fn adopt(&self, keys: &moved::Keys) -> Result<moved::Adopted>;
-    /// `shown` is the name the phone lists under Linked devices. It counts when a number is linked.
     async fn open(
         &self,
         device: &str,
         session: i32,
         proxy: Option<&Proxy>,
-        shown: &str,
+        shown: &Shown,
         sink: Arc<dyn Sink>,
     ) -> Result<Arc<dyn Link>>;
     async fn remove(&self, session: i32) -> Result<()>;

@@ -26,6 +26,7 @@ pub mod http;
 mod inbox;
 pub mod keep;
 pub mod labels;
+mod late_votes;
 pub mod limits;
 pub mod link_page;
 pub mod links;
