@@ -1667,6 +1667,21 @@ impl Core {
         Ok(())
     }
 
+    /// The models a service has. With `bot` it is asked with the key that bot has, when it is the same server.
+    pub async fn bot_models(&self, device: &str, service: Service, bot: Option<&str>) -> Result<Vec<String>, ApiError> {
+        self.line(device)?;
+        if !matches!(service, Service::Openai { .. }) {
+            return Err(bad("service.type: only openai has a list of models."));
+        }
+        let mut wish = Wish { service, ..Wish::default() };
+        if let Some(id) = bot {
+            wish.keep_secrets(&mut self.whole_bot(device, id)?.wish);
+        }
+        wish.service.check_url().map_err(bad)?;
+        let names = wish.service.models(self.bots.http()).await;
+        names.map_err(|why| ApiError::new(502, "BOT_FAILED", service::plainly(why)))
+    }
+
     /// Asks a bot without WhatsApp. Nothing is sent, and nobody else sees it.
     pub async fn try_bot(&self, device: &str, id: &str, draft: Option<Wish>, trial: Trial) -> Result<Tried, ApiError> {
         let Trial { text, conversation, variables, anyway } = trial;

@@ -123,6 +123,29 @@
   font-size: 0.8125rem;
   line-height: 1.4;
 }
+.practice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 14px;
+  padding: 16px;
+  border: 1px solid var(--edge);
+  border-radius: 12px;
+  background: var(--panel);
+}
+.practice > span:nth-child(2) {
+  display: grid;
+  flex: 1 1 200px;
+  gap: 2px;
+}
+.practice small {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.own {
+  margin: 8px 0 0;
+  font-size: 0.9375rem;
+}
 .door > summary {
   display: inline-flex;
   align-items: center;
@@ -204,10 +227,6 @@
 }
 .fold[open] > summary svg {
   transform: rotate(180deg);
-}
-/* It keeps its place, so the heading does not jump. */
-.fold[open] .now {
-  visibility: hidden;
 }
 .fold > .form {
   padding: 6px 0 24px;

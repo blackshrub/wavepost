@@ -157,6 +157,9 @@ pub async fn every_operation(api: &mut Api) {
     assert_eq!(api.call("bots.get", json!({ "id": id })).await["name"], "Other");
     assert_eq!(api.call("bots.list", json!({})).await.as_array().unwrap().len(), 1);
     api.call("bots.delete", json!({ "id": id })).await;
+    let models = Program::new(|_| json!({ "data": [{ "id": "small" }] })).await;
+    let service = json!({ "type": "openai", "url": models.url });
+    assert_eq!(api.call("bots.models", json!({ "service": service })).await, json!(["small"]));
 }
 
 #[tokio::test]
@@ -1037,4 +1040,48 @@ async fn a_message_that_came_before_a_restart_is_still_answered() {
     let _core = Core::start(api.core.store.clone(), after.clone(), settings()).await.unwrap();
     until("the answer", async || !after.sent.lock().is_empty()).await;
     assert_eq!(after.sent.lock()[0].content.text(), Some("Here I am"));
+}
+
+#[tokio::test]
+async fn the_practice_bot_answers_without_any_service() {
+    let mut api = Api::linked().await;
+    let id = bot(&mut api, json!({ "type": "practice" }), json!({})).await;
+    say(&api, "M1", "Hi").await;
+    assert!(answers(&api, 1).await[0].contains("I am a practice bot"));
+    say(&api, "M2", "menu").await;
+    assert!(answers(&api, 2).await[1].contains("2. Prices"));
+    say(&api, "M3", "2").await;
+    assert!(answers(&api, 3).await[2].contains("A cake is"));
+    say(&api, "M4", "Do you deliver?").await;
+    assert!(answers(&api, 4).await[3].starts_with("You wrote: Do you deliver?"));
+    let tried = api.call("bots.test", json!({ "id": id, "text": "person" })).await;
+    assert_eq!(tried["steps"].as_array().unwrap().last().unwrap()["type"], "person", "{tried}");
+}
+
+#[tokio::test]
+async fn a_model_service_tells_which_models_it_has() {
+    let mut api = Api::linked().await;
+    let program = Program::new(|a| {
+        if a.header("authorization") != "Bearer sk-right" {
+            return json!({ "status": 401, "says": { "error": { "message": "Incorrect API key" } } });
+        }
+        let names = ["small", "big", "text-embedding-3", "whisper-1", "gpt-image-1", "sora-2"];
+        json!({ "data": names.map(|id| json!({ "id": id })) })
+    })
+    .await;
+    let url = format!("{}/v1", program.url);
+    let service = |key: Value| json!({ "type": "openai", "url": url, "key": key, "model": "big" });
+    let all = api.call("bots.models", json!({ "service": service(json!("sk-right")) })).await;
+    assert_eq!(all, json!(["big", "small"]));
+    assert_eq!(program.last().path, "/v1/models");
+    let wrong = json!({ "service": service(json!("sk-wrong")) });
+    let (status, answer) = api.ask("owner", "POST", "/v1/devices/shop/bots/models", wrong).await;
+    assert!(status == 502 && answer.to_string().contains("with an error, 401"), "{status} {answer}");
+    // The saved key of a bot is used, but never at another server.
+    let id = bot(&mut api, service(json!("sk-right")), json!({})).await;
+    assert_eq!(api.call("bots.models", json!({ "service": service(Value::Null), "bot": id })).await, all);
+    let other = Program::new(|_| json!({ "data": [] })).await;
+    let there = json!({ "type": "openai", "url": other.url });
+    api.call("bots.models", json!({ "service": there, "bot": id })).await;
+    assert_eq!(other.last().header("authorization"), "");
 }

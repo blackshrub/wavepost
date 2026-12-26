@@ -18,6 +18,8 @@ use crate::core::now;
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(tag = "type", rename_all = "snake_case", deny_unknown_fields)]
 pub enum Service {
+    /// Lives in the gateway itself and shows what a bot can do. It needs no address and no key.
+    Practice {},
     /// Your own program. It gets a POST with the message as JSON, and answers with a text, or with JSON such as
     /// `{"text": "Hello"}` or `{"messages": [...]}` with any kind of message in it.
     Http {
@@ -344,6 +346,7 @@ fn safe(part: &str) -> String {
 impl Service {
     pub fn name(&self) -> &'static str {
         match self {
+            Self::Practice {} => "practice",
             Self::Http { .. } => "http",
             Self::N8n { .. } => "n8n",
             Self::Typebot { .. } => "typebot",
@@ -362,7 +365,7 @@ impl Service {
 
     pub fn key(&mut self) -> Option<&mut Option<String>> {
         match self {
-            Self::Botpress { .. } | Self::Typebot { .. } => None,
+            Self::Practice {} | Self::Botpress { .. } | Self::Typebot { .. } => None,
             Self::Http { key, .. }
             | Self::N8n { key, .. }
             | Self::Dify { key, .. }
@@ -380,6 +383,7 @@ impl Service {
     /// Where the service is.
     pub fn url(&self) -> String {
         match self {
+            Self::Practice {} => String::new(),
             Self::Http { url, .. }
             | Self::N8n { url, .. }
             | Self::Typebot { url, .. }
@@ -448,11 +452,20 @@ impl Service {
         )
     }
 
-    pub fn check(&self) -> Result<(), String> {
+    /// Whether its address can be one.
+    pub fn check_url(&self) -> Result<(), String> {
         let url = self.url();
         if !reqwest::Url::parse(&url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()) {
             return Err(format!("service.url: \"{url}\" is not a web address. It begins with https:// or http://."));
         }
+        Ok(())
+    }
+
+    pub fn check(&self) -> Result<(), String> {
+        if matches!(self, Self::Practice {}) {
+            return Ok(());
+        }
+        self.check_url()?;
         match self {
             Self::Typebot { typebot, .. } if typebot.trim().is_empty() => {
                 Err("service.typebot: the public name of the flow, the last part of its address.".into())
@@ -475,9 +488,29 @@ impl Service {
         }
     }
 
+    /// The models a service like OpenAI lists, without those that make only pictures, sound or numbers.
+    pub async fn models(&self, http: &Client) -> Result<Vec<String>, String> {
+        const OTHERS: [&str; 9] =
+            ["embed", "whisper", "tts", "dall-e", "image", "moderation", "transcribe", "realtime", "sora"];
+        let Self::Openai { key, .. } = self else { return Ok(Vec::new()) };
+        let url = self.url();
+        let url = base(&url, &["/chat/completions", "/responses", "/models"]);
+        let v = ask_json(with_key(http.get(format!("{url}/models")), key.as_ref())).await?;
+        let list = v["data"].as_array().or_else(|| v.as_array()).into_iter().flatten();
+        let mut names: Vec<String> = list
+            .filter_map(|m| m["id"].as_str())
+            .filter(|id| !OTHERS.iter().any(|o| id.to_ascii_lowercase().contains(o)))
+            .map(str::to_owned)
+            .collect();
+        names.sort_unstable();
+        names.dedup();
+        Ok(names)
+    }
+
     /// Asks the service. `memory` is what it needs to know next time, and lives as long as the conversation.
     pub async fn answer(&self, http: &Client, memory: &mut Map<String, Value>, turn: &Turn) -> Answer {
         match self {
+            Self::Practice {} => Ok(practice(turn)),
             Self::Http { url, key, headers } => {
                 let mut request = with_key(post(http, url, &asked(turn).await), key.as_ref());
                 for (name, value) in headers {
@@ -597,6 +630,33 @@ impl Service {
                 direct_line(http, base(&self.url(), &["/v3/directline"]), key.as_ref(), memory, turn).await
             }
         }
+    }
+}
+
+/// The answers of the practice bot. No service stands behind them.
+fn practice(turn: &Turn) -> Vec<Say> {
+    let text = turn.text.trim();
+    let say = |text: String| vec![Say::Text(text)];
+    match text.to_lowercase().as_str() {
+        "menu" => vec![Say::Pick {
+            text: "What do you want to know?".into(),
+            options: ["Opening hours", "Prices", "Talk to a person"].map(|l| super::say::Pick::new(l, l)).into(),
+        }],
+        "opening hours" => say("We are open from 7 to 5. This is a sample, your own bot gives your hours.".into()),
+        "prices" => say("A cake is 150,000 rupiah. This is a sample, your own bot knows your prices.".into()),
+        "person" | "talk to a person" => {
+            vec![Say::Text("One moment, a person takes over. The bot is quiet from here on.".into()), Say::Person]
+        }
+        _ if turn.first => {
+            let name = turn.about.get("name").and_then(Value::as_str).unwrap_or_default().trim();
+            let hello = if name.is_empty() { "Hello!".into() } else { format!("Hello {name}!") };
+            say(format!(
+                "{hello} I am a practice bot. Write **menu** to pick an answer, or **person** to ask for a person."
+            ))
+        }
+        _ => say(format!(
+            "You wrote: {text}\n\nYour own bot would answer here. Write **menu** or **person** to see more."
+        )),
     }
 }
 
