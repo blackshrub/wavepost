@@ -23,7 +23,7 @@ const PRELUDE: &str = r#"
 set -eu -o pipefail
 curl() {
   case " $* " in
-    *" -O "*) test -f "$REPO/$(basename "${!#}")" ;;
+    *" -O "*) local file="${!#}"; test -f "$REPO/${file#*/main/}" ;;
     *" -N "*) command curl -sS --fail-with-body --max-time 4 "$@" || [ $? = 28 ] ;;
     *) command curl -sS --fail-with-body "$@"; echo ;;
   esac
@@ -116,6 +116,11 @@ impl Place {
         }
         crate::moves::gowa(&dir.path().join("old"));
         std::fs::write(dir.path().join("work/offer.pdf"), "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF").unwrap();
+        // A release with a key of its own, since the real one is not here.
+        let sign = "ssh-keygen -q -t ed25519 -N '' -f key && sha256sum offer.pdf > SHA256SUMS &&
+                    ssh-keygen -q -Y sign -f key -n file SHA256SUMS && echo \"wigwag $(cat key.pub)\" > own-signers";
+        let signed = std::process::Command::new("sh").arg("-c").arg(sign).current_dir(dir.path().join("work")).status();
+        assert!(signed.unwrap().success());
         let events = Arc::new(Mutex::new(Vec::new()));
         let (kept, picture) = (events.clone(), std::fs::read(home().join("site/public/og.png")).unwrap());
         let take = move |axum::Json(event): axum::Json<Value>| async move { kept.lock().unwrap().push(event) };
@@ -149,6 +154,7 @@ impl Place {
             .replace("https://example.com/hook", &format!("{}/hook", self.helper))
             .replace("https://chat.example.com", &self.helper)
             .replace("your access token", "token")
+            .replace("-f release-signers", "-f own-signers")
             .replace("/path/to/gowa", &folder("old"))
             .replace(" /gowa", &format!(" {}/storages", folder("old")))
             .replace("/backups", &folder("backups"))
