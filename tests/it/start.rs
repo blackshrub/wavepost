@@ -18,14 +18,14 @@ fn wigwag(data: &Path, settings: &[(&str, &str)]) -> Command {
 }
 
 /// Below the ports that the system hands out by itself, so that no other test gets it in the meantime.
-fn free_port() -> String {
+pub fn free_port() -> String {
     let free = |port: &u16| std::net::TcpListener::bind(("0.0.0.0", *port)).is_ok();
     let mut any = std::iter::repeat_with(|| 20_000 + (uuid::Uuid::new_v4().as_u128() % 12_000) as u16);
     any.find(free).unwrap().to_string()
 }
 
 /// A program that ends with its test, also when the test fails.
-struct Running(Child);
+pub struct Running(pub Child);
 
 impl Drop for Running {
     fn drop(&mut self) {
@@ -34,7 +34,7 @@ impl Drop for Running {
 }
 
 /// Starts it and reads its log up to the line with the dashboard.
-fn started(data: &Path, settings: &[(&str, &str)]) -> (Running, String) {
+pub fn started(data: &Path, settings: &[(&str, &str)]) -> (Running, String) {
     let mut child = wigwag(data, settings).arg("--demo").spawn().unwrap();
     let mut log = String::new();
     for line in BufReader::new(child.stdout.take().unwrap()).lines() {

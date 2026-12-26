@@ -107,6 +107,16 @@ async fn a_file_that_could_not_be_uploaded_is_tried_again() {
 }
 
 #[tokio::test]
+async fn a_file_in_the_wrong_field_is_not_sent_back_in_the_error() {
+    let api = Api::linked().await;
+    let request = api.http.post(format!("{}/v1/devices/shop/messages/image", api.base)).bearer_auth("owner");
+    let answer = request.json(&json!({ "to": FRIEND, "file": "A".repeat(1_000_000) })).send().await.unwrap();
+    assert_eq!(answer.status(), 400);
+    let said = answer.text().await.unwrap();
+    assert!(said.contains("file: invalid type") && said.len() < 500, "{} bytes: {:.200}", said.len(), said);
+}
+
+#[tokio::test]
 async fn large_files_arrive_as_they_are() {
     let api = Api::linked().await;
     let url = format!("{}/v1/media", api.base);

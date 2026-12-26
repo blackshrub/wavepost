@@ -908,6 +908,21 @@ async fn a_contact_gets_its_name_its_number_and_its_picture() {
 }
 
 #[tokio::test]
+async fn a_message_arrives_also_when_the_picture_cannot_be_read() {
+    let (api, there) = connected().await;
+    // WhatsApp gives no answer to anything but messages, and later it breaks in the middle of the question.
+    api.whatsapp.silent.lock().insert("act");
+    api.whatsapp.deliver("shop", received("A1", words("Hello"), None)).await.unwrap();
+    there.wait("the message without a picture", |t| t.said().len() == 1).await;
+    api.whatsapp.silent.lock().clear();
+    api.whatsapp.breaks.lock().insert("act".into());
+    let change = LinkEvent::Person { event: "contact.picture", data: json!({ "id": FRIEND, "removed": false }) };
+    api.whatsapp.tell("shop", change).await;
+    api.whatsapp.deliver("shop", received("A2", words("Are you there?"), None)).await.unwrap();
+    there.wait("the next message", |t| t.said().len() == 2).await;
+}
+
+#[tokio::test]
 async fn calls_pins_ads_and_quotes_are_shown() {
     let (mut api, there) = connected().await;
     let whatsapp = api.whatsapp.clone();

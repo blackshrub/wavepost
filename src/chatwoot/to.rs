@@ -559,7 +559,7 @@ impl Core {
                 self.act(device, ContactPicture { contact: place, small: false }).await
             }
         };
-        tokio::time::timeout(PATIENCE, ask).await.ok()?.ok()?.url
+        tokio::time::timeout(PATIENCE, crate::guard::task(ask)).await.ok()?.ok()?.ok()?.url
     }
 
     /// A message never waits for a picture, and never fails for one.

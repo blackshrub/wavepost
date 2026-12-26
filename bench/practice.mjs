@@ -1,4 +1,4 @@
-// A gateway with 40 practice numbers that can be killed at any moment. Used by crash.mjs and storm.mjs.
+// A gateway with 40 practice numbers that can be killed at any moment. Used by crash.mjs, storm.mjs and steady.mjs.
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -19,6 +19,19 @@ export async function call(method, route, body, extra) {
   const said = await answer.json();
   if (!answer.ok) throw Object.assign(new Error(JSON.stringify(said)), { status: answer.status });
   return said;
+}
+
+/** What the program uses now: memory in MB, open files and connections, threads, seconds of processor time, and MB on disk. */
+export function vitals() {
+  const own = `/proc/${child.pid}`, status = fs.readFileSync(`${own}/status`, 'utf8');
+  const field = (name) => Number(status.match(new RegExp(`${name}:\\s+(\\d+)`))[1]);
+  const [user, system] = fs.readFileSync(`${own}/stat`, 'utf8').split(') ')[1].split(' ').slice(11, 13).map(Number);
+  const disk = fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter((f) => f.isFile());
+  const bytes = disk.reduce((sum, f) => sum + (fs.statSync(path.join(f.parentPath, f.name), { throwIfNoEntry: false })?.size ?? 0), 0);
+  return {
+    memory: field('VmRSS') / 1024, handles: fs.readdirSync(`${own}/fd`).length, threads: field('Threads'),
+    processor: (user + system) / 100, disk: bytes / 1024 ** 2,
+  };
 }
 
 /** SIGKILL gives the program no chance to finish anything. */

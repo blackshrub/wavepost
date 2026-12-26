@@ -273,7 +273,11 @@ where
 fn parse<T: DeserializeOwned>(input: Value) -> Result<T, ApiError> {
     serde_path_to_error::deserialize(input).map_err(|e| {
         let field = e.path().to_string();
-        let problem = e.into_inner().to_string();
+        // Serde repeats what was sent, which may be a whole file in base64.
+        let mut problem = e.into_inner().to_string();
+        if let Some((from, _)) = problem.char_indices().nth(300) {
+            problem.replace_range(from.., "...");
+        }
         let text = if field == "." { problem } else { format!("{field}: {problem}") };
         ApiError::new(400, "VALIDATION_ERROR", text)
     })

@@ -732,31 +732,30 @@ impl Core {
     }
 
     pub async fn devices(&self) -> Result<Vec<Device>, ApiError> {
-        let rows: Vec<Device> = self
-            .store
-            .read_now(|c| {
-                c.prepare_cached(
-                    "SELECT id, jid, name, restricted_until, restricted_reason, created_at,
-                        (SELECT count(*) FROM messages m WHERE m.device_id = d.id AND m.from_me = 1 AND m.state IN (0, 1)),
+        let rows: Vec<Device> = self.store.read_now(|c| {
+            c.prepare_cached(
+                "SELECT id, jid, name, restricted_until, restricted_reason, created_at,
+                        (SELECT count(*) FROM messages m INDEXED BY messages_queue
+                            WHERE m.device_id = d.id AND m.from_me = 1 AND m.state IN (0, 1)),
                         business, (SELECT lid FROM people p WHERE p.device_id = d.id AND p.id = d.jid)
                      FROM devices d ORDER BY created_at, id",
-                )?
-                .query_map([], |r| {
-                    Ok(Device {
-                        id: r.get(0)?,
-                        jid: r.get(1)?,
-                        name: r.get(2)?,
-                        state: "disconnected",
-                        restricted_until: r.get(3)?,
-                        restricted_reason: r.get(4)?,
-                        created_at: r.get(5)?,
-                        waiting: r.get(6)?,
-                        is_business: r.get(7)?,
-                        lid: r.get(8)?,
-                    })
-                })?
-                .collect()
-            })?;
+            )?
+            .query_map([], |r| {
+                Ok(Device {
+                    id: r.get(0)?,
+                    jid: r.get(1)?,
+                    name: r.get(2)?,
+                    state: "disconnected",
+                    restricted_until: r.get(3)?,
+                    restricted_reason: r.get(4)?,
+                    created_at: r.get(5)?,
+                    waiting: r.get(6)?,
+                    is_business: r.get(7)?,
+                    lid: r.get(8)?,
+                })
+            })?
+            .collect()
+        })?;
         Ok(rows
             .into_iter()
             .map(|mut d| {
@@ -1049,9 +1048,9 @@ impl Core {
                         // chats have counted it. After an hour tries count again, so a message that breaks the program itself
                         // cannot do so for ever.
                         c.execute(
-                            "UPDATE messages SET updated_at = 0,
+                            "UPDATE messages INDEXED BY messages_queue SET updated_at = 0,
                                 attempts = iif(created_at > ?2 - 3600, max(attempts - 1, 1), attempts)
-                             WHERE device_id = ?1 AND from_me = 1 AND state = 1",
+                             WHERE device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND state = 1",
                             params![row, now()],
                         )
                     })

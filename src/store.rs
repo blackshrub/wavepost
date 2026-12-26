@@ -76,6 +76,8 @@ CREATE TABLE IF NOT EXISTS messages (
 CREATE INDEX IF NOT EXISTS messages_queue ON messages (device_id, not_before, seq) WHERE from_me = 1 AND state IN (0, 1);
 CREATE INDEX IF NOT EXISTS messages_failed ON messages (device_id, seq) WHERE state = -1;
 CREATE INDEX IF NOT EXISTS messages_chat ON messages (device_id, chat, seq DESC);
+-- For the lists of one number. It holds what they filter by, so that a rare kind is found without reading the messages.
+CREATE INDEX IF NOT EXISTS messages_device ON messages (device_id, seq, created_at, from_me, kind);
 CREATE UNIQUE INDEX IF NOT EXISTS messages_key ON messages (device_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE TABLE IF NOT EXISTS chats (
     device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,

@@ -39,6 +39,19 @@ Give a phone number with its country code wherever a request wants a person. The
 One person can have a number and a hidden id. Wigwag keeps both together as soon as it learns that they belong to each other, so a chat does not
 split in two.
 
+## Files
+
+| Send it as | What you may give | What people get |
+| --- | --- | --- |
+| Image | JPEG, PNG, WebP or GIF, up to 100 megapixels | JPEG with a small preview |
+| Video, video note, GIF | MP4, MOV, 3GP, WebM or GIF | MP4 with H.264. A note is cut to a square |
+| Voice note, audio | OGG, MP3, M4A, WAV, FLAC, AAC or AMR | A voice note as OGG with Opus, with its length and waveform |
+| Sticker | A picture or a short video | WebP |
+| Document | Anything | The same file, under its own name |
+
+A form takes files up to 512 MB. A JSON request may be 64 MB as a whole, which is a file of about 48 MB in base64. WhatsApp refuses some large files
+itself, and the message then fails with `FILE_TOO_LARGE`.
+
 ## Device, chat, key
 
 A **device** is one linked number, with a name you choose, such as `shop`. A **chat** is one person, group or channel on that device. A **key** opens the API. It

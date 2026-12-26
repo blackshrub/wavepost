@@ -382,6 +382,31 @@ mod tests {
     }
 
     #[test]
+    fn every_change_of_the_members_is_told_with_who_did_it() {
+        for (line, word) in [("add", "join"), ("remove", "leave"), ("promote", "promote"), ("demote", "demote")] {
+            let people = ["6281200000002@s.whatsapp.net", "6281200000003@s.whatsapp.net"];
+            let people = people.map(|jid| NodeBuilder::new("participant").attr("jid", jid).build());
+            let news = told(NodeBuilder::new(line).children(people).build());
+            let data = json!({
+                "chat_id": "120363000000000001@g.us", "type": word, "by": "6281200000001@s.whatsapp.net",
+                "jids": ["6281200000002@s.whatsapp.net", "6281200000003@s.whatsapp.net"],
+            });
+            assert_eq!(news, [("group.participants", data)], "{line}");
+        }
+        // This number was added to a group it did not know.
+        let group = NodeBuilder::new("group")
+            .attr("id", "120363000000000001")
+            .attr("creator", "6281200000001@s.whatsapp.net")
+            .attr("creation", "1700000000")
+            .attr("subject", "Class 1")
+            .attr("s_t", "1700000000")
+            .attr("s_o", "6281200000001@s.whatsapp.net");
+        let news = told(NodeBuilder::new("create").children([group.build()]).build());
+        let joined = json!({ "chat_id": "120363000000000001@g.us", "by": "6281200000001@s.whatsapp.net" });
+        assert_eq!(news, [("group.joined", joined)]);
+    }
+
+    #[test]
     fn a_member_who_joins_through_the_community_is_told() {
         let person = NodeBuilder::new("participant").attr("jid", "6281200000009@s.whatsapp.net").build();
         let news = told(NodeBuilder::new("add").attr("reason", "linked_group_join").children([person]).build());

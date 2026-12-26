@@ -369,9 +369,16 @@ impl Core {
     pub async fn show_again(&self, one: Option<(String, i64)>) {
         let found = self.store.read(move |c| {
             let row = |r: &rusqlite::Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?));
-            let sql = "SELECT m.device_id, t.conversation, t.message, m.state FROM messages m
-                JOIN chatwoot_messages t ON t.device_id = m.device_id AND t.id = m.id
-                WHERE m.from_me = 1 AND m.state >= ?1 AND m.metadata ->> '$.chatwoot.message' IS NOT NULL";
+            // The one that is known best comes first, because SQLite reads them in this order.
+            let from = match one {
+                Some(_) => "chatwoot_messages t CROSS JOIN messages m",
+                None => "messages m CROSS JOIN chatwoot_messages t",
+            };
+            let sql = format!(
+                "SELECT m.device_id, t.conversation, t.message, m.state FROM {from}
+                    ON t.device_id = m.device_id AND t.id = m.id
+                 WHERE m.from_me = 1 AND m.state >= ?1 AND m.metadata ->> '$.chatwoot.message' IS NOT NULL"
+            );
             if let Some((device, message)) = one {
                 let sql = format!("{sql} AND t.device_id = ?2 AND t.message = ?3");
                 return c.prepare(&sql)?.query_map(params![DELIVERED, device, message], row)?.collect();

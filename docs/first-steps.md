@@ -23,7 +23,7 @@ No camera at hand? Type a code on the phone instead, under Link with phone numbe
 curl -X POST $B/devices/shop/pair-code -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"phone": "6281200000009"}'
 ```
 
-`GET /v1/devices/shop` says `connected` when it is done, and `jid` there is the address of your own number.
+`GET /v1/devices/shop` says `logged_in` when it is done, and `jid` there is the address of your own number.
 
 ## Send a picture or a PDF
 

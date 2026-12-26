@@ -184,6 +184,9 @@ fn reused() -> ApiError {
     ApiError::new(409, "IDEMPOTENCY_KEY_REUSED", text)
 }
 
+/// The messages that wait or are on their way. Without the name SQLite may take an index with all messages of the number.
+pub(crate) const WAITING: &str = "messages INDEXED BY messages_queue";
+
 /// The kinds of messages that carry a file.
 pub(crate) const WITH_FILES: [&str; 8] =
     ["image", "video", "gif", "video_note", "voice", "audio", "document", "sticker"];
@@ -494,9 +497,15 @@ impl Core {
         // Only the conditions that were asked for, so that each question can use the index that fits it.
         let mut values: Vec<rusqlite::types::Value> = vec![device.to_owned().into()];
         let mut fits = String::from("device_id = ?1");
+        let (mut from, mut row) = ("messages", "seq");
         if let Some(state) = which.state {
-            // SQLite takes the small index of waiting or of failed messages only when it reads the same words here.
-            let waits = if matches!(state, State::Queued | State::Sending) { " AND state IN (0, 1)" } else { "" };
+            // The small indexes of waiting and of failed messages are only allowed for a question with their own words.
+            let mut waits = "";
+            match state {
+                State::Queued | State::Sending => (from, waits) = (WAITING, " AND state IN (0, 1)"),
+                State::Failed => from = "messages INDEXED BY messages_failed",
+                _ => {}
+            }
             fits.push_str(&format!(" AND from_me = 1{waits} AND state = {}", state.code()));
         }
         let mut and = |condition: &str, value: rusqlite::types::Value| {
@@ -520,21 +529,24 @@ impl Core {
             and("kind IN (SELECT value FROM json_each(?))", json!(WITH_FILES).to_string().into());
         }
         if let Some(query) = which.query.filter(|q| !q.trim().is_empty()) {
-            let find = people::words(&query);
-            and("seq IN (SELECT rowid FROM words WHERE words MATCH ?)", find.into());
-            and("deleted_at IS NULL AND ?", 1.into());
+            // The search index gives its rows newest first, so a common word stops at the end of the page.
+            (from, row) = ("words CROSS JOIN messages ON seq = words.rowid", "words.rowid");
+            and("words MATCH ? AND deleted_at IS NULL", people::words(&query).into());
         }
-        let count = which.count.then(|| (format!("SELECT count(*) FROM messages WHERE {fits}"), values.clone()));
+        let count = which.count.then(|| (format!("SELECT count(*) FROM {from} WHERE {fits}"), values.clone()));
         let mut and = |condition: &str, value: i64| {
             values.push(value.into());
             fits.push_str(&condition.replace('?', &format!("?{}", values.len())));
         };
         if let Some(before) = which.before {
-            and(" AND seq < ?", before);
+            and(&format!(" AND {row} < ?"), before);
         }
-        and(" ORDER BY seq DESC LIMIT ?", limit);
+        and(&format!(" ORDER BY {row} DESC LIMIT ?"), limit);
         and(" OFFSET ?", which.offset.max(0));
-        let sql = format!("SELECT {MESSAGE} FROM messages WHERE {fits}");
+        // The page is found by numbers alone. Only its own messages are read in full.
+        let sql = format!(
+            "SELECT {MESSAGE} FROM messages WHERE seq IN (SELECT {row} FROM {from} WHERE {fits}) ORDER BY seq DESC"
+        );
         let read = move |c: &Connection| {
             let mut found = c.prepare_cached(&sql)?;
             let device = values[0].clone();
@@ -562,9 +574,12 @@ impl Core {
             .store
             .write(move |c| {
                 c.execute(
-                    "UPDATE messages SET state = -1, error_code = 'CANCELLED', error = 'Cancelled before it was sent.',
-                        updated_at = ?3
-                     WHERE device_id = ?1 AND from_me = 1 AND state = 0 AND (id = ?2 OR extras ->> '$.album[0]' = ?2)",
+                    &format!(
+                        "UPDATE {WAITING} SET state = -1, error_code = 'CANCELLED', error = 'Cancelled before it was sent.',
+                            updated_at = ?3
+                         WHERE device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND state = 0
+                            AND (id = ?2 OR extras ->> '$.album[0]' = ?2)"
+                    ),
                     params![row, wanted, now()],
                 )
             })
@@ -903,8 +918,8 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str) -> rusql
     }
     let next: Option<i64> = c
         .prepare_cached(
-            "SELECT min(CASE state WHEN 0 THEN not_before ELSE updated_at + ?2 END) FROM messages
-             WHERE device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND chat NOT IN (SELECT value FROM json_each(?3))",
+            &format!("SELECT min(CASE state WHEN 0 THEN not_before ELSE updated_at + ?2 END) FROM {WAITING}
+             WHERE device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND chat NOT IN (SELECT value FROM json_each(?3))"),
         )?
         .query_row(params![device, settings.answer_within, busy], |r| r.get(0))?;
     Ok((order, next))

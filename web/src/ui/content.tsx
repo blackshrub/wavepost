@@ -47,7 +47,23 @@ export const Text = (p: { text: string }) => (
 export const Line = (p: { text: string }) => <>{read(p.text, false)}</>;
 
 const fileOf = (m: Message) => address(`devices/${encodeURIComponent(m.device_id)}/messages/${encodeURIComponent(m.id)}/file`);
-const Missing = () => <p class="quiet small">This file is not here any more. The phone may still have it.</p>;
+
+/** What is left of a message when its file is gone: the small picture that came with it, and its words. */
+const Missing = (p: { message: Message }) => {
+  const [small, setSmall] = createSignal<string>();
+  // Lists come without the small pictures. One message at a time has its own.
+  ask('GET /devices/{device}/messages/{id}', { device: p.message.device_id, id: p.message.id }).then(
+    ({ content }) => setSmall((content && 'file' in content && content.file?.facts?.thumbnail) || undefined),
+    () => undefined,
+  );
+  return (
+    <>
+      <Show when={small()}>{(jpeg) => <img class="faded" src={`data:image/jpeg;base64,${jpeg()}`} alt="Small preview" />}</Show>
+      <p class="quiet small">This file is not here any more. The phone may still have it.</p>
+      <Show when={p.message.text}>{(t) => <Text text={t()} />}</Show>
+    </>
+  );
+};
 
 const Votes = (p: { message: Message; options: string[] }) => {
   const [votes, setVotes] = createSignal<{ option: string; count: number }[]>();
@@ -123,7 +139,7 @@ export const Inside = (p: { message: Message }) => {
         )}
       </Match>
       <Match when={gone()}>
-        <Missing />
+        <Missing message={p.message} />
       </Match>
       <Match when={as('image', 'sticker')}>
         {(x) => (

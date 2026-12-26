@@ -1,0 +1,365 @@
+//! The pages people read first. Every command on them runs, every answer looks as they show it, and every link leads
+//! somewhere. A field that gets another name fails here before anybody copies the old one.
+#![cfg(unix)]
+
+use std::collections::BTreeSet;
+use std::io::{BufRead, BufReader};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use axum::Router;
+use axum::routing::{get, post};
+use serde_json::{Value, json};
+
+use crate::start::{Running, free_port, started};
+
+const IMAGE: &str = "ghcr.io/blackshrub/wigwag";
+const PICTURE: &str = "https://wigwag.tesarg.com/og.png";
+
+/// What stands in for Docker and for a terminal. Everything else on the page runs as it is written.
+const PRELUDE: &str = r#"
+set -eu -o pipefail
+curl() {
+  case " $* " in
+    *" -O "*) test -f "$REPO/$(basename "${!#}")" ;;
+    *" -N "*) command curl -sS --fail-with-body --max-time 4 "$@" || [ $? = 28 ] ;;
+    *) command curl -sS --fail-with-body "$@"; echo ;;
+  esac
+}
+wigwag() {
+  case "$1" in
+    move) case "$2" in postgres://*) return ;; esac
+      WIGWAG_DATA=$(mktemp -d) "$PROGRAM" "$@" --demo --yes </dev/null ;;
+    restore) WIGWAG_DATA=$(mktemp -d) "$PROGRAM" restore "$BACKUPS"/*.age </dev/null ;;
+    *) "$PROGRAM" "$@" </dev/null ;;
+  esac
+}
+docker() {
+  case "$*" in
+    *" cat $WIGWAG_DATA/api-key") cat "$WIGWAG_DATA/api-key" ;;
+    "compose exec wigwag wigwag "*) shift 4; wigwag "$@" ;;
+    "compose up -d"|"compose pull"|"compose logs wigwag") grep -q '^  wigwag:' "$REPO/compose.yaml" ;;
+    "run -d --name wigwag"*" $IMAGE"|"run -d --name wigwag"*" $IMAGE --demo"|"logs wigwag") ;;
+    "run --rm -it "*) while [ "$1" != "$IMAGE" ]; do shift; done; shift; wigwag "$@" ;;
+    *) echo "no page may say: docker $*" >&2; return 1 ;;
+  esac
+}
+git() {
+  test "$1" = clone && test -x "$REPO/scripts/build.sh" && mkdir -p wigwag/scripts wigwag/target/release
+  printf '#!/bin/sh\ntest -z "$*" || grep -q "^  $1) " "$REPO/scripts/build.sh"\n' > wigwag/scripts/build.sh
+  printf '#!/bin/sh\ntest "$*" = --demo\n' > wigwag/target/release/wigwag
+  chmod +x wigwag/scripts/build.sh wigwag/target/release/wigwag
+}
+"#;
+
+struct Block {
+    line: usize,
+    kind: String,
+    text: String,
+    /// The line of text above it.
+    above: String,
+}
+
+fn home() -> &'static Path {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+}
+
+fn page(name: &str) -> String {
+    std::fs::read_to_string(home().join(name)).unwrap()
+}
+
+fn blocks(page: &str) -> Vec<Block> {
+    let (mut all, mut open, mut above) = (Vec::new(), None::<Block>, String::new());
+    for (n, line) in page.lines().enumerate() {
+        match (&mut open, line.strip_prefix("```")) {
+            (Some(_), Some(_)) => all.extend(open.take()),
+            (Some(block), None) => block.text += &format!("{line}\n"),
+            (None, Some(kind)) => {
+                open = Some(Block { line: n + 1, kind: kind.into(), text: String::new(), above: above.clone() });
+            }
+            (None, None) if !line.trim().is_empty() => above = line.into(),
+            (None, None) => {}
+        }
+    }
+    all
+}
+
+/// Everything in the example stands in the real answer too, with the same kind of value.
+fn looks_like(example: &Value, real: &Value, at: &str) {
+    match (example, real) {
+        (Value::Object(fields), Value::Object(there)) => {
+            for (name, value) in fields {
+                let real = there.get(name).unwrap_or_else(|| panic!("{at}.{name} is in no answer: {real}"));
+                looks_like(value, real, &format!("{at}.{name}"));
+            }
+        }
+        _ => assert_eq!(std::mem::discriminant(example), std::mem::discriminant(real), "{at}: {example} or {real}"),
+    }
+}
+
+/// A gateway with practice people, and somebody who takes its webhooks and has a picture to fetch.
+struct Place {
+    dir: tempfile::TempDir,
+    port: String,
+    helper: String,
+    events: Arc<Mutex<Vec<Value>>>,
+    _program: Running,
+}
+
+impl Place {
+    async fn new() -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        for folder in ["data", "backups", "work", "old"] {
+            std::fs::create_dir(dir.path().join(folder)).unwrap();
+        }
+        crate::moves::gowa(&dir.path().join("old"));
+        std::fs::write(dir.path().join("work/offer.pdf"), "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF").unwrap();
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let (kept, picture) = (events.clone(), std::fs::read(home().join("site/public/og.png")).unwrap());
+        let take = move |axum::Json(event): axum::Json<Value>| async move { kept.lock().unwrap().push(event) };
+        // A Chatwoot that has no inbox yet, and makes the one it is asked for.
+        let inboxes = get(|| async { axum::Json(json!({ "payload": [] })) })
+            .post(|axum::Json(wish): axum::Json<Value>| async move {
+                let hook = wish["channel"]["webhook_url"].clone();
+                axum::Json(json!({ "id": 7, "name": wish["name"], "channel_type": "Channel::Api", "webhook_url": hook, "secret": "s" }))
+            });
+        let web = Router::new().route("/hook", post(take)).route("/og.png", get(|| async { picture }));
+        let web = web.route("/api/v1/accounts/1/inboxes", inboxes);
+        let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let helper = format!("http://{}", socket.local_addr().unwrap());
+        tokio::spawn(async { axum::serve(socket, web).await });
+        let (data, port) = (dir.path().join("data"), free_port());
+        let settings = [("PORT", port.clone()), ("WIGWAG_MEDIA_HOSTS", "127.0.0.1".into())];
+        let start = move || started(&data, &[("PORT", &settings[0].1), ("WIGWAG_MEDIA_HOSTS", &settings[1].1)]);
+        let (program, _) = tokio::task::spawn_blocking(start).await.unwrap();
+        Self { dir, port, helper, events, _program: program }
+    }
+
+    fn at(&self, folder: &str) -> PathBuf {
+        self.dir.path().join(folder)
+    }
+
+    /// The text of a page with the addresses of this place.
+    fn here(&self, text: &str) -> String {
+        let folder = |name: &str| self.at(name).to_string_lossy().into_owned();
+        text.replace("localhost:3000", &format!("127.0.0.1:{}", self.port))
+            .replace(PICTURE, &format!("{}/og.png", self.helper))
+            .replace("https://example.com/hook", &format!("{}/hook", self.helper))
+            .replace("https://chat.example.com", &self.helper)
+            .replace("your access token", "token")
+            .replace("/path/to/gowa", &folder("old"))
+            .replace(" /gowa", &format!(" {}/storages", folder("old")))
+            .replace("/backups", &folder("backups"))
+            .replace(" /data/", &format!(" {}/", folder("data")))
+            // On the page it is another way to link the same number, here that one is linked already.
+            .replace("shop/pair-code", "till/pair-code")
+    }
+
+    /// Runs commands one after the other, as a reader would, and gives what each block printed.
+    async fn run(&self, page: &str, blocks: &[Block]) -> Vec<(usize, String)> {
+        let mut script = PRELUDE.to_owned();
+        for block in blocks.iter().filter(|b| b.kind == "sh") {
+            if block.text.contains("/pair-code") {
+                script += "curl -X POST $B/devices -H \"Authorization: Bearer $KEY\" -d '{\"id\": \"till\"}' \
+                           -H 'Content-Type: application/json' >/dev/null\n";
+            }
+            script += &format!("cd \"$WORK\"; echo '@@ {}'; echo '{page}:{}' >&2\n", block.line, block.line);
+            script += &self.here(&block.text);
+        }
+        let mut shell = tokio::process::Command::new("bash");
+        shell.arg("-c").arg(script).env("PROGRAM", env!("CARGO_BIN_EXE_wigwag")).env("IMAGE", IMAGE);
+        shell.env("REPO", home()).env("WORK", self.at("work")).env("BACKUPS", self.at("backups"));
+        shell.env("WIGWAG_DATA", self.at("data")).env("WIGWAG_BACKUP_PASSWORD", "a password for the test");
+        let done = shell.output().await.unwrap();
+        let (said, wrong) = (String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
+        assert!(done.status.success(), "the last of these lines of a page does not work:\n{wrong}\n{said}");
+        let parts = said.split("@@ ").skip(1).filter_map(|part| part.split_once('\n'));
+        parts.map(|(line, out)| (line.parse().unwrap(), out.trim().to_owned())).collect()
+    }
+
+    async fn ask(&self, method: &str, path: &str, body: &Value) -> (u16, Value) {
+        let key = std::fs::read_to_string(self.at("data/api-key")).unwrap();
+        let url = format!("http://127.0.0.1:{}{path}", self.port);
+        let request = reqwest::Client::new().request(method.parse().unwrap(), url).bearer_auth(key.trim());
+        let answer = request.json(body).send().await.unwrap();
+        (answer.status().as_u16(), answer.json().await.unwrap_or_default())
+    }
+}
+
+#[tokio::test]
+async fn the_commands_in_the_readme_work() {
+    let (place, all) = (Place::new().await, blocks(&page("README.md")));
+    let out = place.run("README.md", &all).await;
+    let json = |has: &str| -> Value {
+        let block = all.iter().find(|b| b.kind == "json" && b.text.contains(has)).unwrap();
+        serde_json::from_str(&place.here(&block.text)).unwrap()
+    };
+    let sent = out.iter().find(|(_, said)| said.contains("Your order is ready.")).unwrap();
+    let answer: Value = serde_json::from_str(sent.1.lines().last().unwrap()).unwrap();
+    let example = json("\"accepted\"");
+    looks_like(&example, &answer, "answer");
+    for field in ["state", "chat", "text", "metadata"] {
+        assert_eq!(example[field], answer[field], "{field}");
+    }
+
+    let (status, key) = place.ask("POST", "/v1/keys", &json("only_to")).await;
+    assert_eq!(status, 201, "{key}");
+    let mcp = json("mcpServers")["mcpServers"]["wigwag"]["url"].as_str().unwrap().to_owned();
+    let path = mcp.split_once(&place.port).unwrap().1;
+    let hello = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
+    assert!(place.ask("POST", path, &hello).await.1["result"]["tools"].is_array());
+
+    // The webhook on the page is there now, so the next message is told to it.
+    let text = json!({ "to": "6281200000001", "text": "Once more", "wait_seconds": 5 });
+    place.ask("POST", "/v1/devices/shop/messages/text", &text).await;
+    let example = json("message.ack");
+    for _ in 0..200 {
+        let told = place.events.lock().unwrap().iter().find(|e| e["event"] == "message.ack").cloned();
+        if let Some(told) = told {
+            return looks_like(&example, &told, "event");
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("the event of the page never came: {:?}", place.events);
+}
+
+/// Starts a receiver from the page, sends somebody a message who answers, and reads what the receiver prints.
+async fn receives(place: &Place, program: &str, how: &[&str], code: &str) {
+    let port = free_port();
+    let mut child = Command::new(program);
+    child.args(how).arg(code.replace("8080", &port)).stdout(Stdio::piped()).stderr(Stdio::inherit());
+    let mut child = Running(child.spawn().unwrap_or_else(|e| panic!("{program} runs the example: {e}")));
+    let url = format!("http://127.0.0.1:{port}/");
+    let mut unsigned = None;
+    for _ in 0..200 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        if let Ok(answer) = reqwest::Client::new().post(&url).body("{}").send().await {
+            unsigned = Some(answer.status().as_u16());
+            break;
+        }
+    }
+    assert_eq!(unsigned, Some(401), "{program} refuses what is not signed");
+    let hook = json!({ "url": url, "events": ["message"], "secret": "a long secret" });
+    assert_eq!(place.ask("POST", "/v1/webhooks", &hook).await.0, 201);
+    let words = format!("Hello {program}");
+    let text = json!({ "to": "6281200000001", "text": words });
+    place.ask("POST", "/v1/devices/shop/messages/text", &text).await;
+    let out = child.0.stdout.take().unwrap();
+    let answer = format!("I read: {words}");
+    let read = tokio::task::spawn_blocking(move || {
+        BufReader::new(out).lines().map_while(Result::ok).find(|line| line.contains(&answer))
+    });
+    let line = tokio::time::timeout(Duration::from_secs(20), read).await.expect("the receiver hears of it").unwrap();
+    assert!(line.unwrap().starts_with("shop 6281200000001"), "device, person and text stand in one line");
+}
+
+#[tokio::test]
+async fn the_commands_of_the_first_steps_work() {
+    let (place, all) = (Place::new().await, blocks(&page("docs/first-steps.md")));
+    let out = place.run("docs/first-steps.md", &all).await;
+    let last = &out.last().unwrap().1;
+    assert!(last.contains("\"messages\"") || last.contains("3EB0"), "the search and the list show messages: {last}");
+    let device = place.ask("GET", "/v1/devices/shop", &Value::Null).await.1;
+    let state = format!("says `{}` when it is done", device["state"].as_str().unwrap());
+    assert!(page("docs/first-steps.md").contains(&state), "{state}");
+    assert!(device["jid"].as_str().unwrap().ends_with("@s.whatsapp.net"));
+    let code = |kind: &str| all.iter().find(|b| b.kind == kind).unwrap().text.clone();
+    receives(&place, "node", &["--input-type=module", "-e"], &code("js")).await;
+    receives(&place, "python3", &["-u", "-c"], &code("python")).await;
+}
+
+#[tokio::test]
+async fn the_requests_for_buttons_and_the_steps_of_an_update_work() {
+    let place = Place::new().await;
+    place.run("docs/install.md", &blocks(&page("docs/install.md"))).await;
+    assert!(place.at("data/before.wigwag").is_file(), "the backup before an update is there");
+    let made = blocks(
+        "```sh\nB=http://localhost:3000/v1\nKEY=$(docker exec wigwag cat /data/api-key)\n\
+         curl -X POST $B/devices -H \"Authorization: Bearer $KEY\" -H 'Content-Type: application/json' -d '{\"id\": \"shop\"}'\n\
+         curl $B/devices/shop/qr -H \"Authorization: Bearer $KEY\"\n```\n",
+    );
+    place.run("a device", &made).await;
+    let requests: Vec<Block> = blocks(&page("docs/buttons.md")).into_iter().filter(|b| b.kind == "json").collect();
+    assert_eq!(requests.len(), 3);
+    for request in requests {
+        let route = request.above.trim_matches('`').strip_prefix("POST ...").expect("the route stands above it");
+        let mut body: Value = serde_json::from_str(&place.here(&request.text)).unwrap();
+        body["wait_seconds"] = json!(10);
+        let (status, answer) = place.ask("POST", &format!("/v1/devices/shop{route}"), &body).await;
+        assert!(
+            status < 300 && answer["state"] != "failed" && answer["error"].is_null(),
+            "docs/buttons.md:{}: {answer}",
+            request.line
+        );
+    }
+}
+
+/// How GitHub names the place of a heading.
+fn place_of(heading: &str) -> String {
+    let kept = heading.trim().to_lowercase().replace(['`', '*'], "");
+    kept.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).map(|c| if c == ' ' { '-' } else { c }).collect()
+}
+
+#[test]
+fn the_links_in_the_docs_lead_somewhere() {
+    let mut pages = vec!["README.md".to_owned(), "CONTRIBUTING.md".into(), "SECURITY.md".into(), "PRODUCT.md".into()];
+    pages.extend(["integrations/n8n/README.md".into(), "tests/moves/README.md".into(), "vendor/README.md".into()]);
+    for folder in ["docs", "docs/releases"] {
+        let all =
+            std::fs::read_dir(home().join(folder)).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
+        pages.extend(all.filter(|f| f.ends_with(".md")).map(|f| format!("{folder}/{f}")));
+    }
+    let link = regex::Regex::new(r#"\]\(([^)\s]+)|(?:href|src|srcset)="([^"\s]+)"#).unwrap();
+    let route = regex::Regex::new(r"/v1/[a-z][^\s`'\x22?|)<,;]*").unwrap();
+    let ours = "https://github.com/blackshrub/wigwag/blob/main/";
+    let registry = wigwag::ops::all();
+    let known: Vec<Vec<&str>> = registry.ops().iter().map(|op| op.path.split('/').skip(1).collect()).collect();
+    let (mut wrong, mut followed) = (BTreeSet::new(), 0);
+    for name in &pages {
+        let text = page(name);
+        for found in link.captures_iter(&text) {
+            let whole = found.get(1).or(found.get(2)).unwrap().as_str();
+            let (target, from) = whole.strip_prefix(ours).map_or((whole, Path::new(name).parent()), |t| (t, None));
+            if target.contains("://") || target.starts_with("mailto:") {
+                continue;
+            }
+            followed += 1;
+            let (file, heading) = target.split_once('#').unwrap_or((target, ""));
+            let file = if file.is_empty() { PathBuf::from(name) } else { from.unwrap_or(Path::new("")).join(file) };
+            let there = home().join(&file);
+            let headings = || std::fs::read_to_string(&there).unwrap_or_default();
+            let stands = |page: String| {
+                page.lines().any(|l| l.starts_with('#') && place_of(l.trim_start_matches('#')) == heading)
+            };
+            if !there.exists() || !heading.is_empty() && !stands(headings()) {
+                wrong.insert(format!("{name}: {whole}"));
+            }
+        }
+        // Every address of the API that a page names is one the program answers.
+        for found in route.find_iter(&text) {
+            let path = found.as_str().trim_end_matches(['.', ':', '/']);
+            let parts: Vec<&str> = path.split('/').skip(2).collect();
+            let fits = |op: &Vec<&str>| {
+                op.len() == parts.len() && op.iter().zip(&parts).all(|(a, b)| a == b || a.starts_with('{'))
+            };
+            let other = ["openapi.json", "events", "guests"].contains(&parts[0]) || path.contains("/messages/..");
+            if !other && !known.iter().any(fits) {
+                wrong.insert(format!("{name}: {path}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty() && followed > 40, "{followed} links followed, these lead nowhere: {wrong:#?}");
+}
+
+#[test]
+fn the_pace_in_the_docs_is_the_pace_of_the_program() {
+    let text = page("docs/keep-your-number.md");
+    let rows = [("today", 0), ("1 day", 1), ("3 days", 3), ("1 week", 7), ("2 weeks", 14), ("1 month", 30)];
+    for (since, days) in rows {
+        let limit = wigwag::rules::daily_limit(None, Some(0), days * 86_400);
+        let row = format!("| {since} | {} |", limit.map_or("no limit".into(), |n| n.to_string()));
+        assert!(text.contains(&row), "{row}");
+    }
+}

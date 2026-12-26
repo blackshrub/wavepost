@@ -162,7 +162,7 @@ fn read(c: &Connection, device: &str) -> rusqlite::Result<Numbers> {
         .query_row(params![device, at - DAY, MOST], |r| Ok((r.get(0)?, r.get(1)?)))?;
     n.reason = c
         .prepare_cached(
-            "SELECT error FROM messages WHERE device_id = ?1 AND state = -1 AND updated_at > ?2
+            "SELECT error FROM messages INDEXED BY messages_failed WHERE device_id = ?1 AND state = -1 AND updated_at > ?2
                 AND error_code NOT IN ('CANCELLED', 'REFUSED') GROUP BY error_code ORDER BY count(*) DESC LIMIT 1",
         )?
         .query_row(params![device, at - DAY], |r| r.get(0))

@@ -54,6 +54,9 @@ for kind in amd64 arm64; do
   docker tag "wigwag-try:$kind" "$image:$version-$kind" && docker push --quiet "$image:$version-$kind"
 done
 docker buildx imagetools create --tag "$image:$version" --tag "$image:latest" "$image:$version-amd64" "$image:$version-arm64"
+# Who pulls without a version must get this one.
+digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}'; }
+[ "$(digest latest)" = "$(digest "$version")" ] || { echo "latest is not $version in the registry" >&2; exit 1; }
 docker logout ghcr.io >/dev/null
 # shellcheck disable=SC2086
 (cd "$out" && gh release create "v$version" $files SHA256SUMS --repo blackshrub/wigwag --target "$(git -C "$root" rev-parse HEAD)" \

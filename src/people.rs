@@ -1,7 +1,5 @@
 //! The people and chats of a device: what the phone, the history and the messages say about them.
 
-use std::collections::BTreeMap;
-
 use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use schemars::JsonSchema;
@@ -504,37 +502,6 @@ impl Core {
         let sql = format!("SELECT {CHAT} WHERE c.device_id = ?1 AND c.chat = ?2");
         let found = self.store.read_now(|c| c.prepare_cached(&sql)?.query_row([device, id], chat).optional())?;
         found.ok_or_else(|| ApiError::new(404, "CHAT_NOT_FOUND", "This device has no such chat."))
-    }
-
-    pub async fn search(
-        &self,
-        device: &str,
-        query: &str,
-        chat: Option<String>,
-        before: Option<i64>,
-        limit: i64,
-    ) -> Result<(Vec<Message>, Option<i64>, BTreeMap<String, String>), ApiError> {
-        let chat = chat.map(|chat| self.known_as(device, chat)).transpose()?;
-        let (device, find, limit) = (device.to_owned(), words(query), limit.clamp(1, 200));
-        if find.is_empty() {
-            return Err(ApiError::new(400, "VALIDATION_ERROR", "query: write at least one word."));
-        }
-        let sql = format!(
-            "SELECT {MESSAGE} FROM messages WHERE seq IN (SELECT rowid FROM words WHERE words MATCH ?2)
-                AND device_id = ?1 AND (?3 IS NULL OR chat = ?3) AND seq < ?4 AND deleted_at IS NULL
-             ORDER BY seq DESC LIMIT ?5"
-        );
-        let read = move |c: &Connection| {
-            let rows = c
-                .prepare_cached(&sql)?
-                .query_map(params![device, find, chat, before.unwrap_or(i64::MAX), limit], message)?
-                .collect::<rusqlite::Result<Vec<Message>>>()?;
-            let names = crate::outbox::names(c, device.into(), &rows)?;
-            Ok((rows, names))
-        };
-        let (rows, names) = self.store.read(read).await?;
-        let next = (rows.len() as i64 == limit).then(|| rows.last().map(|m| m.seq)).flatten();
-        Ok((rows, next, names))
     }
 
     /// The status updates people can still see: WhatsApp shows them for a day.

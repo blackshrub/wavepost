@@ -13,7 +13,7 @@ fn home() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/moves/gowa")
 }
 
-fn gowa(at: &Path) {
+pub fn gowa(at: &Path) {
     std::fs::create_dir_all(at.join("storages")).unwrap();
     for name in ["whatsapp", "chatstorage"] {
         let sql = std::fs::read_to_string(home().join("storages").join(name).with_extension("sql")).unwrap();

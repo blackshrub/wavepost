@@ -8,7 +8,7 @@ use serde_json::json;
 
 use crate::core::{ApiError, Core, address, now};
 use crate::ops::types::Address;
-use crate::outbox::{MESSAGE, Message, message};
+use crate::outbox::{MESSAGE, Message, WAITING, message};
 use crate::rules::Hours;
 use crate::webhook;
 
@@ -124,7 +124,8 @@ impl Bound {
 }
 
 /// The messages of an album wait and go together.
-const TOGETHER: &str = "device_id = ?1 AND from_me = 1 AND state = 0 AND error_code = 'WAITS_FOR_APPROVAL'
+const TOGETHER: &str =
+    "device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND state = 0 AND error_code = 'WAITS_FOR_APPROVAL'
     AND (id = ?2 OR extras ->> '$.album[0]' = ?2)";
 
 impl Core {
@@ -151,7 +152,7 @@ impl Core {
     pub async fn approve(&self, device: &str, id: &str) -> Result<Message, ApiError> {
         let current = self.message(device, id).await?;
         let sql = format!(
-            "UPDATE messages SET not_before = coalesce(send_at, 0), error_code = NULL, error = NULL, updated_at = ?3
+            "UPDATE {WAITING} SET not_before = coalesce(send_at, 0), error_code = NULL, error = NULL, updated_at = ?3
              WHERE {TOGETHER}"
         );
         let (row, wanted) = (device.to_owned(), id.to_owned());
@@ -167,7 +168,7 @@ impl Core {
     /// Ends a message that waited for a person. The key that asked learns it like every other failure.
     pub async fn refuse(&self, device: &str, id: &str, reason: Option<String>) -> Result<Message, ApiError> {
         let current = self.message(device, id).await?;
-        let sql = format!("SELECT id FROM messages WHERE {TOGETHER} ORDER BY seq");
+        let sql = format!("SELECT id FROM {WAITING} WHERE {TOGETHER} ORDER BY seq");
         let (row, wanted) = (device.to_owned(), id.to_owned());
         let all = self.store.read(move |c| {
             c.prepare(&sql)?.query_map([row, wanted], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()

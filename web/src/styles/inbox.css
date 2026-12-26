@@ -340,6 +340,12 @@ kbd {
   object-fit: cover;
   background: var(--sunk);
 }
+/* The small picture that came with a message, larger than it is and therefore soft. */
+.bubble .faded {
+  width: 220px;
+  filter: blur(3px);
+  clip-path: inset(0 round 9px);
+}
 .bubble .sticker img {
   max-height: 150px;
   background: none;

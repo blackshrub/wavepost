@@ -14,6 +14,7 @@ use crate::calls::Call;
 use crate::content::{Content, Extras, Font, Style};
 use crate::core::{ApiError, Message, NewMessage, STATUS};
 use crate::engine::Change;
+use crate::outbox::{Found, Which};
 use crate::people::{Chat, ChatKind, Contact, Wanted, Whom};
 use crate::typing::Seen;
 
@@ -438,9 +439,12 @@ pub fn ops() -> Vec<Op> {
             Read,
             "Find messages by their words, in one chat or in all.",
             |cx, i: Search| async move {
-                let chat = i.chat.map(|c| c.0);
-                let (messages, next_before, names) =
-                    cx.core.search(&cx.device, &i.query, chat, i.before, i.limit.unwrap_or(50)).await?;
+                if i.query.trim().is_empty() {
+                    return Err(ApiError::new(400, "VALIDATION_ERROR", "query: write at least one word."));
+                }
+                let (chat, query) = (i.chat.map(|c| c.0), Some(i.query));
+                let which = Which { chat, query, before: i.before, limit: i.limit, ..Which::default() };
+                let Found { messages, next_before, names, .. } = cx.core.messages(&cx.device, which).await?;
                 Ok(Hits { messages, next_before, names })
             },
         ),

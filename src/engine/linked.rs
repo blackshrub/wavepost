@@ -676,6 +676,32 @@ mod tests {
         link.stop().await;
     }
 
+    /// The way for chats refuses a channel before it asks anybody. The way for channels only misses the connection here.
+    #[tokio::test]
+    async fn a_post_of_a_channel_is_changed_the_way_of_channels() {
+        use crate::ops::types::Key;
+        use crate::ops::whatsapp::{Edit, React, Revoke};
+        let folder = tempfile::tempdir().unwrap();
+        let engine = Linked::open(&folder.path().join("keys.db")).await.unwrap();
+        let session = engine.create().await.unwrap();
+        let nowhere = Proxy::parse("socks5://127.0.0.1:9").unwrap();
+        let sink = Arc::new(Probe(mpsc::unbounded_channel().0));
+        let link = engine.session("shop", session, Some(&nowhere), "Wigwag", sink).await.unwrap();
+        let key =
+            || Key { chat: "120363000000000001@newsletter".into(), id: "3EB0AA".into(), sender: None, from_me: true };
+        let changes = [
+            Action::Edit(Edit { key: key(), text: "New hours".into(), raw: None }),
+            Action::Revoke(Revoke { key: key() }),
+            Action::React(React { key: key(), emoji: "👍".into(), server_id: Some(117) }),
+        ];
+        for change in changes {
+            let name = change.name();
+            let told = link.act(change).await.unwrap_err();
+            assert_eq!(told.code, "DEVICE_NOT_READY", "{name}: {told}");
+        }
+        link.stop().await;
+    }
+
     #[test]
     fn a_message_of_a_broadcast_list_belongs_to_its_writer() {
         let from = |chat: &str| MessageSource {
