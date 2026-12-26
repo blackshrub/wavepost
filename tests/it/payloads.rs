@@ -147,6 +147,7 @@ async fn webhooks_carry_the_fields_gowa_documents() {
         reply_to: text("BEFORE"),
         mentions: vec![Address(FRIEND_JID.into()), Address("99@lid".into())],
         sender_lid: text("77@lid"),
+        username: None,
         ..received("AD", words("Hello"), None)
     };
     api.whatsapp.deliver("shop", ad).await.unwrap();

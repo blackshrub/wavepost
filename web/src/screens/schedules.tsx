@@ -4,7 +4,7 @@ import { ask, miss } from '../api';
 import { id, may } from '../state';
 import type { Bot, Repeat, Schedule } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, Empty, Field, Head, Note, Sheet, sure, tell } from '../ui/parts';
+import { Act, Empty, Field, Fold, Head, Note, Sheet, sure, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { inText, kind, many, phone } from '../words';
 import { local } from './extras';
@@ -52,6 +52,7 @@ const NewSheet = (p: { onClose: () => void; done: () => void }) => {
   const [days, setDays] = createSignal<number[]>([]);
   const [bots, setBots] = createSignal<Bot[]>([]);
   const [bot, setBot] = createSignal('');
+  const [most, setMost] = createSignal('');
   onMount(() => ask('GET /devices/{device}/bots', { device: id() }, { quiet: true }).then(setBots, () => {}));
   let form!: HTMLDivElement;
   const value = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value.trim() ?? '';
@@ -108,7 +109,7 @@ const NewSheet = (p: { onClose: () => void; done: () => void }) => {
           <Field label="First time" hint={here}>
             <input class="in num" name="at" type="datetime-local" min={local(Date.now())} value={local(Date.now() + 3_600_000)} />
           </Field>
-          <Field label="Again">
+          <Field label="Repeat">
             <select class="in" onChange={(e) => setRepeat(e.currentTarget.value as Repeat)}>
               <For each={EVERY}>{([name, word]) => <option value={name}>{word}</option>}</For>
             </select>
@@ -120,13 +121,17 @@ const NewSheet = (p: { onClose: () => void; done: () => void }) => {
           </Field>
         </Show>
         <Show when={repeat() !== 'once'}>
-          <Field label="Stop after" hint="How many times. Leave it empty to go on until you stop it.">
-            <input class="in num" name="most" type="number" min="1" />
-          </Field>
+          <div class="folds">
+            <Fold title="More options" now={most() ? `Stops after ${most()} times` : 'Goes on until you stop it'}>
+              <Field label="Stop after" hint="How many times. Leave it empty to go on until you stop it.">
+                <input class="in num" name="most" type="number" min="1" value={most()} onInput={(e) => setMost(e.currentTarget.value)} />
+              </Field>
+              <Field label="Name" hint="Only you see it.">
+                <input class="in" name="name" />
+              </Field>
+            </Fold>
+          </div>
         </Show>
-        <Field label="Name" hint="Only you see it.">
-          <input class="in" name="name" />
-        </Field>
       </div>
     </Sheet>
   );

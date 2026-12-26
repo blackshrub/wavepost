@@ -411,9 +411,20 @@ impl Job<'_> {
         let animated = moves(self.kind, &bytes);
         if self.kind == "image/webp" {
             let square = ImageReader::with_format(Cursor::new(&bytes), image::ImageFormat::WebP).into_dimensions();
-            // ffmpeg cannot read animated WebP, and it already is what WhatsApp wants.
-            if animated || square.is_ok_and(|side| side == (512, 512)) {
-                return Ok(self.same("image/webp", facts(animated)));
+            // ffmpeg cannot read animated WebP, so such a sticker goes out as it came.
+            if animated {
+                if bytes.len() > 500_000 {
+                    let size = bytes.len() / 1000;
+                    let why = format!(
+                        "The sticker is {size} KB. WhatsApp drops one that moves above 500 KB, so make it shorter."
+                    );
+                    return Err(ApiError::new(413, "MEDIA_TOO_LARGE", why));
+                }
+                let side = |at: usize| bytes.get(at..at + 3).map(|b| u32::from_le_bytes([b[0], b[1], b[2], 0]) + 1);
+                return Ok(self.same("image/webp", Facts { width: side(24), height: side(27), ..facts(true) }));
+            }
+            if square.is_ok_and(|side| side == (512, 512)) {
+                return Ok(self.same("image/webp", facts(false)));
             }
         }
         let fit = "scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:-1:-1:color=#00000000";
@@ -479,7 +490,7 @@ async fn ready(store: &MediaStore, media: &mut Media, want: Want) -> Result<(), 
         media.facts = Some(Facts { size, ..Facts::default() });
         media.mime = asked.or_else(|| media.mime.take());
         if media.name.as_ref().is_none_or(|n| n.trim().is_empty()) {
-            media.name = Some(format!("file.{}", extension(media.mime.as_deref().unwrap_or_default())));
+            media.name = Some(format!("file.{}", crate::media::extension(media.mime.as_deref().unwrap_or_default())));
         }
         return Ok(());
     }
@@ -500,29 +511,6 @@ async fn ready(store: &MediaStore, media: &mut Media, want: Want) -> Result<(), 
     media.file = store.path(&made.id);
     (media.id, media.mime, media.facts) = (Some(made.id), Some(made.mime), Some(made.facts));
     Ok(())
-}
-
-pub fn extension(mime: &str) -> &'static str {
-    match mime.split(';').next().unwrap_or_default() {
-        "image/jpeg" => "jpg",
-        "image/png" => "png",
-        "image/webp" => "webp",
-        "image/gif" => "gif",
-        "video/mp4" => "mp4",
-        "video/webm" => "webm",
-        "video/quicktime" => "mov",
-        "video/3gpp" => "3gp",
-        "audio/ogg" => "ogg",
-        "audio/mpeg" => "mp3",
-        "audio/mp4" => "m4a",
-        "audio/wav" => "wav",
-        "application/pdf" => "pdf",
-        "application/zip" => "zip",
-        "application/json" => "json",
-        "text/plain" => "txt",
-        "text/csv" => "csv",
-        _ => "bin",
-    }
 }
 
 /// Fetches, converts and measures every file of a message.

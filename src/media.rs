@@ -4,15 +4,15 @@ use std::collections::HashSet;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use axum::body::Bytes;
 use base64::Engine as _;
-use base64::engine::general_purpose::STANDARD;
+use base64::engine::general_purpose::STANDARD_NO_PAD;
 use futures_util::{Stream, StreamExt};
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use sha2::{Digest, Sha256};
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 
 use crate::bucket::Bucket;
 use crate::convert::kind_in;
@@ -271,7 +271,8 @@ impl MediaStore {
         result.map_err(|e| anyhow::Error::from(e).context("could not store a file").into())
     }
 
-    async fn fetch(&self, url: &str) -> Result<String, ApiError> {
+    /// The file at an address and the name its server gives it. `wanted` is the type the caller expects.
+    async fn fetch(&self, url: &str, wanted: Option<&str>) -> Result<(String, Option<String>), ApiError> {
         let url: reqwest::Url = url.parse().map_err(|_| bad(format!("\"{url}\" is not a web address.")))?;
         allowed(&url, &self.trusted).map_err(|why| bad(format!("This file cannot be fetched: {why}.")))?;
         let host = url.host_str().unwrap_or_default().to_owned();
@@ -282,8 +283,34 @@ impl MediaStore {
             }
             ApiError::new(422, "MEDIA_UNREACHABLE", format!("The file could not be fetched from {host}: {why}."))
         };
-        let answer = self.http().get(url).send().await.and_then(|r| r.error_for_status()).map_err(&unreachable)?;
-        self.receive(answer.bytes_stream().map(|piece| piece.map_err(&unreachable))).await
+        let begun = Instant::now();
+        let mut tries = 0;
+        loop {
+            tries += 1;
+            let (again, why) = match self.http().get(url.clone()).send().await.map(|a| a.error_for_status()) {
+                Err(e) => (e.is_connect(), unreachable(e)),
+                Ok(Err(e)) => (e.status().is_some_and(|s| s == 429 || s.is_server_error()), unreachable(e)),
+                Ok(Ok(answer)) => {
+                    let header = |name| answer.headers().get(name).map(|v| String::from_utf8_lossy(v.as_bytes()));
+                    let page = header("content-type").is_some_and(|kind| kind.starts_with("text/html"));
+                    if page && wanted.is_some_and(|w| w != "text/html") {
+                        let why =
+                            format!("{host} answered with a web page and not with the file. It may ask for a login.");
+                        return Err(ApiError::new(422, "MEDIA_UNREACHABLE", why));
+                    }
+                    let name = header("content-disposition").and_then(|text| name_in(&text));
+                    match self.receive(answer.bytes_stream().map(|piece| piece.map_err(&unreachable))).await {
+                        Ok(id) => return Ok((id, name)),
+                        Err(e) => (e.code == "MEDIA_UNREACHABLE", e),
+                    }
+                }
+            };
+            // A server that is busy or a line that broke is often back in a moment.
+            if !again || tries == 3 || begun.elapsed() > Duration::from_secs(30) {
+                return Err(why);
+            }
+            tokio::time::sleep(Duration::from_millis(500 * tries)).await;
+        }
     }
 
     /// A file of a program that the owner connected. That program may be inside the own network, other hosts may not.
@@ -306,7 +333,7 @@ impl MediaStore {
         for _ in 0..5 {
             homeward(&mut next);
             if next.origin() != home.origin() {
-                return self.fetch(next.as_str()).await;
+                return self.fetch(next.as_str(), None).await.map(|(id, _)| id);
             }
             let answer = self.home().get(next.clone()).send().await.map_err(&unreachable)?;
             let to = answer.headers().get("location").and_then(|v| v.to_str().ok()).and_then(|to| next.join(to).ok());
@@ -391,19 +418,30 @@ impl MediaStore {
     /// Brings the file of a request here and fills in its id, place and type.
     pub async fn fill(&self, media: &mut Media) -> Result<(), ApiError> {
         media.facts = None;
+        let asked = media.name.is_some();
         let id = match (media.url.take(), media.base64.take(), media.id.take()) {
             (None, None, Some(id)) => id,
             (Some(url), None, None) => {
-                if media.name.is_none() {
-                    let last = url.split(['?', '#']).next().unwrap_or_default().rsplit('/').next().unwrap_or_default();
-                    media.name = Some(last.to_owned()).filter(|n| n.contains('.'));
-                }
-                self.fetch(&url).await?
+                let last = || file_name(url.split(['?', '#']).next()?).filter(|n| n.contains('.'));
+                let name = media.name.take().or_else(last);
+                let wanted = media.mime.as_deref().or_else(|| by_name(name.as_deref()?));
+                let (id, given) = self.fetch(&url, wanted).await?;
+                // What the caller says stands, then what the server says.
+                media.name = if asked { name } else { given.or(name) };
+                id
             }
             (None, Some(text), None) => {
                 // A data URL carries its type in front of the comma.
                 let text = text.rsplit_once(',').map_or(text.as_str(), |(_, data)| data);
-                let bytes = STANDARD.decode(text.trim()).map_err(|_| bad("base64: the text is not valid base64."))?;
+                // With line breaks, in the form for addresses, with or without the signs at its end: all of them are around.
+                let plain = |b: u8| match b {
+                    b'-' => b'+',
+                    b'_' => b'/',
+                    b => b,
+                };
+                let text: Vec<u8> =
+                    text.bytes().filter(|b| !b.is_ascii_whitespace() && *b != b'=').map(plain).collect();
+                let bytes = STANDARD_NO_PAD.decode(text).map_err(|_| bad("base64: the text is not valid base64."))?;
                 self.put(&bytes).await?
             }
             _ => return Err(bad("Give the file as one of url, base64 or id.")),
@@ -413,8 +451,16 @@ impl MediaStore {
         // A file in use counts as new, so the cleaning lets it stay.
         touch(&path);
         if media.mime.is_none() {
-            let named = || media.name.as_deref().and_then(by_name);
-            media.mime = Some(kind(&path).await?.or_else(named).unwrap_or("application/octet-stream").into());
+            let named = media.name.as_deref().and_then(by_name);
+            let found = match kind(&path).await? {
+                // Word, Excel and many others are ZIP files too.
+                Some("application/zip") => {
+                    let named = named.filter(|n| n.starts_with("application/vnd.") || n.contains("epub"));
+                    in_zip(&path).await.map_err(anyhow::Error::from)?.or(named).or(Some("application/zip"))
+                }
+                found => found.or(named),
+            };
+            media.mime = Some(found.unwrap_or("application/octet-stream").into());
         }
         media.id = Some(id);
         media.file = Some(path);
@@ -458,19 +504,92 @@ fn unused_since(folder: &Path, before: SystemTime, needed: &HashSet<String>) -> 
     Ok(gone)
 }
 
-/// Text says nothing about its kind inside, so its name decides.
+/// What Word, Excel and PowerPoint write stands in the list at the end of the ZIP.
+async fn in_zip(path: &Path) -> std::io::Result<Option<&'static str>> {
+    let mut file = tokio::fs::File::open(path).await?;
+    let size = file.metadata().await?.len();
+    file.seek(std::io::SeekFrom::Start(size.saturating_sub(64 * 1024))).await?;
+    let mut end = Vec::new();
+    file.read_to_end(&mut end).await?;
+    let holds = |name: &[u8]| end.windows(46 + name.len()).any(|w| w.starts_with(b"PK\x01\x02") && &w[46..] == name);
+    let all = [("word/", "a.docx"), ("xl/", "a.xlsx"), ("ppt/", "a.pptx")];
+    Ok(all.iter().find(|(folder, _)| holds(folder.as_bytes())).and_then(|(_, name)| by_name(name)))
+}
+
+/// The last part of an address or a path, as people read it.
+fn file_name(text: &str) -> Option<String> {
+    let last = text.trim_end_matches('/').rsplit('/').next()?;
+    let whole = percent_encoding::percent_decode_str(last).decode_utf8_lossy().into_owned();
+    let name: String = whole.rsplit(['/', '\\']).next()?.chars().filter(|c| !c.is_control()).collect();
+    Some(name.trim().to_owned()).filter(|n| !n.is_empty())
+}
+
+/// The name in a `Content-Disposition` header, in its newer form when both are there.
+fn name_in(header: &str) -> Option<String> {
+    let find = |key: &str| header.split(';').find_map(|part| part.trim().strip_prefix(key));
+    match find("filename*=").and_then(|v| v.splitn(3, '\'').nth(2)) {
+        Some(name) => file_name(name),
+        None => file_name(find("filename=")?.trim_matches('"')),
+    }
+}
+
+/// Endings and their types. The first ending of a type is the usual one.
+const ENDINGS: &[(&str, &str)] = &[
+    ("jpg", "image/jpeg"),
+    ("jpeg", "image/jpeg"),
+    ("png", "image/png"),
+    ("webp", "image/webp"),
+    ("gif", "image/gif"),
+    ("svg", "image/svg+xml"),
+    ("mp4", "video/mp4"),
+    ("webm", "video/webm"),
+    ("mov", "video/quicktime"),
+    ("3gp", "video/3gpp"),
+    ("ogg", "audio/ogg"),
+    ("mp3", "audio/mpeg"),
+    ("m4a", "audio/mp4"),
+    ("wav", "audio/wav"),
+    ("aac", "audio/aac"),
+    ("amr", "audio/amr"),
+    ("flac", "audio/flac"),
+    ("pdf", "application/pdf"),
+    ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+    ("doc", "application/msword"),
+    ("xls", "application/vnd.ms-excel"),
+    ("ppt", "application/vnd.ms-powerpoint"),
+    ("odt", "application/vnd.oasis.opendocument.text"),
+    ("ods", "application/vnd.oasis.opendocument.spreadsheet"),
+    ("odp", "application/vnd.oasis.opendocument.presentation"),
+    ("rtf", "application/rtf"),
+    ("epub", "application/epub+zip"),
+    ("apk", "application/vnd.android.package-archive"),
+    ("zip", "application/zip"),
+    ("rar", "application/vnd.rar"),
+    ("7z", "application/x-7z-compressed"),
+    ("was", "application/was"),
+    ("json", "application/json"),
+    ("xml", "application/xml"),
+    ("txt", "text/plain"),
+    ("log", "text/plain"),
+    ("csv", "text/csv"),
+    ("md", "text/markdown"),
+    ("html", "text/html"),
+    ("htm", "text/html"),
+    ("vcf", "text/vcard"),
+    ("ics", "text/calendar"),
+];
+
+/// Some files say nothing about their kind inside, so their name decides.
 fn by_name(name: &str) -> Option<&'static str> {
-    Some(match name.rsplit_once('.')?.1.to_ascii_lowercase().as_str() {
-        "txt" | "log" => "text/plain",
-        "csv" => "text/csv",
-        "md" => "text/markdown",
-        "html" | "htm" => "text/html",
-        "json" => "application/json",
-        "xml" => "application/xml",
-        "vcf" => "text/vcard",
-        "ics" => "text/calendar",
-        _ => return None,
-    })
+    let end = name.rsplit_once('.')?.1.to_ascii_lowercase();
+    ENDINGS.iter().find(|(e, _)| *e == end).map(|(_, mime)| *mime)
+}
+
+pub fn extension(mime: &str) -> &'static str {
+    let mime = mime.split(';').next().unwrap_or_default().trim();
+    ENDINGS.iter().find(|(_, m)| *m == mime).map_or("bin", |(e, _)| e)
 }
 
 #[cfg(test)]

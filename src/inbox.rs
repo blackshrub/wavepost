@@ -90,15 +90,18 @@ fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Op
     if new == 0 && !words {
         return Ok(None);
     }
-    if !m.from_me && !m.name.is_empty() && !m.sender.is_empty() {
+    let username = m.username.as_deref().map(|u| u.trim_start_matches('@')).filter(|u| !u.is_empty());
+    if !m.from_me && (!m.name.is_empty() || username.is_some()) && !m.sender.is_empty() {
         // The hidden id too, because the same person may write under either of them.
         let lid = m.sender_lid.as_ref().filter(|lid| **lid != m.sender);
         c.prepare_cached(
-            "INSERT INTO people (device_id, id, own_name, updated_at, lid) VALUES (?1, ?2, ?3, ?4, ?5)
-             ON CONFLICT DO UPDATE SET own_name = ?3, updated_at = ?4, lid = coalesce(?5, lid)
-                WHERE own_name IS NOT ?3 OR lid IS NOT coalesce(?5, lid)",
+            "INSERT INTO people (device_id, id, own_name, updated_at, lid, username) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+             ON CONFLICT DO UPDATE SET own_name = coalesce(?3, own_name), updated_at = ?4, lid = coalesce(?5, lid),
+                username = coalesce(?6, username)
+                WHERE own_name IS NOT coalesce(?3, own_name) OR lid IS NOT coalesce(?5, lid)
+                    OR username IS NOT coalesce(?6, username)",
         )?
-        .execute(params![device, m.sender, m.name, m.at, lid])?;
+        .execute(params![device, m.sender, Some(&m.name).filter(|n| !n.is_empty()), m.at, lid, username])?;
     }
     let sql = "SELECT NOT EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2 AND last_at IS NOT NULL)";
     let first: bool = c.prepare_cached(sql)?.query_row([device, &m.chat], |r| r.get(0))?;
@@ -155,9 +158,10 @@ fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Op
 
 /// What every payload about a message says: where, who and when.
 fn about(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Map<String, Value>> {
-    let sql = "SELECT coalesce(saved_name, own_name) FROM people WHERE device_id = ?1 AND id = ?2";
-    let known: Option<Option<String>> =
-        c.prepare_cached(sql)?.query_row([device, &m.sender], |r| r.get(0)).optional()?;
+    let sql = "SELECT coalesce(saved_name, own_name), username FROM people WHERE device_id = ?1 AND id = ?2";
+    let known: Option<(Option<String>, Option<String>)> =
+        c.prepare_cached(sql)?.query_row([device, &m.sender], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
+    let (known, username) = known.unwrap_or_default();
     let fields = crate::person::fields(c, device, &m.sender)?;
     let own = Some(&m.name).filter(|n| !n.is_empty()).cloned();
     let mut out = Map::new();
@@ -166,11 +170,21 @@ fn about(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Map<Stri
     put("chat_id", json!(m.chat));
     put("from", json!(m.sender));
     put("from_name", json!(m.name));
-    put("sender_display_name", known.flatten().or(own).unwrap_or_else(|| number(&m.sender)).into());
+    put(
+        "sender_display_name",
+        known
+            .or(own)
+            .or_else(|| username.as_ref().map(|u| format!("@{u}")))
+            .unwrap_or_else(|| number(&m.sender))
+            .into(),
+    );
     put("is_from_me", m.from_me.into());
     put("timestamp", webhook::rfc3339(m.at).into());
     if let Some(lid) = &m.sender_lid {
         put("from_lid", json!(lid));
+    }
+    if let Some(username) = username {
+        put("from_username", username.into());
     }
     if !fields.is_empty() {
         put("contact_fields", fields.into());
@@ -575,6 +589,7 @@ impl Core {
             reply_to: None,
             mentions: Vec::new(),
             sender_lid: None,
+            username: None,
             origin: None,
             raw: None,
             at: now(),

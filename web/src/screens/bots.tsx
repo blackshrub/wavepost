@@ -1,5 +1,5 @@
 // Programs that hold the conversation: connect one, try it here, and switch it on.
-import { createEffect, createMemo, createSignal, For, type JSX, on, onCleanup, onMount, type ParentProps, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, type JSX, on, onCleanup, onMount, Show } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { ask, type In, miss } from '../api';
 import { listen } from '../live';
@@ -7,7 +7,7 @@ import { back, go, href, parts } from '../route';
 import { id, may } from '../state';
 import type { Bot, Match, Talk } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, Empty, Face, Field, Head, Menu, sure, Tick, tell, Waiting, wrong } from '../ui/parts';
+import { Act, Empty, Face, Field, Fold, Head, Menu, sure, Tick, tell, Waiting, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { when as at, inText, isGroup, many, phone, titleOf } from '../words';
 import { Days, here } from './schedules';
@@ -462,27 +462,6 @@ const Connect = (p: { kind: string }) => {
   );
 };
 
-/** One group of settings: closed it says what is set, open it can be changed. */
-const Fold = (p: ParentProps<{ title: string; now: JSX.Element; open?: boolean }>) => {
-  let box!: HTMLDetailsElement;
-  onMount(() =>
-    box.addEventListener('missed', () => {
-      box.open = true;
-    }),
-  );
-  return (
-    <details class="fold" ref={box} open={p.open}>
-      <summary>
-        <span>
-          <b>{p.title}</b>
-          <small class="quiet now">{p.now}</small>
-        </span>
-        <Icon name="down" />
-      </summary>
-      <div class="form">{p.children}</div>
-    </details>
-  );
-};
 const Pick = (p: {
   label: string;
   name: string;

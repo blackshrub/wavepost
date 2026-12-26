@@ -288,6 +288,8 @@ pub struct Inbound {
     pub mentions: Vec<Address>,
     /// WhatsApp's hidden id of the writer, when the message names both.
     pub sender_lid: Option<String>,
+    /// The username of the writer, when the message names it.
+    pub username: Option<String>,
     pub origin: Option<Origin>,
     /// WhatsApp's own form of the message, for its files and for quoting it.
     pub raw: Option<Vec<u8>>,

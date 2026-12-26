@@ -60,14 +60,14 @@
 .names small {
   font-size: 0.8125rem;
 }
-.shell nav {
+.shell aside nav {
   flex: 1;
   display: grid;
   align-content: start;
   gap: 2px;
   overflow: auto;
 }
-.shell nav a {
+.shell aside nav a {
   display: flex;
   align-items: center;
   gap: 12px;
@@ -81,15 +81,15 @@
     background 0.15s,
     color 0.15s;
 }
-.shell nav a:hover {
+.shell aside nav a:hover {
   background: var(--night-2);
   color: var(--night-text);
 }
-.shell nav a[aria-current] {
+.shell aside nav a[aria-current] {
   background: var(--night-2);
   color: var(--night-text);
 }
-.shell nav a[aria-current] svg {
+.shell aside nav a[aria-current] svg {
   color: var(--sun);
 }
 .shell > main {
@@ -121,6 +121,36 @@
 main:focus {
   outline: 0;
 }
+.shell .tabs {
+  display: flex;
+  flex: none;
+  gap: 24px;
+  padding: 0 28px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--line);
+  background: none;
+}
+.shell .tabs a {
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: inset 0 -2px transparent;
+  color: var(--quiet);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  white-space: nowrap;
+  text-decoration: none;
+}
+.shell .tabs a:hover,
+.shell .tabs a[aria-current] {
+  color: var(--text);
+}
+.shell .tabs a[aria-current] {
+  box-shadow: inset 0 -2px var(--go);
+}
 .skip {
   position: fixed;
   z-index: 5;
@@ -136,11 +166,11 @@ main:focus {
   height: 32px;
 }
 .menu [aria-current],
-.shell nav .menu a[aria-current] {
+.shell aside nav .menu a[aria-current] {
   background: var(--chosen);
   color: var(--text);
 }
-.shell nav .menu a[aria-current] svg {
+.shell aside nav .menu a[aria-current] svg {
   color: var(--link);
 }
 .page {
@@ -183,23 +213,23 @@ main:focus {
 .facts dd {
   overflow-wrap: anywhere;
 }
-.door {
+main.door {
   display: grid;
   place-items: center;
   min-height: 100%;
   padding: 24px;
   overflow: auto;
 }
-.door .form {
+main.door .form {
   width: min(360px, 100%);
 }
-.door .wrong:empty {
+main.door .wrong:empty {
   display: none;
 }
-.door .wrong {
+main.door .wrong {
   color: var(--bad);
 }
-.door img {
+main.door img {
   border-radius: 14px;
 }
 .scan {
@@ -282,11 +312,11 @@ nav .rest.here > svg {
   color: var(--sun);
 }
 @media (max-width: 760px) {
-  .shell nav > h3,
-  .shell nav > a:nth-of-type(n + 4) {
+  .shell aside nav > h3,
+  .shell aside nav > a:nth-of-type(n + 4) {
     display: none;
   }
-  .shell nav .rest {
+  .shell aside nav .rest {
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -297,10 +327,10 @@ nav .rest.here > svg {
     font-size: 0.75rem;
     font-weight: 600;
   }
-  .shell nav .rest.here {
+  .shell aside nav .rest.here {
     color: var(--night-text);
   }
-  .shell nav .menu a {
+  .shell aside nav .menu a {
     flex-direction: row;
     justify-content: start;
     gap: 10px;
@@ -309,7 +339,7 @@ nav .rest.here > svg {
     font-size: 1rem;
     color: var(--text);
   }
-  .shell nav .menu a:hover {
+  .shell aside nav .menu a:hover {
     background: var(--hover);
   }
   .shell {
@@ -341,14 +371,14 @@ nav .rest.here > svg {
   .shell > main {
     grid-row: 2;
   }
-  .shell nav {
+  .shell aside nav {
     grid-row: 3;
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
     background: var(--night);
   }
-  .shell nav a {
+  .shell aside nav a {
     flex-direction: column;
     justify-content: center;
     gap: 2px;
@@ -357,7 +387,7 @@ nav .rest.here > svg {
     font-size: 0.75rem;
     position: relative;
   }
-  .shell nav a .count {
+  .shell aside nav a .count {
     position: absolute;
     top: 2px;
     left: calc(50% + 4px);

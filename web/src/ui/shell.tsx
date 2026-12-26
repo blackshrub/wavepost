@@ -22,32 +22,84 @@ export const nameOf = (d: Device) => d.name || d.id;
 /** Two numbers may have the same name. Then the last four digits say which one it is. */
 const alike = (d: Device) => !!d.jid && devices.some((x) => x.id !== d.id && nameOf(x) === nameOf(d));
 
-type Place = { to: string; word: string; icon: IconName; server?: boolean };
-/** The screens there are. A screen appears here when it is built, and not before. */
-export const PLACES: Place[] = [
-  { to: 'inbox', word: 'Inbox', icon: 'inbox' },
-  { to: 'outbox', word: 'Outbox', icon: 'outbox' },
-  { to: 'blasts', word: 'Blasts', icon: 'blast' },
-  { to: 'schedules', word: 'Schedules', icon: 'clock' },
-  { to: 'replies', word: 'Automatic replies', icon: 'reply' },
-  { to: 'bots', word: 'Bots', icon: 'bot' },
-  { to: 'calls', word: 'Calls', icon: 'call' },
-  { to: 'number', word: 'Number', icon: 'number' },
-  { to: 'webhooks', word: 'Webhooks', icon: 'hook', server: true },
-  { to: 'keys', word: 'Keys', icon: 'key', server: true },
-  { to: 'api', word: 'API', icon: 'code', server: true },
+type Tab = [to: string, word: string];
+type Place = { word: string; icon: IconName; tabs: Tab[]; server?: boolean };
+/** The menu. Screens about one matter share a place in it and stand side by side as tabs. */
+const PLACES: Place[] = [
+  {
+    word: 'Inbox',
+    icon: 'inbox',
+    tabs: [
+      ['inbox', 'Inbox'],
+      ['calls', 'Calls'],
+    ],
+  },
+  {
+    word: 'Outbox',
+    icon: 'outbox',
+    tabs: [
+      ['outbox', 'Outbox'],
+      ['schedules', 'Schedules'],
+    ],
+  },
+  { word: 'Blasts', icon: 'blast', tabs: [['blasts', 'Blasts']] },
+  {
+    word: 'Automatic replies',
+    icon: 'reply',
+    tabs: [
+      ['replies', 'Automatic replies'],
+      ['bots', 'Bots'],
+    ],
+  },
+  { word: 'Number', icon: 'number', tabs: [['number', 'Number']] },
+  {
+    word: 'Developers',
+    icon: 'code',
+    server: true,
+    tabs: [
+      ['api', 'API'],
+      ['webhooks', 'Webhooks'],
+      ['keys', 'Keys'],
+    ],
+  },
 ];
-const link = (p: Place) => (p.server ? href(p.to) : href('n', id(), p.to));
-const here = (p: Place) => (p.server ? parts()[0] === p.to : (!parts().length || parts()[0] === 'n') && (parts()[2] ?? 'inbox') === p.to);
+const link = (p: Place, to: string) => (p.server ? href(to) : href('n', id(), to));
+const open = (p: Place, to: string) =>
+  p.server ? parts()[0] === to : (!parts().length || parts()[0] === 'n') && (parts()[2] ?? 'inbox') === to;
+const here = (p: Place) => p.tabs.some(([to]) => open(p, to));
+const tabs = (p: Place) => p.tabs.filter(([to]) => !p.server || to === 'api' || may('admin'));
+
+/** The sisters of the screen that is open. Deeper pages have their own way back. */
+const Tabs = () => {
+  const place = () => PLACES.find(here);
+  const deep = () => parts().length > (place()?.server ? 1 : 3);
+  return (
+    <Show when={(!deep() || parts()[2] === 'inbox') && place()} keyed>
+      {(p) => (
+        <Show when={tabs(p).length > 1}>
+          <nav class="tabs" classList={{ deep: deep() }} aria-label={p.word}>
+            <For each={tabs(p)}>
+              {([to, word]) => (
+                <a href={link(p, to)} aria-current={open(p, to) ? 'page' : undefined}>
+                  {word}
+                </a>
+              )}
+            </For>
+          </nav>
+        </Show>
+      )}
+    </Show>
+  );
+};
 
 /** On a phone these stand behind "More". */
 const REST = PLACES.slice(3);
 
 const To = (p: { place: Place }) => (
-  <a href={link(p.place)} aria-current={here(p.place) ? 'page' : undefined}>
+  <a href={link(p.place, p.place.tabs[0][0])} aria-current={here(p.place) ? 'page' : undefined}>
     <Icon name={p.place.icon} />
     {p.place.word}
-    <Show when={p.place.to === 'outbox' && failures().fresh}>
+    <Show when={p.place.word === 'Outbox' && failures().fresh}>
       {(n) => (
         <span class="badge bad count">
           {n() > 99 ? '99+' : n()}
@@ -122,10 +174,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
       <aside>
         <Numbers />
         <nav aria-label="Screens">
-          <For each={PLACES.filter((x) => !x.server && x.to !== 'number')}>{(x) => <To place={x} />}</For>
-          <To place={PLACES.find((x) => x.to === 'number')!} />
-          <h3>Whole server</h3>
-          <For each={PLACES.filter((x) => x.server && (x.to === 'api' || may('admin')))}>{(x) => <To place={x} />}</For>
+          <For each={PLACES}>{(x) => <To place={x} />}</For>
           <Menu
             label="More screens"
             class={REST.some(here) ? 'rest here' : 'rest'}
@@ -137,7 +186,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
               </>
             )}
           >
-            <For each={REST.filter((x) => !x.server || x.to === 'api' || may('admin'))}>{(x) => <To place={x} />}</For>
+            <For each={REST}>{(x) => <To place={x} />}</For>
           </Menu>
         </nav>
         <Menu
@@ -188,6 +237,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
             </p>
           )}
         </Show>
+        <Tabs />
         <div class="screen">{p.children}</div>
       </main>
     </div>

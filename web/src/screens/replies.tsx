@@ -4,7 +4,7 @@ import { ask, miss } from '../api';
 import { id, may } from '../state';
 import type { Match, Rule, Template } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, copy, Empty, Field, Head, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
+import { Act, copy, Empty, Field, Fold, Head, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { when as at, many } from '../words';
 import { Days, here } from './schedules';
@@ -15,6 +15,7 @@ const HOW: [Match, string][] = [
   ['exact', 'is exactly'],
   ['pattern', 'fits this pattern (regular expression)'],
 ];
+const WHERE = { direct: 'In chats with one person', groups: 'In groups', everywhere: 'In every chat' };
 // What people send besides words, in the words of the phone.
 const KINDS: [string, string[], string][] = [
   ['any', [], 'any kind'],
@@ -28,10 +29,14 @@ const textOf = (r: { reply?: Rule['reply'] }) =>
 
 const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) => {
   const r = p.rule;
-  const [every, setEvery] = createSignal(!!r && !r.words?.length);
+  const [how, setHow] = createSignal<Match | 'every'>(r && !r.words?.length ? 'every' : (r?.match ?? 'contains'));
+  const every = () => how() === 'every';
+  const [chats, setChats] = createSignal<keyof typeof WHERE>(r?.chats ?? 'direct');
   const [hours, setHours] = createSignal(!!r?.hours);
   const [days, setDays] = createSignal<number[]>(r?.hours?.days ?? [1, 2, 3, 4, 5]);
   const [first, setFirst] = createSignal(!!r?.first_only);
+  const now = () =>
+    [WHERE[chats()], first() && 'the first time only', hours() ? 'at certain hours' : 'at any hour'].filter(Boolean).join(', ');
   let form!: HTMLDivElement;
   const value = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value.trim() ?? '';
   const save = async () => {
@@ -46,8 +51,8 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
     const wish = {
       name: value('name') || words[0] || 'Every message',
       words,
-      match: (value('match') || 'contains') as Match,
-      chats: (value('chats') || 'direct') as 'direct',
+      match: every() ? (r?.match ?? 'contains') : (how() as Match),
+      chats: chats(),
       kinds: every() ? (KINDS.find(([name]) => name === value('kind'))?.[1] ?? r?.kinds ?? []) : [],
       reply: r?.reply && !('text' in r.reply) ? r.reply : { type: 'text' as const, text: value('text') },
       first_only: first(),
@@ -74,24 +79,20 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
       }
     >
       <div class="form" ref={form}>
-        <Field label="When somebody writes in">
-          <select class="in" name="chats">
-            <For
-              each={[
-                ['direct', 'a chat with one person'],
-                ['groups', 'a group'],
-                ['everywhere', 'any chat'],
-              ]}
-            >
+        <Field label="When a message">
+          <select class="in" name="match" onChange={(e) => setHow(e.currentTarget.value as Match | 'every')}>
+            <For each={HOW}>
               {([name, word]) => (
-                <option value={name} selected={(r?.chats ?? 'direct') === name}>
+                <option value={name} selected={how() === name}>
                   {word}
                 </option>
               )}
             </For>
+            <option value="every" selected={every()}>
+              comes in, whatever it says
+            </option>
           </select>
         </Field>
-        <Tick on={every()} set={setEvery} label="Every message" />
         <Show when={every()}>
           <Field label="And it is">
             <select class="in" name="kind">
@@ -111,17 +112,6 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
           </Field>
         </Show>
         <Show when={!every()}>
-          <Field label="And the message">
-            <select class="in" name="match">
-              <For each={HOW}>
-                {([name, word]) => (
-                  <option value={name} selected={(r?.match ?? 'contains') === name}>
-                    {word}
-                  </option>
-                )}
-              </For>
-            </select>
-          </Field>
           <Field label="Words" hint="Divide them with commas. Large and small letters are the same.">
             <input class="in" name="words" value={r?.words?.join(', ') ?? ''} placeholder="price, how much" />
           </Field>
@@ -131,39 +121,54 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
             {r ? textOf(r) : ''}
           </textarea>
         </Field>
-        <Tick on={first()} set={setFirst} label="Only to somebody who writes for the first time" />
-        <Tick on={hours()} set={setHours} label="Only at certain hours" />
-        <Show when={hours()}>
-          <Field label="Which">
-            <select class="in" name="side">
-              <option value="inside">Within these hours</option>
-              <option value="outside" selected={r?.hours?.outside}>
-                Outside these hours, such as when you are closed
-              </option>
-            </select>
-          </Field>
-          <div class="two">
-            <Field label="From">
-              <input class="in num" name="from" type="time" value={r?.hours?.from ?? '09:00'} />
+        <div class="folds">
+          <Fold title="More options" now={now()}>
+            <Field label="Where">
+              <select class="in" name="chats" onChange={(e) => setChats(e.currentTarget.value as keyof typeof WHERE)}>
+                <For each={Object.entries(WHERE)}>
+                  {([name, word]) => (
+                    <option value={name} selected={chats() === name}>
+                      {word}
+                    </option>
+                  )}
+                </For>
+              </select>
             </Field>
-            <Field label="Until" hint={here}>
-              <input class="in num" name="until" type="time" value={r?.hours?.until ?? '17:00'} />
+            <Tick on={first()} set={setFirst} label="Only to somebody who writes for the first time" />
+            <Tick on={hours()} set={setHours} label="Only at certain hours" />
+            <Show when={hours()}>
+              <Field label="Which">
+                <select class="in" name="side">
+                  <option value="inside">Within these hours</option>
+                  <option value="outside" selected={r?.hours?.outside}>
+                    Outside these hours, such as when you are closed
+                  </option>
+                </select>
+              </Field>
+              <div class="two">
+                <Field label="From">
+                  <input class="in num" name="from" type="time" value={r?.hours?.from ?? '09:00'} />
+                </Field>
+                <Field label="Until" hint={here}>
+                  <input class="in num" name="until" type="time" value={r?.hours?.until ?? '17:00'} />
+                </Field>
+              </div>
+              <Days on={days()} set={setDays} />
+            </Show>
+            <Field label="Rest for each chat, in minutes" hint="How long it stays quiet after it answered somebody.">
+              <input class="in num" name="cool" type="number" min="0" value={r?.cooldown_seconds ? r.cooldown_seconds / 60 : ''} />
             </Field>
-          </div>
-          <Days on={days()} set={setDays} />
-        </Show>
-        <Field label="Rest for each chat, in minutes" hint="How long it stays quiet after it answered somebody.">
-          <input class="in num" name="cool" type="number" min="0" value={r?.cooldown_seconds ? r.cooldown_seconds / 60 : ''} />
-        </Field>
-        <Field
-          label="Most answers to one chat in an hour"
-          hint="So two automatic replies do not answer each other for ever. 0 means no limit."
-        >
-          <input class="in num" name="most" type="number" min="0" max="3600" value={r?.most_answers_per_hour ?? 20} />
-        </Field>
-        <Field label="Name" hint="Only you see it.">
-          <input class="in" name="name" value={r?.name ?? ''} />
-        </Field>
+            <Field
+              label="Most answers to one chat in an hour"
+              hint="So two automatic replies do not answer each other for ever. 0 means no limit."
+            >
+              <input class="in num" name="most" type="number" min="0" max="3600" value={r?.most_answers_per_hour ?? 20} />
+            </Field>
+            <Field label="Name" hint="Only you see it.">
+              <input class="in" name="name" value={r?.name ?? ''} />
+            </Field>
+          </Fold>
+        </div>
       </div>
     </Sheet>
   );

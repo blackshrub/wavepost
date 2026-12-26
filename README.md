@@ -321,11 +321,14 @@ Each webhook takes what it needs:
 | `kinds` | Only these kinds of message, such as `["text", "image"]` |
 | `skip_own` | Leaves out what the number writes itself |
 | `embed_files_mb` | Puts the file of a message into the event as base64, up to this size, so the receiver needs no second request |
+| `collect_seconds` | Waits this long after a message for more of the same chat and gives them in one event, in `payload.messages`. For people who write one thought in five messages |
 | `headers` | Extra headers, for a receiver that wants a login |
 | `once`, `until` | Takes one event and goes away, or ends at a time. For a program that asks something and waits for the answer |
 
 `message.sent` tells you about every message a program or a Chatwoot agent sent, and `message` about the ones written on the phone. `source` says
 which: `api`, `chatwoot` or `phone`. The first message of a chat has `new_chat: true`.
+
+Somebody with a WhatsApp username and no visible number comes with `from_username` and `sender_display_name`, from the first message on.
 
 `message.pinned` tells you that somebody pinned or unpinned a message, with `pinned_message_id` and `pinned`. Call events have `state` and
 `video`, and a call that was taken on the phone counts as answered.

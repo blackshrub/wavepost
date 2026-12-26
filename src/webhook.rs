@@ -58,6 +58,10 @@ pub struct Wish {
     /// Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none.
     #[schemars(range(max = 50))]
     pub embed_files_mb: u32,
+    /// Wait this many seconds after a message for more of the same chat, and give them in one event. Its `payload` is
+    /// the first message, and `payload.messages` holds all of them. After a minute the event goes out in any case.
+    #[schemars(range(max = 60))]
+    pub collect_seconds: u32,
     /// Leave out what this number sent itself.
     pub skip_own: bool,
     /// Extra headers for the receiver, such as an authorization.
@@ -275,15 +279,63 @@ pub fn address(
     if let Some(jid) = jid {
         body["device_jid"] = jid.into();
     }
-    let (body, count) = (body.to_string(), receivers.len());
+    let count = receivers.len();
+    let plain = body.to_string();
+    let at_once = now();
     for (webhook, url) in receivers {
+        let wait = if event == "message" { hooks.wish(&webhook).map_or(0, |w| w.collect_seconds.into()) } else { 0 };
+        if wait > 0 && join(c, &webhook, &url, device, payload, wait)? {
+            continue;
+        }
+        let body = if wait > 0 {
+            let mut first = body.clone();
+            first["payload"]["messages"] = json!([body["payload"]]);
+            first.to_string()
+        } else {
+            plain.clone()
+        };
         c.prepare_cached(
             "INSERT INTO deliveries (request_id, webhook_id, url, device_id, event, body, next_at, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
         )?
-        .execute(params![uuid::Uuid::new_v4().to_string(), webhook, url, device, event, body, now()])?;
+        .execute(params![
+            uuid::Uuid::new_v4().to_string(),
+            webhook,
+            url,
+            device,
+            event,
+            body,
+            at_once + wait,
+            at_once
+        ])?;
     }
     Ok(count)
+}
+
+/// Puts a message into the event of its chat that still waits for more. It stands in the queue all the time, so
+/// nothing is lost when the program stops meanwhile.
+fn join(c: &Connection, webhook: &str, url: &str, device: &str, message: &Value, wait: i64) -> rusqlite::Result<bool> {
+    // One whose time has come may be on its way already.
+    let sql = "SELECT seq, body, created_at FROM deliveries WHERE webhook_id = ?1 AND url = ?2 AND device_id = ?3
+        AND event = 'message' AND attempts = 0 AND next_at > ?4 AND body ->> '$.payload.chat_id' = ?5
+        AND body ->> '$.payload.messages' IS NOT NULL ORDER BY seq DESC LIMIT 1";
+    let found: Option<(i64, String, i64)> = c
+        .prepare_cached(sql)?
+        .query_row(params![webhook, url, device, now(), message["chat_id"].as_str()], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })
+        .optional()?;
+    let Some((seq, body, since)) = found else { return Ok(false) };
+    let Ok(mut body) = serde_json::from_str::<Value>(&body) else { return Ok(false) };
+    let Some(all) = body["payload"]["messages"].as_array_mut() else { return Ok(false) };
+    all.push(message.clone());
+    let next = (now() + wait).min(since + MOST_COLLECT);
+    c.prepare_cached("UPDATE deliveries SET body = ?2, next_at = ?3 WHERE seq = ?1")?.execute(params![
+        seq,
+        body.to_string(),
+        next
+    ])?;
+    Ok(true)
 }
 
 /// The deliveries of the webhooks there are that name a message, newest first, among the last `most` since it was made.
@@ -391,6 +443,9 @@ fn client(any_certificate: bool) -> reqwest::Client {
         .build()
         .expect("the HTTP client starts")
 }
+
+/// An event that collects messages goes out after this many seconds, however many still come.
+const MOST_COLLECT: i64 = 60;
 
 /// Webhook, address and device.
 type Lane = (String, String, String);
@@ -530,6 +585,9 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
             return bad(format!("headers: \"{name}\" cannot be used."));
         }
     }
+    if i64::from(wish.collect_seconds) > MOST_COLLECT {
+        return bad(format!("collect_seconds: at most {MOST_COLLECT}."));
+    }
     if wish.until.is_some_and(|end| end <= now()) {
         return Err(ApiError::new(400, "VALIDATION_ERROR", "until: this moment has passed."));
     }
@@ -591,13 +649,26 @@ impl Core {
             return parcel;
         }
         let Ok(mut body) = serde_json::from_str::<Value>(&parcel.body) else { return parcel };
-        let id = body["payload"]["id"].as_str().map(str::to_owned);
-        let (true, Some(id)) = (matches!(body["event"].as_str(), Some("message" | "message.sent")), id) else {
+        if !matches!(body["event"].as_str(), Some("message" | "message.sent")) {
             return parcel;
-        };
+        }
+        let mut found = self.put_file(device, most_mb, &mut body["payload"]).await;
+        if let Some(all) = body["payload"]["messages"].as_array_mut() {
+            for one in all {
+                found |= self.put_file(device, most_mb, one).await;
+            }
+        }
+        if found {
+            parcel.body = body.to_string();
+        }
+        parcel
+    }
+
+    async fn put_file(&self, device: &str, most_mb: u32, message: &mut Value) -> bool {
+        let Some(id) = message["id"].as_str().map(str::to_owned) else { return false };
         let holds = self.message(device, &id).await.ok().and_then(|m| m.content).is_some_and(|c| c.file().is_some());
         if !holds {
-            return parcel;
+            return false;
         }
         let most = u64::from(most_mb) * 1024 * 1024;
         let found = async {
@@ -613,9 +684,8 @@ impl Core {
             let file = BASE64_STANDARD.encode(bytes);
             Ok::<_, ApiError>(json!({ "mime": media.mime, "name": media.name, "size": size, "base64": file }))
         };
-        body["payload"]["file"] = found.await.unwrap_or_else(|e| json!({ "error_code": e.code, "error": e.message }));
-        parcel.body = body.to_string();
-        parcel
+        message["file"] = found.await.unwrap_or_else(|e| json!({ "error_code": e.code, "error": e.message }));
+        true
     }
 
     pub async fn list_webhooks(&self, device: Option<&str>) -> Result<Vec<Webhook>, ApiError> {

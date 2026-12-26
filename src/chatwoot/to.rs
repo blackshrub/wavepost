@@ -400,7 +400,7 @@ impl Core {
         let mime = file.as_ref().and_then(|m| m.mime.clone()).unwrap_or_else(|| "application/octet-stream".into());
         let mime = mime.split(';').next().unwrap_or_default().trim().to_owned();
         let name = file.as_ref().and_then(|m| m.name.clone());
-        let name = name.unwrap_or_else(|| format!("{}.{}", told.content.kind(), crate::convert::extension(&mime)));
+        let name = name.unwrap_or_else(|| format!("{}.{}", told.content.kind(), crate::media::extension(&mime)));
         let path = file.and_then(|m| m.file);
         let part = path.as_deref().map(|path| File { path, name: &name, mime: &mime });
         let place = self.deposit(there, device, &told.chat, &compose, part, attempts > 0).await?;

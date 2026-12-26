@@ -49,32 +49,38 @@ export const Health = (p: { device: string; linked: boolean }) => {
       <Note kind={worst() ? LOOK[worst()!.state] : 'good'}>
         <b>{worst() ? says(worst()!) : 'Everything works.'}</b> {worst() ? worst()!.next : 'Messages go out and come in.'}
       </Note>
-      <ul class="health">
-        <For each={list.all.filter((f) => f !== worst())}>
-          {(f) => (
-            <li>
-              <span class={LOOK[f.state]}>
-                <Icon name={f.state === 'good' ? 'check' : 'warn'} size={18} />
-              </span>
-              <b>{TITLES[f.about] ?? f.about}</b>
-              <div>
-                <p>{says(f)}</p>
-                <Show when={f.next}>
-                  <p class="quiet small">{f.next}</p>
-                </Show>
-              </div>
-            </li>
-          )}
-        </For>
-      </ul>
-      <Show when={p.linked && may('session')}>
-        <div class="row">
-          <Act icon="send" run={test}>
-            Test this number
-          </Act>
-          <span class="quiet small">Sends a message to the number itself and deletes it again.</span>
-        </div>
-      </Show>
+      <details class="door" open={!!worst()}>
+        <summary>
+          <Icon name="right" size={18} />
+          What was checked
+        </summary>
+        <ul class="health">
+          <For each={list.all.filter((f) => f !== worst())}>
+            {(f) => (
+              <li>
+                <span class={LOOK[f.state]}>
+                  <Icon name={f.state === 'good' ? 'check' : 'warn'} size={18} />
+                </span>
+                <b>{TITLES[f.about] ?? f.about}</b>
+                <div>
+                  <p>{says(f)}</p>
+                  <Show when={f.next}>
+                    <p class="quiet small">{f.next}</p>
+                  </Show>
+                </div>
+              </li>
+            )}
+          </For>
+        </ul>
+        <Show when={p.linked && may('session')}>
+          <div class="row">
+            <Act icon="send" run={test}>
+              Test this number
+            </Act>
+            <span class="quiet small">Sends a message to the number itself and deletes it again.</span>
+          </div>
+        </Show>
+      </details>
     </Show>
   );
 };

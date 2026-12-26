@@ -1410,7 +1410,7 @@ impl Core {
             "image" | "sticker" => "image",
             _ => "document",
         };
-        let end = crate::convert::extension(&mime);
+        let end = crate::media::extension(&mime);
         let name = media.name.clone().unwrap_or_else(|| format!("{}.{end}", h.kind));
         if kind == "audio"
             && let Some(listen) = &bot.wish.listen

@@ -10,7 +10,7 @@ use super::known;
 
 /// Where a client fetches the file. It is taken from WhatsApp the first time somebody asks for it.
 pub fn file_path(device: &str, id: &str, mime: Option<&str>) -> String {
-    let ending = crate::convert::extension(mime.unwrap_or_default());
+    let ending = crate::media::extension(mime.unwrap_or_default());
     // The sender chooses the id, so it may hold anything.
     let safe = |b: u8| b.is_ascii_alphanumeric() || b"-_".contains(&b);
     let id: String =

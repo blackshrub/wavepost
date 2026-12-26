@@ -5,7 +5,7 @@ import { go, href, parts } from '../route';
 import { devices } from '../state';
 import type { Delivery, Webhook } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, copy, Empty, Field, Head, Menu, Note, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
+import { Act, copy, Empty, Field, Fold, Head, Menu, Note, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { inText, many, moment } from '../words';
 import { ANSWER, about } from './deliveries';
@@ -46,6 +46,27 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
   const [channels, setChannels] = createSignal(!w?.skip_channels);
   const [statuses, setStatuses] = createSignal(!w?.skip_statuses);
   const [own, setOwn] = createSignal(!w?.skip_own);
+  const [files, setFiles] = createSignal(w?.embed_files_mb ?? 0);
+  const [collect, setCollect] = createSignal(w?.collect_seconds ?? 0);
+  const [signed, setSigned] = createSignal(!!w?.has_secret);
+  const told = () => {
+    const from = [
+      [people(), 'chats with one person'],
+      [groups(), 'groups'],
+      [channels(), 'channels'],
+      [statuses(), 'statuses'],
+      [own(), 'what this number writes'],
+    ]
+      .filter(([on]) => !on)
+      .map(([, word]) => word);
+    return `${all() ? 'Everything' : many(events().length, 'kind of event', 'kinds of event')}${from.length ? `, without ${from.join(', ')}` : ''}`;
+  };
+  const arrives = () =>
+    [
+      collect() ? `One event after ${collect()} quiet seconds` : 'One event for each message',
+      files() ? `files up to ${files()} MB inside` : 'files by address',
+      signed() ? 'signed' : 'not signed',
+    ].join(', ');
   let form!: HTMLDivElement;
   const value = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value.trim() ?? '';
   const list = (name: string) =>
@@ -64,6 +85,7 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
       skip_own: !own(),
       kinds: list('kinds'),
       embed_files_mb: Number(value('files')),
+      collect_seconds: Number(value('collect')),
       ...(value('secret') ? { secret: value('secret') } : {}),
     };
     const kept = w
@@ -83,7 +105,7 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
       }
     >
       <div class="form" ref={form}>
-        <Field label="Address" hint="Your program answers here with 200. If it does not, the gateway tries again for a day.">
+        <Field label="Address" hint="Where your program listens. Wigwag tries again for a day until it answers with 200.">
           <input class="in" name="url" type="url" value={w?.url ?? ''} placeholder="https://example.com/whatsapp" />
         </Field>
         <Show when={!w && devices.length > 1}>
@@ -94,67 +116,89 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
             </select>
           </Field>
         </Show>
-        <Tick
-          on={all()}
-          set={setAll}
-          label="Tell it everything"
-          hint="Except the messages your programs send, so that a bot never answers itself."
-        />
-        <Show when={!all()}>
-          <div class="ticks">
-            <For each={GROUPS}>
-              {([name, word, hint]) => (
-                <Tick
-                  on={events().includes(name)}
-                  set={(on) => setEvents(on ? [...events(), name] : events().filter((e) => e !== name))}
-                  label={word}
-                  hint={hint}
-                />
-              )}
-            </For>
-          </div>
-          <Field
-            label="Other events"
-            hint={
-              <>
-                By name, such as <code>presence.update</code>.
-              </>
-            }
-          >
-            <input class="in mono" name="others" value={(w?.events ?? []).filter((e) => !GROUPS.some(([g]) => g === e)).join(', ')} />
-          </Field>
-        </Show>
-        <div class="ticks">
-          <Tick on={people()} set={setPeople} label="From chats with one person" />
-          <Tick on={groups()} set={setGroups} label="From groups" />
-          <Tick on={channels()} set={setChannels} label="From channels" />
-          <Tick on={statuses()} set={setStatuses} label="Statuses of contacts" />
-          <Tick on={own()} set={setOwn} label="What this number writes itself" />
+        <div class="folds">
+          <Fold title="What it receives" now={told()}>
+            <Tick
+              on={all()}
+              set={setAll}
+              label="Every kind of event"
+              hint="Except the messages your programs send, so that a bot never answers itself."
+            />
+            <Show when={!all()}>
+              <div class="ticks">
+                <For each={GROUPS}>
+                  {([name, word, hint]) => (
+                    <Tick
+                      on={events().includes(name)}
+                      set={(on) => setEvents(on ? [...events(), name] : events().filter((e) => e !== name))}
+                      label={word}
+                      hint={hint}
+                    />
+                  )}
+                </For>
+              </div>
+              <Field
+                label="Other events"
+                hint={
+                  <>
+                    By name, such as <code>presence.update</code>.
+                  </>
+                }
+              >
+                <input class="in mono" name="others" value={(w?.events ?? []).filter((e) => !GROUPS.some(([g]) => g === e)).join(', ')} />
+              </Field>
+            </Show>
+            <div class="ticks">
+              <Tick on={people()} set={setPeople} label="From chats with one person" />
+              <Tick on={groups()} set={setGroups} label="From groups" />
+              <Tick on={channels()} set={setChannels} label="From channels" />
+              <Tick on={statuses()} set={setStatuses} label="Statuses of contacts" />
+              <Tick on={own()} set={setOwn} label="What this number writes itself" />
+            </div>
+            <Field label="Only these kinds of message" hint="Such as text, image or poll. Empty means every kind.">
+              <input class="in mono" name="kinds" value={(w?.kinds ?? []).join(', ')} />
+            </Field>
+          </Fold>
+          <Fold title="How it arrives" now={arrives()}>
+            <Field label="Files" hint="A larger file comes with its address only.">
+              <select class="in" name="files" onChange={(e) => setFiles(Number(e.currentTarget.value))}>
+                <For each={[...new Set([0, 5, 20, 50, w?.embed_files_mb ?? 0])].sort((a, b) => a - b)}>
+                  {(mb) => (
+                    <option value={mb} selected={mb === (w?.embed_files_mb ?? 0)}>
+                      {mb ? `Inside the event, up to ${mb} MB` : 'Only the address to fetch them'}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </Field>
+            <Field label="Several messages in a row" hint="For people who write one thought in five messages.">
+              <select class="in" name="collect" onChange={(e) => setCollect(Number(e.currentTarget.value))}>
+                <For each={[...new Set([0, 5, 10, 30, w?.collect_seconds ?? 0])].sort((a, b) => a - b)}>
+                  {(s) => (
+                    <option value={s} selected={s === (w?.collect_seconds ?? 0)}>
+                      {s ? `One event, after ${s} quiet seconds` : 'One event for each message'}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </Field>
+            <Field
+              label="Secret"
+              hint={
+                w?.has_secret
+                  ? 'It has one. Write a new one to change it.'
+                  : 'Signs each request, so your program knows that it comes from here. You choose it.'
+              }
+            >
+              <input
+                class="in mono"
+                name="secret"
+                autocomplete="off"
+                onInput={(e) => setSigned(!!w?.has_secret || !!e.currentTarget.value.trim())}
+              />
+            </Field>
+          </Fold>
         </div>
-        <Field label="Only these kinds of message" hint="Such as text, image or poll. Empty means every kind.">
-          <input class="in mono" name="kinds" value={(w?.kinds ?? []).join(', ')} />
-        </Field>
-        <Field label="Files" hint="A larger file comes with its address only.">
-          <select class="in" name="files">
-            <For each={[...new Set([0, 5, 20, 50, w?.embed_files_mb ?? 0])].sort((a, b) => a - b)}>
-              {(mb) => (
-                <option value={mb} selected={mb === (w?.embed_files_mb ?? 0)}>
-                  {mb ? `Inside the event, up to ${mb} MB` : 'Only the address to fetch them'}
-                </option>
-              )}
-            </For>
-          </select>
-        </Field>
-        <Field
-          label="Secret"
-          hint={
-            w?.has_secret
-              ? 'It has one. Write a new one to change it.'
-              : 'Signs each request, so your program knows that it comes from here. You choose it.'
-          }
-        >
-          <input class="in mono" name="secret" autocomplete="off" />
-        </Field>
       </div>
     </Sheet>
   );
