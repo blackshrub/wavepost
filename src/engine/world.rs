@@ -25,7 +25,7 @@ pub struct World {
     pub groups: BTreeMap<String, Group>,
     invites: BTreeMap<String, String>,
     channels: BTreeMap<String, Channel>,
-    labels: BTreeMap<String, Label>,
+    pub labels: BTreeMap<String, Label>,
     blocked: BTreeMap<String, u64>,
     pub pictures: BTreeMap<String, String>,
     privacy: Privacy,
@@ -150,7 +150,8 @@ impl World {
 
     fn picture(&self, id: &str) -> Answer {
         let file = self.pictures.get(id).cloned();
-        answer(Picture { url: file.as_ref().map(|f| format!("https://example.com/{f}.jpg")), id: file })
+        let reason = file.is_none().then(|| if hides(id) { "hidden" } else { "none" }.to_owned());
+        answer(Picture { url: file.as_ref().map(|f| format!("https://example.com/{f}.jpg")), id: file, reason })
     }
 
     pub fn act(&mut self, me: &str, action: Action) -> Answer {
@@ -518,8 +519,16 @@ impl World {
 
             A::LabelList(_) => return answer(self.labels.values().collect::<Vec<_>>()),
             A::LabelSave(a) => {
-                let chats = self.labels.remove(&a.label).map(|l| l.chats).unwrap_or_default();
-                self.labels.insert(a.label.clone(), Label { id: a.label, name: a.name, color: Some(a.color), chats });
+                let (order, new) = (Some(self.labels.len() as i32), a.label.clone());
+                let label = self.labels.entry(a.label).or_insert_with(|| Label {
+                    id: new,
+                    name: String::new(),
+                    color: Some(0),
+                    kind: "custom".into(),
+                    order,
+                    chats: Vec::new(),
+                });
+                (label.name, label.color) = (a.name, a.color.or(label.color));
                 Ok(DONE)
             }
             A::LabelDelete(a) => self.labels.remove(&a.label).map(|_| DONE).ok_or_else(|| unknown("label")),

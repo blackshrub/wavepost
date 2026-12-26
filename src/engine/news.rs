@@ -62,7 +62,9 @@ pub(super) fn translate(event: &Event) -> Option<LinkEvent> {
             });
             LinkEvent::Label { event: "label.edit", data }
         }
-        Event::LabelAssociationUpdate(l) if !l.from_full_sync => {
+        Event::LabelEditUpdate(_) => LinkEvent::LabelsRead,
+        Event::LabelAssociationUpdate(l) if l.from_full_sync => LinkEvent::LabelsRead,
+        Event::LabelAssociationUpdate(l) => {
             let labeled = l.action.labeled.unwrap_or(false);
             let data = json!({ "label_id": l.label_id, "labeled": labeled, "chat_id": plain(&l.chat_jid) });
             LinkEvent::Label { event: "label.association", data }

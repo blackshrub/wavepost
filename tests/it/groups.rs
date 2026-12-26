@@ -167,6 +167,11 @@ async fn equal_questions_about_a_group_reach_whatsapp_once() {
     // What this number changes, and what others change, is there in the next answer.
     api.call("groups.rename", json!({ "group": group, "name": "Crew" })).await;
     assert_eq!(api.call("groups.get", json!({ "group": group })).await["name"], "Crew");
+    // An empty text takes the description away.
+    for (words, shown) in [("Work", json!("Work")), ("", Value::Null)] {
+        api.call("groups.describe", json!({ "group": group, "description": words })).await;
+        assert_eq!(api.call("groups.get", json!({ "group": group })).await["description"], shown);
+    }
     let id = Address(group.as_str().unwrap().into());
     api.whatsapp.world.lock().groups.get_mut(&id.0).unwrap().name = Some("Band".into());
     let data = json!({ "chat_id": group, "changes": ["name"], "name": "Band" });

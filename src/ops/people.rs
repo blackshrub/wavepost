@@ -91,6 +91,11 @@ struct ListChats {
     muted: Option<bool>,
     /// Only chats with a person, only groups or only channels.
     kind: Option<ChatKind>,
+    /// Only chats with this label, by its id or its name.
+    label: Option<String>,
+    /// Also give the address of the picture of each chat. One that is not known yet is there the next time.
+    #[serde(default)]
+    pictures: bool,
     /// Only chats with unread messages.
     #[serde(default)]
     unread: bool,
@@ -316,7 +321,8 @@ pub fn ops() -> Vec<Op> {
                     limit: i.limit.unwrap_or(100),
                     offset: i.offset,
                 };
-                let (contacts, total) = cx.core.contacts(&cx.device, whom).await?;
+                let (mut contacts, total) = cx.core.contacts(&cx.device, whom).await?;
+                cx.core.label_contacts(&cx.device, &mut contacts).await;
                 Ok(Contacts { contacts, total })
             },
         ),
@@ -327,9 +333,11 @@ pub fn ops() -> Vec<Op> {
             Read,
             "Read what is stored about a person. `contacts.info` asks WhatsApp instead.",
             |cx, i: OneContact| async move {
-                let found = cx.core.contact(&cx.device, &i.contact.0)?;
                 let text = "Nothing is stored about this person yet.";
-                found.ok_or_else(|| ApiError::new(404, "CONTACT_NOT_FOUND", text))
+                let found = cx.core.contact(&cx.device, &i.contact.0)?;
+                let mut found = found.ok_or_else(|| ApiError::new(404, "CONTACT_NOT_FOUND", text))?;
+                found.labels = cx.core.labels_on(&cx.device, &found.id).await;
+                Ok(found)
             },
         ),
         op(
@@ -404,17 +412,29 @@ pub fn ops() -> Vec<Op> {
                     pinned: i.pinned,
                     muted: i.muted,
                     kind: i.kind,
+                    among: match &i.label {
+                        Some(label) => Some(cx.core.labeled(&cx.device, label).await?),
+                        None => None,
+                    },
                     unread: i.unread,
                     with_files: i.with_files,
                     limit: i.limit.unwrap_or(50),
                     offset: i.offset,
                 };
-                let (chats, total) = cx.core.chats(&cx.device, wanted).await?;
+                let (mut chats, total) = cx.core.chats(&cx.device, wanted).await?;
+                cx.core.label_chats(&cx.device, &mut chats).await;
+                if i.pictures {
+                    cx.core.show_pictures(&cx.device, &mut chats)?;
+                }
                 Ok(Chats { chats, total })
             },
         ),
         op("chats.get", Get, "/devices/{device}/chats/{chat}", Read, "Read one chat.", |cx, i: OneChat| async move {
-            cx.core.chat(&cx.device, &i.chat.0)
+            let mut chat = [cx.core.chat(&cx.device, &i.chat.0)?];
+            cx.core.label_chats(&cx.device, &mut chat).await;
+            cx.core.show_pictures(&cx.device, &mut chat)?;
+            let [chat] = chat;
+            Ok(chat)
         }),
         op(
             "chats.load_history",

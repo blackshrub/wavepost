@@ -21,6 +21,7 @@ mod groups;
 mod guests;
 mod hooks;
 mod keep;
+mod labels;
 mod limits;
 mod link_page;
 mod lists;

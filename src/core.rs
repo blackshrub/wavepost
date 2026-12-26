@@ -121,6 +121,12 @@ pub struct Device {
     pub restricted_reason: Option<String>,
     pub waiting: i64,
     pub created_at: i64,
+    /// What people read below the name of this number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    /// The address of its picture. It works for some days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture_url: Option<String>,
 }
 
 #[derive(Debug, Default)]
@@ -211,6 +217,9 @@ pub(crate) struct Line {
     pub(crate) new_chats: Mutex<(i64, Option<NewChatLimit>)>,
     /// The last answers about single groups.
     pub(crate) groups: crate::groups::Answers,
+    pub(crate) labels: Mutex<crate::labels::Labels>,
+    /// The pictures to ask for, and whether nobody does it yet.
+    pub(crate) pictures_due: Mutex<Option<(std::collections::VecDeque<String>, bool)>>,
     /// When the names of all groups were last asked for.
     pub(crate) names_asked: Mutex<i64>,
     /// Chats that show "typing" before their next message.
@@ -440,6 +449,8 @@ impl Core {
             fetching: tokio::sync::Mutex::default(),
             new_chats: Mutex::default(),
             groups: Default::default(),
+            labels: Default::default(),
+            pictures_due: Mutex::default(),
             names_asked: Mutex::default(),
             typers: AtomicUsize::new(0),
             typing: Mutex::default(),
@@ -524,6 +535,15 @@ impl Core {
             Action::CommunityAdd(a) => a.participants.clone(),
             _ => Vec::new(),
         };
+        let whose = match &action {
+            Action::ContactPicture(a) => Some(a.contact.0.clone()),
+            Action::GroupPicture(a) => Some(a.group.0.clone()),
+            _ => None,
+        };
+        let about = match &action {
+            Action::ProfileSetAbout(a) => Some(a.about.clone()),
+            _ => None,
+        };
         let answer = match action {
             Action::GroupGet(a) => self.one_group(device, &link, a).await,
             Action::GroupCreate(a) => self.new_group(&link, a).await,
@@ -536,6 +556,30 @@ impl Core {
         let mut answer = answer?;
         if about_groups && name != "groups.preview" {
             self.know_groups(device, &mut answer).await?;
+        }
+        match name {
+            "labels.list" => {
+                for chat in
+                    answer.as_array_mut().into_iter().flatten().flat_map(|l| l["chats"].as_array_mut()).flatten()
+                {
+                    *chat = self.known_as(device, chat.as_str().unwrap_or_default().to_owned())?.into();
+                }
+                let all = <Vec<_> as serde::Deserialize>::deserialize(&answer).map_err(anyhow::Error::from)?;
+                self.line(device)?.labels.lock().learn(all);
+            }
+            _ if name.starts_with("labels.") => self.line(device)?.labels.lock().stale(),
+            _ => {}
+        }
+        if let Some(whose) = whose {
+            self.keep_picture(device, &whose, &answer).await?;
+        }
+        if let Some(about) = about {
+            self.keep_about(device, about).await?;
+        }
+        if matches!(name, "profile.set_picture" | "profile.remove_picture")
+            && let Some(own) = self.device(device).await?.jid
+        {
+            self.picture_changed(device, &own, name == "profile.remove_picture").await?;
         }
         if !asked.is_empty() {
             self.count_strangers(device, asked, &answer).await?;
@@ -766,7 +810,9 @@ impl Core {
                 "SELECT id, jid, name, restricted_until, restricted_reason, created_at,
                         (SELECT count(*) FROM messages m INDEXED BY messages_queue
                             WHERE m.device_id = d.id AND m.from_me = 1 AND m.state IN (0, 1)),
-                        business, (SELECT lid FROM people p WHERE p.device_id = d.id AND p.id = d.jid)
+                        business, (SELECT lid FROM people p WHERE p.device_id = d.id AND p.id = d.jid),
+                        (SELECT nullif(about, '') FROM abouts a WHERE a.device_id = d.id),
+                        (SELECT url FROM pictures p WHERE p.device_id = d.id AND p.id = d.jid AND p.until > unixepoch())
                      FROM devices d ORDER BY created_at, id",
             )?
             .query_map([], |r| {
@@ -781,6 +827,8 @@ impl Core {
                     waiting: r.get(6)?,
                     is_business: r.get(7)?,
                     lid: r.get(8)?,
+                    about: r.get(9)?,
+                    picture_url: r.get(10)?,
                 })
             })?
             .collect()
@@ -1096,7 +1144,11 @@ impl Core {
                 self.say_when_linked(device);
                 // Somebody may have blocked people on the phone in the meantime.
                 let (core, row) = (self.arc(), device.to_owned());
-                tokio::spawn(async move { core.act(&row, ContactBlocked {}).await });
+                let own = jid.clone();
+                tokio::spawn(async move {
+                    let _ = core.act(&row, ContactBlocked {}).await;
+                    let _ = core.learn_self(&row, &own).await;
+                });
                 if self.device_settings(device)?.show_online {
                     let (core, device) = (self.arc(), device.to_owned());
                     tokio::spawn(async move { core.appear(&device, true).await });
@@ -1233,6 +1285,10 @@ impl Core {
                 if let (Some(chat), Some(name)) = (data["chat_id"].as_str(), data["name"].as_str()) {
                     self.name_groups(device, vec![(chat.to_owned(), name.to_owned())]).await?;
                 }
+                if data["changes"][0] == "picture" {
+                    let whose = data["chat_id"].as_str().unwrap_or_default();
+                    self.picture_changed(device, whose, data["removed"] == true).await?;
+                }
                 if event == "group.joined" {
                     *line.names_asked.lock() = 0;
                 }
@@ -1244,11 +1300,22 @@ impl Core {
             }
             LinkEvent::Person { event, mut data } => {
                 self.note_from_phone(device, event, &mut data).await?;
+                if event == "contact.picture" {
+                    let whose = data["id"].as_str().unwrap_or_default();
+                    self.picture_changed(device, whose, data["removed"] == true).await?;
+                }
                 self.device_event(device, event, data).await?;
             }
-            LinkEvent::Channel { event, data } | LinkEvent::Label { event, data } => {
+            LinkEvent::LabelsRead => line.labels.lock().stale(),
+            LinkEvent::Label { event, mut data } => {
+                line.labels.lock().stale();
+                if let Some(chat) = data["chat_id"].as_str() {
+                    data["chat_id"] =
+                        self.known_as(device, chat.to_owned()).map_err(|e| anyhow::anyhow!(e.message))?.into();
+                }
                 self.device_event(device, event, data).await?;
             }
+            LinkEvent::Channel { event, data } => self.device_event(device, event, data).await?,
             LinkEvent::Passkey(news) => {
                 let step = match news {
                     Passkey::Asked(options) => PasskeyStep {

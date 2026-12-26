@@ -431,10 +431,16 @@ async fn answer_event(client: &Arc<Client>, key: Key, secret: &[u8], author: &Ji
 async fn picture(client: &Arc<Client>, target: ProfilePictureTarget<'_>, small: bool) -> Answer {
     let size = if small { ProfilePictureType::Preview } else { ProfilePictureType::Full };
     let found = client.pictures().lookup(ProfilePictureRequest::new(target, size)).await.map_err(failed)?;
-    answer(match found {
-        ProfilePictureLookup::Found(p) => t::Picture { url: Some(p.url), id: Some(p.id) },
-        _ => t::Picture { url: None, id: None },
-    })
+    answer(seen(found))
+}
+
+fn seen(found: ProfilePictureLookup) -> t::Picture {
+    let without = |why: &str| t::Picture { url: None, id: None, reason: Some(why.into()) };
+    match found {
+        ProfilePictureLookup::Found(p) => t::Picture { url: Some(p.url), id: Some(p.id), reason: None },
+        ProfilePictureLookup::NotAuthorized => without("hidden"),
+        _ => without("none"),
+    }
 }
 
 async fn group_settings(client: &Arc<Client>, s: crate::ops::whatsapp::GroupSettings) -> Answer {
@@ -739,13 +745,32 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
         }),
 
         A::ProfileSetName(a) => Box::pin(async move {
-            // The name is saved here even when the other devices learn it later.
-            let _ = client.profile().set_push_name(&a.name).await.map_err(failed)?;
+            let mut told = client.profile().set_push_name(&a.name).await.map_err(failed)?;
+            // Right after linking the keys for it may still be on their way.
+            for seconds in [2, 5, 10] {
+                if !matches!(told, PushNameOutcome::SyncPending { .. }) {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_secs(seconds)).await;
+                if client.profile().sync_push_name(&a.name).await.is_ok() {
+                    told = PushNameOutcome::Synced;
+                }
+            }
+            if matches!(told, PushNameOutcome::SyncPending { .. }) {
+                let text = "New chats see the new name, but the phone has not taken it over yet. Try again in a minute, with \
+                    WhatsApp open on the phone.";
+                return Err(ApiError::new(503, "WA_SYNCING", text));
+            }
             answer(DONE)
         }),
-        A::ProfileSetAbout(a) => {
-            Box::pin(async move { client.profile().set_status_text(&a.about).await.map_err(failed).and_then(done) })
-        }
+        A::ProfileSetAbout(a) => Box::pin(async move {
+            // The older request for this is answered with yes, and phones do not show it any more.
+            let profile = client.profile();
+            if a.about.trim().is_empty() {
+                return profile.clear_text_status().await.map_err(failed).and_then(done);
+            }
+            profile.set_text_status(&a.about, None, TextStatusExpiry::Never).await.map_err(failed).and_then(done)
+        }),
         A::ProfileSetNote(a) => Box::pin(async move {
             let end = a
                 .ends_after_seconds
@@ -861,19 +886,8 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             channels.demote_admin(&jid(&a.channel.0)?, &jid(&a.user.0)?).await.map_err(failed).and_then(done)
         }),
 
-        A::LabelList(_) => Box::pin(async move {
-            let view = client.labels().view().await.map_err(failed)?;
-            let one = |l: &ChatLabel| t::Label {
-                id: l.id.clone(),
-                name: l.name.clone(),
-                color: l.color,
-                chats: view.memberships.iter().filter(|m| m.label_id == l.id).map(|m| text(&m.chat_jid)).collect(),
-            };
-            answer(view.labels.iter().map(one).collect::<Vec<_>>())
-        }),
-        A::LabelSave(a) => Box::pin(async move {
-            client.labels().create_label(&a.label, &a.name, a.color).await.map_err(failed).and_then(done)
-        }),
+        A::LabelList(_) => Box::pin(async move { super::labels::list(client).await }),
+        A::LabelSave(a) => Box::pin(async move { super::labels::save(client, a).await }),
         A::LabelDelete(a) => {
             Box::pin(async move { client.labels().delete_label(&a.label).await.map_err(failed).and_then(done) })
         }
@@ -1089,7 +1103,10 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
         }),
         A::PrivacyChange(a) => Box::pin(async move {
             let category = PrivacyCategory::from(privacy_name(a.setting));
-            let word = PRIVACY.iter().find(|(v, _)| *v == a.value).map_or("all", |(_, word)| word);
+            let word = PRIVACY.iter().find(|(v, _)| *v == a.value).map(|(_, word)| *word);
+            // Never "everybody" for a word that is missing here.
+            let word = word
+                .ok_or_else(|| ApiError::new(500, "INTERNAL_ERROR", "WhatsApp's word for this value is not known."))?;
             let value = PrivacyValue::from(word);
             // The library lets every choice through for a setting it does not know.
             let stickers = matches!(word, "contacts" | "contact_allowlist" | "none");
@@ -1235,5 +1252,27 @@ mod tests {
         ] {
             assert_eq!(code_of(link), "AbCdEf", "{link}");
         }
+    }
+
+    #[test]
+    fn a_picture_that_is_missing_says_why() {
+        let told = |found| (seen(found)).reason;
+        assert_eq!(told(ProfilePictureLookup::NotAuthorized).as_deref(), Some("hidden"));
+        assert_eq!(told(ProfilePictureLookup::NotFound).as_deref(), Some("none"));
+    }
+
+    #[test]
+    fn a_wish_for_privacy_that_nobody_knows_is_an_error_and_never_everybody() {
+        let all = "everyone contacts contacts_except chosen_contacts nobody same_as_last_seen known off on";
+        for value in all.split(' ') {
+            let value: t::PrivacyValue = serde_json::from_value(value.into()).unwrap();
+            assert!(PRIVACY.iter().any(|(ours, _)| *ours == value), "{value:?} has no word at WhatsApp");
+        }
+    }
+
+    #[test]
+    fn two_people_who_describe_a_group_at_once_get_a_clear_answer() {
+        let error = failed(GroupError::DescriptionConflict);
+        assert_eq!((error.status, error.code), (409, "WA_CONFLICT"));
     }
 }

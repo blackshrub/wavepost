@@ -8,6 +8,7 @@ mod compose;
 pub mod fake;
 mod fetch;
 mod groups;
+mod labels;
 pub mod linked;
 pub mod moved;
 mod news;
@@ -121,6 +122,8 @@ pub enum LinkEvent {
         lid: Option<String>,
         state: &'static str,
     },
+    /// The phone sent its whole list of labels again.
+    LabelsRead,
     /// `event` is `group.participants`, `group.info`, `group.joined` or `community.groups`, `data` what changed.
     Group {
         event: &'static str,

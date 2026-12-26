@@ -435,9 +435,8 @@ actions! {
         "labels.save" Put "/labels/{label}" Manage LabelSave {
             label: String,
             name: String,
-            /// One of WhatsApp's 20 colours, 0 to 19.
-            #[serde(default)]
-            color: i32,
+            /// One of WhatsApp's 20 colours, 0 to 19. Left out, a label keeps the one it has.
+            color: Option<i32>,
         } -> Done;
         /// Delete a label.
         "labels.delete" Delete "/labels/{label}" Manage LabelDelete { label: String } -> Done;

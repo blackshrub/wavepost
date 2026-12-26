@@ -158,9 +158,12 @@ pub struct Sent {
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Picture {
-    /// Nothing when there is no picture, or when privacy settings hide it.
+    /// Nothing when there is no picture, or when privacy settings hide it. `reason` says which of the two.
     pub url: Option<String>,
     pub id: Option<String>,
+    /// Why there is no address: `none` or `hidden`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reason: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -393,6 +396,12 @@ pub struct Label {
     pub id: String,
     pub name: String,
     pub color: Option<i32>,
+    /// `custom` for your own ones. `predefined`, `favorites`, `groups`, `unread` and `other` come from WhatsApp.
+    #[serde(default)]
+    pub kind: String,
+    /// Its place in the list on the phone.
+    #[serde(default)]
+    pub order: Option<i32>,
     #[serde(default)]
     pub chats: Vec<String>,
 }

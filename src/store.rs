@@ -379,7 +379,7 @@ impl Store {
         conn.execute_batch("BEGIN IMMEDIATE")?;
         upgrade(&conn, STEPS, fresh)?;
         conn.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} COMMIT;",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} COMMIT;",
             crate::story::SCHEMA,
             crate::receipts::SCHEMA,
             crate::limits::SCHEMA,
@@ -390,7 +390,8 @@ impl Store {
             crate::bucket::SCHEMA,
             crate::mirror::SCHEMA,
             crate::link_page::SCHEMA,
-            crate::person::SCHEMA
+            crate::person::SCHEMA,
+            crate::pictures::SCHEMA
         ))?;
         let (writer, jobs) = mpsc::channel();
         std::thread::Builder::new().name("store-writer".into()).spawn(move || write_loop(&conn, &jobs))?;

@@ -343,6 +343,7 @@ impl Core {
                 let calls = gone("DELETE FROM calls WHERE device_id = ?1 AND (caller IN (?2, ?3, ?4) OR creator IN (?2, ?3, ?4))")?;
                 gone("DELETE FROM chats WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM people_more WHERE device_id = ?1 AND id IN (?2, ?3, ?4)")?;
+                gone("DELETE FROM pictures WHERE device_id = ?1 AND id IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM people WHERE device_id = ?1 AND (id IN (?2, ?3, ?4) OR lid IN (?2, ?3, ?4))")?;
                 gone("DELETE FROM schedules WHERE device_id = ?1 AND json_extract(plan, '$.to') IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM rule_uses WHERE rule_id IN (SELECT id FROM rules WHERE device_id = ?1) AND chat IN (?2, ?3, ?4)")?;

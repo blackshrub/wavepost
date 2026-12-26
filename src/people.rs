@@ -40,6 +40,9 @@ pub struct Contact {
     /// The note somebody wrote in the WhatsApp Business app.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub phone_note: Option<String>,
+    /// The labels of WhatsApp Business on the chat with this person.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<crate::labels::OnChat>,
 }
 
 /// Which people to list.
@@ -75,6 +78,12 @@ pub struct Chat {
     pub last_by_bot: bool,
     /// Somebody asked for a person, or the bot did, and nobody of your side has written since.
     pub waits_for_person: bool,
+    /// The labels of WhatsApp Business on this chat.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub labels: Vec<crate::labels::OnChat>,
+    /// With `pictures`: the address of the picture. It works for some days.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture_url: Option<String>,
     /// How far your own newest message is, as in the `state` of a message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_state: Option<&'static str>,
@@ -87,6 +96,8 @@ pub struct Wanted {
     pub pinned: Option<bool>,
     pub muted: Option<bool>,
     pub kind: Option<ChatKind>,
+    /// Only these chats.
+    pub among: Option<Vec<String>>,
     pub unread: bool,
     pub with_files: bool,
     pub limit: i64,
@@ -124,6 +135,7 @@ fn contact(r: &Row) -> rusqlite::Result<Contact> {
         fields: r.get::<_, Option<String>>(6)?.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default(),
         blocked: r.get::<_, Option<i64>>(7)?.is_some(),
         phone_note: r.get(8)?,
+        labels: Vec::new(),
         favorite: r.get::<_, Option<bool>>(9)?.unwrap_or_default(),
     })
 }
@@ -146,6 +158,8 @@ fn chat(r: &Row) -> rusqlite::Result<Chat> {
         last_state: r.get::<_, Option<i64>>(11)?.map(crate::outbox::state_name),
         last_by_bot: r.get(12)?,
         waits_for_person: r.get(13)?,
+        labels: Vec::new(),
+        picture_url: None,
     })
 }
 
@@ -468,6 +482,9 @@ impl Core {
             // -1 is for ever.
             let still = "coalesce(c.muted_until = -1 OR c.muted_until > ?, 0)";
             and(&format!(" AND {still} = {}", u8::from(muted)), now().into());
+        }
+        if let Some(among) = &wanted.among {
+            and(" AND c.chat IN (SELECT value FROM json_each(?))", json!(among).to_string().into());
         }
         if wanted.with_files {
             let kinds = json!(crate::outbox::WITH_FILES).to_string();
