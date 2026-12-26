@@ -19,8 +19,10 @@ pub struct World {
     pub reported: Vec<(String, String)>,
     /// Every time a number showed itself as online or offline.
     pub presence: Vec<(String, bool)>,
+    /// A new group is not there afterwards.
+    pub loses: bool,
     next: u64,
-    groups: BTreeMap<String, Group>,
+    pub groups: BTreeMap<String, Group>,
     invites: BTreeMap<String, String>,
     channels: BTreeMap<String, Channel>,
     labels: BTreeMap<String, Label>,
@@ -56,7 +58,11 @@ fn unknown(what: &str) -> ApiError {
 }
 
 fn person(id: &str, role: &str) -> Participant {
-    Participant { id: id.into(), phone: Some(id.into()), lid: None, username: None, role: role.into() }
+    Participant { id: id.into(), phone: Some(id.into()), lid: None, username: None, role: role.into(), label: None }
+}
+
+fn hides(id: &str) -> bool {
+    id.split('@').next().is_some_and(|n| n.ends_with("403"))
 }
 
 fn code(link: &str) -> &str {
@@ -86,7 +92,7 @@ impl World {
     ) -> Answer {
         let group = self.group(group)?;
         let one = |p: &Address| {
-            let hidden = p.0.split('@').next().is_some_and(|n| n.ends_with("403"));
+            let hidden = hides(&p.0);
             let ok = !hidden && each(group, &p.0);
             Change {
                 id: p.0.clone(),
@@ -153,17 +159,31 @@ impl World {
         let done: Result<Done, ApiError> = match action {
             A::GroupList(a) => {
                 let view = |g: &Group| if a.details { g.clone() } else { brief(g) };
-                return answer(self.groups.values().filter(|g| !g.is_community).map(view).collect::<Vec<_>>());
+                let who: Vec<String> = a.member.iter().map(|m| m.0.clone()).collect();
+                let all = self.groups.values().filter(|g| !g.is_community).cloned().collect();
+                return answer(crate::groups::chosen(all, &a, &who).iter().map(view).collect::<Vec<_>>());
             }
             A::GroupCreate(a) => {
-                let mut group = self.create(me, a.name, a.description, &a.participants, false);
+                let (hidden, open): (Vec<_>, Vec<_>) = a.participants.into_iter().partition(|p| hides(&p.0));
+                let mut group = self.create(me, a.name, a.description, &open, false);
                 group.community = a.community.map(|c| c.0);
                 group.settings.get_or_insert_default().disappearing_seconds = a.disappearing_seconds;
                 self.groups.insert(group.id.clone(), group.clone());
+                if self.loses {
+                    self.groups.remove(&group.id);
+                    return answer(group);
+                }
+                let not_added = self.change(&Address(group.id.clone()), &hidden, |_, _| true)?;
+                group.not_added = serde_json::from_value(not_added).unwrap_or_default();
                 return answer(group);
             }
             A::GroupGet(a) => return answer(self.group(&a.group)?),
-            A::GroupPreview(a) => return answer(self.by_invite(&a.invite).map(brief)?),
+            A::GroupPreview(a) => {
+                let group = self.by_invite(&a.invite).map(brief)?;
+                let file = self.pictures.get(&group.id);
+                let picture_url = file.map(|f| format!("https://example.com/{f}.jpg"));
+                return answer(Group { picture_url, ..group });
+            }
             A::GroupJoin(a) => return answer(Joined { group: self.by_invite(&a.invite)?.id.clone(), waiting: false }),
             A::GroupJoinPrivate(a) => return answer(Joined { group: self.group(&a.group)?.id.clone(), waiting: true }),
             A::GroupLeave(a) => self.groups.remove(&a.group.0).map(|_| DONE).ok_or_else(|| unknown("group")),
@@ -231,10 +251,15 @@ impl World {
                 s.only_admins_edit = a.only_admins_edit.unwrap_or(s.only_admins_edit);
                 s.approve_members = a.approve_members.unwrap_or(s.approve_members);
                 s.members_can_add = a.members_can_add.or(s.members_can_add);
+                s.members_can_share_link = a.members_can_share_link.or(s.members_can_share_link);
                 s.disappearing_seconds = a.disappearing_seconds.or(s.disappearing_seconds);
                 DONE
             }),
-            A::GroupMemberLabel(a) => self.group(&a.group).map(|_| DONE),
+            A::GroupMemberLabel(a) => self.group(&a.group).map(|g| {
+                let own = g.participants.iter_mut().find(|p| p.id == me);
+                own.into_iter().for_each(|p| p.label = Some(a.label.clone()).filter(|l| !l.is_empty()));
+                DONE
+            }),
             A::GroupReports(a) => {
                 self.group(&a.group)?;
                 return answer(Vec::<Report>::new());

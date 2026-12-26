@@ -20,7 +20,7 @@ use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::waproto::whatsapp::message as part;
 
 use crate::content::{Button, Content, Font};
-use crate::ops::types::{Facts, Media};
+use crate::ops::types::{Address, Facts, Media};
 
 use super::{Outgoing, SendFailure};
 
@@ -369,6 +369,40 @@ fn context(message: &Outgoing) -> wa::ContextInfo {
         can.can_be_reshared = Some(true);
         out.feature_eligibilities = MessageField::some(can);
     }
+    out
+}
+
+/// A new text for a message that is out. A file keeps everything and gets a new caption.
+pub(super) fn edited(raw: Option<&[u8]>, text: &str, mentions: &[Address], everyone: bool) -> wa::Message {
+    let mark = |context: &mut wa::ContextInfo| {
+        context.mentioned_jid = mentions.iter().map(|a| a.0.clone()).collect();
+        context.non_jid_mentions = everyone.then_some(1);
+    };
+    if let Some(mut whole) = raw.and_then(|raw| super::read::with_caption(raw, text)) {
+        let context = if let Some(image) = whole.image_message.as_option_mut() {
+            Some(&mut image.context_info)
+        } else if let Some(video) = whole.video_message.as_option_mut() {
+            Some(&mut video.context_info)
+        } else {
+            whole.document_message.as_option_mut().map(|d| &mut d.context_info)
+        };
+        if let Some(context) = context {
+            let mut now = context.as_option().cloned().unwrap_or_default();
+            mark(&mut now);
+            *context = if now == wa::ContextInfo::default() { MessageField::none() } else { MessageField::some(now) };
+        }
+        return whole;
+    }
+    let mut out = wa::Message::default();
+    if mentions.is_empty() && !everyone {
+        out.conversation = Some(text.to_owned());
+        return out;
+    }
+    let (mut body, mut context) = (part::ExtendedTextMessage::default(), wa::ContextInfo::default());
+    mark(&mut context);
+    body.text = Some(text.to_owned());
+    body.context_info = MessageField::some(context);
+    out.extended_text_message = MessageField::some(body);
     out
 }
 
@@ -977,5 +1011,36 @@ mod tests {
         });
         assert_eq!(origin, wanted);
         assert_eq!(super::super::read::origin(&wa::Message::default()), None);
+    }
+
+    #[tokio::test]
+    async fn a_mention_stands_in_a_caption_and_in_an_edit() {
+        let folder = tempfile::tempdir().unwrap();
+        let client = client(folder.path()).await;
+        let ana = || Address("6281234567890@s.whatsapp.net".into());
+        let content =
+            serde_json::json!({ "type": "image", "file": { "id": "f1" }, "caption": "Hi @6281234567890, ok!" });
+        let mut message = outgoing(serde_json::from_value(content).unwrap());
+        (message.extras.mentions, message.extras.mention_all) = (vec![ana()], true);
+        let raw = compose(&client, &uploaded(), &message).await.unwrap();
+        let context = |m: &wa::Message| {
+            let image = m.image_message.as_option().map(|i| i.context_info.as_option().cloned());
+            let text = m.extended_text_message.as_option().map(|t| t.context_info.as_option().cloned());
+            image.or(text).flatten().map(|c| (c.mentioned_jid, c.non_jid_mentions))
+        };
+        assert_eq!(context(&raw), Some((vec![ana().0], Some(1))));
+
+        let raw = raw.encode_to_vec();
+        let now = edited(Some(&raw), "Hi @6281234567890, at ten", &[ana()], false);
+        assert_eq!(context(&now), Some((vec![ana().0], None)));
+        let image = now.image_message.as_option().unwrap();
+        assert_eq!(image.caption.as_deref(), Some("Hi @6281234567890, at ten"));
+        assert_eq!(image.direct_path.as_deref(), Some("/v/t62/x"), "the file stays");
+        assert_eq!(context(&edited(Some(&raw), "At ten", &[], false)), None);
+
+        let now = edited(None, "Hi @6281234567890", &[ana()], false);
+        assert_eq!(context(&now), Some((vec![ana().0], None)));
+        assert_eq!(now.extended_text_message.as_option().unwrap().text.as_deref(), Some("Hi @6281234567890"));
+        assert_eq!(edited(None, "At ten", &[], false).conversation.as_deref(), Some("At ten"));
     }
 }

@@ -473,6 +473,14 @@ impl Link for FakeLink {
         if self.silent.lock().contains("act") {
             std::future::pending::<()>().await;
         }
+        if matches!(action, Action::GroupCreate(_)) && self.silent.lock().contains("groups.create") {
+            // WhatsApp makes the group, and its answer gets lost on the way.
+            let _ = self.world.lock().act(&self.jid, action);
+            return Err(ApiError::new(504, "WA_NO_ANSWER", "WhatsApp did not answer in time. Try again."));
+        }
+        if matches!(action, Action::GroupSettings(_)) && self.refuses.lock().contains("settings") {
+            return Err(ApiError::new(502, "WA_REFUSED", "members_can_add: WhatsApp refused it."));
+        }
         if matches!(action, Action::Decline(_)) && self.refuses.lock().contains("decline") {
             return Err(ApiError::new(502, "WA_REFUSED", "WhatsApp did not take the refusal."));
         }

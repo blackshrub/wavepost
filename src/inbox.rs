@@ -599,6 +599,14 @@ impl Core {
         self.hooks_due.notify_one();
         self.line(device).ok().inspect(|line| line.wake.notify_one());
         let (core, device) = (self.arc(), device.to_owned());
+        let mut groups: Vec<String> =
+            fresh.iter().filter(|m| m.chat.ends_with("@g.us")).map(|m| m.chat.clone()).collect();
+        if !groups.is_empty() {
+            groups.sort_unstable();
+            groups.dedup();
+            let (core, device) = (core.clone(), device.clone());
+            tokio::spawn(async move { core.learn_names(&device, groups).await });
+        }
         if fresh.iter().any(|m| outbox::WITH_FILES.contains(&m.content.kind())) {
             let (core, device) = (core.clone(), device.clone());
             tokio::spawn(async move { core.fetch_ahead(&device).await });

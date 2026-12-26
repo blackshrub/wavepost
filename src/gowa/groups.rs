@@ -301,13 +301,23 @@ async fn invite(ask: Ask) -> Answer {
 }
 
 pub(super) async fn mine(ask: Ask) -> Answer {
-    let mut all = rows(ask.call("groups.list", json!({ "details": true })).await?);
-    if let Some(words) = ask.text("search").map(|s| s.to_lowercase()) {
-        all.retain(|g| word(&g["name"]).to_lowercase().contains(&words));
+    // WhatsApp lists all groups in one answer. The dates and the people are only asked for the page.
+    let search = ask.text("search");
+    let all = rows(ask.call("groups.list", json!({ "search": search })).await?);
+    let mut page = ask.page(all)?;
+    let short = rows(page["data"].take());
+    if short.is_empty() {
+        page["data"] = json!([]);
+        return done("Success get list groups", page);
     }
+    let wanted =
+        json!({ "details": true, "search": search, "limit": short.len(), "offset": page["pagination"]["offset"] });
+    let full = rows(ask.call("groups.list", wanted).await?);
     let with_people = ask.is("participants");
     let mut data = Vec::new();
-    for g in &all {
+    for g in &short {
+        // Somebody may have left or renamed a group in between.
+        let g = full.iter().find(|f| f["id"] == g["id"]).unwrap_or(g);
         let count = g["participants"].as_array().map_or(0, Vec::len);
         data.push(json!({
             "jid": g["id"], "name": word(&g["name"]), "created_at": time(&g["created_at"]).as_str().unwrap_or_default(),
@@ -315,7 +325,8 @@ pub(super) async fn mine(ask: Ask) -> Answer {
             "participants": if with_people { people(&ask, g)?.into() } else { Value::Null },
         }));
     }
-    done("Success get list groups", ask.page(data)?)
+    page["data"] = data.into();
+    done("Success get list groups", page)
 }
 
 /// A channel the way WhatsApp's own answer has it, which is what GOWA passes on.

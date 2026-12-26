@@ -7,6 +7,7 @@ mod channel;
 mod compose;
 pub mod fake;
 mod fetch;
+mod groups;
 pub mod linked;
 pub mod moved;
 mod news;

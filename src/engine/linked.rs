@@ -527,7 +527,8 @@ impl Linked {
 #[async_trait]
 impl Link for Session {
     async fn prepare(&self, message: &Outgoing) -> Result<Vec<u8>, SendFailure> {
-        Ok(compose(&self.client, &self.uploaded, message).await?.encode_to_vec())
+        let named = super::groups::for_hidden(&self.client, message).await;
+        Ok(compose(&self.client, &self.uploaded, named.as_ref().unwrap_or(message)).await?.encode_to_vec())
     }
 
     async fn download(&self, raw: &[u8], of: Option<Key>, to: PathBuf) -> Result<(), ApiError> {
@@ -549,7 +550,10 @@ impl Link for Session {
             message.id.clone().try_into().map_err(|_| permanent("INVALID_ID", "The message id is empty.".into()))?;
         let body = match &message.raw {
             Some(raw) => wa::Message::decode_from_slice(raw).map_err(|e| permanent("BROKEN_MESSAGE", e.to_string()))?,
-            None => compose(&self.client, &self.uploaded, message).await?,
+            None => {
+                let named = super::groups::for_hidden(&self.client, message).await;
+                compose(&self.client, &self.uploaded, named.as_ref().unwrap_or(message)).await?
+            }
         };
         if message.chat.ends_with("@newsletter") && !message.content.clone().files().is_empty() {
             return super::channel::send(&self.client, &self.uploaded, message, to, body).await;
@@ -690,7 +694,13 @@ mod tests {
         let key =
             || Key { chat: "120363000000000001@newsletter".into(), id: "3EB0AA".into(), sender: None, from_me: true };
         let changes = [
-            Action::Edit(Edit { key: key(), text: "New hours".into(), raw: None }),
+            Action::Edit(Edit {
+                key: key(),
+                text: "New hours".into(),
+                raw: None,
+                mentions: vec![],
+                mention_all: false,
+            }),
             Action::Revoke(Revoke { key: key() }),
             Action::React(React { key: key(), emoji: "👍".into(), server_id: Some(117) }),
         ];

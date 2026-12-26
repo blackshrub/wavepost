@@ -171,6 +171,9 @@ pub struct Participant {
     pub username: Option<String>,
     /// `member`, `admin` or `owner`.
     pub role: String,
+    /// The label that stands next to this person in the group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -205,6 +208,24 @@ pub struct Group {
     /// WhatsApp closed this group.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub suspended: bool,
+    /// What this number is in the group: `member`, `admin` or `owner`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<String>,
+    /// Whether this number may write in the group.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_write: Option<bool>,
+    /// You asked for the details, and WhatsApp did not give them for this group.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub incomplete: bool,
+    /// Only for a new group: the people who are not in it, and why.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub not_added: Vec<Change>,
+    /// Only for a new group: why a setting you asked for is not on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub settings_error: Option<String>,
+    /// Only behind an invite link: the address of the picture.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture_url: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
@@ -213,7 +234,22 @@ pub struct GroupState {
     pub only_admins_edit: bool,
     pub approve_members: bool,
     pub members_can_add: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub members_can_share_link: Option<bool>,
     pub disappearing_seconds: Option<u32>,
+}
+
+/// The settings of a group that is about to be made. What you leave out stays as WhatsApp has it.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[serde(default, deny_unknown_fields)]
+pub struct GroupWishes {
+    pub only_admins_send: Option<bool>,
+    pub only_admins_edit: Option<bool>,
+    pub approve_members: Option<bool>,
+    pub members_can_add: Option<bool>,
+    pub members_can_share_link: Option<bool>,
+    /// New members can read earlier messages.
+    pub share_history: Option<bool>,
 }
 
 /// What happened to one person in a request about several.

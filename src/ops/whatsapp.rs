@@ -75,8 +75,15 @@ actions! {
             /// Also ask for the people, the settings and the dates.
             #[serde(default)]
             details: bool,
+            /// Only groups with these words in their name.
+            search: Option<String>,
+            /// Only groups with this person in them.
+            member: Option<Address>,
+            /// At most this many, in the order of their names. A shorter answer is the last one.
+            limit: Option<u32>,
+            offset: Option<u32>,
         } -> Vec<Group>;
-        /// Create a group.
+        /// Create a group. Whoever could not be added is named in `not_added`.
         "groups.create" Post "/groups" Manage GroupCreate {
             name: String,
             #[serde(default)]
@@ -86,6 +93,9 @@ actions! {
             disappearing_seconds: Option<u32>,
             /// Put the new group in this community.
             community: Option<Address>,
+            /// The settings to begin with.
+            #[serde(default)]
+            settings: GroupWishes,
         } -> Group;
         /// Read one group with its participants and settings.
         "groups.get" Get "/groups/{group}" Read GroupGet { group: Address } -> Group;
@@ -489,7 +499,7 @@ actions! {
         /// Report a person to WhatsApp with a message of theirs.
         ReportSpam { contact: String, id: String, at: i64, raw: Option<Vec<u8>> } -> Done;
         /// Change the text of a message this number sent.
-        Edit { key: Key, text: String, raw: Option<Vec<u8>> } -> Sent;
+        Edit { key: Key, text: String, raw: Option<Vec<u8>>, mentions: Vec<Address>, mention_all: bool } -> Sent;
         /// Delete a message for everyone.
         Revoke { key: Key } -> Sent;
         /// Delete a message on the devices of this number only.

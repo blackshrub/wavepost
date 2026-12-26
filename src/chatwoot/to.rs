@@ -182,6 +182,11 @@ impl Core {
                     Ok(())
                 }
             }
+            "group.participants" | "group.joined" if self.in_chatwoot(device, chat).await? => {
+                let mut line = json!({ "content": self.who_moved(device, payload).await?, "message_type": "outgoing", "private": true });
+                line["source_id"] = format!("{SOURCE}{chat}:{}:{}", body["timestamp"], payload["jids"]).into();
+                self.deposit(there, device, chat, &|_| line.clone(), None, attempts > 0).await.map(drop)
+            }
             "message.ack" => {
                 let status = if matches!(text("receipt_type"), "read" | "played") { "read" } else { "delivered" };
                 for id in payload["ids"].as_array().into_iter().flatten().filter_map(Value::as_str) {
@@ -538,6 +543,52 @@ impl Core {
             Ok(found)
         });
         Ok(found.await?)
+    }
+
+    /// One line for the agents about who came into a group, left it, or got another role.
+    async fn who_moved(&self, device: &str, payload: &Value) -> Result<String, ApiError> {
+        let own = self.store.read_now(|c| crate::person::own_ids(c, device))?;
+        let ids: Vec<Address> = payload["jids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(|id| Address(id.into()))
+            .collect();
+        let by = payload["by"].as_str().map(|id| Address(id.into()));
+        let names = self.names(device, &ids.iter().cloned().chain(by.clone()).collect::<Vec<_>>()).await?;
+        let called = |id: &Address| {
+            let number = crate::people::number(&id.0);
+            let name = names.iter().find(|(n, _)| *n == number).map_or(number.as_str(), |(_, name)| name);
+            if own.contains(&id.0) { "This number".to_owned() } else { words::plain(name) }
+        };
+        let all: Vec<String> = ids.iter().map(called).collect();
+        let who = match all.split_last() {
+            Some((last, [])) => last.clone(),
+            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
+            None => "Somebody".into(),
+        };
+        // Whoever comes or goes alone is named as the one who did it.
+        let other = by.filter(|by| !ids.contains(by)).as_ref().map(called);
+        if payload["jids"].is_null() {
+            return Ok(other.map_or("This number is in the group now.".into(), |by| {
+                format!("{by} added this number to the group.")
+            }));
+        }
+        Ok(match (payload["type"].as_str().unwrap_or_default(), other) {
+            ("join", Some(by)) => format!("{by} added {who} to the group."),
+            ("join", None) => format!("{who} joined the group."),
+            ("leave", Some(by)) => format!("{by} removed {who} from the group."),
+            ("leave", None) => format!("{who} left the group."),
+            ("promote", by) => {
+                format!("{who}: now an admin of the group{}.", by.map(|b| format!(", by {b}")).unwrap_or_default())
+            }
+            ("demote", by) => {
+                format!("{who}: no admin of the group any more{}.", by.map(|b| format!(", by {b}")).unwrap_or_default())
+            }
+            ("request", _) => format!("Asks to join the group: {who}."),
+            _ => format!("No longer asks to join the group: {who}."),
+        })
     }
 
     async fn in_chatwoot(&self, device: &str, chat: &str) -> Result<bool, ApiError> {

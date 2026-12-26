@@ -684,6 +684,10 @@ pub struct GroupParticipantDetails {
     pub display_name: Option<CompactString>,
     /// Whether the participant may be addressed directly.
     pub is_addressable: bool,
+    /// Why this person was not let in, when the group was just created.
+    pub error: Option<CompactString>,
+    /// The private invitation that came with such a refusal.
+    pub add_request: Option<AddRequestInfo>,
 }
 
 impl Default for GroupParticipantDetails {
@@ -695,6 +699,8 @@ impl Default for GroupParticipantDetails {
             group_history_sent: None,
             display_name: None,
             is_addressable: true,
+            error: None,
+            add_request: None,
         }
     }
 }
@@ -710,7 +716,17 @@ impl GroupParticipantDetails {
             .optional_string("display_name")
             .map(|value| CompactString::from(value.as_ref()));
         let is_addressable = attrs.optional_bool_value("addressable").unwrap_or(true);
+        let error = attrs
+            .optional_string("error")
+            .map(|value| CompactString::from(value.as_ref()));
         attrs.finish()?;
+        let add_request = node.get_optional_child("add_request").and_then(|child| {
+            let mut attrs = child.attrs();
+            Some(AddRequestInfo {
+                code: attrs.optional_string("code")?.into_owned(),
+                expiration: attrs.optional_string("expiration")?.parse().ok()?,
+            })
+        });
 
         let details = Self {
             participant_label,
@@ -719,6 +735,8 @@ impl GroupParticipantDetails {
             group_history_sent,
             display_name,
             is_addressable,
+            error,
+            add_request,
         };
         Ok((details != Self::default()).then(|| Box::new(details)))
     }
@@ -741,6 +759,15 @@ impl GroupParticipantDetails {
         }
         if !self.is_addressable {
             builder = builder.attr("addressable", "false");
+        }
+        if let Some(value) = self.error {
+            builder = builder.attr("error", value);
+        }
+        if let Some(value) = self.add_request {
+            builder = builder.children([NodeBuilder::new("add_request")
+                .attr("code", value.code)
+                .attr("expiration", value.expiration)
+                .build()]);
         }
         builder
     }

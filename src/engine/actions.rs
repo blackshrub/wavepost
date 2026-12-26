@@ -29,7 +29,7 @@ use crate::ops::DONE;
 use crate::ops::types::{self as t, Address, Key};
 use crate::ops::whatsapp::{Action, ChannelDirectory, ChannelLiveFor, RawMessage};
 
-type Answer = Result<Value, ApiError>;
+pub(super) type Answer = Result<Value, ApiError>;
 type Fault = Box<dyn std::error::Error + Send + Sync>;
 
 /// WhatsApp's refusals in words that say what to do next.
@@ -38,6 +38,10 @@ fn explain(error: &(dyn std::error::Error + 'static)) -> ApiError {
         || ApiError::new(409, "DEVICE_NOT_READY", "WhatsApp is disconnected. Try again when the device is online.");
     let mut cause = Some(error);
     while let Some(e) = cause {
+        if let Some(GroupError::DescriptionConflict) = e.downcast_ref::<GroupError>() {
+            let text = "Somebody else changed the description at the same moment. Try again.";
+            return ApiError::new(409, "WA_CONFLICT", text);
+        }
         match e.downcast_ref::<IqError>() {
             Some(IqError::Timeout) => {
                 return ApiError::new(504, "WA_NO_ANSWER", "WhatsApp did not answer in time. Try again.");
@@ -82,27 +86,27 @@ fn explain(error: &(dyn std::error::Error + 'static)) -> ApiError {
     }
 }
 
-fn failed(error: impl Into<Fault>) -> ApiError {
+pub(super) fn failed(error: impl Into<Fault>) -> ApiError {
     explain(error.into().as_ref())
 }
 
-fn jid(text: &str) -> Result<Jid, ApiError> {
+pub(super) fn jid(text: &str) -> Result<Jid, ApiError> {
     text.parse().map_err(|_| ApiError::new(400, "INVALID_JID", format!("\"{text}\" is not a WhatsApp address.")))
 }
 
-fn jids(list: &[Address]) -> Result<Vec<Jid>, ApiError> {
+pub(super) fn jids(list: &[Address]) -> Result<Vec<Jid>, ApiError> {
     list.iter().map(|a| jid(&a.0)).collect()
 }
 
-fn answer<T: Serialize>(value: T) -> Answer {
+pub(super) fn answer<T: Serialize>(value: T) -> Answer {
     serde_json::to_value(value).map_err(|e| ApiError::from(anyhow::Error::from(e)))
 }
 
-fn text(jid: impl ToString) -> String {
+pub(super) fn text(jid: impl ToString) -> String {
     jid.to_string()
 }
 
-fn code_of(link: &str) -> &str {
+pub(super) fn code_of(link: &str) -> &str {
     let last = link.trim().trim_end_matches('/').rsplit('/').next().unwrap_or_default();
     last.split('?').next().unwrap_or(last)
 }
@@ -171,6 +175,7 @@ fn participant(p: &GroupParticipant) -> t::Participant {
         lid: p.lid.as_ref().map(text),
         username: p.username.as_ref().map(text),
         role: role.into(),
+        label: p.details.as_ref().and_then(|d| d.participant_label.as_ref()).map(text).filter(|l| !l.is_empty()),
     }
 }
 
@@ -182,7 +187,7 @@ fn place(hierarchy: &GroupHierarchy) -> (Option<String>, bool) {
     }
 }
 
-fn overview(g: &GroupOverview) -> t::Group {
+pub(super) fn overview(g: &GroupOverview) -> t::Group {
     let (community, is_community) = place(&g.hierarchy);
     t::Group {
         id: text(&g.id),
@@ -199,7 +204,7 @@ fn overview(g: &GroupOverview) -> t::Group {
     }
 }
 
-fn group(g: &GroupMetadata) -> t::Group {
+pub(super) fn group(g: &GroupMetadata) -> t::Group {
     let (community, is_community) = place(&g.hierarchy());
     t::Group {
         id: text(&g.id),
@@ -214,6 +219,7 @@ fn group(g: &GroupMetadata) -> t::Group {
             only_admins_edit: g.is_locked,
             approve_members: g.membership_approval,
             members_can_add: g.member_add_mode.as_ref().map(|m| matches!(m, MemberAddMode::AllMemberAdd)),
+            members_can_share_link: g.member_link_mode.as_ref().map(|m| matches!(m, MemberLinkMode::AllMemberLink)),
             disappearing_seconds: g.ephemeral.as_ref().and_then(|e| e.expiration),
         }),
         community,
@@ -224,6 +230,7 @@ fn group(g: &GroupMetadata) -> t::Group {
         hides_numbers: matches!(g.addressing_mode, AddressingMode::Lid),
         is_announcement_group: g.is_default_sub_group,
         suspended: g.is_suspended,
+        ..t::Group::default()
     }
 }
 
@@ -432,38 +439,43 @@ async fn picture(client: &Arc<Client>, target: ProfilePictureTarget<'_>, small: 
 
 async fn group_settings(client: &Arc<Client>, s: crate::ops::whatsapp::GroupSettings) -> Answer {
     let (groups, id) = (client.groups(), jid(&s.group.0)?);
+    // Each setting is a request of its own, so it is worth knowing which one was refused.
+    let of = |name: &str, error: GroupError| {
+        let error = failed(error);
+        ApiError { message: format!("{name}: {}", error.message), ..error }
+    };
     if let Some(on) = s.only_admins_send {
-        groups.set_announce(&id, on).await.map_err(failed)?;
+        groups.set_announce(&id, on).await.map_err(|e| of("only_admins_send", e))?;
     }
     if let Some(on) = s.only_admins_edit {
-        groups.set_locked(&id, on).await.map_err(failed)?;
+        groups.set_locked(&id, on).await.map_err(|e| of("only_admins_edit", e))?;
     }
     if let Some(on) = s.approve_members {
         let mode = if on { MembershipApprovalMode::On } else { MembershipApprovalMode::Off };
-        groups.set_membership_approval(&id, mode).await.map_err(failed)?;
+        groups.set_membership_approval(&id, mode).await.map_err(|e| of("approve_members", e))?;
     }
     if let Some(on) = s.members_can_add {
         let mode = if on { MemberAddMode::AllMemberAdd } else { MemberAddMode::AdminAdd };
-        groups.set_member_add_mode(&id, mode).await.map_err(failed)?;
+        groups.set_member_add_mode(&id, mode).await.map_err(|e| of("members_can_add", e))?;
     }
     if let Some(on) = s.members_can_share_link {
         let mode = if on { MemberLinkMode::AllMemberLink } else { MemberLinkMode::AdminLink };
-        groups.set_member_link_mode(&id, mode).await.map_err(failed)?;
+        groups.set_member_link_mode(&id, mode).await.map_err(|e| of("members_can_share_link", e))?;
     }
     if let Some(on) = s.share_history {
-        groups.set_group_history(&id, on).await.map_err(failed)?;
+        groups.set_group_history(&id, on).await.map_err(|e| of("share_history", e))?;
     }
     if let Some(on) = s.block_frequently_forwarded {
-        groups.set_no_frequently_forwarded(&id, on).await.map_err(failed)?;
+        groups.set_no_frequently_forwarded(&id, on).await.map_err(|e| of("block_frequently_forwarded", e))?;
     }
     if let Some(on) = s.admin_reports {
-        groups.set_allow_admin_reports(&id, on).await.map_err(failed)?;
+        groups.set_allow_admin_reports(&id, on).await.map_err(|e| of("admin_reports", e))?;
     }
     if let Some(on) = s.limit_sharing {
-        groups.set_limit_sharing(&id, on).await.map_err(failed)?;
+        groups.set_limit_sharing(&id, on).await.map_err(|e| of("limit_sharing", e))?;
     }
     if let Some(seconds) = s.disappearing_seconds {
-        groups.set_ephemeral(&id, seconds).await.map_err(failed)?;
+        groups.set_ephemeral(&id, seconds).await.map_err(|e| of("disappearing_seconds", e))?;
     }
     answer(DONE)
 }
@@ -477,36 +489,12 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
     let done = |()| answer(DONE);
     // One future for each. Together in one they made the compiler work for minutes.
     let work: Pin<Box<dyn Future<Output = Answer> + Send + '_>> = match action {
-        A::GroupList(a) => Box::pin(async move {
-            let list = groups.list_participating().await.map_err(failed)?;
-            let mut all: Vec<_> = list.iter().map(overview).collect();
-            if a.details {
-                // One question for all of them. What WhatsApp holds back stays as short as it was.
-                let ids: Vec<_> = list.iter().map(|g| g.id.clone()).collect();
-                for found in groups.fetch_metadata_batch(&ids).await.map_err(failed)? {
-                    if let GroupMetadataResult::Found(full) = found
-                        && let Some(place) = ids.iter().position(|id| *id == full.id)
-                    {
-                        all[place] = group(&full);
-                    }
-                }
-            }
-            answer(all)
-        }),
-        A::GroupCreate(a) => Box::pin(async move {
-            let people = jids(&a.participants)?.into_iter().map(wire::GroupParticipantOptions::new).collect();
-            let mut options = wire::GroupCreateOptions::new(a.name).with_participants(people);
-            options.ephemeral_expiration = a.disappearing_seconds;
-            options.linked_parent = a.community.map(|c| jid(&c.0)).transpose()?;
-            options.description = a.description.map(wire::GroupDescription::new).transpose().map_err(failed)?;
-            answer(group(&groups.create_group(options).await.map_err(failed)?.metadata))
-        }),
+        A::GroupList(a) => Box::pin(async move { super::groups::list(client, a).await }),
+        A::GroupCreate(a) => Box::pin(async move { super::groups::create(client, a).await }),
         A::GroupGet(a) => {
             Box::pin(async move { answer(group(&groups.fetch_metadata(&jid(&a.group.0)?).await.map_err(failed)?)) })
         }
-        A::GroupPreview(a) => {
-            Box::pin(async move { answer(group(&groups.get_invite_info(code_of(&a.invite)).await.map_err(failed)?)) })
-        }
+        A::GroupPreview(a) => Box::pin(async move { super::groups::preview(client, &a.invite).await }),
         A::GroupJoin(a) => {
             Box::pin(async move { joined(groups.join_with_invite_code(code_of(&a.invite)).await.map_err(failed)?) })
         }
@@ -521,16 +509,7 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             let name = wire::GroupSubject::new(a.name).map_err(failed)?;
             groups.set_subject(jid(&a.group.0)?, name).await.map_err(failed).and_then(done)
         }),
-        A::GroupDescribe(a) => Box::pin(async move {
-            let description = Some(a.description).filter(|d| !d.is_empty());
-            let description = description.map(wire::GroupDescription::new).transpose().map_err(failed)?;
-            let group = jid(&a.group.0)?;
-            groups
-                .set_description(group, description, PreviousDescription::Resolve)
-                .await
-                .map_err(failed)
-                .and_then(done)
-        }),
+        A::GroupDescribe(a) => Box::pin(async move { super::groups::describe(client, a).await }),
         A::GroupPicture(a) => Box::pin(async move {
             let group = jid(&a.group.0)?;
             let target =
@@ -970,15 +949,16 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             answer(DONE)
         }),
 
-        A::Edit(a) => Box::pin(async move {
+        A::Edit(mut a) => Box::pin(async move {
             let target = Target::of(a.key)?;
-            // A file keeps everything and gets a new caption. Anything else is text.
-            let file = a.raw.as_deref().and_then(|raw| super::read::with_caption(raw, &a.text));
-            let body = file.unwrap_or_else(|| {
-                let mut body = wa::Message::default();
-                body.conversation = Some(a.text);
-                body
-            });
+            let names = super::groups::hidden(client, &text(&target.chat), &a.mentions).await;
+            super::groups::rename_mentions(&mut a.mentions, &names);
+            let body = super::compose::edited(
+                a.raw.as_deref(),
+                &super::groups::renamed(&a.text, &names),
+                &a.mentions,
+                a.mention_all,
+            );
             if target.chat.is_newsletter() {
                 channels.edit_message_raw(&target.chat, target.key.id.as_str(), body).await.map_err(failed)?;
                 return answer(t::Sent { id: target.key.id });

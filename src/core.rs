@@ -209,6 +209,10 @@ pub(crate) struct Line {
     pub(crate) fetching: tokio::sync::Mutex<()>,
     /// What WhatsApp last said about new chats, and when it was asked.
     pub(crate) new_chats: Mutex<(i64, Option<NewChatLimit>)>,
+    /// The last answers about single groups.
+    pub(crate) groups: crate::groups::Answers,
+    /// When the names of all groups were last asked for.
+    pub(crate) names_asked: Mutex<i64>,
     /// Chats that show "typing" before their next message.
     pub(crate) typers: AtomicUsize,
     /// Chats in which somebody asked to keep "typing" on.
@@ -301,6 +305,10 @@ pub fn address(phone: &str) -> Result<String, ApiError> {
     let digits: String = phone.chars().filter(|c| !matches!(c, '+' | ' ' | '-' | '(' | ')' | '.')).collect();
     if digits.len() < 5 || !digits.bytes().all(|b| b.is_ascii_digit()) {
         return Err(bad());
+    }
+    // Groups from before 2021 are named by the number of their maker and a time.
+    if digits.len() > 15 && phone.split_once('-').is_some_and(|(who, at)| who.len() + at.len() == digits.len()) {
+        return Ok(format!("{phone}@g.us"));
     }
     if digits.starts_with('0') {
         return Err(ApiError::new(
@@ -431,6 +439,8 @@ impl Core {
             testing: Arc::default(),
             fetching: tokio::sync::Mutex::default(),
             new_chats: Mutex::default(),
+            groups: Default::default(),
+            names_asked: Mutex::default(),
             typers: AtomicUsize::new(0),
             typing: Mutex::default(),
         });
@@ -508,9 +518,28 @@ impl Core {
             Action::ContactCheck(_) | Action::ContactInfo(_) | Action::ContactPicture(_) | Action::BusinessGet(_)
         );
         let patience = if looks_up { (self.settings.answer_within / 2).max(1).unsigned_abs() } else { 60 };
-        let answer = timeout(Duration::from_secs(patience), link.act(action))
-            .await
-            .map_err(|_| ApiError::new(504, "WA_NO_ANSWER", "WhatsApp did not answer in time. Try again."))??;
+        let asked = match &action {
+            Action::GroupAdd(a) => a.participants.clone(),
+            Action::GroupCreate(a) => a.participants.clone(),
+            Action::CommunityAdd(a) => a.participants.clone(),
+            _ => Vec::new(),
+        };
+        let answer = match action {
+            Action::GroupGet(a) => self.one_group(device, &link, a).await,
+            Action::GroupCreate(a) => self.new_group(&link, a).await,
+            action => crate::groups::ask(&link, action, patience).await,
+        };
+        let about_groups = name.starts_with("groups.") || name.starts_with("communities.");
+        if (about_groups && name != "groups.get") || name == "chats.disappearing" {
+            self.line(device)?.groups.forget();
+        }
+        let mut answer = answer?;
+        if about_groups && name != "groups.preview" {
+            self.know_groups(device, &mut answer).await?;
+        }
+        if !asked.is_empty() {
+            self.count_strangers(device, asked, &answer).await?;
+        }
         if let Some(echo) = echo {
             self.apply_echo(device, echo).await?;
         }
@@ -1200,6 +1229,13 @@ impl Core {
                 self.device_event(device, "chat_presence", data).await?;
             }
             LinkEvent::Group { event, data } => {
+                line.groups.forget();
+                if let (Some(chat), Some(name)) = (data["chat_id"].as_str(), data["name"].as_str()) {
+                    self.name_groups(device, vec![(chat.to_owned(), name.to_owned())]).await?;
+                }
+                if event == "group.joined" {
+                    *line.names_asked.lock() = 0;
+                }
                 let timer = data["disappearing_timer"].as_u64().and_then(|s| u32::try_from(s).ok());
                 if let (Some(seconds), Some(chat)) = (timer, data["chat_id"].as_str()) {
                     self.apply_echo(device, Echo::Timer(chat.to_owned(), seconds)).await?;

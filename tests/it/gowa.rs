@@ -855,6 +855,9 @@ async fn groups(c: &mut Client) {
     }
     let mine = json!({ "search": "cre", "limit": 5, "offset": 0, "participants": true });
     let mine = c.call("GET", "/user/my/groups", mine).await;
+    assert_eq!(mine["pagination"], json!({ "limit": 5, "offset": 0, "total": 1 }));
+    let none = c.call("GET", "/user/my/groups", json!({ "search": "nobody" })).await;
+    assert_eq!((&none["data"], &none["pagination"]["total"]), (&json!([]), &json!(0)));
     assert_eq!(mine["data"][0]["participant_count"], json!(mine["data"][0]["participants"].as_array().unwrap().len()));
     c.call("POST", "/group/leave", group(json!({}))).await;
 }

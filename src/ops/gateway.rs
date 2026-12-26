@@ -118,6 +118,11 @@ struct OneMessage {
 struct EditMessage {
     id: String,
     text: String,
+    /// People to mention, as in a new message. Left out, those of the message stay whose number is still in the text.
+    mentions: Option<Vec<Address>>,
+    /// Mention everyone in the group.
+    #[serde(default)]
+    mention_all: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -732,7 +737,14 @@ fn messages() -> Vec<Op> {
                 cx.core.may_still_edit(&m).await?;
                 let caption = m.content.as_ref().and_then(Content::file).is_some();
                 let raw = if caption { cx.core.raw_message(&cx.device, &i.id)? } else { None };
-                let sent = cx.core.act(&cx.device, Edit { key, text: i.text.clone(), raw }).await?;
+                if i.mention_all && !m.chat.ends_with("@g.us") {
+                    let text = "mention_all: only a group has everyone to mention.";
+                    return Err(ApiError::new(400, "VALIDATION_ERROR", text));
+                }
+                let still = |a: &Address| i.text.contains(&format!("@{}", crate::people::number(&a.0)));
+                let mentions = i.mentions.unwrap_or_else(|| m.mentions.iter().filter(|a| still(a)).cloned().collect());
+                let edit = Edit { key, text: i.text.clone(), raw, mentions, mention_all: i.mention_all };
+                let sent = cx.core.act(&cx.device, edit).await?;
                 let content = Box::new(Content::Text { text: i.text, link_preview: false });
                 note(&cx, &sent, &m, Change::Edit { target: i.id, content }).await?;
                 Ok(sent)

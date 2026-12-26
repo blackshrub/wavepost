@@ -169,6 +169,8 @@ fn told(event: &str) -> bool {
             | "call.terminate"
             | "contact.picture"
             | "group.info"
+            | "group.joined"
+            | "group.participants"
     )
 }
 

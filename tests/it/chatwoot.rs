@@ -853,6 +853,42 @@ async fn gowas_own_settings_still_work() {
 }
 
 #[tokio::test]
+async fn agents_see_who_came_into_a_group_and_who_left() {
+    let (api, there) = connected().await;
+    let group = "120363000000000002@g.us";
+    let moved = async |kind: &str, jids: &[&str], by: &str| {
+        let data = json!({ "chat_id": group, "type": kind, "jids": jids, "by": by });
+        api.whatsapp.tell("shop", LinkEvent::Group { event: "group.participants", data }).await;
+    };
+    // A group that Chatwoot does not show gets no conversation for this.
+    moved("join", &["6281200000001@s.whatsapp.net"], FRIEND).await;
+    api.whatsapp
+        .deliver("shop", Inbound { chat: group.into(), ..received("G1", words("Hi all"), None) })
+        .await
+        .unwrap();
+    there.wait("the group", |t| t.said().len() == 1).await;
+    let (budi, citra) = ("6281200000001@s.whatsapp.net", "6281200000002@s.whatsapp.net");
+    let own = api.core.device("shop").await.unwrap().jid.unwrap();
+    for (n, (kind, jids, by, line)) in [
+        ("join", vec![budi, citra], FRIEND, "Ana added 6281200000001 and 6281200000002 to the group."),
+        ("join", vec![budi], budi, "6281200000001 joined the group."),
+        ("leave", vec![budi], budi, "6281200000001 left the group."),
+        ("leave", vec![&own], FRIEND, "Ana removed This number from the group."),
+        ("promote", vec![FRIEND], budi, "Ana: now an admin of the group, by 6281200000001."),
+        ("request", vec![citra], citra, "Asks to join the group: 6281200000002."),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        moved(kind, &jids, by).await;
+        there.wait(line, |t| t.said().len() == n + 2).await;
+        let said = there.said()[n + 1].clone();
+        assert_eq!((&said["content"], &said["private"]), (&json!(line), &json!(true)));
+        assert_eq!(said["conversation"], there.said()[0]["conversation"]);
+    }
+}
+
+#[tokio::test]
 async fn a_contact_gets_its_name_its_number_and_its_picture() {
     let (api, there) = connected().await;
     let picture = |name: &str| api.whatsapp.world.lock().pictures.insert(FRIEND.into(), name.into());
