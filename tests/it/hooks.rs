@@ -186,3 +186,69 @@ async fn labels_set_here_and_new_devices_are_told() {
         (&json!("3"), &json!(FRIEND_JID), &json!(true))
     );
 }
+
+#[tokio::test]
+async fn a_webhook_gives_the_messages_of_a_chat_in_one_event() {
+    let (single, plain) = receiver().await;
+    let (several, url) = receiver().await;
+    let mut api = Api::set(Arc::default(), |s| s.webhook_url = None).await.link().await;
+    api.call("webhooks.create", json!({ "url": plain, "events": ["message"] })).await;
+    let wish =
+        json!({ "url": url, "events": ["message", "message.reaction"], "collect_seconds": 2, "embed_files_mb": 1 });
+    let id = api.call("webhooks.create", wish).await["id"].clone();
+    let other = "6281200000077@s.whatsapp.net";
+    let from = |id: &str, chat: &str| Inbound { chat: chat.into(), ..received(id, words(id), None) };
+    for message in [from("A1", FRIEND_JID), from("B1", other), from("A2", FRIEND_JID), from("A3", FRIEND_JID)] {
+        api.whatsapp.deliver("shop", message).await.unwrap();
+    }
+    // Who wants every message for itself does not wait, and what is collected stands in the queue meanwhile.
+    until("the plain one hears four", async || ids(&single).len() == 4).await;
+    assert!(single.lock().iter().all(|b| b["payload"]["messages"].is_null()), "nothing changes without the setting");
+    assert!(several.lock().is_empty(), "it waits for more");
+    let waiting = api.call("webhooks.deliveries", json!({ "id": id, "state": "waiting" })).await;
+    assert_eq!(
+        waiting.as_array().unwrap().len(),
+        2,
+        "one for each chat, and a stop of the program loses none: {waiting}"
+    );
+
+    until("both chats came", async || several.lock().len() == 2).await;
+    let heard = several.lock().clone();
+    let all = |chat: &str| -> Vec<String> {
+        let one = heard.iter().find(|b| b["payload"]["chat_id"] == chat).unwrap();
+        let list = one["payload"]["messages"].as_array().unwrap();
+        list.iter().map(|m| m["body"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!((all(FRIEND_JID), all(other)), (vec!["A1".into(), "A2".into(), "A3".into()], vec!["B1".to_owned()]));
+
+    // The next message begins a new event.
+    api.whatsapp.deliver("shop", from("A4", FRIEND_JID)).await.unwrap();
+    until("the next event", async || several.lock().len() == 3).await;
+    assert_eq!(several.lock()[2]["payload"]["messages"].as_array().unwrap().len(), 1);
+    let much = json!({ "url": "https://example.com", "collect_seconds": 61 });
+    let (status, why) = api.ask("owner", "POST", "/v1/webhooks", much).await;
+    assert!(status == 400 && why["error"]["message"].as_str().unwrap().starts_with("collect_seconds"), "{why}");
+}
+
+#[tokio::test]
+async fn somebody_with_a_username_is_named_in_the_event() {
+    let (heard, url) = receiver().await;
+    let mut api = Api::set(Arc::default(), |s| s.webhook_url = Some(url)).await.link().await;
+    let hidden = "99887766@lid";
+    let from = |id: &str, username: Option<&str>| Inbound {
+        chat: hidden.into(),
+        sender: hidden.into(),
+        name: String::new(),
+        username: username.map(str::to_owned),
+        ..received(id, words("Hello"), None)
+    };
+    for message in [from("ONE", Some("ana.rahma")), from("TWO", None)] {
+        api.whatsapp.deliver("shop", message).await.unwrap();
+    }
+    until("both", async || heard.lock().iter().filter(|b| b["event"] == "message").count() == 2).await;
+    for body in heard.lock().iter().filter(|b| b["event"] == "message") {
+        let who = &body["payload"];
+        assert_eq!((&who["from_username"], &who["sender_display_name"]), (&json!("ana.rahma"), &json!("@ana.rahma")));
+    }
+    assert_eq!(api.call("contacts.get", json!({ "contact": hidden })).await["username"], "ana.rahma");
+}

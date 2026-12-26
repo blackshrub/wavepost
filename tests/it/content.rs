@@ -405,6 +405,7 @@ pub fn received(id: &str, content: Content, change: Option<Change>) -> Inbound {
         reply_to: None,
         mentions: Vec::new(),
         sender_lid: None,
+        username: None,
         origin: None,
         raw: None,
         at: wigwag::core::now(),

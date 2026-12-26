@@ -64,6 +64,7 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
       skip_own: !own(),
       kinds: list('kinds'),
       embed_files_mb: Number(value('files')),
+      collect_seconds: Number(value('collect')),
       ...(value('secret') ? { secret: value('secret') } : {}),
     };
     const kept = w
@@ -140,6 +141,17 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
               {(mb) => (
                 <option value={mb} selected={mb === (w?.embed_files_mb ?? 0)}>
                   {mb ? `Inside the event, up to ${mb} MB` : 'Only the address to fetch them'}
+                </option>
+              )}
+            </For>
+          </select>
+        </Field>
+        <Field label="Several messages in a row" hint="For people who write one thought in five messages.">
+          <select class="in" name="collect">
+            <For each={[...new Set([0, 5, 10, 30, w?.collect_seconds ?? 0])].sort((a, b) => a - b)}>
+              {(s) => (
+                <option value={s} selected={s === (w?.collect_seconds ?? 0)}>
+                  {s ? `One event, after ${s} quiet seconds` : 'One event for each message'}
                 </option>
               )}
             </For>

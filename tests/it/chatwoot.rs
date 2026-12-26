@@ -889,6 +889,7 @@ async fn a_contact_gets_its_name_its_number_and_its_picture() {
         chat: chat.into(),
         sender: chat.into(),
         sender_lid: lid.map(str::to_owned),
+        username: None,
         name: "Citra".into(),
         ..received(id, words(id), None)
     };
