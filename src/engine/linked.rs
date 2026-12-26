@@ -111,6 +111,14 @@ impl Linked {
         Ok(Self { db, http: Arc::new(UreqHttpClient::new()), version: Mutex::default(), resend_for: RESEND_FOR as u64 })
     }
 
+    /// The question for the current version of WhatsApp Web takes the way of the numbers and not the direct one.
+    pub fn through(mut self, proxy: Option<&str>) -> Result<Self> {
+        if let Some(proxy) = proxy {
+            self.http = Arc::new(Proxy::parse(proxy).map_err(|e| anyhow::anyhow!(e.message))?.http()?);
+        }
+        Ok(self)
+    }
+
     /// Sent messages stay here for a repeat, but never longer than the owner keeps messages.
     pub fn keeping(mut self, keep: crate::keep::Keep) -> Self {
         let most = if keep.no_content { Some(crate::keep::SHORT) } else { keep.messages };
@@ -588,6 +596,27 @@ mod tests {
     }
 
     /// Such a phone asks for the messages it could not open when it is back.
+    #[tokio::test]
+    async fn the_version_is_asked_for_through_the_proxy() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let way = format!("http://sales:s3cret@{}", listener.local_addr().unwrap());
+        let folder = tempfile::tempdir().unwrap();
+        let engine = Linked::open(&folder.path().join("keys.db")).await.unwrap().through(Some(&way)).unwrap();
+        let asked = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut ask = vec![0; 2048];
+            let n = stream.read(&mut ask).await.unwrap();
+            stream.write_all(b"HTTP/1.1 403 Forbidden\r\n\r\n").await.unwrap();
+            String::from_utf8_lossy(&ask[..n]).into_owned()
+        });
+        // The proxy says no, and there is no second, direct way.
+        assert!(engine.renew().await.is_err());
+        let ask = asked.await.unwrap();
+        assert!(ask.starts_with("CONNECT web.whatsapp.com:443"), "{ask}");
+        assert!(Linked::open(&folder.path().join("b.db")).await.unwrap().through(Some("ftp://x")).is_err());
+    }
+
     #[tokio::test]
     async fn sent_messages_stay_two_weeks_for_a_phone_that_was_off() {
         let folder = tempfile::tempdir().unwrap();

@@ -91,7 +91,7 @@ pub struct Fake {
     peers: Peers,
     /// When set, "WhatsApp" refuses this version until it is renewed.
     pub outdated: AtomicBool,
-    /// What "WhatsApp" refuses: `renew`, `pair_code` or `confirm_passkey`.
+    /// What "WhatsApp" refuses: `renew`, `pair_code`, `confirm_passkey` or `decline`.
     pub refuses: Arc<Mutex<HashSet<&'static str>>>,
     /// What it never answers: `qr`, `pair_code` or `confirm_passkey`.
     pub silent: Arc<Mutex<HashSet<&'static str>>>,
@@ -439,6 +439,9 @@ impl Link for FakeLink {
 
     async fn act(&self, action: Action) -> Result<Value, ApiError> {
         self.may_break("act");
+        if matches!(action, Action::Decline(_)) && self.refuses.lock().contains("decline") {
+            return Err(ApiError::new(502, "WA_REFUSED", "WhatsApp did not take the refusal."));
+        }
         if let Action::AskHistory(ask) = &action {
             // The phone knows one message from a minute earlier.
             let (sink, device, chat, at) = (self.sink.clone(), self.device.clone(), ask.chat.clone(), ask.at - 60);

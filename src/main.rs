@@ -132,7 +132,8 @@ async fn run() -> Result<()> {
     let engine: Arc<dyn Engine> = if demo {
         Arc::new(Fake::lively())
     } else {
-        Arc::new(Linked::open(&data.join("sessions.db")).await?.keeping(keep))
+        let proxy = env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]);
+        Arc::new(Linked::open(&data.join("sessions.db")).await?.keeping(keep).through(proxy.as_deref())?)
     };
     let webhook_secret = match env(&["WIGWAG_WEBHOOK_SECRET", "WHATSAPP_WEBHOOK_SECRET"]) {
         Some(secret) => secret,

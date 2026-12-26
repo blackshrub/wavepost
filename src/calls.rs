@@ -72,11 +72,13 @@ impl Core {
         }
         let settings = self.device_settings(device).map_err(|e| anyhow::anyhow!(e.message))?;
         // A call that rang while this number was away is over by now.
-        let decline = settings.reject_calls && news.step == "offer" && !news.missed;
+        let mut decline = settings.reject_calls && news.step == "offer" && !news.missed;
         if decline {
             let ask = Decline { call: news.id.clone(), from: news.creator.clone(), creator: news.creator.clone() };
             if let Err(e) = self.act(device, ask).await {
                 tracing::warn!(device, error = e.message, "could not decline a call");
+                // The phone goes on ringing, so the call is not over and the caller gets no reply yet.
+                decline = false;
             }
         }
         let name = self.shown(device, &news.from);

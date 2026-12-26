@@ -309,6 +309,14 @@ async fn calls_are_kept_and_declined_when_asked() {
     assert_eq!((offers.len(), &offers[2]["auto_rejected"]), (4, &json!(true)));
     assert_eq!((&offers[0]["call_id"], &offers[0]["remote_platform"]), (&json!("RANG"), &json!("android")));
     assert_eq!(told(&mut api, "call.terminate").await.len(), 3);
+
+    // When WhatsApp does not take the refusal the phone rings on, and nobody is told anything else.
+    api.whatsapp.refuses.lock().insert("decline");
+    api.whatsapp.tell("shop", LinkEvent::Call(ring("LOUD", "offer"))).await;
+    let loud = api.call("calls.get", json!({ "call": "LOUD" })).await;
+    assert_eq!((&loud["state"], &loud["auto_rejected"]), (&json!("ringing"), &json!(false)));
+    let replies = api.call("messages.list", json!({ "chat": FRIEND })).await;
+    assert_eq!(replies["messages"].as_array().unwrap().len(), 1, "no reply to a call that still rings");
 }
 
 #[tokio::test]
