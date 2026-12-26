@@ -10,7 +10,7 @@ use std::time::Duration;
 use rusqlite::params;
 use serde_json::{Value, json};
 
-use crate::core::{ApiError, Core, Line, NO_PASSKEY, now};
+use crate::core::{ApiError, Core, Line, now};
 use crate::ops::types::Presence;
 use crate::ops::whatsapp::{Action, ProfilePresence};
 
@@ -42,6 +42,7 @@ pub(crate) struct Away {
     /// When Wigwag looks after it again.
     next: i64,
     online_at: i64,
+    banned_until: i64,
     replaced_at: i64,
     /// Why there is no connection, in words.
     pub why: Option<String>,
@@ -64,7 +65,7 @@ impl Away {
     /// Whether people heard that it was away.
     pub fn back(&mut self) -> bool {
         self.online_at = now();
-        self.why = None;
+        self.forgive();
         !std::mem::take(&mut self.untold)
     }
 
@@ -76,8 +77,18 @@ impl Away {
         self.wait();
     }
 
-    pub fn until(&mut self, at: i64) {
-        self.next = at;
+    pub fn banned(&mut self, until: i64, why: String) {
+        (self.next, self.banned_until, self.why) = (until + 60, until, Some(why));
+    }
+
+    /// What was wrong with the last number says nothing about the next one.
+    pub fn forgive(&mut self) {
+        (self.banned_until, self.why) = (0, None);
+    }
+
+    /// Why no code can come. An open connection may still bring one, unless the number is banned.
+    pub fn no_code(&self, open: bool) -> Option<String> {
+        self.why.clone().filter(|_| !open || self.banned_until > now())
     }
 
     /// Whether it may try again.
@@ -120,8 +131,7 @@ impl Core {
         if let Some(link) = line.link.lock().await.take() {
             link.stop().await;
         }
-        *line.qr.lock() = None;
-        *line.passkey.lock() = NO_PASSKEY;
+        self.linking_over(id, line, "The connection was closed.").await?;
         let late = !again && std::mem::take(&mut line.away.lock().untold);
         if line.online.swap(false, Ordering::Relaxed) || late {
             self.device_event(id, "device.disconnected", json!({ "reason": reason, "auto_reconnect": again })).await?;
@@ -226,6 +236,7 @@ impl Core {
             link.stop().await;
         }
         tracing::warn!(device, code, "WhatsApp did not let this number in");
+        self.linking_over(device, line, &why).await?;
         if new {
             let data = json!({ "reason": "refused", "code": code, "message": why, "auto_reconnect": true });
             self.device_event(device, "device.disconnected", data).await?;

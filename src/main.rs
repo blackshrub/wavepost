@@ -136,6 +136,7 @@ async fn run() -> Result<()> {
         anyhow::bail!("WIGWAG_GUESTS gives keys to anyone who asks, so it works only together with --demo.");
     }
     let settings = Settings {
+        link_wait: None,
         guests,
         demo,
         keep,

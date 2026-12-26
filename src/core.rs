@@ -14,7 +14,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 use tokio::sync::{Notify, broadcast, oneshot};
 use tokio::task::AbortHandle;
-use tokio::time::{Instant, timeout, timeout_at};
+use tokio::time::timeout;
 
 use crate::access::Access;
 use crate::away::Away;
@@ -99,6 +99,8 @@ pub struct Settings {
     pub keep: crate::keep::Keep,
     /// In front of every address, such as `/whatsapp`, for a server behind a proxy that shares its name. Empty for none.
     pub base_path: String,
+    /// How long a request for a code waits for WhatsApp. None means 20 seconds.
+    pub link_wait: Option<Duration>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -160,6 +162,12 @@ pub struct PasskeyStep {
 
 pub(crate) const NO_PASSKEY: PasskeyStep =
     PasskeyStep { status: "none", challenge: None, code: None, skip_code: false, error: None };
+
+const NEW_CODE: &str = "Ask for a new code and link again.";
+
+fn no_step() -> ApiError {
+    ApiError::new(409, "NO_PASSKEY_STEP", "Linking does not wait for this step now.")
+}
 
 pub enum Login {
     Scan(Qr),
@@ -619,7 +627,7 @@ impl Core {
     async fn linking(&self, id: &str, status: &str) -> Result<Arc<dyn Link>, ApiError> {
         let line = self.line(id)?;
         let link = line.link.lock().await.clone().filter(|_| line.passkey().status == status);
-        link.ok_or_else(|| ApiError::new(409, "NO_PASSKEY_STEP", "Linking does not wait for this step now."))
+        link.ok_or_else(no_step)
     }
 
     pub(crate) async fn answer_passkey(&self, id: &str, answer: Vec<u8>, credential: Vec<u8>) -> Result<(), ApiError> {
@@ -630,8 +638,54 @@ impl Core {
 
     pub(crate) async fn confirm_passkey(&self, id: &str) -> Result<(), ApiError> {
         let link = self.linking(id, "awaiting_confirmation").await?;
-        let refused = |e| ApiError::new(409, "PASSKEY_REFUSED", format!("WhatsApp did not take the code: {e}"));
-        link.confirm_passkey().await.map_err(refused)
+        let line = self.line(id)?;
+        // WhatsApp hears one confirmation per try, so the step is over from here on, whatever comes of it.
+        if std::mem::replace(&mut *line.passkey.lock(), NO_PASSKEY).status != "awaiting_confirmation" {
+            return Err(no_step());
+        }
+        let turn = line.turn.load(Ordering::Relaxed);
+        let (core, device, own) = (self.arc(), id.to_owned(), line.clone());
+        tokio::spawn(async move {
+            tokio::time::sleep(core.code_wait() * 3).await;
+            if own.passkey().status == "none" && own.passkey().error.is_none() {
+                let why = "WhatsApp took the passkey, but the link did not follow.";
+                if let Err(e) = core.passkey_over(&device, &own, turn, why).await {
+                    tracing::warn!(device, error = e.message, "could not end the passkey step");
+                }
+            }
+        });
+        let silent = |_| Err(anyhow::anyhow!("no answer in time"));
+        let Err(e) = timeout(self.code_wait(), link.confirm_passkey()).await.unwrap_or_else(silent) else {
+            return Ok(());
+        };
+        let why = format!("WhatsApp did not take the code: {e}.");
+        self.passkey_over(id, &line, turn, &why).await?;
+        Err(ApiError::new(409, "PASSKEY_REFUSED", format!("{why} {NEW_CODE}")))
+    }
+
+    /// A confirmation that brought no link. The next request for a code begins with a new connection.
+    async fn passkey_over(&self, id: &str, line: &Line, turn: u64, why: &str) -> Result<(), ApiError> {
+        if line.turn.load(Ordering::Relaxed) != turn || self.line(id).is_err() || self.is_linked(id)? {
+            return Ok(());
+        }
+        self.close(id, line, "passkey", false).await?;
+        Ok(self.passkey_failed(id, line, why).await?)
+    }
+
+    async fn passkey_failed(&self, id: &str, line: &Line, why: &str) -> Result<()> {
+        let error = format!("{why} {NEW_CODE}");
+        let data = json!({ "status": "none", "code": null, "error": error });
+        *line.passkey.lock() = PasskeyStep { error: Some(error), ..NO_PASSKEY };
+        self.device_event(id, "device.passkey", data).await
+    }
+
+    /// The connection that waited for a phone is gone, and its code and its passkey step with it.
+    pub(crate) async fn linking_over(&self, id: &str, line: &Line, why: &str) -> Result<()> {
+        *line.qr.lock() = None;
+        if line.passkey().status == "none" {
+            return Ok(());
+        }
+        self.passkey_failed(id, line, why).await
     }
 
     pub async fn add_device(&self, new: NewDevice) -> Result<Device, ApiError> {
@@ -715,14 +769,38 @@ impl Core {
         found.ok_or_else(|| ApiError::new(404, "DEVICE_NOT_FOUND", format!("There is no device \"{id}\".")))
     }
 
+    pub(crate) fn is_linked(&self, id: &str) -> Result<bool> {
+        let sql = "SELECT jid IS NOT NULL FROM devices WHERE id = ?1";
+        self.store.read_now(|c| c.query_row(sql, [id], |r| r.get(0)))
+    }
+
+    fn code_wait(&self) -> Duration {
+        self.settings.link_wait.unwrap_or(Duration::from_secs(20))
+    }
+
     pub async fn login(&self, id: &str) -> Result<Login, ApiError> {
         let line = self.line(id)?;
         if line.stopped.load(Ordering::Relaxed) {
             return Err(self.not_ready(id));
         }
+        // A link that works is left alone, also while its connection is away for a moment.
+        if self.is_linked(id)? {
+            return Ok(Login::AlreadyLinked);
+        }
+        // What ended an earlier connection does not explain why this one stays silent.
+        let closed = line.link.try_lock().is_ok_and(|link| link.is_none());
+        let before = line.away.lock().why.clone().filter(|_| closed);
+        timeout(self.code_wait(), self.next_code(id, &line)).await.unwrap_or_else(|_| {
+            let why = line.away.lock().why.clone().filter(|why| Some(why) != before.as_ref());
+            let why = why.unwrap_or_else(|| "WhatsApp did not answer. Check the server's internet.".into());
+            Err(ApiError::new(409, "DEVICE_NOT_READY", why))
+        })
+    }
+
+    /// Waits for a code, for the end of linking, or for the reason why neither comes.
+    async fn next_code(&self, id: &str, line: &Arc<Line>) -> Result<Login, ApiError> {
         let mut notices = self.subscribe();
-        self.connect(id, &line).await?;
-        let deadline = Instant::now() + Duration::from_secs(20);
+        self.connect(id, line).await?;
         loop {
             if line.online.load(Ordering::Relaxed) {
                 return Ok(Login::AlreadyLinked);
@@ -730,14 +808,31 @@ impl Core {
             if let Some(qr) = line.qr.lock().clone().filter(|q| q.expires_at > now()) {
                 return Ok(Login::Scan(qr));
             }
-            if timeout_at(deadline, notices.recv()).await.is_err() {
-                return Err(ApiError::new(
-                    409,
-                    "DEVICE_NOT_READY",
-                    "WhatsApp did not answer. Check the server's internet.",
-                ));
+            if line.stopped.load(Ordering::Relaxed) {
+                return Err(self.not_ready(id));
+            }
+            if let Some(why) = self.no_code(line).await {
+                return Err(ApiError::new(409, "DEVICE_NOT_READY", why));
+            }
+            // The same refusal is told once, so it also looks without news.
+            let news = timeout(Duration::from_millis(250), notices.recv()).await;
+            let Ok(Ok(news)) = news else { continue };
+            match news.event {
+                "device.qr_expired" if news.device_id == id => self.connect(id, line).await?,
+                "device.link_failed" if news.device_id == id => {
+                    let words = |name: &str| news.data[name].as_str().unwrap_or_default().to_owned();
+                    let why = format!("{} {}", words("message"), words("todo"));
+                    return Err(ApiError::new(409, "DEVICE_NOT_READY", why.trim()));
+                }
+                _ => {}
             }
         }
+    }
+
+    /// Why no code can come any more.
+    async fn no_code(&self, line: &Line) -> Option<String> {
+        let open = line.link.lock().await.is_some();
+        line.away.lock().no_code(open)
     }
 
     pub async fn pair_code(&self, id: &str, phone: &str) -> Result<String, ApiError> {
@@ -745,11 +840,15 @@ impl Core {
         if let Login::AlreadyLinked = self.login(id).await? {
             return Err(ApiError::new(409, "ALREADY_LOGGED_IN", "This device is already linked."));
         }
-        let link = self.line(id)?.link.lock().await.clone();
+        let line = self.line(id)?;
+        let link = line.link.lock().await.clone();
         let link = link.ok_or_else(|| ApiError::new(409, "DEVICE_NOT_READY", "The device is not connected."))?;
-        link.pair_code(&phone)
-            .await
-            .map_err(|e| ApiError::new(409, "PAIR_CODE_REFUSED", format!("WhatsApp gave no code: {e}")))
+        let refused = match timeout(self.code_wait() * 2, link.pair_code(&phone)).await {
+            Ok(Ok(code)) => return Ok(code),
+            Ok(Err(e)) => ApiError::new(409, "PAIR_CODE_REFUSED", format!("WhatsApp gave no code: {e}")),
+            Err(_) => ApiError::new(504, "WA_NO_ANSWER", "WhatsApp did not answer in time. Try again."),
+        };
+        Err(self.no_code(&line).await.map_or(refused, |why| ApiError::new(409, "DEVICE_NOT_READY", why)))
     }
 
     pub fn qr_by_token(&self, token: &str) -> Option<Qr> {
@@ -760,8 +859,7 @@ impl Core {
     /// Says goodbye. Whether the number was linked, and whether the phone still lists it because WhatsApp did not
     /// confirm that.
     async fn unlink(&self, id: &str, line: &Line) -> Result<(bool, bool), ApiError> {
-        let sql = "SELECT jid IS NOT NULL FROM devices WHERE id = ?1";
-        let linked: bool = self.store.read_now(|c| c.query_row(sql, [id], |r| r.get(0)))?;
+        let linked = self.is_linked(id)?;
         let mut listed = linked;
         line.turn.fetch_add(1, Ordering::Relaxed);
         if let Some(link) = line.link.lock().await.take() {
@@ -771,8 +869,9 @@ impl Core {
             link.stop().await;
         }
         line.online.store(false, Ordering::Relaxed);
-        *line.qr.lock() = None;
-        *line.passkey.lock() = NO_PASSKEY;
+        // The next number is not the one that was banned.
+        line.away.lock().forgive();
+        self.linking_over(id, line, "Somebody logged this device out here.").await?;
         Ok((linked, listed))
     }
 
@@ -869,13 +968,18 @@ impl Core {
                 self.tell("device.qr", device, vec![], json!({ "expires_at": expires_at }));
             }
             LinkEvent::QrExpired => {
-                *line.qr.lock() = None;
+                line.away.lock().why = None;
                 if let Some(link) = line.link.lock().await.take() {
                     link.stop().await;
                 }
+                self.linking_over(device, &line, "The time for linking ran out.").await?;
                 self.tell("device.qr_expired", device, vec![], Value::Null);
             }
             LinkEvent::Paired { business } => {
+                // That code is used up.
+                *line.qr.lock() = None;
+                line.away.lock().why =
+                    Some("The phone took the code and is still linking. Ask again in a moment.".into());
                 let row = device.to_owned();
                 let sql = "UPDATE devices SET business = ?2 WHERE id = ?1";
                 self.store.write(move |c| c.execute(sql, params![row, business])).await?;
@@ -958,7 +1062,9 @@ impl Core {
             LinkEvent::Banned { code, reason, seconds } => {
                 line.online.store(false, Ordering::Relaxed);
                 let until = now() + seconds as i64;
-                line.away.lock().until(until + 60);
+                let why = format!("WhatsApp banned this number until {}: {reason}.", webhook::rfc3339(until));
+                line.away.lock().banned(until, why.clone());
+                self.linking_over(device, &line, &why).await?;
                 self.restrict(device, Some(until), Some(format!("temporary ban: {reason}"))).await?;
                 let data = json!({
                     "code": code, "reason": reason, "expires_in_seconds": seconds, "expires_at": webhook::rfc3339(until),
@@ -977,11 +1083,12 @@ impl Core {
             LinkEvent::LoggedOut { reason, code, on_connect } => {
                 line.online.store(false, Ordering::Relaxed);
                 line.turn.fetch_add(1, Ordering::Relaxed);
+                line.away.lock().forgive();
                 if let Some(link) = line.link.lock().await.take() {
                     link.stop().await;
                 }
-                let sql = "SELECT jid IS NOT NULL FROM devices WHERE id = ?1";
-                let linked: bool = self.store.read_now(|c| c.query_row(sql, [device], |r| r.get(0)))?;
+                self.linking_over(device, &line, "WhatsApp ended this link.").await?;
+                let linked = self.is_linked(device)?;
                 self.new_keys(device, &line).await?;
                 if !linked {
                     // Somebody wants a code, and only the keys of an earlier link stood in the way.
@@ -994,9 +1101,11 @@ impl Core {
             }
             LinkEvent::Outdated => {
                 line.online.store(false, Ordering::Relaxed);
+                line.away.lock().why = None;
                 if let Some(link) = line.link.lock().await.take() {
                     link.stop().await;
                 }
+                self.linking_over(device, &line, "WhatsApp refused the version that Wigwag uses.").await?;
                 // `renew` says true once per new version, so a refusal that a new version does not cure ends here.
                 let renewed = self.engine.renew().await.unwrap_or_else(|e| {
                     tracing::error!(error = %format!("{e:#}"), "could not read the current WhatsApp version");
@@ -1004,6 +1113,10 @@ impl Core {
                 });
                 if renewed {
                     self.connect(device, &line).await?;
+                } else {
+                    let why =
+                        "WhatsApp refuses the version that Wigwag uses, and no newer one is known. Update Wigwag.";
+                    line.away.lock().why = Some(why.into());
                 }
                 self.device_event(device, "device.outdated", json!({ "retrying": renewed })).await?;
             }
@@ -1093,7 +1206,10 @@ impl Core {
                         skip_code: known,
                         ..NO_PASSKEY
                     },
-                    Passkey::Failed(error) => PasskeyStep { error: Some(error), ..NO_PASSKEY },
+                    Passkey::Failed(error) => {
+                        let why = format!("{}.", error.trim_end_matches('.'));
+                        return self.passkey_failed(device, &line, &why).await;
+                    }
                 };
                 let data = json!({ "status": step.status, "code": step.code, "error": step.error });
                 *line.passkey.lock() = step;

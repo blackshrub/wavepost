@@ -91,6 +91,10 @@ pub struct Fake {
     peers: Peers,
     /// When set, "WhatsApp" refuses this version until it is renewed.
     pub outdated: AtomicBool,
+    /// What "WhatsApp" refuses: `renew`, `pair_code` or `confirm_passkey`.
+    pub refuses: Arc<Mutex<HashSet<&'static str>>>,
+    /// What it never answers: `qr`, `pair_code` or `confirm_passkey`.
+    pub silent: Arc<Mutex<HashSet<&'static str>>>,
 }
 
 impl Fake {
@@ -162,6 +166,8 @@ struct FakeLink {
     lose_answers: Arc<AtomicBool>,
     breaks: Arc<Mutex<HashSet<String>>>,
     peers: Peers,
+    refuses: Arc<Mutex<HashSet<&'static str>>>,
+    silent: Arc<Mutex<HashSet<&'static str>>>,
 }
 
 /// Someone who says back everything they hear, and shows back every picture.
@@ -274,6 +280,8 @@ impl Engine for Fake {
             lose_answers: self.lose_answers.clone(),
             breaks: self.breaks.clone(),
             peers: self.peers.clone(),
+            refuses: self.refuses.clone(),
+            silent: self.silent.clone(),
         });
         self.sinks.lock().insert(device.into(), sink.clone());
         self.shown.lock().insert(device.into(), shown.into());
@@ -281,6 +289,7 @@ impl Engine for Fake {
         let outdated = self.outdated.load(Ordering::Relaxed);
         let dead = self.dead.lock().contains(&session);
         let no_hands = self.no_hands.load(Ordering::Relaxed);
+        let silent = self.silent.lock().contains("qr");
         tokio::spawn(async move {
             if outdated {
                 return sink.event(&device, LinkEvent::Outdated).await;
@@ -288,6 +297,9 @@ impl Engine for Fake {
             if dead {
                 let gone = LinkEvent::LoggedOut { reason: "LoggedOut".into(), code: 401, on_connect: true };
                 return sink.event(&device, gone).await;
+            }
+            if silent {
+                return;
             }
             if scan {
                 let code = format!("wigwag-demo-{session}");
@@ -308,7 +320,7 @@ impl Engine for Fake {
     }
 
     async fn renew(&self) -> Result<bool> {
-        Ok(self.outdated.swap(false, Ordering::Relaxed))
+        Ok(!self.refuses.lock().contains("renew") && self.outdated.swap(false, Ordering::Relaxed))
     }
 }
 
@@ -494,6 +506,10 @@ impl Link for FakeLink {
     }
 
     async fn pair_code(&self, _phone: &str) -> Result<String> {
+        if self.silent.lock().contains("pair_code") {
+            std::future::pending::<()>().await;
+        }
+        anyhow::ensure!(!self.refuses.lock().contains("pair_code"), "rate-overlimit");
         Ok("DEMO2345".into())
     }
 
@@ -505,6 +521,10 @@ impl Link for FakeLink {
     }
 
     async fn confirm_passkey(&self) -> Result<()> {
+        anyhow::ensure!(!self.refuses.lock().contains("confirm_passkey"), "the time for it is over");
+        if self.silent.lock().contains("confirm_passkey") {
+            return Ok(());
+        }
         let (sink, device, jid) = (self.sink.clone(), self.device.clone(), self.jid.clone());
         tokio::spawn(async move { sink.event(&device, LinkEvent::Online { jid, name: "Demo".into() }).await });
         Ok(())

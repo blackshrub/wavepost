@@ -2,12 +2,12 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 use wigwag::core::Core;
 use wigwag::engine::fake::Fake;
-use wigwag::engine::{LinkEvent, Sink};
+use wigwag::engine::{LinkEvent, Passkey, Sink};
 
 use crate::common::{Api, settings};
 
@@ -231,4 +231,193 @@ async fn many_numbers_connect_one_after_another_when_the_program_starts() {
     assert!(after.opened.lock().len() <= 11, "all at once");
     until("all sixteen", || (0..16).all(|n| core.is_online(&format!("n{n}")))).await;
     assert!(after.opened.lock().values().all(|times| *times == 1));
+}
+
+/// A device that nobody has scanned yet. When `silent`, WhatsApp sends no code either.
+async fn unlinked(silent: bool) -> Api {
+    let whatsapp = Arc::new(Fake::default());
+    whatsapp.no_hands.store(true, Ordering::Relaxed);
+    if silent {
+        whatsapp.silent.lock().insert("qr");
+    }
+    let mut api = Api::set(whatsapp, |s| s.link_wait = Some(Duration::from_secs(1))).await;
+    api.call("devices.create", json!({ "id": "shop" })).await;
+    api
+}
+
+/// The status, and the code and the words of an error.
+async fn asks(api: &Api, method: &str, path: &str, body: Value) -> (u16, String, String) {
+    let (status, said) = api.ask("owner", method, &format!("/v1/devices/shop/{path}"), body).await;
+    let words = |name: &str| said["error"][name].as_str().unwrap_or_default().to_owned();
+    (status, words("code"), words("message"))
+}
+
+async fn asks_for_qr(api: &Api) -> (u16, String, String) {
+    asks(api, "GET", "qr", Value::Null).await
+}
+
+async fn asks_to_type(api: &Api) -> (u16, String, String) {
+    asks(api, "POST", "pair-code", json!({ "phone": "6281234567890" })).await
+}
+
+fn opened(api: &Api) -> u32 {
+    api.whatsapp.opened.lock().get("shop").copied().unwrap_or_default()
+}
+
+fn turned_away() -> LinkEvent {
+    LinkEvent::Refused { code: 429, said: Some("go away".into()) }
+}
+
+#[tokio::test]
+async fn a_linked_number_is_left_alone_when_somebody_asks_for_a_code() {
+    let mut api = Api::linked().await;
+    let number = api.call("devices.get", json!({})).await["jid"].clone();
+    // Online, cut off for a moment, and turned away until the next try.
+    for news in [None, Some(cut()), Some(turned_away())] {
+        if let Some(news) = news {
+            api.whatsapp.tell("shop", news).await;
+            assert!(!api.core.is_online("shop"));
+        }
+        let asked = Instant::now();
+        assert_eq!(api.call("devices.qr", json!({})).await["linked"], true);
+        let (status, code, _) = asks_to_type(&api).await;
+        assert_eq!((status, code.as_str()), (409, "ALREADY_LOGGED_IN"));
+        assert!(asked.elapsed() < Duration::from_secs(5), "it waited for the connection");
+        assert_eq!(opened(&api), 1, "the connection was opened again");
+        assert_eq!(api.call("devices.get", json!({})).await["jid"], number);
+    }
+    assert!(told(&api.core, "device.logged_out").is_empty());
+
+    // The phone took the code, and the link is not ready yet.
+    let mut api = unlinked(false).await;
+    assert_eq!(api.call("devices.qr", json!({})).await["linked"], false);
+    api.whatsapp.tell("shop", LinkEvent::Paired { business: false }).await;
+    for (status, _, said) in [asks_for_qr(&api).await, asks_to_type(&api).await] {
+        assert_eq!(status, 409);
+        assert!(said.contains("still linking"), "{said}");
+    }
+    let online = LinkEvent::Online { jid: "6281234567890@s.whatsapp.net".into(), name: "Shop".into() };
+    api.whatsapp.tell("shop", online).await;
+    assert_eq!(api.call("devices.qr", json!({})).await["linked"], true);
+}
+
+#[tokio::test]
+async fn a_code_that_does_not_come_says_why() {
+    let banned = || LinkEvent::Banned { code: 101, reason: "too many people".into(), seconds: 3600 };
+    let failed = LinkEvent::LinkFailed { reason: "x", message: "The phone said no.".into(), todo: "Update WhatsApp." };
+    let causes = [
+        (turned_away(), "(code 429). It said: go away"),
+        (banned(), "WhatsApp banned this number until 20"),
+        (failed, "The phone said no. Update WhatsApp."),
+    ];
+    for (news, words) in causes {
+        let api = unlinked(true).await;
+        let (refused, ban) = (matches!(news, LinkEvent::Refused { .. }), matches!(news, LinkEvent::Banned { .. }));
+        let tell = async {
+            until("a connection", || opened(&api) == 1).await;
+            api.whatsapp.tell("shop", news).await;
+        };
+        let ((status, code, said), ()) = tokio::join!(asks_for_qr(&api), tell);
+        assert_eq!((status, code.as_str()), (409, "DEVICE_NOT_READY"), "{said}");
+        assert!(said.contains(words), "{said}");
+        if refused {
+            // Another try gets the same words, and the event is not told twice.
+            let tell = async {
+                until("a second connection", || opened(&api) == 2).await;
+                api.whatsapp.tell("shop", turned_away()).await;
+            };
+            let ((_, _, again), ()) = tokio::join!(asks_to_type(&api), tell);
+            assert_eq!(again, said);
+            assert_eq!(told(&api.core, "device.disconnected").len(), 1);
+        }
+        if ban {
+            assert!(said.contains("too many people"), "{said}");
+            assert_eq!(asks_to_type(&api).await.2, said);
+            assert_eq!(opened(&api), 1, "a banned number was tried again");
+        }
+    }
+
+    // A version that no newer one replaces.
+    let api = unlinked(true).await;
+    api.whatsapp.outdated.store(true, Ordering::Relaxed);
+    api.whatsapp.refuses.lock().insert("renew");
+    let (status, _, said) = asks_for_qr(&api).await;
+    assert_eq!(status, 409);
+    assert!(said.contains("Update Wigwag."), "{said}");
+
+    // Codes that ran out while somebody waited: new ones are asked for.
+    let api = unlinked(true).await;
+    let tell = async {
+        until("a connection", || opened(&api) == 1).await;
+        api.whatsapp.silent.lock().clear();
+        api.whatsapp.tell("shop", LinkEvent::QrExpired).await;
+    };
+    let ((status, _, said), ()) = tokio::join!(asks_for_qr(&api), tell);
+    assert_eq!((status, opened(&api)), (200, 2), "{said}");
+
+    // Real silence.
+    let api = unlinked(true).await;
+    assert_eq!(asks_for_qr(&api).await.2, "WhatsApp did not answer. Check the server's internet.");
+
+    // A code to type that WhatsApp refuses, and one that it never answers.
+    let api = unlinked(false).await;
+    api.whatsapp.refuses.lock().insert("pair_code");
+    let (status, code, said) = asks_to_type(&api).await;
+    assert_eq!((status, code.as_str()), (409, "PAIR_CODE_REFUSED"));
+    assert!(said.contains("rate-overlimit"), "{said}");
+    api.whatsapp.silent.lock().insert("pair_code");
+    let (status, code, _) = asks_to_type(&api).await;
+    assert_eq!((status, code.as_str()), (504, "WA_NO_ANSWER"));
+}
+
+#[tokio::test]
+async fn a_passkey_step_that_ends_says_so() {
+    let asked = || LinkEvent::Passkey(Passkey::Asked(json!({ "challenge": "AAAA" }).to_string()));
+    let compare = || LinkEvent::Passkey(Passkey::Compare { code: "DEMO-2345".into(), known: false });
+    let ends = [
+        LinkEvent::QrExpired,
+        turned_away(),
+        LinkEvent::LoggedOut { reason: "x".into(), code: 401, on_connect: true },
+        LinkEvent::Outdated,
+        LinkEvent::Banned { code: 101, reason: "x".into(), seconds: 3600 },
+        LinkEvent::Passkey(Passkey::Failed("the key does not fit".into())),
+    ];
+    for end in ends {
+        let mut api = unlinked(false).await;
+        let what = format!("{end:?}");
+        api.call("devices.qr", json!({})).await;
+        api.whatsapp.tell("shop", asked()).await;
+        assert_eq!(api.call("devices.passkey", json!({})).await["status"], "awaiting_response");
+        api.whatsapp.tell("shop", end).await;
+        let step = api.call("devices.passkey", json!({})).await;
+        assert_eq!(step["status"], "none", "{what}");
+        assert!(step["error"].as_str().unwrap_or_default().ends_with("Ask for a new code and link again."), "{what}");
+        let news = told(&api.core, "device.passkey");
+        assert_eq!((news.len(), &news[1]["status"], &news[1]["error"]), (2, &json!("none"), &step["error"]), "{what}");
+    }
+
+    // WhatsApp refuses the confirmation, or takes it and no link follows.
+    for refuses in [true, false] {
+        let mut api = unlinked(false).await;
+        let list = if refuses { &api.whatsapp.refuses } else { &api.whatsapp.silent };
+        list.lock().insert("confirm_passkey");
+        api.call("devices.qr", json!({})).await;
+        api.whatsapp.tell("shop", compare()).await;
+        let (status, code, said) = asks(&api, "POST", "passkey/confirm", json!({})).await;
+        if refuses {
+            assert_eq!((status, code.as_str()), (409, "PASSKEY_REFUSED"));
+            assert!(said.contains("the time for it is over"), "{said}");
+        } else {
+            assert_eq!(status, 200, "{said}");
+        }
+        let (status, code, _) = asks(&api, "POST", "passkey/confirm", json!({})).await;
+        assert_eq!((status, code.as_str()), (409, "NO_PASSKEY_STEP"), "one confirmation per try");
+        until("the end of the step", || told(&api.core, "device.passkey").len() == 2).await;
+        let step = api.call("devices.passkey", json!({})).await;
+        assert_eq!(step["status"], "none");
+        assert!(step["error"].as_str().unwrap().ends_with("Ask for a new code and link again."), "{step}");
+        // The next code comes over a new connection.
+        assert_eq!(api.call("devices.qr", json!({})).await["linked"], false);
+        assert_eq!(opened(&api), 2);
+    }
 }
