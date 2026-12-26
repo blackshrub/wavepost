@@ -254,11 +254,11 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-290 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 287 of them are tools for AI agents too.
+291 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 288 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
-| **Messages** (52) | Text, files, albums, voice notes, stickers, polls, quizzes, events, buttons, lists, carousels, live location, products. Edit, react, forward, star, pin, take back, count votes, search. Send to a phone number or to an `@username`. A location with your own picture. Typing shown before a message, for as long as you ask. Approve or refuse what a key wants to send |
+| **Messages** (53) | Text, files, albums, voice notes, stickers, polls, quizzes, events, buttons, lists, carousels, live location, products. Edit, react, forward, star, pin, take back, count votes, search. Send to a phone number or to an `@username`. A location with your own picture. Typing shown before a message, for as long as you ask. Approve or refuse what a key wants to send |
 | **Blasts and schedules** (14) | A CSV with `{{name}}` in the text, a preview before sending, a result for each person, a list of people who opted out. Repeats by day, week or month in your time zone. Sending hours for a number: first messages wait for the morning, answers go out at any time |
 | **Bots** (13) | [Thirteen services](#bots) answer the people who write, and step aside when a person does. Try one without WhatsApp, start one by the clock, take a chat over |
 | **Rules and templates** (11) | Automatic replies by words, by kind of message (a voice note gets its own answer), hours and person. They stop when another robot answers them. Try a text on them and see which one answers, and why the others do not |

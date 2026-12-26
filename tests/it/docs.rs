@@ -276,6 +276,23 @@ async fn the_commands_of_the_first_steps_work() {
     receives(&place, "python3", &["-u", "-c"], &code("python")).await;
 }
 
+/// `node site/scripts/operations.mjs http://127.0.0.1:3000` makes the file from a running gateway.
+#[test]
+fn the_site_and_the_readme_know_every_operation() {
+    let site: Value = serde_json::from_str(include_str!("../../site/public/operations.json")).unwrap();
+    let areas = site["areas"].as_object().unwrap().values().flat_map(|list| list.as_array().unwrap());
+    let mut shown: Vec<String> = areas.map(|op| op["id"].as_str().unwrap().to_owned()).collect();
+    let all = wigwag::ops::all();
+    let mut real: Vec<String> = all.ops().iter().map(|op| op.name.replace('.', "_")).collect();
+    shown.sort();
+    real.sort();
+    assert_eq!(shown, real);
+    let tools = all.ops().iter().filter(|op| op.is_tool).count();
+    let words =
+        format!("{} operations. Each has a route under `/v1` and a line in the OpenAPI file, and {tools} ", real.len());
+    assert!(include_str!("../../README.md").contains(&words), "the README has to say: {words}");
+}
+
 #[tokio::test]
 async fn the_requests_for_buttons_and_the_steps_of_an_update_work() {
     let place = Place::new().await;

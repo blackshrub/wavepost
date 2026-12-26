@@ -40,6 +40,18 @@ const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_'
           <pre>{`{"error": {"code": "DEVICE_NOT_ALLOWED",
            "message": "This API key may not …"}}`}</pre>
         </div>
+        <div>
+          <h2>What happens, live</h2>
+          <p>One address follows every event, as server-sent events or as a WebSocket. Name the last <code>id</code> you have with <code>after</code>, and nothing is lost when the line drops.</p>
+          <pre>{`curl -N -H "Authorization: Bearer YOUR_KEY" \\
+  "https://your-server/v1/events?events=message.*"`}</pre>
+        </div>
+        <div>
+          <h2>The sound of a call</h2>
+          <p>Your program hears a call and speaks in it over a WebSocket: 16-bit sound, 16 kHz, both ways. Pictures go the same way at <code>/video</code>.</p>
+          <pre>{`wss://your-server/v1/devices/shop
+   /calls/{call}/audio`}</pre>
+        </div>
       </div>
       <p id="none" hidden>Nothing has that word. Try a shorter one, or look through the areas.</p>
       {areas.map(([area, list]) => (
