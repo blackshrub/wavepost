@@ -26,6 +26,10 @@ docker compose pull && docker compose up -d
 The numbers stay linked. Messages that arrive in between are delivered when it is back. To go back, put the older version behind `image:`,
 such as `ghcr.io/blackshrub/wigwag:1.1.0`.
 
+Your own programs go on working. Within 1.x no address, field or event goes away, and no request needs a field it did not need
+before. A test compares every version with the release before it. New things come with 1.2, 1.3 and so on, repairs with 1.1.1. A 2.0 may
+change something, and its notes then say what and how to follow.
+
 ## On a hosting panel
 
 Coolify, Easypanel, CapRover, Dokploy, Portainer, Railway and Render all ask for the same five things:

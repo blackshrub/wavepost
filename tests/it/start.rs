@@ -65,6 +65,54 @@ fn told(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
+/// A number is linked, used and logged out. None of that is a fault, so the log says nothing about it.
+#[tokio::test]
+async fn a_good_day_leaves_a_quiet_log() {
+    use reqwest::Method as M;
+    use serde_json::{Value, json};
+    let mut logs = Vec::new();
+    for level in ["", "error"] {
+        let dir = tempfile::tempdir().unwrap();
+        let (port, log) = (free_port(), dir.path().join("log"));
+        let mut settings = vec![("PORT", port.as_str())];
+        settings.extend((!level.is_empty()).then_some(("WIGWAG_LOG", level)));
+        let mut program = wigwag(dir.path(), &settings);
+        let child = Running(program.arg("--demo").stdout(std::fs::File::create(&log).unwrap()).spawn().unwrap());
+        let from = Instant::now();
+        while !health(dir.path(), &settings) {
+            assert!(from.elapsed() < Duration::from_secs(20), "it did not start");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        let key = std::fs::read_to_string(dir.path().join("api-key")).unwrap();
+        let http = reqwest::Client::new();
+        let ask = async |method: M, path: &str, body: Value| {
+            let to = format!("http://127.0.0.1:{port}/v1/devices{path}");
+            let answer = http.request(method, to).bearer_auth(key.trim()).json(&body).send().await.unwrap();
+            assert!(answer.status().is_success(), "{path}: {}", answer.status());
+            answer.json::<Value>().await.unwrap_or_default()
+        };
+        ask(M::POST, "", json!({ "id": "quiet" })).await;
+        ask(M::GET, "/quiet/qr", Value::Null).await;
+        while ask(M::GET, "/quiet", Value::Null).await["state"] != "logged_in" {
+            assert!(from.elapsed() < Duration::from_secs(40), "it was not linked");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        for _ in 0..20 {
+            ask(M::GET, "/quiet/chats", Value::Null).await;
+        }
+        ask(M::POST, "/quiet/logout", json!({})).await;
+        stop(child);
+        logs.push(std::fs::read_to_string(&log).unwrap());
+    }
+    assert_eq!(logs[1], "", "only faults were asked for");
+    for line in logs[0].lines() {
+        assert!(line.starts_with("20") && line.as_bytes()[10] == b'T', "no time, or a colour: {line:?}");
+        assert!(!line.contains("WARN") && !line.contains("ERROR"), "{line}");
+        assert!(!line.contains("/chats"), "a line for every request: {line}");
+    }
+    assert!(logs[0].contains(concat!("Wigwag ", env!("CARGO_PKG_VERSION"), " is ready")), "{}", logs[0]);
+}
+
 fn health(data: &Path, settings: &[(&str, &str)]) -> bool {
     wigwag(data, settings).arg("health").output().unwrap().status.success()
 }

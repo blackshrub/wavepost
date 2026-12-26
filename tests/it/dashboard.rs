@@ -37,6 +37,9 @@ async fn a_browser_signs_in_with_a_key_and_leaves() {
 
     let answer = enter(&api, json!({ "key": " owner\n" })).await;
     assert_eq!(answer.status(), 201);
+    // On a plain address in the office network a browser keeps no cookie that is only for HTTPS.
+    let set = answer.headers()[header::SET_COOKIE].to_str().unwrap();
+    assert!(set.contains("HttpOnly") && !set.contains("Secure"), "{set}");
     let cookie = cookie(&answer);
     let about: Value = answer.json().await.unwrap();
     assert_eq!(about["devices"][0]["id"], "shop");
@@ -111,6 +114,7 @@ async fn the_dashboard_is_there_also_behind_a_path() {
             continue;
         }
         let policy = answer.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().to_owned();
+        assert!(!policy.contains("upgrade-insecure"), "the page has to load over plain HTTP too: {policy}");
         assert!(policy.contains("frame-ancestors 'none'") && !policy.contains("unsafe"), "{policy}");
         assert!(answer.text().await.unwrap().contains("<base href=\"/wa/dashboard/\""));
     }

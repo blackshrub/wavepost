@@ -332,7 +332,10 @@ async fn the_description_and_the_tools_list_every_operation() {
         .unwrap();
     assert_eq!(serde_json::from_str::<Value>(&unpacked).unwrap(), document);
     let described: usize = document["paths"].as_object().unwrap().values().map(|p| p.as_object().unwrap().len()).sum();
-    assert_eq!(described, count);
+    assert_eq!(described, count + 3, "and the three live streams");
+    let (events, sound) = (&document["paths"]["/v1/events"], "/v1/devices/{device}/calls/{call}/audio");
+    assert_eq!((&events["get"]["x-permission"], &events["get"]["operationId"]), (&json!("read"), &Value::Null));
+    assert!(document["paths"][sound]["get"]["responses"]["101"].is_object());
     // Every reference in the file leads somewhere.
     let text = document.to_string();
     for name in text.split("\"#/components/schemas/").skip(1).filter_map(|r| r.split('"').next()) {
@@ -378,7 +381,8 @@ fn the_description_is_valid_openapi() {
     }
     let mut names = std::collections::BTreeSet::new();
     for op in document["paths"].as_object().unwrap().values().flat_map(|p| p.as_object().unwrap().values()) {
-        assert!(names.insert(op["operationId"].as_str().unwrap()), "{}", op["operationId"]);
+        // The live streams have no name.
+        assert!(op["operationId"].as_str().is_none_or(|name| names.insert(name)), "{}", op["operationId"]);
     }
 }
 

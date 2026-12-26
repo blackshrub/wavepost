@@ -1,3 +1,4 @@
+use std::io::IsTerminal;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -91,7 +92,9 @@ async fn run() -> Result<()> {
     let filing = matches!(command.as_deref(), Some("backup" | "restore" | "export"));
     let usual = if moving || looking || filing { "off" } else { "wigwag=info,warn" };
     let filter = tracing_subscriber::EnvFilter::new(env(&["WIGWAG_LOG"]).unwrap_or_else(|| usual.into()));
-    tracing_subscriber::registry().with(filter).with(tracing_subscriber::fmt::layer()).with(wigwag::log::Kept).init();
+    // Colours are for a person at a terminal. Panels and log collectors would show the signs that make them.
+    let lines = tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal());
+    tracing_subscriber::registry().with(filter).with(lines).with(wigwag::log::Kept).init();
     wigwag::guard::watch();
     let listen = wigwag::settings::listen()?;
     if looking {
@@ -199,7 +202,7 @@ async fn run() -> Result<()> {
         tracing::warn!("WIGWAG_WEBHOOK_EVENTS: {text}");
     }
     let socket = tokio::net::TcpListener::bind(&listen).await.with_context(|| format!("listen on {listen}"))?;
-    tracing::info!("Wigwag is ready on http://{listen}");
+    tracing::info!("Wigwag {} is ready on http://{listen}", env!("CARGO_PKG_VERSION"));
     if first {
         tracing::info!("Your API key is in {}", key_file.display());
     }

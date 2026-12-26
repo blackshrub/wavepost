@@ -54,6 +54,58 @@ fn places(requests: &Map<String, Value>, answers: &Map<String, Value>) -> BTreeM
     answers.keys().map(|name| (name.clone(), place(name))).collect()
 }
 
+/// The live streams are no operations, because they go on instead of giving one answer. So they have no `operationId`.
+fn streams(paths: &mut Map<String, Value>) {
+    let asked = |name: &str, place: &str, kind: &str, about: &str| {
+        let needed = place == "path";
+        json!({ "name": name, "in": place, "required": needed, "description": about, "schema": { "type": kind } })
+    };
+    let events = json!({
+        "summary": "Follow everything that happens, live: server-sent events, or a WebSocket when the client asks for one.",
+        "tags": ["events"],
+        "x-permission": "read",
+        "parameters": [
+            asked("device", "query", "string", "Only what happens at this device."),
+            asked("events", "query", "string", "Comma separated names, `message.*` for a group."),
+            asked("after", "query", "integer", "The id of the last event you have. What came after it is sent first."),
+            asked("Last-Event-ID", "header", "integer", "The same as `after`. Browsers send it by themselves."),
+        ],
+        "responses": {
+            "200": {
+                "description": "A stream that stays open.",
+                "content": { "text/event-stream": { "schema": { "type": "string" } } },
+            },
+            "101": { "description": "A WebSocket with one JSON text for each event." },
+            "default": { "$ref": "#/components/responses/Error" },
+        },
+    });
+    let socket = |summary: &str, buffered: bool| {
+        let mut parameters = vec![
+            asked("device", "path", "string", "The id of a device."),
+            asked("call", "path", "string", "The id of the call."),
+        ];
+        if buffered {
+            let about = "How much sound may wait for its turn. 300 when left out.";
+            parameters.push(asked("buffer_ms", "query", "integer", about));
+        }
+        json!({
+            "summary": summary,
+            "tags": ["calls"],
+            "x-permission": "send",
+            "parameters": parameters,
+            "responses": {
+                "101": { "description": "A WebSocket. Without an API key its first text is the token of the call." },
+                "default": { "$ref": "#/components/responses/Error" },
+            },
+        })
+    };
+    let sound = socket("Hear a call and speak in it over a WebSocket: 16-bit sound, 16 kHz, both ways.", true);
+    let pictures = socket("See the camera of a video call and show pictures in it over a WebSocket.", false);
+    paths.insert("/v1/events".into(), json!({ "get": events }));
+    paths.insert("/v1/devices/{device}/calls/{call}/audio".into(), json!({ "get": sound }));
+    paths.insert("/v1/devices/{device}/calls/{call}/video".into(), json!({ "get": pictures }));
+}
+
 pub fn document(registry: &Registry, base: &str) -> Value {
     let named = |path: &str| SchemaSettings::draft2020_12().with(|s| s.definitions_path = path.to_owned().into());
     let mut generator = named("/components/schemas").into_generator();
@@ -137,6 +189,7 @@ pub fn document(registry: &Registry, base: &str) -> Value {
         follow(&mut schema, &to);
         schemas.insert(places.get(&name).cloned().unwrap_or(name), schema);
     }
+    streams(&mut paths);
     let mut paths = Value::Object(paths);
     follow(&mut paths, &to);
     json!({

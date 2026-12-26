@@ -96,8 +96,9 @@ published() {
   got=$(docker run --rm --platform linux/amd64 "$image:$version" --version)
   case "$got" in *"$version"*) ;; *) echo "The image says $got" >&2 && return 1 ;; esac
   site=https://github.com/blackshrub/wigwag/releases/download/v$version
-  for file in "wigwag-$version-linux-amd64.tar.gz" "wigwag-$version-linux-arm64.tar.gz" SHA256SUMS SHA256SUMS.sig; do
-    curl -sfL -o "$work/$file" "$site/$file"
+  for file in "wigwag-$version-linux-amd64.tar.gz" "wigwag-$version-linux-arm64.tar.gz" \
+    "wigwag-$version-parts.json" SHA256SUMS SHA256SUMS.sig; do
+    curl -sfL --retry 3 --speed-limit 10000 --speed-time 20 -o "$work/$file" "$site/$file"
   done
   (cd "$work" && sha256sum --quiet --check SHA256SUMS)
   ssh-keygen -Y verify -f docs/release-signers -I wigwag -n file -s "$work/SHA256SUMS.sig" <"$work/SHA256SUMS" >/dev/null

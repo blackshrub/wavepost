@@ -71,7 +71,8 @@ type Described = {
     Record<
       string,
       {
-        operationId: string;
+        /** The live streams have none: they cannot be tried here. */
+        operationId?: string;
         summary: string;
         tags?: string[];
         requestBody?: { content: Record<string, { schema?: Schema; example?: unknown }> };
@@ -111,12 +112,14 @@ export const Api = () => {
   const shown = () => (all() || query() ? found() : found().slice(0, 25));
   const every = createMemo(() =>
     Object.entries(told()?.paths ?? {}).flatMap(([path, verbs]) =>
-      Object.entries(verbs).map(([verb, op]) => ({
-        path,
-        verb: verb.toUpperCase(),
-        op,
-        find: `${verb} ${path} ${op.operationId} ${op.summary}`.toLowerCase(),
-      })),
+      Object.entries(verbs)
+        .filter(([, op]) => op.operationId)
+        .map(([verb, op]) => ({
+          path,
+          verb: verb.toUpperCase(),
+          op,
+          find: `${verb} ${path} ${op.operationId} ${op.summary}`.toLowerCase(),
+        })),
     ),
   );
   /** Every word has to be there. The closest match is the operation with the fewest other words in its summary and address. */
