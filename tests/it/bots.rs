@@ -885,7 +885,10 @@ async fn a_bot_that_fails_says_why_and_nobody_waits_for_nothing() {
     let shown = api.call("bots.get", json!({ "id": id })).await;
     assert!(shown["last_error"].as_str().unwrap().contains("The model is overloaded"), "{shown}");
     let failed = told(&mut api, "bot.failed").await;
-    assert!(failed[0]["error"].as_str().unwrap().starts_with("500") && !failed[0].to_string().contains("sk-secret"));
+    assert!(
+        failed[0]["error"].as_str().unwrap().contains("with an error, 500")
+            && !failed[0].to_string().contains("sk-secret")
+    );
     // What cannot work is said when it is saved.
     for (wish, says) in [
         (json!({ "service": { "type": "http", "url": "bot.example.com" } }), "not a web address"),
@@ -943,10 +946,32 @@ async fn a_bot_starts_a_chat_and_can_be_tried_without_whatsapp() {
     assert_eq!(more["steps"][0]["content"]["text"], "One moment");
     assert_eq!(more["steps"].as_array().unwrap().last().unwrap()["type"], "end");
     assert!(sent(&api).is_empty() && told(&mut api, "bot.started").await.is_empty(), "nothing reached WhatsApp");
+    // Other settings can be tried while the bot goes on with those it has.
+    let draft = json!({ "id": id, "text": "Ana", "changes": { "choices": "buttons" } });
+    let other = api.call("bots.test", draft).await;
+    assert_eq!(other["steps"][0]["content"]["type"], "buttons", "{other}");
+    assert_eq!(api.call("bots.get", json!({ "id": id })).await["choices"], "numbers", "nothing was saved");
+
+    // The test follows the rules of the bot, so that nobody trusts an answer that no customer would get.
+    let rules = json!({ "words": ["price"], "person_words": ["agent"] });
+    let quiet = json!({ "id": id, "text": "Ana", "changes": rules });
+    let quiet = api.call("bots.test", quiet).await;
+    assert_eq!((&quiet["silent"], &quiet["steps"]), (&json!("words"), &json!([])), "{quiet}");
+    let anyway = json!({ "id": id, "text": "Ana", "changes": rules, "anyway": true });
+    let asked = api.call("bots.test", anyway).await;
+    assert!(asked["silent"].is_null() && !asked["steps"].as_array().unwrap().is_empty());
+    let more = json!({ "id": id, "text": "Agent", "changes": rules, "conversation": asked["conversation"] });
+    assert_eq!(api.call("bots.test", more).await["steps"], json!([{ "type": "person" }]));
 
     let start = json!({ "id": id, "chat": FRIEND, "text": "Ana", "variables": { "order": "A-7" } });
     let talk = api.call("bots.start", start).await;
     assert_eq!((&talk["chat"], &talk["variables"]["order"]), (&json!(FRIEND_JID), &json!("A-7")));
+    api.call("contacts.save", json!({ "contact": FRIEND, "name": "Ana of the bakery" })).await;
+    let all = api.call("bots.conversations", json!({})).await;
+    assert_eq!(all[0]["name"], "Ana of the bakery", "a list of chats says who they are: {all}");
+    assert_eq!(all[0]["bot_name"], "Helper", "and which bot is there: {all}");
+    assert_eq!(api.call("bots.conversations", json!({ "chat": FRIEND })).await, all);
+    assert_eq!(api.call("bots.conversations", json!({ "chat": "6281999999999" })).await, json!([]));
     assert_eq!(answers(&api, 1).await, ["Hi Ana, choose:\n\n1. Prices\n2. Hours"]);
     let given =
         program.all().into_iter().rfind(|a| a.path.ends_with("startChat")).unwrap().body["prefilledVariables"].clone();
@@ -959,6 +984,36 @@ async fn a_bot_starts_a_chat_and_can_be_tried_without_whatsapp() {
         400,
         "a model has nothing to say yet"
     );
+}
+
+#[tokio::test]
+async fn a_bot_begins_by_the_clock() {
+    let mut api = Api::linked().await;
+    let program = Program::new(flow).await;
+    let id = bot(&mut api, json!({ "type": "typebot", "url": program.url, "typebot": "my-flow" }), json!({})).await;
+    let plan = |bot: Value| json!({ "to": FRIEND, "first_at": now(), "bot": bot });
+    let made = plan(json!({ "id": id, "text": "Ana", "variables": { "order": "A-7" } }));
+    let plan_id = api.call("schedules.create", made).await["id"].clone();
+    assert_eq!(answers(&api, 1).await, ["Hi Ana, choose:\n\n1. Prices\n2. Hours"]);
+    let given = program.all().into_iter().rfind(|a| a.path.ends_with("startChat")).unwrap().body;
+    assert_eq!(given["prefilledVariables"]["order"], "A-7");
+    until("the schedule is done", async || {
+        api.call("schedules.get", json!({ "id": plan_id })).await["status"] == "completed"
+    })
+    .await;
+    // What is wrong is said now, not on the day itself.
+    let refused = async |api: &Api, plan: Value, why: &str| {
+        let (status, answer) = api.ask("owner", "POST", "/v1/devices/shop/schedules", plan).await;
+        assert!(status >= 400 && answer["error"]["message"].as_str().unwrap().contains(why), "{answer}");
+    };
+    refused(&api, plan(json!({ "id": "none" })), "There is no bot").await;
+    let model = json!({ "id": id, "service": { "type": "openai", "model": "m" } });
+    api.call("bots.update", model).await;
+    refused(&api, plan(json!({ "id": id })), "only answers").await;
+    let mut both = plan(json!({ "id": id, "text": "Hi" }));
+    both["content"] = json!({ "type": "text", "text": "Hi" });
+    refused(&api, both, "not both").await;
+    refused(&api, json!({ "to": FRIEND, "first_at": now() }), "say what to send").await;
 }
 
 #[tokio::test]

@@ -1,0 +1,483 @@
+/* Bots: the list, the services to choose from, and one bot with its test chat beside its settings. */
+.logo {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 10px;
+  background: var(--sunk);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 1.0625rem;
+}
+.cells.bot {
+  position: relative;
+  grid-template-columns: 40px minmax(0, 1fr) auto;
+}
+.cells.bot > .lever,
+.cells.bot > .btn {
+  position: relative;
+}
+.cells.bot:has(.whole:hover) {
+  background: var(--hover);
+}
+/* The whole row leads to the bot. The switch in it stays its own. */
+.whole {
+  color: inherit;
+  font-weight: 600;
+  text-decoration: none;
+}
+.whole::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.whole:focus-visible {
+  outline: 0;
+}
+.whole:focus-visible::after {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+  border-radius: 8px;
+}
+.bad-text {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--bad);
+}
+.bad-text svg {
+  flex: none;
+}
+.up {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  justify-self: start;
+  margin-left: -5px;
+  padding-right: 8px;
+  color: var(--quiet);
+  font-weight: 600;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+.up:hover {
+  color: var(--text);
+}
+.page > .form:has(> .up) {
+  gap: 8px;
+}
+.titled {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+.titled > div {
+  min-width: 0;
+}
+.titled h1 {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.picks {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(290px, 1fr));
+  gap: 10px;
+}
+.picks a {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  height: 100%;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  color: inherit;
+  text-decoration: none;
+  transition:
+    border-color 0.15s,
+    background 0.15s;
+}
+.picks a:hover {
+  border-color: var(--edge);
+  background: var(--hover);
+}
+.picks a > span:last-child {
+  display: grid;
+  gap: 2px;
+}
+.picks small {
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.door > summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  margin-left: -4px;
+  padding-right: 8px;
+  color: var(--link);
+  font-weight: 600;
+  font-size: 0.875rem;
+  cursor: pointer;
+  list-style: none;
+}
+.door > summary::-webkit-details-marker,
+.fold > summary::-webkit-details-marker {
+  display: none;
+}
+.door > summary svg,
+.fold > summary svg {
+  flex: none;
+  transition: transform 0.2s var(--ease);
+}
+.door[open] > summary svg {
+  transform: rotate(90deg);
+}
+.door > .form {
+  padding-top: 12px;
+}
+
+.one-bot {
+  grid-template-columns: minmax(0, 1fr) 380px;
+  gap: 24px 32px;
+  align-items: start;
+}
+.one-bot > .top {
+  grid-column: 1 / -1;
+}
+.one-bot .head {
+  align-items: center;
+}
+.one-bot .views {
+  display: none;
+}
+.folds {
+  display: grid;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+}
+.fold {
+  border-bottom: 1px solid var(--line);
+}
+.fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 64px;
+  margin-inline: -10px;
+  padding: 10px;
+  cursor: pointer;
+  list-style: none;
+}
+.fold > summary:hover {
+  background: var(--hover);
+}
+.fold > summary > span {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+.fold .now {
+  font-size: 0.875rem;
+}
+.fold > summary svg {
+  color: var(--quiet);
+}
+.fold[open] > summary svg {
+  transform: rotate(180deg);
+}
+.fold[open] .now {
+  display: none;
+}
+.fold > .form {
+  padding: 6px 0 24px;
+}
+/* The bar "Not saved yet" lies over the end of the page. */
+.folds :is(input, select, textarea) {
+  scroll-margin-block: 24px 96px;
+}
+@supports selector(::details-content) {
+  :is(.fold, .door) {
+    interpolate-size: allow-keywords;
+  }
+  :is(.fold, .door)::details-content {
+    height: 0;
+    overflow: clip;
+    overflow-clip-margin: 6px;
+    transition:
+      height 0.2s var(--ease),
+      content-visibility 0.2s allow-discrete;
+  }
+  :is(.fold, .door)[open]::details-content {
+    height: auto;
+  }
+}
+.unsaved {
+  position: sticky;
+  bottom: 14px;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  padding: 8px 8px 8px 16px;
+  border-radius: 14px;
+  background: var(--raised);
+  border: 1px solid var(--line);
+  box-shadow: var(--shadow);
+  animation: rise 0.2s var(--ease);
+}
+.unsaved > span {
+  flex: 1;
+  font-weight: 600;
+}
+
+.try {
+  position: sticky;
+  top: 24px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  height: clamp(420px, calc(100dvh - 250px), 680px);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--ground);
+  overflow: hidden;
+}
+.try > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 62px;
+  padding: 10px 10px 10px 16px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+.said {
+  display: grid;
+  gap: 8px;
+  margin: 0 auto auto 0;
+  width: 100%;
+  padding: 16px;
+}
+.said .first {
+  max-width: 30ch;
+  margin: 24px auto;
+  text-align: center;
+  line-height: 1.5;
+}
+.said .line {
+  margin: 0;
+}
+.said .line,
+.said .line.mine {
+  grid-template-columns: minmax(0, max-content);
+}
+.said .line.mine .bubble {
+  grid-column: 1;
+}
+.said .bubble {
+  padding: 8px 12px;
+}
+.said .taps {
+  margin: 4px -4px -2px;
+}
+.said .taps button {
+  min-height: 36px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: var(--sunk);
+  color: var(--link);
+  font-weight: 600;
+  text-align: center;
+}
+.said .taps button:hover:not(:disabled) {
+  background: var(--chosen);
+}
+.said .taps button:disabled {
+  color: var(--quiet);
+  cursor: default;
+}
+.aside {
+  display: flex;
+  gap: 6px;
+  align-items: start;
+  justify-content: center;
+  padding: 2px 12px;
+  color: var(--quiet);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  text-align: center;
+}
+.aside.bad {
+  justify-content: start;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--bad-soft);
+  color: var(--text);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.aside.bad svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--bad);
+}
+.aside > span {
+  min-width: 0;
+}
+.dots {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  height: 38px;
+}
+.dots i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--quiet);
+  animation: thinks 1.1s infinite both;
+}
+.dots i:nth-child(2) {
+  animation-delay: 0.15s;
+}
+.dots i:nth-child(3) {
+  animation-delay: 0.3s;
+}
+@keyframes thinks {
+  0%,
+  70%,
+  100% {
+    opacity: 0.3;
+  }
+  35% {
+    opacity: 1;
+    transform: translateY(-2px);
+  }
+}
+.try .write {
+  grid-template-columns: minmax(0, 1fr) auto;
+  padding: 10px;
+}
+
+.by-bot {
+  display: grid;
+}
+.bot-here {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  padding: 5px 14px 5px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+  font-size: 0.875rem;
+  animation: rise 0.2s var(--ease);
+}
+.bot-here > svg {
+  flex: none;
+  color: var(--quiet);
+}
+.bot-here > span {
+  flex: 1;
+  min-width: 0;
+}
+.bot-here.ask {
+  background: var(--ask-soft);
+}
+.bot-here.ask > svg {
+  color: var(--ask);
+}
+.bot-here .btn {
+  min-height: 36px;
+}
+
+@media (max-width: 980px) {
+  .one-bot {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+  .one-bot .views {
+    display: flex;
+  }
+  .one-bot[data-view="try"] > .folds,
+  .one-bot[data-view="settings"] > .try {
+    display: none;
+  }
+  .one-bot > .try {
+    position: static;
+    height: max(340px, calc(100dvh - 390px));
+  }
+}
+@media (max-width: 760px) {
+  .picks {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+    border-top: 1px solid var(--line);
+  }
+  .picks a {
+    padding: 12px 0;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    border-radius: 0;
+    background: none;
+  }
+  .one-bot .head {
+    flex-wrap: nowrap;
+    gap: 8px;
+  }
+  .one-bot .head > .row {
+    flex-wrap: nowrap;
+    gap: 2px;
+  }
+  .one-bot .titled {
+    gap: 10px;
+  }
+  /* The switch above already says "Try it". */
+  .try h2 {
+    display: none;
+  }
+  .try > header {
+    min-height: 52px;
+  }
+  .bot-here {
+    padding-inline: 14px 8px;
+  }
+}
+@media (pointer: coarse) {
+  .up,
+  .one-bot .views button,
+  .bot-here .btn,
+  .said .taps button {
+    min-height: 44px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dots i {
+    animation: none;
+  }
+  :is(.fold, .door)::details-content {
+    transition: none;
+  }
+}
+.link {
+  padding: 0;
+  color: var(--link);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}

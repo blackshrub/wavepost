@@ -389,7 +389,7 @@ fn schedules() -> Vec<Op> {
             Post,
             "/devices/{device}/schedules",
             Send,
-            "Send a message later, once or every hour, day, week or month.",
+            "Send a message later, or let a bot begin, once or every hour, day, week or month.",
             |cx, i: Plan| async move { cx.core.add_schedule(&cx.device, i, cx.idempotency_key.clone()).await },
         )
         .status(201),

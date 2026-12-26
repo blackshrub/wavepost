@@ -64,7 +64,19 @@ pub struct Wish {
     pub headers: BTreeMap<String, String>,
     /// Accept a certificate that cannot be verified. Only for a receiver on your own network.
     pub accept_invalid_certificate: bool,
+    /// Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when
+    /// that event was delivered or given up.
+    pub once: bool,
+    /// Gone after this moment, in Unix seconds.
+    pub until: Option<i64>,
     pub paused: bool,
+}
+
+impl Wish {
+    /// One that goes away by itself. It comes on top of the others and takes the place of none.
+    fn passing(&self) -> bool {
+        self.once || self.until.is_some()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -137,6 +149,7 @@ fn matches(wish: &Wish, event: &str, payload: &Value) -> bool {
         None => event.eq_ignore_ascii_case(wanted.trim()),
     };
     !wish.paused
+        && wish.until.is_none_or(|end| end > now())
         // A bot that answers whatever it hears would answer itself, so what a program sent is told only when asked for.
         && ((wish.events.is_empty() && event != "message.sent") || wish.events.iter().any(named))
         && (wish.chats.is_empty() || wish.chats.iter().any(|c| c.0 == chat))
@@ -188,7 +201,7 @@ impl Webhooks {
 
     fn receivers(&self, device: &str, event: &str, payload: &Value) -> Vec<(String, String)> {
         let all = self.all.read();
-        let has_own = all.iter().any(|w| w.device.as_deref() == Some(device));
+        let has_own = all.iter().any(|w| w.device.as_deref() == Some(device) && !w.wish.passing());
         let mine = all.iter().filter(|w| w.device.as_deref().is_none_or(|d| d == device));
         let mut found: Vec<(&str, &Wish)> = mine.map(|w| (w.id.as_str(), &w.wish)).collect();
         if !has_own {
@@ -200,6 +213,10 @@ impl Webhooks {
         };
         let bridge = self.chatwoot.wants(device, event, payload).map(|url| (RECEIVER.to_owned(), url));
         found.into_iter().flat_map(each).chain(bridge).collect()
+    }
+
+    fn has(&self, id: &str, what: impl Fn(&Wish) -> bool) -> bool {
+        self.all.read().iter().any(|w| w.id == id && what(&w.wish))
     }
 
     fn wish(&self, id: &str) -> Option<Wish> {
@@ -234,6 +251,15 @@ pub fn address(
 ) -> rusqlite::Result<usize> {
     let mut receivers = hooks.receivers(device, event, payload);
     receivers.retain(|(webhook, _)| only.is_none_or(|id| id == webhook));
+    // One that takes a single event has it as soon as the event stands in the queue, also when the program stops here.
+    let mut served = Vec::new();
+    for (webhook, _) in &receivers {
+        let sql = "SELECT EXISTS (SELECT 1 FROM deliveries WHERE webhook_id = ?1 AND event <> ?2)";
+        if hooks.has(webhook, |w| w.once) && c.prepare_cached(sql)?.query_row([webhook, SAMPLE], |r| r.get(0))? {
+            served.push(webhook.clone());
+        }
+    }
+    receivers.retain(|(webhook, _)| !served.contains(webhook));
     if receivers.is_empty() {
         return Ok(0);
     }
@@ -504,6 +530,9 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
             return bad(format!("headers: \"{name}\" cannot be used."));
         }
     }
+    if wish.until.is_some_and(|end| end <= now()) {
+        return Err(ApiError::new(400, "VALIDATION_ERROR", "until: this moment has passed."));
+    }
     Ok(())
 }
 
@@ -546,7 +575,11 @@ impl Core {
                 )?
                 .execute(params![seq, status, error, took, next, done])
             });
-            if saved.await.is_err() || failed {
+            let saved = saved.await.is_ok();
+            if saved && (!failed || next.is_none()) && self.webhooks.has(webhook, |w| w.once) {
+                let _ = self.end_webhook(webhook).await;
+            }
+            if !saved || failed {
                 break;
             }
         }
@@ -653,6 +686,24 @@ impl Core {
             .await?;
         self.webhooks.all.write().retain(|w| w.id != id);
         Ok(())
+    }
+
+    /// Removes a webhook that has done its work, unless something still waits to be delivered.
+    async fn end_webhook(&self, id: &str) -> Result<(), ApiError> {
+        let row = id.to_owned();
+        let sql = "SELECT EXISTS (SELECT 1 FROM deliveries WHERE webhook_id = ?1 AND next_at IS NOT NULL)";
+        if self.store.read(move |c| c.query_row(sql, [row], |r| r.get(0))).await? {
+            return Ok(());
+        }
+        self.remove_webhook(id).await
+    }
+
+    pub(crate) async fn end_webhooks(&self, at: i64) {
+        let past = |w: &&Webhook| w.wish.until.is_some_and(|end| end <= at);
+        let ids: Vec<String> = self.webhooks.all.read().iter().filter(past).map(|w| w.id.clone()).collect();
+        for id in ids {
+            let _ = self.end_webhook(&id).await;
+        }
     }
 
     pub(crate) fn forget_webhooks_of(&self, device: &str) {

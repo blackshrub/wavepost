@@ -212,8 +212,11 @@ pub struct Bot {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Talk {
     pub chat: String,
+    /// The name of the person or group, when one is known.
+    pub name: Option<String>,
     /// The bot that answers. Empty when none does and the chat is only paused.
     pub bot: Option<String>,
+    pub bot_name: Option<String>,
     /// Names this conversation towards the program. The next one gets another.
     pub conversation: String,
     pub paused: bool,
@@ -245,6 +248,16 @@ pub enum Step {
     End,
 }
 
+/// What somebody writes to a bot to see its answer.
+#[derive(Debug, Clone, Default)]
+pub struct Trial {
+    pub text: String,
+    pub conversation: Option<String>,
+    pub variables: Map<String, Value>,
+    /// Also when the bot would leave the message alone.
+    pub anyway: bool,
+}
+
 /// What a bot answered to a test.
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Tried {
@@ -252,6 +265,19 @@ pub struct Tried {
     pub conversation: String,
     pub steps: Vec<Step>,
     pub took_ms: u64,
+    /// Set when the bot would leave such a message alone, and why. Nothing was asked then. Send `anyway` to ask.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub silent: Option<Silent>,
+}
+
+/// Why a bot leaves a message alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+pub enum Silent {
+    /// None of the words that start it is in the message.
+    Words,
+    /// It is outside its hours.
+    Hours,
 }
 
 #[derive(Clone)]
@@ -611,6 +637,19 @@ impl Bot {
     }
 }
 
+/// The name of a chat: as it was saved, as the group has it, or as the person wrote it.
+fn name_of(c: &Connection, device: &str, chat: &str) -> rusqlite::Result<Option<String>> {
+    let sql = "SELECT coalesce((SELECT saved_name FROM people WHERE device_id = ?1 AND id = ?2),
+        (SELECT name FROM chats WHERE device_id = ?1 AND chat = ?2),
+        (SELECT own_name FROM people WHERE device_id = ?1 AND id = ?2))";
+    c.prepare_cached(sql)?.query_row([device, chat], |r| r.get(0))
+}
+
+fn bot_name(c: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
+    let sql = "SELECT coalesce(nullif(config ->> 'name', ''), config ->> '$.service.type') FROM bots WHERE id = ?1";
+    c.prepare_cached(sql)?.query_row([id], |r| r.get(0)).optional()
+}
+
 fn stay(c: &Connection, device: &str, chat: &str) -> rusqlite::Result<Option<Stay>> {
     let sql =
         "SELECT bot_id, talk, memory, options, variables, quiet_until, why, started_at, last_at, nudge_at, ends_at,
@@ -693,10 +732,12 @@ impl Stay {
         .map(drop)
     }
 
-    fn shown(self, chat: &str) -> Talk {
+    fn shown(self, c: &Connection, device: &str, chat: &str) -> rusqlite::Result<Talk> {
         let paused = self.quiet();
-        Talk {
+        Ok(Talk {
             chat: chat.into(),
+            name: name_of(c, device, chat)?,
+            bot_name: self.bot.as_ref().map(|id| bot_name(c, id)).transpose()?.flatten(),
             bot: self.bot,
             conversation: self.talk,
             paused,
@@ -706,7 +747,7 @@ impl Stay {
             variables: self.variables,
             started_at: self.started_at,
             last_at: self.last_at,
-        }
+        })
     }
 }
 
@@ -780,28 +821,34 @@ impl Core {
     pub async fn bot_talk(&self, device: &str, chat: &str) -> Result<Talk, ApiError> {
         let chat = self.bot_chat(device, chat).await?;
         let none = || ApiError::new(404, "NO_CONVERSATION", "No bot talks in this chat, and none is paused there.");
-        Ok(self.stay(device, &chat)?.ok_or_else(none)?.shown(&chat))
+        let found = self.store.read_now(|c| stay(c, device, &chat)?.map(|s| s.shown(c, device, &chat)).transpose())?;
+        found.ok_or_else(none)
     }
 
     pub async fn bot_talks(
         &self,
         device: &str,
         bot: Option<String>,
+        chat: Option<String>,
         paused: Option<bool>,
         limit: i64,
     ) -> Result<Vec<Talk>, ApiError> {
         self.line(device)?;
+        let chat = match chat {
+            Some(chat) => Some(self.bot_chat(device, &chat).await?),
+            None => None,
+        };
         let device = device.to_owned();
         let found = self.store.read(move |c| {
             let sql = "SELECT chat FROM bot_talks WHERE device_id = ?1 AND (?3 IS NULL OR bot_id = ?3)
-                AND (?4 IS NULL OR (quiet_until > ?5) = ?4) ORDER BY last_at DESC LIMIT ?2";
+                AND (?4 IS NULL OR (quiet_until > ?5) = ?4) AND (?6 IS NULL OR chat = ?6) ORDER BY last_at DESC LIMIT ?2";
             let chats: Vec<String> = c
                 .prepare_cached(sql)?
-                .query_map(params![device, limit, bot, paused, now()], |r| r.get(0))?
+                .query_map(params![device, limit, bot, paused, now(), chat], |r| r.get(0))?
                 .collect::<Result<_, _>>()?;
             let mut all = Vec::new();
             for chat in chats {
-                all.extend(stay(c, &device, &chat)?.map(|s| s.shown(&chat)));
+                all.extend(stay(c, &device, &chat)?.map(|s| s.shown(c, &device, &chat)).transpose()?);
             }
             Ok(all)
         });
@@ -1228,7 +1275,7 @@ impl Core {
     ) -> Result<bool, ApiError> {
         let asked = bot.wish.service.answer(self.bots.http(), &mut s.memory, &turn);
         let answer = match tokio::time::timeout(PATIENCE, asked).await {
-            Ok(answer) => answer,
+            Ok(answer) => answer.map_err(service::plainly),
             Err(_) => Err("It took longer than three minutes.".into()),
         };
         // Somebody may have taken over while the bot was thinking.
@@ -1510,21 +1557,29 @@ impl Core {
         chat: &str,
         text: Option<String>,
         variables: Map<String, Value>,
+        talk: Option<String>,
     ) -> Result<Talk, ApiError> {
+        self.bot_can_begin(device, id, text.as_deref())?;
         let bot = self.whole_bot(device, id)?;
         let chat = self.bot_chat(device, chat).await?;
         let text = text.unwrap_or_default();
-        if text.trim().is_empty() && !bot.wish.service.speaks_first() {
-            let what = "This bot only answers. Say in \"text\" what it should answer, as if the person had written it.";
-            return Err(bad(what));
-        }
         let mut s = Stay::new(Some(bot.id.clone()), variables);
+        s.talk = talk.unwrap_or(s.talk);
         s.lives(&bot.wish);
-        let (talk, shown) = (s.talk.clone(), s.clone().shown(&chat));
+        let (talk, shown) = (s.talk.clone(), self.store.read_now(|c| s.clone().shown(c, device, &chat))?);
         self.change_stay(device, &chat, move |there| *there = Some(s)).await?;
         self.tell_of_bot("bot.started", device, &chat, Some(&bot), json!({ "conversation": talk })).await;
         self.bot_queue(device, &chat, Job::Begin { talk, text });
         Ok(shown)
+    }
+
+    pub fn bot_can_begin(&self, device: &str, id: &str, text: Option<&str>) -> Result<(), ApiError> {
+        let bot = self.whole_bot(device, id)?;
+        if text.is_none_or(|t| t.trim().is_empty()) && !bot.wish.service.speaks_first() {
+            let what = "This bot only answers. Say in \"text\" what it should answer, as if the person had written it.";
+            return Err(bad(what));
+        }
+        Ok(())
     }
 
     async fn bot_begins(&self, device: &str, chat: &str, talk: &str, text: String) -> Result<(), ApiError> {
@@ -1613,19 +1668,35 @@ impl Core {
     }
 
     /// Asks a bot without WhatsApp. Nothing is sent, and nobody else sees it.
-    pub async fn try_bot(
-        &self,
-        device: &str,
-        id: &str,
-        text: String,
-        conversation: Option<String>,
-        variables: Map<String, Value>,
-    ) -> Result<Tried, ApiError> {
-        let bot = self.whole_bot(device, id)?;
+    pub async fn try_bot(&self, device: &str, id: &str, draft: Option<Wish>, trial: Trial) -> Result<Tried, ApiError> {
+        let Trial { text, conversation, variables, anyway } = trial;
+        let mut bot = self.whole_bot(device, id)?;
+        if let Some(mut wish) = draft {
+            wish.keep_secrets(&mut bot.wish);
+            wish.check()?;
+            bot.wish = wish;
+        }
         let known = conversation.as_ref().and_then(|c| self.bots.tests.lock().remove(c));
         let first = known.is_none();
         let conversation = conversation.filter(|_| !first).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         let (_, mut memory, options) = known.unwrap_or_default();
+        // The rules of the bot count here as they do in a chat.
+        let words = text.trim().to_lowercase();
+        let tried = |steps, silent| Ok(Tried { conversation: conversation.clone(), steps, took_ms: 0, silent });
+        if first && !anyway {
+            let starts = bot.wish.words.is_empty() || hears(&bot.wish.words, bot.wish.how, &text);
+            let silent = [(!starts, Silent::Words), (!bot.wish.open_now(), Silent::Hours)];
+            if let Some((_, why)) = silent.into_iter().find(|(is, _)| *is) {
+                return tried(Vec::new(), Some(why));
+            }
+        }
+        if !first && is_one_of(&words, &bot.wish.stop_words) {
+            let last = bot.wish.goodbye.as_deref().map(|text| Step::Message { content: Box::new(plain_text(text)) });
+            return tried(last.into_iter().chain([Step::End]).collect(), None);
+        }
+        if is_one_of(&words, &bot.wish.person_words) {
+            return tried(vec![Step::Person], None);
+        }
         let s = Stay::new(Some(bot.id.clone()), variables);
         let mut about = self.about_person(device, &bot, &s, None).await;
         for (name, value) in [("name", json!("Test")), ("phone", json!("10000000000")), ("message_type", json!("text"))]
@@ -1653,7 +1724,7 @@ impl Core {
         }
         let start = std::time::Instant::now();
         let said = bot.wish.service.answer(self.bots.http(), &mut memory, &turn).await;
-        let said = said.map_err(|why| ApiError::new(502, "BOT_FAILED", why))?;
+        let said = said.map_err(|why| ApiError::new(502, "BOT_FAILED", service::plainly(why)))?;
         let took_ms = u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX);
         let (steps, options) = bot.wish.steps(said);
         let mut past = turn.before;
@@ -1670,7 +1741,7 @@ impl Core {
                 tests.insert(conversation.clone(), (now(), memory, options));
             }
         }
-        Ok(Tried { conversation, steps, took_ms })
+        Ok(Tried { conversation, steps, took_ms, silent: None })
     }
 
     /// Messages that came just before a stop and were not answered yet.

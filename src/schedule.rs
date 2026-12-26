@@ -9,6 +9,7 @@ use jiff::{Timestamp, ToSpan, ZonedDateTime};
 use rusqlite::{OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, NewMessage, now};
@@ -25,6 +26,19 @@ pub enum Repeat {
     Monthly,
 }
 
+/// Which bot begins, and with what.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Begin {
+    pub id: String,
+    /// What the bot answers, as if the person had written it. A bot that speaks first needs none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Your own values for this conversation.
+    #[serde(default, skip_serializing_if = "Map::is_empty")]
+    pub variables: Map<String, Value>,
+}
+
 /// What to send and when.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -33,7 +47,12 @@ pub struct Plan {
     #[serde(default)]
     pub name: Option<String>,
     pub to: Destination,
-    pub content: Content,
+    /// What to send. Leave it out when a bot begins instead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub content: Option<Content>,
+    /// A bot begins a conversation at that time, in place of a message.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bot: Option<Begin>,
     #[serde(default)]
     pub extras: Extras,
     /// The first time, in Unix seconds.
@@ -194,14 +213,21 @@ impl Core {
     pub async fn add_schedule(&self, device: &str, mut plan: Plan, key: Option<String>) -> Result<Schedule, ApiError> {
         self.line(device)?;
         plan.check()?;
-        plan.content.check()?;
+        match (&plan.content, &plan.bot) {
+            (Some(content), None) => content.check()?,
+            (None, Some(bot)) => self.bot_can_begin(device, &bot.id, bot.text.as_deref())?,
+            (None, None) => return Err(bad("content: say what to send, or name in \"bot\" the bot that begins.")),
+            _ => return Err(bad("bot: a schedule sends \"content\" or lets a bot begin, not both.")),
+        }
         if plan.first_at < now() - 60 {
             return Err(bad("first_at: this moment has passed."));
         }
         let first = plan.start().ok_or_else(|| bad("There is no moment that fits before ends_at."))?;
         // A username can change hands before the last run, so the plan keeps the person who has it now.
         plan.to.0 = self.person_behind(device, &plan.to.0).await?;
-        self.keep_files(&mut plan.content).await?;
+        if let Some(content) = &mut plan.content {
+            self.keep_files(content).await?;
+        }
         let text = serde_json::to_string(&plan).map_err(anyhow::Error::from)?;
         let (id, row) = (uuid::Uuid::new_v4().to_string(), device.to_owned());
         let made = self.store.write(move |c| {
@@ -277,19 +303,28 @@ impl Core {
 
     async fn run_schedule(&self, device: String, due: Schedule) -> anyhow::Result<()> {
         let run = due.runs + 1;
-        let sent = self
-            .send(NewMessage {
+        let (chat, plan) = (due.plan.to.0.clone(), &due.plan);
+        let sent = if let Some(Begin { id, text, variables }) = plan.bot.clone() {
+            // The same name again after a crash, so that no message of the bot goes out twice.
+            let talk = Some(format!("{}-{run}", due.id));
+            self.start_bot(&device, &id, &chat, text, variables, talk).await.map(|_| None)
+        } else if let Some(content) = plan.content.clone() {
+            self.send(NewMessage {
                 device: device.clone(),
-                chat: due.plan.to.0.clone(),
-                content: due.plan.content.clone(),
-                extras: due.plan.extras.clone(),
+                chat,
+                content,
+                extras: plan.extras.clone(),
                 reply_to: None,
                 // A crash right here cannot send the same run twice.
                 idempotency_key: Some(format!("schedule:{}:{run}", due.id)),
                 send_at: None,
                 metadata: Some(serde_json::json!({ "schedule": due.id })),
             })
-            .await;
+            .await
+            .map(|m| Some(m.id))
+        } else {
+            Ok(None)
+        };
         let full = due.plan.most.is_some_and(|most| run >= most);
         // Runs missed while the server was off are not made up for one by one.
         let next = if full { None } else { due.plan.next(now().max(due.next_run_at.unwrap_or(0))) };
@@ -299,7 +334,7 @@ impl Core {
             (None, _) => "completed",
         };
         let (message, error) = match sent {
-            Ok(m) => (Some(m.id), None),
+            Ok(id) => (id, None),
             Err(e) => (None, Some(e.message)),
         };
         self.store

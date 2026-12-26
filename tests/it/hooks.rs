@@ -6,6 +6,7 @@ use axum::routing::post;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use wigwag::content::Content;
+use wigwag::core::now;
 use wigwag::engine::{ChatChange, Inbound, LinkEvent};
 
 use crate::automation::until;
@@ -79,6 +80,40 @@ async fn a_webhook_takes_only_the_chats_and_kinds_it_wants() {
     assert_eq!(ids(&groups), ["GROUP"]);
     assert_eq!(ids(&people), ["PHOTO", "TEXT"]);
     assert_eq!(ids(&texts), ["GROUP", "STATUS", "TEXT"]);
+}
+
+#[tokio::test]
+async fn a_webhook_for_one_answer_takes_it_and_goes_away() {
+    let (usual, url) = receiver().await;
+    let mut api = Api::set(Arc::default(), |s| s.webhook_url = Some(url)).await.link().await;
+    let (answer, url) = receiver().await;
+    let ask = json!({ "device": "shop", "url": url, "events": ["message"], "chats": [FRIEND_JID], "once": true });
+    let id = api.call("webhooks.create", ask).await["id"].clone();
+    // The test does not count as the answer.
+    api.call("webhooks.test", json!({ "id": id })).await;
+    let other = "6281200000077@s.whatsapp.net";
+    let from = |id: &str, chat: &str| Inbound { chat: chat.into(), ..received(id, words("Yes"), None) };
+    for message in [from("OTHER", other), from("ANSWER", FRIEND_JID), from("LATER", FRIEND_JID)] {
+        api.whatsapp.deliver("shop", message).await.unwrap();
+    }
+    let path = format!("/v1/webhooks/{}", id.as_str().unwrap());
+    until("the webhook is gone", async || api.ask("owner", "GET", &path, Value::Null).await.0 == 404).await;
+    let messages = |heard: &Heard| {
+        let heard = heard.lock().clone();
+        let only = heard.iter().filter(|b| b["event"] == "message");
+        only.map(|b| b["payload"]["id"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    until("the usual one hears all", async || messages(&usual).len() == 3).await;
+    assert_eq!(messages(&answer), ["ANSWER"], "one event, and the usual webhook goes on beside it");
+
+    let old = json!({ "url": "https://example.com", "until": 1000 });
+    let (status, why) = api.ask("owner", "POST", "/v1/webhooks", old).await;
+    assert!(status == 400 && why["error"]["message"].as_str().unwrap().starts_with("until"), "{why}");
+    let short = json!({ "url": "https://example.com", "until": now() + 60 });
+    let id = api.call("webhooks.create", short).await["id"].clone();
+    api.core.sweep(now() + 61).await.unwrap();
+    let left = api.call("webhooks.list", json!({})).await;
+    assert!(!left.to_string().contains(id.as_str().unwrap()), "{left}");
 }
 
 #[tokio::test]

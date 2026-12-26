@@ -30,6 +30,7 @@ export const PLACES: Place[] = [
   { to: 'blasts', word: 'Blasts', icon: 'blast' },
   { to: 'schedules', word: 'Schedules', icon: 'clock' },
   { to: 'replies', word: 'Automatic replies', icon: 'reply' },
+  { to: 'bots', word: 'Bots', icon: 'bot' },
   { to: 'calls', word: 'Calls', icon: 'call' },
   { to: 'number', word: 'Number', icon: 'number' },
   { to: 'webhooks', word: 'Webhooks', icon: 'hook', server: true },

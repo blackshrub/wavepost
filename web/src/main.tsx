@@ -4,6 +4,7 @@ import './styles/base.css';
 import './styles/shell.css';
 import './styles/inbox.css';
 import './styles/work.css';
+import './styles/bots.css';
 import { book, signedOut } from './api';
 import { parts } from './route';
 import { Inbox } from './screens/inbox';
@@ -19,6 +20,7 @@ const Outbox = lazy(() => import('./screens/outbox').then((m) => ({ default: m.O
 const Blasts = lazy(() => import('./screens/blasts').then((m) => ({ default: m.Blasts })));
 const Schedules = lazy(() => import('./screens/schedules').then((m) => ({ default: m.Schedules })));
 const Replies = lazy(() => import('./screens/replies').then((m) => ({ default: m.Replies })));
+const Bots = lazy(() => import('./screens/bots').then((m) => ({ default: m.Bots })));
 const Calls = lazy(() => import('./screens/calls').then((m) => ({ default: m.Calls })));
 const CallBar = lazy(() => import('./screens/calls').then((m) => ({ default: m.CallBar })));
 const Webhooks = lazy(() => import('./screens/webhooks').then((m) => ({ default: m.Webhooks })));
@@ -94,6 +96,9 @@ const App = () => {
                 </Match>
                 <Match when={parts()[2] === 'replies'}>
                   <Replies />
+                </Match>
+                <Match when={parts()[2] === 'bots'}>
+                  <Bots />
                 </Match>
                 <Match when={parts()[2] === 'calls'}>
                   <Calls />

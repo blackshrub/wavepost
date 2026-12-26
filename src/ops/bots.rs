@@ -4,10 +4,10 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 use serde_json::{Map, Value};
 
-use super::patch::{Id, Patch};
-use super::types::Destination;
+use super::patch::{Alone, Id, Patch};
+use super::types::{Address, Destination};
 use super::{DONE, Nothing, Op, Scope, Verb, op};
-use crate::bot::Wish;
+use crate::bot::{Trial, Wish};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -15,7 +15,7 @@ struct One {
     id: String,
 }
 
-#[derive(Debug, Deserialize, JsonSchema)]
+#[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct Try {
     id: String,
@@ -27,6 +27,12 @@ struct Try {
     /// Your own values for this conversation.
     #[serde(default)]
     variables: Map<String, Value>,
+    /// Fields of the bot to try with other values, without saving them. The bot that answers people stays as it is.
+    #[serde(default)]
+    changes: Option<Patch<Wish, Alone>>,
+    /// Ask also when the bot would leave this message alone because of its words or its hours.
+    #[serde(default)]
+    anyway: bool,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -48,6 +54,9 @@ struct Talks {
     /// Only the chats of this bot.
     #[serde(default)]
     bot: Option<String>,
+    /// Only this chat. The answer is empty when no bot was there.
+    #[serde(default)]
+    chat: Option<Address>,
     /// `true` gives the chats that wait for a person, `false` those where a bot talks.
     #[serde(default)]
     paused: Option<bool>,
@@ -119,7 +128,11 @@ pub fn ops() -> Vec<Op> {
             "/devices/{device}/bots/{id}/test",
             Manage,
             "Ask a bot something and read its answer here. Nothing goes to WhatsApp.",
-            |cx, i: Try| async move { cx.core.try_bot(&cx.device, &i.id, i.text, i.conversation, i.variables).await },
+            |cx, i: Try| async move {
+                let draft = i.changes.map(|c| c.apply(&cx.core.bot(&cx.device, &i.id)?.wish)).transpose()?;
+                let Try { id, text, conversation, variables, anyway, .. } = i;
+                cx.core.try_bot(&cx.device, &id, draft, Trial { text, conversation, variables, anyway }).await
+            },
         ),
         op(
             "bots.start",
@@ -131,7 +144,7 @@ pub fn ops() -> Vec<Op> {
                 if let Some(by) = &cx.caller.bound {
                     by.allows(&[&i.chat.0], crate::core::now())?;
                 }
-                cx.core.start_bot(&cx.device, &i.id, &i.chat.0, i.text, i.variables).await
+                cx.core.start_bot(&cx.device, &i.id, &i.chat.0, i.text, i.variables, None).await
             },
         )
         .status(202),
@@ -142,7 +155,7 @@ pub fn ops() -> Vec<Op> {
             Read,
             "List the chats that a bot talks in, or is paused in.",
             |cx, i: Talks| async move { {
-                cx.core.bot_talks(&cx.device, i.bot, i.paused, i.limit.unwrap_or(100).clamp(1, 500)).await
+                cx.core.bot_talks(&cx.device, i.bot, i.chat.map(|c| c.0), i.paused, i.limit.unwrap_or(100).clamp(1, 500)).await
             } },
         ),
         op(

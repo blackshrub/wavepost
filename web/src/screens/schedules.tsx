@@ -1,8 +1,8 @@
 // Messages that go out by the clock, once or again and again.
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, For, onMount, Show } from 'solid-js';
 import { ask, miss } from '../api';
 import { id, may } from '../state';
-import type { Repeat, Schedule } from '../types';
+import type { Bot, Repeat, Schedule } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, Empty, Field, Head, Note, Sheet, sure, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
@@ -50,18 +50,21 @@ export const here = Intl.DateTimeFormat().resolvedOptions().timeZone;
 const NewSheet = (p: { onClose: () => void; done: () => void }) => {
   const [repeat, setRepeat] = createSignal<Repeat>('once');
   const [days, setDays] = createSignal<number[]>([]);
+  const [bots, setBots] = createSignal<Bot[]>([]);
+  const [bot, setBot] = createSignal('');
+  onMount(() => ask('GET /devices/{device}/bots', { device: id() }, { quiet: true }).then(setBots, () => {}));
   let form!: HTMLDivElement;
   const value = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value.trim() ?? '';
   const save = async () => {
     const at = Math.floor(new Date(value('at')).getTime() / 1000);
     const to = value('to');
     if (!to) throw miss('to', 'Write who gets it.');
-    if (!value('text')) throw miss('text', 'Write the text.');
+    if (!value('text') && !bot()) throw miss('text', 'Write the text.');
     if (!(at > Date.now() / 1000)) throw miss('at', 'Choose a time that is still to come.');
     await ask('POST /devices/{device}/schedules', {
       device: id(),
       to: to.includes('@') ? to : to.replace(/\D/g, ''),
-      content: { type: 'text', text: value('text') },
+      ...(bot() ? { bot: { id: bot(), text: value('text') || undefined } } : { content: { type: 'text' as const, text: value('text') } }),
       first_at: at,
       repeat: repeat(),
       weekdays: repeat() === 'weekly' && days().length ? days() : undefined,
@@ -87,7 +90,18 @@ const NewSheet = (p: { onClose: () => void; done: () => void }) => {
         <Field label="To" hint="A number with its country code, or the id of a group.">
           <input class="in num" name="to" />
         </Field>
-        <Field label="Text">
+        <Show when={bots().length}>
+          <Field label="What happens">
+            <select class="in" name="bot" onChange={(e) => setBot(e.currentTarget.value)}>
+              <option value="">A text is sent</option>
+              <For each={bots()}>{(b) => <option value={b.id}>{b.name} begins to talk</option>}</For>
+            </select>
+          </Field>
+        </Show>
+        <Field
+          label={bot() ? 'What the bot answers first' : 'Text'}
+          hint={bot() ? 'As if the person had written it. Leave it empty for a bot that greets by itself.' : undefined}
+        >
           <textarea class="in" name="text" rows="5" dir="auto" />
         </Field>
         <div class="two">
@@ -163,7 +177,7 @@ export const Schedules = () => {
               {(s) => (
                 <li class="cells plan">
                   <b class="cut" dir="auto">
-                    {s.name || ('text' in s.content && s.content.text) || kind(s.content.type)}
+                    {s.name || (s.content ? ('text' in s.content && s.content.text) || kind(s.content.type) : 'A bot begins to talk')}
                   </b>
                   <span class={`tag ${STATUS[s.status]?.[1] ?? ''}`}>{STATUS[s.status]?.[0] ?? s.status}</span>
                   <span class="quiet small">

@@ -169,7 +169,8 @@ fn plan(r: &Row) -> rusqlite::Result<Option<Plan>> {
     Ok(Some(Plan {
         name: Some(text("summary")).filter(|s| !s.is_empty()),
         to: Destination(to.0),
-        content: Content::Text { text: text_of, link_preview: true },
+        content: Some(Content::Text { text: text_of, link_preview: true }),
+        bot: None,
         extras: Extras {
             mentions,
             disappearing_seconds: says["duration"].as_u64().map(|d| d as u32).filter(|d| *d > 0),

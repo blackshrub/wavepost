@@ -256,12 +256,35 @@ async fn refused(answer: reqwest::Response) -> String {
     format!("{status}{}{why}", if why.is_empty() { "" } else { ": " })
 }
 
+/// What went wrong, for a person. The code itself looks at the status in front.
+pub fn plainly(why: String) -> String {
+    if why.starts_with(|c: char| c.is_ascii_digit()) {
+        return format!("The program of the bot answered with an error, {why}");
+    }
+    why
+}
+
+fn unreachable(e: &reqwest::Error) -> String {
+    let place = e.url().and_then(|u| Some((u.host_str()?.to_owned(), u.port())));
+    let place = place.map_or("there".into(), |(host, port)| match port {
+        Some(port) => format!("at {host}:{port}"),
+        None => format!("at {host}"),
+    });
+    if e.is_timeout() {
+        return format!("No answer came {place} in time. Look whether the program of the bot is busy or stuck.");
+    }
+    let why = crate::webhook::cause(e);
+    let Some(why) = why.strip_prefix("The receiver could not be reached: ") else { return why };
+    let why = why.split(" (os error").next().unwrap_or(why);
+    format!("Nothing answers {place}. Check that the program of the bot runs and that the address is right. ({why})")
+}
+
 pub async fn ask(request: RequestBuilder) -> Result<String, String> {
-    let answer = request.send().await.map_err(|e| crate::webhook::cause(&e))?;
+    let answer = request.send().await.map_err(|e| unreachable(&e))?;
     if !answer.status().is_success() {
         return Err(refused(answer).await);
     }
-    answer.text().await.map_err(|e| crate::webhook::cause(&e))
+    answer.text().await.map_err(|e| unreachable(&e))
 }
 
 pub async fn ask_json(request: RequestBuilder) -> Result<Value, String> {

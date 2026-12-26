@@ -11,6 +11,7 @@ import { Inside, Line } from '../ui/content';
 import { Icon } from '../ui/icons';
 import { copy, Empty, Face, Mast, Menu, sure, tell, Waiting, wrong } from '../ui/parts';
 import { clock, dayInText, dayOf, isGroup, kind, phone, titleOf } from '../words';
+import { BotHere } from './bothere';
 import { type Extra, ExtraSheet } from './extras';
 import { Person } from './person';
 import { StoryPanel } from './story';
@@ -307,6 +308,11 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                               <Show when={m.send_at && m.state === 'queued'}>
                                 <span>goes out {dayInText(m.send_at!)}</span>
                               </Show>
+                              <Show when={m.from_me && (m.metadata as { bot?: string } | null)?.bot}>
+                                <span class="by-bot" role="img" aria-label="Written by the bot" title="Written by the bot">
+                                  <Icon name="bot" size={14} />
+                                </span>
+                              </Show>
                               <time>{clock(m.send_at && m.state === 'queued' ? m.send_at : m.created_at)}</time>
                               <Show when={m.from_me}>
                                 <button type="button" onClick={() => story(m)} aria-label="What happened to this message">
@@ -411,6 +417,7 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
           </button>
         </Show>
         <Show when={may('send')} fallback={<p class="readonly quiet small">Your key may read, not send.</p>}>
+          <BotHere device={device} chat={p.chat} />
           <form class="write" onSubmit={(e) => (e.preventDefault(), send())}>
             <Show when={reply()}>
               {(m) => (
