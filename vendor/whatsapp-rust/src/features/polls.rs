@@ -457,7 +457,7 @@ impl<'a> Polls<'a> {
                     }
                 }
                 Err(e) => {
-                    log::warn!("Failed to decrypt vote from {voter_jid}: {e}");
+                    log::warn!("Failed to decrypt a vote: {e}");
                 }
             }
         }

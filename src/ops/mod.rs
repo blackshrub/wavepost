@@ -17,6 +17,7 @@ pub mod whatsapp;
 use std::collections::HashMap;
 use std::future::Future;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::future::BoxFuture;
 use schemars::generate::SchemaGenerator;
@@ -25,7 +26,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::core::{ApiError, Core};
+use crate::core::{ApiError, Core, now};
 use crate::limits::Bound;
 
 /// What a key may do. A key holds any set of these.
@@ -74,11 +75,23 @@ pub struct Caller {
     pub devices: Vec<String>,
     /// What a limited key may send.
     pub bound: Option<Arc<Bound>>,
+    /// Hears when the API key is removed, and knows when its time is up. None for the owner's login.
+    pub key: Option<(tokio::sync::watch::Receiver<()>, Option<i64>)>,
 }
 
 impl Caller {
     pub fn owner() -> Self {
-        Self { name: "owner".into(), scopes: Scope::ALL.into(), devices: Vec::new(), bound: None }
+        Self { name: "owner".into(), scopes: Scope::ALL.into(), devices: Vec::new(), bound: None, key: None }
+    }
+
+    /// Comes back when the API key is removed or its time is up. What stays open for it has to close then.
+    pub async fn over(self) {
+        let Some((mut here, until)) = self.key else { return std::future::pending().await };
+        let left = until.map(|at| Duration::from_secs((at - now()).max(0).cast_unsigned()));
+        tokio::select! {
+            _ = here.changed() => {}
+            () = async { tokio::time::sleep(left.unwrap_or_default()).await }, if left.is_some() => {}
+        }
     }
 
     pub fn may(&self, scope: Scope) -> Result<(), ApiError> {

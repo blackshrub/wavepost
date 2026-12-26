@@ -47,6 +47,8 @@ pub struct Place {
     pub prefix: String,
     pub key_id: String,
     pub secret: String,
+    /// The name of the bucket always stands in the path, also when the host begins with the same word.
+    pub in_path: bool,
 }
 
 /// Never with the secret, because this text ends up in logs.
@@ -146,7 +148,8 @@ impl Remote {
                 let at = if at.contains("://") { at.clone() } else { format!("https://{at}") };
                 let at = at.trim_end_matches('/').to_owned();
                 // Some servers want the bucket in the name of the host, and then it is there already.
-                let there = at.split_once("://").is_some_and(|(_, host)| host.starts_with(&format!("{name}.")));
+                let there = !place.in_path
+                    && at.split_once("://").is_some_and(|(_, host)| host.starts_with(&format!("{name}.")));
                 if there { at } else { format!("{at}/{name}") }
             }
         };
@@ -430,6 +433,10 @@ mod tests {
         assert_eq!(open(&near).unwrap().base.as_str(), "http://minio:9000/examplebucket/wa/");
         let inside = Place { endpoint: Some("examplebucket.oss.example.com".into()), ..place.clone() };
         assert_eq!(open(&inside).unwrap().base.as_str(), "https://examplebucket.oss.example.com/");
+        // A server that is named like the bucket.
+        let named =
+            Place { endpoint: Some("https://examplebucket.example.com".into()), in_path: true, ..place.clone() };
+        assert_eq!(open(&named).unwrap().base.as_str(), "https://examplebucket.example.com/examplebucket/");
         assert!(open(&Place { secret: String::new(), ..place }).is_err());
 
         let at = "2013-05-24T00:00:00Z".parse().unwrap();

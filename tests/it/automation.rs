@@ -8,6 +8,7 @@ use axum::routing::post;
 use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
+use tokio_tungstenite::tungstenite::Message;
 use wigwag::core::now;
 use wigwag::engine::Inbound;
 
@@ -374,4 +375,41 @@ async fn nothing_goes_to_an_address_that_was_removed() {
         (got(0), got(1)),
         (vec!["A1".into(), "A2".into(), "A3".into()], ["A1", "A2", "A4"].map(String::from).to_vec())
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_stream_ends_with_the_key_that_opened_it() {
+    let mut api = Api::linked().await;
+    let mut key = async |ends: Option<i64>| {
+        let new = json!({ "name": "Screen", "permissions": ["read"], "expires_at": ends });
+        let made = api.call("keys.create", new).await;
+        (made["id"].as_str().unwrap().to_owned(), made["secret"].as_str().unwrap().to_owned())
+    };
+    let (id, secret) = key(None).await;
+    let (_, short) = key(Some(now() + 2)).await;
+    let path = "/v1/events?events=message";
+    let mut socket = crate::calls::socket(&api, path, Some(&secret)).await;
+    let mut timed = crate::calls::socket(&api, path, Some(&short)).await;
+    let mut other = crate::calls::socket(&api, path, Some("owner")).await;
+    let lines = api.http.get(format!("{}{path}", api.base)).bearer_auth(&secret).send().await.unwrap();
+
+    let says = |m: Option<Message>, id: &str| matches!(m, Some(Message::Text(text)) if text.contains(id));
+    api.whatsapp.deliver("shop", received("BEFORE", words("x"), None)).await.unwrap();
+    for open in [&mut socket, &mut timed, &mut other] {
+        assert!(says(crate::calls::next(open).await, "BEFORE"));
+    }
+    assert_eq!(api.ask("owner", "DELETE", &format!("/v1/keys/{id}"), Value::Null).await.0, 200);
+    api.whatsapp.deliver("shop", received("AFTER", words("x"), None)).await.unwrap();
+
+    let ended = |m: Option<Message>| matches!(m, Some(Message::Close(Some(why))) if u16::from(why.code) == 1008);
+    assert!(ended(crate::calls::next(&mut socket).await), "a removed key goes on listening");
+    let all = tokio::time::timeout(Duration::from_secs(5), lines.text()).await.expect("the stream ends").unwrap();
+    assert!(all.contains("BEFORE") && !all.contains("AFTER"), "{all}");
+    // The others are not disturbed, and the one with an end date closes by itself.
+    assert!(says(crate::calls::next(&mut other).await, "AFTER"));
+    let mut last = crate::calls::next(&mut timed).await;
+    if says(last.clone(), "AFTER") {
+        last = crate::calls::next(&mut timed).await;
+    }
+    assert!(ended(last), "a key that ran out goes on listening");
 }

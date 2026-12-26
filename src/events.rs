@@ -4,7 +4,7 @@
 use std::collections::VecDeque;
 use std::sync::Arc;
 
-use futures_util::Stream;
+use futures_util::{Stream, StreamExt};
 use rusqlite::params;
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -131,6 +131,7 @@ impl Core {
         let newest =
             || self.store.read_now(|c| c.query_row("SELECT coalesce(max(seq), 0) FROM events", [], |r| r.get(0)));
         let last = after.unwrap_or_else(|| newest().unwrap_or(0));
+        let over = caller.clone().over();
         let reader = Reader {
             core: self.clone(),
             caller,
@@ -141,5 +142,6 @@ impl Core {
             behind: after.is_some(),
         };
         futures_util::stream::unfold(reader, |mut reader| async { reader.next().await.map(|event| (event, reader)) })
+            .take_until(over)
     }
 }

@@ -121,6 +121,25 @@ async fn a_call_plays_a_file_records_it_and_hangs_up() {
 }
 
 #[tokio::test]
+async fn a_removed_key_no_longer_hears_the_call() {
+    let mut api = Api::linked().await;
+    let key = api.call("keys.create", json!({ "name": "Desk", "permissions": ["read", "send"] })).await;
+    let call = api.call("calls.start", json!({ "to": FRIEND, "sound": "client" })).await;
+    let id = call["id"].as_str().unwrap().to_owned();
+    let mut sound = socket(&api, &format!("/v1/devices/shop/calls/{id}/audio"), key["secret"].as_str()).await;
+    assert_eq!(next(&mut sound).await, Some(Message::text("ready")));
+
+    api.call("keys.revoke", json!({ "id": key["id"] })).await;
+    let mut last = next(&mut sound).await;
+    while matches!(last, Some(Message::Binary(_))) {
+        last = next(&mut sound).await;
+    }
+    assert!(matches!(last, Some(Message::Close(Some(why))) if u16::from(why.code) == 1008));
+    // Nobody else carries its sound, so the call does not stay open in silence.
+    until(&mut api, &id, "ended").await;
+}
+
+#[tokio::test]
 async fn a_client_carries_sound_and_pictures() {
     let mut api = Api::linked().await;
     let call = api.call("calls.start", json!({ "to": FRIEND, "sound": "client", "video": true })).await;

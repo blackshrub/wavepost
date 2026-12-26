@@ -164,7 +164,7 @@ impl SenderKeyDeviceMap {
                     }
                 }
                 Err(e) => {
-                    log::warn!("Skipping malformed device JID '{}': {}", jid_str, e);
+                    log::warn!("Skipping a malformed device JID: {e}");
                 }
             }
         }

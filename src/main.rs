@@ -39,10 +39,11 @@ const HELP: &str = "Wigwag, a self-hosted WhatsApp gateway
   wigwag move [folder]   Bring numbers here from another gateway. `wigwag move --help` says more
   wigwag backup [file]   Everything in one file with a password. `wigwag backup --help` says more
   wigwag restore <file>  Put a backup into an empty data folder, without a new QR code
+  wigwag health          Asks the Wigwag that runs here whether it answers, for Docker and other watchers
   wigwag export [file]   Messages, chats and contacts as JSON Lines, for other programs
 
 Settings come from the environment or from settings.env in the data folder:
-  WIGWAG_LISTEN          Address and port (127.0.0.1:3000)
+  WIGWAG_LISTEN          Address and port (127.0.0.1:3000). With PORT alone: 0.0.0.0 and that port
   WIGWAG_DATA            Data folder (data)
   WIGWAG_WEBHOOK         Where events go, more than one with commas between them
 
@@ -50,7 +51,7 @@ All settings and the documentation: https://github.com/blackshrub/wigwag";
 
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
-        None | Some("--demo" | "backup" | "check" | "doctor" | "export" | "move" | "restore") => {}
+        None | Some("--demo" | "backup" | "check" | "doctor" | "export" | "health" | "move" | "restore") => {}
         Some("--help" | "-h" | "help") => {
             println!("{HELP}");
             return Ok(());
@@ -64,7 +65,10 @@ fn main() -> Result<()> {
             std::process::exit(2);
         }
     }
-    wigwag::settings::load(&wigwag::cli::data());
+    wigwag::settings::load(&wigwag::cli::data())?;
+    if std::env::args().nth(1).as_deref() == Some("health") {
+        return wigwag::doctor::answers(&wigwag::settings::listen()?);
+    }
     wigwag::health::more_open_files();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let threads = env(&["WIGWAG_THREADS"]).map_or(Ok(cores.min(THREADS)), |v| v.parse())?;
@@ -80,7 +84,7 @@ async fn run() -> Result<()> {
     let usual = if moving || looking || filing { "off" } else { "wigwag=info,warn" };
     tracing_subscriber::fmt().with_env_filter(env(&["WIGWAG_LOG"]).unwrap_or_else(|| usual.into())).init();
     wigwag::guard::watch();
-    let listen = env(&["WIGWAG_LISTEN"]).unwrap_or_else(|| "127.0.0.1:3000".into());
+    let listen = wigwag::settings::listen()?;
     if looking {
         let offline = std::env::args().any(|a| a == "--offline");
         let well = wigwag::doctor::run(&wigwag::cli::data(), &listen, offline).await;
@@ -101,9 +105,7 @@ async fn run() -> Result<()> {
     }
     let demo = std::env::args().any(|a| a == "--demo");
     let data = wigwag::cli::data();
-    std::fs::create_dir_all(&data).with_context(|| format!("create {}", data.display()))?;
-    #[cfg(unix)]
-    std::fs::set_permissions(&data, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    wigwag::doctor::take_folder(&data)?;
 
     let days = |name: &'static str| {
         env(&[name]).map(|v| v.parse::<i64>()).transpose().with_context(|| format!("{name} is a number of days"))

@@ -40,6 +40,46 @@ fn broken(what: impl Into<String>, todo: impl Into<String>) -> Finding {
 
 const GB: u64 = 1024 * 1024 * 1024;
 
+/// Makes the data folder, for its owner alone. Fails with the words that help, because a folder of another user is what
+/// a volume of Docker or a hosting panel often is.
+pub fn take_folder(data: &Path) -> anyhow::Result<()> {
+    let own = || -> std::io::Result<()> {
+        std::fs::create_dir_all(data)?;
+        #[cfg(unix)]
+        std::fs::set_permissions(data, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+        let trial = data.join(format!("start-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::write(&trial, b"x").and_then(|()| std::fs::remove_file(&trial))
+    };
+    own().map_err(|e| {
+        let shown = data.display();
+        #[cfg(unix)]
+        let who = format!("user {}", rustix::process::geteuid().as_raw());
+        #[cfg(not(unix))]
+        let who = "the user that runs Wigwag";
+        anyhow::anyhow!(
+            "Wigwag cannot use the data folder {shown}: {e}. Give it to {who}, for example with \
+             `chown -R <user> {shown}`, or set WIGWAG_DATA to another folder."
+        )
+    })
+}
+
+/// Asks the Wigwag that listens here whether it answers. Small and quick, because Docker does it twice a minute.
+pub fn answers(listen: &str) -> anyhow::Result<()> {
+    use std::io::{Read, Write};
+    use std::net::ToSocketAddrs;
+    let at = listen.replace("0.0.0.0", "127.0.0.1").replace("[::]", "[::1]");
+    let place = at.to_socket_addrs()?.next().ok_or_else(|| anyhow::anyhow!("{at} is no address"))?;
+    let wait = Duration::from_secs(4);
+    let mut line = std::net::TcpStream::connect_timeout(&place, wait)?;
+    line.set_read_timeout(Some(wait))?;
+    line.write_all(format!("GET /health HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n").as_bytes())?;
+    let mut said = String::new();
+    line.read_to_string(&mut said)?;
+    let first = said.lines().next().unwrap_or("nothing");
+    anyhow::ensure!(first.contains(" 200"), "Wigwag at {at} answered with {first}");
+    Ok(())
+}
+
 fn folder(data: &Path) -> Vec<Finding> {
     let shown = data.display();
     let mut found = Vec::new();

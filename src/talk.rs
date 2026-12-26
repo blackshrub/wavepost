@@ -23,6 +23,7 @@ use tokio::time::timeout;
 use crate::convert;
 use crate::core::{ApiError, Core, now};
 use crate::engine::{FRAME, Picture, Talk, TalkNews, Wires};
+use crate::ops::Caller;
 use crate::ops::types::Media;
 
 const RATE: usize = 16_000;
@@ -187,6 +188,11 @@ fn header(size: u32) -> [u8; 44] {
 
 fn no_live(what: &str) -> ApiError {
     ApiError::new(409, "CALL_NOT_ACTIVE", format!("This call is not connected, so {what}."))
+}
+
+/// What an open socket says when the API key behind it is removed or its time is up.
+pub(crate) fn key_over() -> Message {
+    Message::Close(Some(CloseFrame { code: 1008, reason: "This API key no longer works.".into() }))
 }
 
 impl Live {
@@ -404,7 +410,14 @@ impl Live {
     }
 
     /// Carries one socket until the client or the call is gone. `trusted` when an API key already opened it.
-    pub async fn attach(self: Arc<Self>, kind: Kind, mut socket: WebSocket, trusted: bool, waiting_ms: Option<usize>) {
+    pub async fn attach(
+        self: Arc<Self>,
+        kind: Kind,
+        mut socket: WebSocket,
+        trusted: bool,
+        waiting_ms: Option<usize>,
+        caller: Option<Caller>,
+    ) {
         let close = |code, why: &'static str| Message::Close(Some(CloseFrame { code, reason: why.into() }));
         if !trusted {
             let first = timeout(TOKEN, socket.recv()).await;
@@ -430,6 +443,12 @@ impl Live {
         let mine = to_client.downgrade();
         drop(to_client);
         let mut beat = tokio::time::interval(Duration::from_secs(20));
+        let mut over = std::pin::pin!(async {
+            match caller {
+                Some(caller) => caller.over().await,
+                None => std::future::pending().await,
+            }
+        });
         let mut open = socket.send(Message::text("ready")).await.is_ok();
         while open {
             tokio::select! {
@@ -441,6 +460,10 @@ impl Live {
                     }
                 },
                 _ = beat.tick() => open = socket.send(Message::Ping(Bytes::new())).await.is_ok(),
+                () = &mut over => {
+                    let _ = socket.send(key_over()).await;
+                    open = false;
+                }
                 message = socket.recv() => match message {
                     Some(Ok(Message::Binary(data))) => {
                         let fits = if kind == Kind::Sound { self.say(&data) } else { self.show(&data) };

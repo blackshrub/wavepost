@@ -126,6 +126,9 @@ git clone https://github.com/blackshrub/wigwag && cd wigwag
 Open the link from the log. It works once, within an hour; after that you
 sign in with the API key.
 
+Ready for a real number? [Install Wigwag](docs/install.md) has the compose file, hosting panels, nginx, Caddy, Traefik, updates and a service
+for Linux without Docker.
+
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.webp">
@@ -442,11 +445,12 @@ does not even see those tools.
 
 ## Settings
 
-Everything has a default that is safe. Set these in the environment or in `settings.env` in the data folder.
+Everything has a default that is safe. Set these in the environment or in `settings.env` in the data folder. A secret can stay in a file of
+its own: put `_FILE` behind any name and give the path, the way Docker and Kubernetes hand out secrets.
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `WIGWAG_LISTEN` | `127.0.0.1:3000` | Address and port |
+| `WIGWAG_LISTEN` | `127.0.0.1:3000` | Address and port. Without it, a `PORT` from a hosting panel is used on every address |
 | `WIGWAG_BASE_PATH` | none | A path in front of every address, such as `/whatsapp`, for a server behind a proxy that shares its name |
 | `WIGWAG_DATA` | `data` | The folder everything is kept in |
 | `WIGWAG_WEBHOOK` | none | Where events go, more than one with commas between them |
@@ -482,6 +486,7 @@ MinIO, Cloudflare R2, Backblaze B2 or SeaweedFS:
 | `WIGWAG_S3_ENDPOINT` | The address of the server, such as `https://minio:9000`. Leave it out for Amazon |
 | `WIGWAG_S3_REGION` | `us-east-1` when left out |
 | `WIGWAG_S3_PREFIX` | A folder inside the bucket |
+| `WIGWAG_S3_PATH_STYLE` | With `yes`, the bucket always stands in the path. For a server whose name begins like the bucket |
 
 A file is on your disk first and in the bucket a moment later. The copy on the disk leaves a day after its last use and comes back when it
 is needed. If the bucket does not answer, messages go on and the files wait. Files you have already go there at the first start, and what

@@ -34,7 +34,9 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=mwader/static-ffmpeg:8.0 /ffmpeg /usr/local/bin/
 COPY --from=build /wigwag /usr/local/bin/wigwag
 USER wigwag
-ENV WIGWAG_DATA=/data WIGWAG_LISTEN=0.0.0.0:3000
+# A hosting panel may give another PORT.
+ENV WIGWAG_DATA=/data PORT=3000
 VOLUME /data
 EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["wigwag", "health"]
 ENTRYPOINT ["wigwag"]

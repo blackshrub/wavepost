@@ -1,0 +1,14 @@
+# Wigwag for real use: `docker compose up -d`, then `docker compose logs wigwag` shows the link to the dashboard.
+services:
+  wigwag:
+    image: ghcr.io/blackshrub/wigwag:latest
+    restart: unless-stopped
+    ports:
+      # Only this server can reach it. A proxy with a certificate goes in front, see docs/install.md.
+      - 127.0.0.1:3000:3000
+    volumes:
+      - wigwag:/data
+    # Time to finish what is being sent.
+    stop_grace_period: 30s
+volumes:
+  wigwag:

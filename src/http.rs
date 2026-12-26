@@ -180,7 +180,7 @@ fn call_socket(
     let trusted = caller.is_some();
     // Without a key nobody learns which devices and calls exist.
     let live = core.talk(device, call).map_err(|e| if trusted { e } else { locked() })?;
-    Ok(socket.max_message_size(LARGEST_FRAME).on_upgrade(move |s| live.attach(kind, s, trusted, buffer_ms)))
+    Ok(socket.max_message_size(LARGEST_FRAME).on_upgrade(move |s| live.attach(kind, s, trusted, buffer_ms, caller)))
 }
 
 async fn call_sound(
@@ -217,7 +217,9 @@ async fn gowa_sound(
     socket: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
     let live = crate::gowa::calls::socket(&core, &caller, &q.device_id, &q.call_id)?;
-    Ok(socket.max_message_size(LARGEST_FRAME).on_upgrade(move |s| live.attach(Kind::Sound, s, false, None)))
+    Ok(socket
+        .max_message_size(LARGEST_FRAME)
+        .on_upgrade(move |s| live.attach(Kind::Sound, s, false, None, Some(caller))))
 }
 
 async fn gowa_pictures(
@@ -227,7 +229,9 @@ async fn gowa_pictures(
     socket: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
     let live = crate::gowa::calls::socket(&core, &caller, &q.device_id, &q.call_id)?;
-    Ok(socket.max_message_size(LARGEST_FRAME).on_upgrade(move |s| live.attach(Kind::Pictures, s, false, None)))
+    Ok(socket
+        .max_message_size(LARGEST_FRAME)
+        .on_upgrade(move |s| live.attach(Kind::Pictures, s, false, None, Some(caller))))
 }
 
 #[derive(Deserialize)]
@@ -275,9 +279,13 @@ async fn events(
         let mut beat = tokio::time::interval(Duration::from_secs(25));
         loop {
             let message = tokio::select! {
-                Some(event) = stream.next() => match serde_json::to_string(&event) {
-                    Ok(text) => Message::text(text),
-                    Err(_) => continue,
+                event = stream.next() => match event.map(|e| serde_json::to_string(&e)) {
+                    Some(Ok(text)) => Message::text(text),
+                    Some(Err(_)) => continue,
+                    None => {
+                        let _ = to.send(crate::talk::key_over()).await;
+                        return;
+                    }
                 },
                 _ = beat.tick() => Message::Ping(Vec::new().into()),
                 // Read only to notice that the client is gone.

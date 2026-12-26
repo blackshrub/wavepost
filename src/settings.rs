@@ -43,6 +43,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_S3_BUCKET",
     "WIGWAG_S3_ENDPOINT",
     "WIGWAG_S3_KEY_ID",
+    "WIGWAG_S3_PATH_STYLE",
     "WIGWAG_S3_PREFIX",
     "WIGWAG_S3_REGION",
     "WIGWAG_S3_SECRET",
@@ -56,16 +57,37 @@ const KNOWN: &[&str] = &[
 pub fn unknown() -> Vec<String> {
     let mut names: Vec<String> = std::env::vars_os().filter_map(|(name, _)| name.into_string().ok()).collect();
     names.extend(KEPT.get().into_iter().flat_map(|kept| kept.keys().cloned()));
-    names.retain(|n| n.starts_with("WIGWAG_") && !KNOWN.contains(&n.as_str()));
+    let known = |n: &str| KNOWN.contains(&n) || n.strip_suffix("_FILE").is_some_and(|n| KNOWN.contains(&n));
+    names.retain(|n| n.starts_with("WIGWAG_") && !known(n));
     names.sort();
     names.dedup();
     names
 }
 
-/// Reads the file once, before anything asks for a setting.
-pub fn load(data: &Path) {
+/// Reads the file once, before anything asks for a setting. A secret can stand in a file of its own, the way Docker
+/// and Kubernetes give them: `WIGWAG_POSTGRES_FILE` names the file with what belongs in `WIGWAG_POSTGRES`.
+pub fn load(data: &Path) -> Result<()> {
     let kept = read(data).inspect_err(|e| eprintln!("{e:#}. Its settings are not used."));
-    let _ = KEPT.set(kept.unwrap_or_default());
+    let mut kept = kept.unwrap_or_default();
+    for name in KNOWN {
+        let Ok(file) = std::env::var(format!("{name}_FILE")) else { continue };
+        let value = std::fs::read_to_string(&file).with_context(|| format!("{name}_FILE names {file}"))?;
+        kept.insert((*name).to_owned(), value.trim_end_matches(['\r', '\n']).to_owned());
+    }
+    let _ = KEPT.set(kept);
+    Ok(())
+}
+
+/// Where it listens. Hosting panels tell a program its port in `PORT`, and expect it to hear the whole network there.
+pub fn listen() -> Result<String> {
+    if let Some(at) = env(&["WIGWAG_LISTEN"]) {
+        return Ok(at);
+    }
+    let Some(port) = std::env::var("PORT").ok().filter(|p| !p.trim().is_empty()) else {
+        return Ok("127.0.0.1:3000".into());
+    };
+    let port: u16 = port.trim().parse().with_context(|| format!("PORT is a number, not \"{port}\""))?;
+    Ok(format!("0.0.0.0:{port}"))
 }
 
 /// The first of these names that has a value. The environment wins over the file.
@@ -116,6 +138,8 @@ pub fn bucket() -> Option<crate::bucket::Place> {
         endpoint: one("WIGWAG_S3_ENDPOINT", "S3_ENDPOINT").map(|e| e.trim().to_owned()),
         region: one("WIGWAG_S3_REGION", "S3_REGION").map(|r| r.trim().to_owned()),
         prefix: one("WIGWAG_S3_PREFIX", "S3_PREFIX").unwrap_or_default(),
+        in_path: env(&["WIGWAG_S3_PATH_STYLE"])
+            .is_some_and(|v| matches!(v.trim().to_lowercase().as_str(), "yes" | "true" | "1" | "on")),
         key_id: one("WIGWAG_S3_KEY_ID", "S3_ACCESS_KEY_ID").unwrap_or_default(),
         secret: one("WIGWAG_S3_SECRET", "S3_SECRET_ACCESS_KEY").unwrap_or_default(),
     })

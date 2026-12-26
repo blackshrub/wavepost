@@ -12,6 +12,7 @@ use rusqlite::{OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use tokio::sync::watch;
 
 use crate::core::{ApiError, Core, now};
 use crate::limits::{self, Bound, Limits};
@@ -27,6 +28,8 @@ struct Known {
     expires_at: Option<i64>,
     /// When it was used last, in seconds. 0 for never.
     used: AtomicI64,
+    /// Lives as long as the key does, see `Caller::over`.
+    _here: Option<watch::Sender<()>>,
 }
 
 /// Holds hashes only. Looking up a hash does not leak the secret through timing.
@@ -87,7 +90,8 @@ impl Access {
     pub async fn open(store: &Store, owner: &[String]) -> anyhow::Result<Self> {
         let mut access = Self::default();
         for secret in owner {
-            let known = Known { id: None, caller: Caller::owner(), expires_at: None, used: AtomicI64::new(0) };
+            let used = AtomicI64::new(0);
+            let known = Known { id: None, caller: Caller::owner(), expires_at: None, used, _here: None };
             access.known.write().insert(hash(secret), known);
         }
         for (hash, key) in Self::rows(store).await? {
@@ -114,14 +118,16 @@ impl Access {
 
     fn learn(&self, hash: Hash, key: &Key) {
         let bound = |limits| Arc::new(Bound { key: key.id.clone(), name: key.name.clone(), limits });
+        let (here, seen) = watch::channel(());
         let caller = Caller {
             name: key.name.clone(),
             scopes: key.permissions.clone(),
             devices: key.devices.clone(),
             bound: key.limits.clone().map(bound),
+            key: Some((seen, key.expires_at)),
         };
         let used = AtomicI64::new(key.last_used_at.unwrap_or(0));
-        let known = Known { id: Some(key.id.clone()), caller, expires_at: key.expires_at, used };
+        let known = Known { id: Some(key.id.clone()), caller, expires_at: key.expires_at, used, _here: Some(here) };
         self.known.write().insert(hash, known);
     }
 

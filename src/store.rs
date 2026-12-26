@@ -350,12 +350,32 @@ pub fn alone(folder: &Path) -> Result<std::fs::File> {
     Ok(file)
 }
 
+/// What changes in tables that older folders have already, one step after the other. A new table belongs in SCHEMA.
+/// Never change a step that was released: folders remember how many they have behind them.
+const STEPS: &[&str] = &[];
+
+/// Brings an older folder up to date, in the transaction that is open. A folder of a newer Wigwag is left alone.
+fn upgrade(conn: &Connection, steps: &[&str], fresh: bool) -> Result<()> {
+    let done: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
+    anyhow::ensure!(
+        done <= steps.len() as i64,
+        "A newer Wigwag worked with this data folder. Start that version or a later one, or restore a backup of before."
+    );
+    // The tables of a new folder are made as they are today.
+    let left = if fresh { &[] } else { &steps[done as usize..] };
+    left.iter().try_for_each(|step| conn.execute_batch(step))?;
+    Ok(conn.pragma_update(None, "user_version", steps.len() as i64)?)
+}
+
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = connect(path).with_context(|| format!("open {}", path.display()))?;
+        let fresh = !conn.table_exists(None, "messages")?;
         // One transaction, because each statement alone would wait for the disk: 35 waits instead of one.
+        conn.execute_batch("BEGIN IMMEDIATE")?;
+        upgrade(&conn, STEPS, fresh)?;
         conn.execute_batch(&format!(
-            "BEGIN IMMEDIATE; {SCHEMA} {} {} {} {} {} {} {} {} {} {} COMMIT;",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} COMMIT;",
             crate::story::SCHEMA,
             crate::limits::SCHEMA,
             crate::session::SCHEMA,
@@ -481,6 +501,26 @@ mod tests {
             alone(dir.path()).is_ok()
         });
         assert!(free);
+    }
+
+    #[test]
+    fn an_older_folder_gets_each_step_once_and_a_newer_one_is_refused() {
+        let old = Connection::open_in_memory().unwrap();
+        old.execute_batch("CREATE TABLE messages (id TEXT); INSERT INTO messages VALUES ('A')").unwrap();
+        let steps =
+            ["ALTER TABLE messages ADD COLUMN mood TEXT DEFAULT 'calm'", "UPDATE messages SET mood = mood || '!'"];
+        upgrade(&old, &steps[..1], false).unwrap();
+        for _ in 0..2 {
+            upgrade(&old, &steps, false).unwrap();
+        }
+        let mood: String = old.query_row("SELECT mood FROM messages", [], |r| r.get(0)).unwrap();
+        assert_eq!(mood, "calm!");
+        let refused = upgrade(&old, &steps[..1], false).unwrap_err().to_string();
+        assert!(refused.starts_with("A newer Wigwag worked with this data folder."), "{refused}");
+        // A new folder has the tables of today, so it only learns the number.
+        let new = Connection::open_in_memory().unwrap();
+        upgrade(&new, &steps, true).unwrap();
+        upgrade(&new, &steps, false).unwrap();
     }
 
     #[tokio::test]

@@ -95,6 +95,7 @@ async fn start() -> (Arc<Server>, Place) {
         prefix: "wa".into(),
         key_id: "me".into(),
         secret: SECRET.into(),
+        ..Place::default()
     };
     let app = Router::new().fallback(serve).with_state(server.clone());
     tokio::spawn(async { axum::serve(socket, app).await });
