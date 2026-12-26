@@ -4,7 +4,9 @@ WhatsApp in [n8n](https://n8n.io), through [Wigwag](https://github.com/blackshru
 gateways that finishes a send after a crash, and the lightest of them.
 
 - **Wigwag** does everything the gateway can: messages, pictures and files, polls, groups, contacts, blasts, schedules, calls and the rest of
-  its 258 operations. It also works as a tool for an AI agent.
+  its 278 operations. It also works as a tool for an AI agent.
+- **Send and Wait for the Answer**, a step of the same node, asks a person something and holds the workflow until they write back or pick one
+  of your choices.
 - **Wigwag Trigger** starts a workflow when a message, a reaction, a call or another event comes in. It registers itself at the gateway and
   removes itself when you turn the workflow off. A request without the right signature is refused.
 
@@ -34,6 +36,9 @@ The two must reach each other. If n8n runs in Docker, `localhost` is n8n itself,
 - **To** takes a phone number with country code, or the address of a group.
 - **File** takes the name of a binary field such as `data`, an address, or the ID of a file the gateway has.
 - When n8n tries a node again, the message goes out once: the node sends the same key and the gateway recognises it.
+- **Send and Wait for the Answer** gives `answered`, `text`, `picked` and the whole `message`. When nobody answers in time, the workflow goes on
+  with the item it had, so an **If** node on `answered` tells the two apart. It asks one person at a time: put **Loop Over Items** before it for
+  a list. Wigwag brings the answer to n8n, so `WEBHOOK_URL` counts here too, and the key needs `manage`.
 - What the fields cannot hold goes into **Extra Fields (JSON)**, for example a list from an expression.
 
 ## Build it

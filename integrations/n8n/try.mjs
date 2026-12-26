@@ -1,7 +1,8 @@
 // Tries the packed nodes in a real n8n, next to a gateway with practice phones. Needs Docker and `npm pack` before it.
-//   node try.mjs [image of the gateway]
+//   node try.mjs [image of the gateway, or the program itself]
 import { execFileSync } from 'node:child_process';
-import { readdirSync, readFileSync } from 'node:fs';
+import { createHmac } from 'node:crypto';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const image = process.argv[2] ?? 'ghcr.io/blackshrub/wigwag';
@@ -33,7 +34,9 @@ const chain = (...nodes) => Object.fromEntries(nodes.slice(0, -1).map((n, i) => 
 
 try {
   docker('network', 'create', name);
-  docker('run', '-d', '--name', `${name}-gateway`, '--network', name, '--network-alias', 'gateway', image, '--demo');
+  const settings = ['-e', 'WIGWAG_DATA=/data', '-e', 'WIGWAG_LISTEN=0.0.0.0:3000', '--tmpfs', '/data', '--entrypoint', '/wigwag'];
+  const program = existsSync(image) ? ['-v', `${realpathSync(image)}:/wigwag:ro`, ...settings, 'debian:trixie-slim'] : [image];
+  docker('run', '-d', '--name', `${name}-gateway`, '--network', name, '--network-alias', 'gateway', ...program, '--demo');
   const env = ['N8N_DIAGNOSTICS_ENABLED=false', 'N8N_VERSION_NOTIFICATIONS_ENABLED=false', 'N8N_SECURE_COOKIE=false', 'WEBHOOK_URL=http://n8n:5678/'];
   docker('run', '-d', '--name', `${name}-n8n`, '--network', name, '--network-alias', 'n8n', '-p', '127.0.0.1::5678', ...env.flatMap((e) => ['-e', e]), '--entrypoint', 'sleep', 'n8nio/n8n', 'infinity');
   const pack = readdirSync('.').find((f) => f.endsWith('.tgz'));
@@ -71,6 +74,47 @@ try {
   const hook = await until('the trigger registers itself', async () => gateway('GET', '/webhooks')[0], 15);
   assert.deepEqual([hook.device, hook.events, hook.skip_own], ['shop', ['message'], true]);
 
+  // A question holds its workflow until the person answers, picks a choice, or the time is over.
+  const asks = async (called, to, parameters) => {
+    const id = await start(called, [
+      node('Start', 'n8n-nodes-base.webhook', { path: called }, { typeVersion: 2, webhookId: crypto.randomUUID() }),
+      wigwag('Ask', 'messages_ask', { to, text: 'Which day suits you?', ...parameters }),
+      node('After', 'n8n-nodes-base.noOp', {}),
+    ]);
+    await until(`the workflow ${called} starts`, async () => (await fetch(`${at}/webhook/${called}`)).ok);
+    const ended = async (seconds) => {
+      const run = await until(`the workflow ${called} goes on`, async () => (await runs(id)).find((r) => !['new', 'running', 'waiting'].includes(r.status)), seconds);
+      const { data } = await n8n('GET', `/rest/executions/${run.id}`);
+      return { status: run.status, data };
+    };
+    const waits = () => until(`the workflow ${called} waits`, async () => (await runs(id)).find((r) => r.status === 'waiting'), 15);
+    return { ended, waits };
+  };
+  const quiet = '6281200000100';
+  const [open, late, poll] = await Promise.all([
+    asks('open', '6281200000001', {}),
+    asks('late', quiet, { wait_minutes: 1 }),
+    asks('poll', quiet, { choices: ['Friday', 'Saturday, late'] }),
+  ]);
+  const heardBack = await open.ended(30);
+  assert.equal(heardBack.status, 'success', heardBack.data.slice(0, 2000));
+  assert.match(heardBack.data, /"answered":/);
+  await poll.waits();
+  const ear = gateway('GET', '/webhooks').find((h) => h.events.includes('message.poll_vote'));
+  assert.deepEqual([ear.device, ear.once, ear.skip_own], ['shop', true, true]);
+  const vote = JSON.stringify({ event: 'message.poll_vote', device_id: 'shop', payload: { from: `${quiet}@s.whatsapp.net`, options: ['Saturday, late'], body: '' } });
+  const asked = await n8n('GET', `/rest/executions/${(await poll.waits()).id}`);
+  const askNode = asked.workflowData.nodes.find((n) => n.name === 'Ask').id;
+  const secret = createHmac('sha256', key).update(`answer for ${askNode}`).digest('hex');
+  const answerWith = (signature) =>
+    fetch(ear.url.replace('http://n8n:5678', at), { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Hub-Signature-256': `sha256=${signature}` }, body: vote });
+  assert.equal((await answerWith('0'.repeat(64))).status, 401);
+  await poll.waits();
+  assert.equal((await answerWith(createHmac('sha256', secret).update(vote).digest('hex'))).status, 200);
+  const chosen = await poll.ended(15);
+  assert.equal(chosen.status, 'success');
+  assert.match(chosen.data, /"picked":/);
+
   const later = new Date(Date.now() + 86_400_000).toISOString();
   const picture = readFileSync('../../site/public/og.png', 'base64');
   const sends = await start('Sends', [
@@ -95,6 +139,8 @@ try {
     const { data } = await n8n('GET', `/rest/executions/${failed.id}`);
     throw new Error(`the workflow stopped: ${JSON.stringify(JSON.parse(data).filter((x) => typeof x === 'string' && x.length > 12)).slice(0, 1500)}`);
   }
+  // The three questions of above are in the list too.
+  answer.all = answer.all.filter((m) => m.text !== 'Which day suits you?');
   const by = Object.fromEntries(answer.all.map((m) => [m.text ?? m.kind, m]));
   assert.deepEqual(answer.all.map((m) => m.text).sort(), ['A picture', 'Any kind', 'Hello from n8n', 'Later', 'Which day?']);
   assert.deepEqual(by['Hello from n8n'].metadata, { order: 7 });
@@ -103,7 +149,13 @@ try {
 
   const run = await until('the trigger hears an answer', async () => (await runs(heard)).find((r) => r.status === 'success'));
   assert.ok(run);
-  console.log('ok: the key works, 5 messages and a file went out, an answer started a workflow');
+  const over = await late.ended(130);
+  assert.equal(over.status, 'success');
+  assert.doesNotMatch(over.data, /"answered":/);
+  // The poll was answered from here and not by the gateway, which still waits for that one.
+  const ears = () => gateway('GET', '/webhooks').filter((h) => h.once && h.id !== ear.id);
+  assert.deepEqual(ears(), [], 'a question that is over still listens');
+  console.log('ok: the key works, 5 messages and a file went out, an answer started a workflow, and a question waited for its answer');
 } catch (error) {
   try { console.log(docker('exec', `${name}-n8n`, 'tail', '-n', '15', '/tmp/n8n.log')); } catch {}
   throw error;

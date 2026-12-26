@@ -40,6 +40,9 @@ export const PLACES: Place[] = [
 const link = (p: Place) => (p.server ? href(p.to) : href('n', id(), p.to));
 const here = (p: Place) => (p.server ? parts()[0] === p.to : (!parts().length || parts()[0] === 'n') && (parts()[2] ?? 'inbox') === p.to);
 
+/** On a phone these stand behind "More". */
+const REST = PLACES.slice(3);
+
 const To = (p: { place: Place }) => (
   <a href={link(p.place)} aria-current={here(p.place) ? 'page' : undefined}>
     <Icon name={p.place.icon} />
@@ -125,7 +128,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
           <For each={PLACES.filter((x) => x.server && (x.to === 'api' || may('admin')))}>{(x) => <To place={x} />}</For>
           <Menu
             label="More screens"
-            class="rest"
+            class={REST.some(here) ? 'rest here' : 'rest'}
             up
             button={() => (
               <>
@@ -134,7 +137,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
               </>
             )}
           >
-            <For each={PLACES.slice(3).filter((x) => !x.server || x.to === 'api' || may('admin'))}>{(x) => <To place={x} />}</For>
+            <For each={REST.filter((x) => !x.server || x.to === 'api' || may('admin'))}>{(x) => <To place={x} />}</For>
           </Menu>
         </nav>
         <Menu

@@ -52,6 +52,7 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
       reply: r?.reply && !('text' in r.reply) ? r.reply : { type: 'text' as const, text: value('text') },
       first_only: first(),
       cooldown_seconds: Number(value('cool')) * 60 || undefined,
+      most_answers_per_hour: value('most') === '' ? null : Number(value('most')),
       hours: hours()
         ? { days: days(), from: value('from'), until: value('until'), timezone: here, outside: value('side') === 'outside' }
         : null,
@@ -153,6 +154,12 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
         </Show>
         <Field label="Rest for each chat, in minutes" hint="How long it stays quiet after it answered somebody.">
           <input class="in num" name="cool" type="number" min="0" value={r?.cooldown_seconds ? r.cooldown_seconds / 60 : ''} />
+        </Field>
+        <Field
+          label="Most answers to one chat in an hour"
+          hint="So two automatic replies do not answer each other for ever. 0 means no limit."
+        >
+          <input class="in num" name="most" type="number" min="0" max="3600" value={r?.most_answers_per_hour ?? 20} />
         </Field>
         <Field label="Name" hint="Only you see it.">
           <input class="in" name="name" value={r?.name ?? ''} />

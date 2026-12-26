@@ -1,5 +1,6 @@
 // Turns the operations of the gateway into the fields a person sees in n8n.
 import type { INodeProperties, INodePropertyOptions } from 'n8n-workflow';
+import { ASK, ASK_FIELDS } from './ask';
 import areas from './operations.json';
 
 export type Field = { name: string; type: string; about: string; required?: boolean };
@@ -62,6 +63,18 @@ const properties = (): INodeProperties[] => {
   ];
   // The same field of several operations is one field, so the description stays small.
   const shared = new Map<string, INodeProperties>();
+  const DEVICE: INodeProperties = {
+    displayName: 'Device',
+    name: 'device',
+    type: 'resourceLocator',
+    default: { mode: 'list', value: '' },
+    required: true,
+    description: 'The WhatsApp number to use',
+    modes: [
+      { displayName: 'From List', name: 'list', type: 'list', typeOptions: { searchListMethod: 'devices' } },
+      { displayName: 'By ID', name: 'id', type: 'string', placeholder: 'shop' },
+    ],
+  };
   const add = (area: string, operation: string, what: INodeProperties) => {
     const key = `${area} ${JSON.stringify(what)}`;
     const there = shared.get(key);
@@ -73,24 +86,16 @@ const properties = (): INodeProperties[] => {
       const name = title(o.id.slice(area.length + 1));
       return { name: name === 'List' ? 'Get Many' : name, value: o.id, description: plain(o.about), action: first(o.about) };
     });
+    if (area === 'messages') {
+      const about = 'Send a message and hold the workflow until the person answers';
+      options.unshift({ name: 'Send and Wait for the Answer', value: ASK, description: about, action: 'Send a message and wait for the answer' });
+      for (const f of [DEVICE, ...ASK_FIELDS]) add(area, ASK, f);
+    }
     const usual = area === 'messages' ? 'messages_send_text' : operations[0].id;
     const show = { show: { resource: [area] } };
     all.push({ displayName: 'Operation', name: 'operation', type: 'options', noDataExpression: true, displayOptions: show, options, default: usual });
     for (const o of operations) {
-      if (o.path.includes('{device}')) {
-        add(area, o.id, {
-          displayName: 'Device',
-          name: 'device',
-          type: 'resourceLocator',
-          default: { mode: 'list', value: '' },
-          required: true,
-          description: 'The WhatsApp number to use',
-          modes: [
-            { displayName: 'From List', name: 'list', type: 'list', typeOptions: { searchListMethod: 'devices' } },
-            { displayName: 'By ID', name: 'id', type: 'string', placeholder: 'shop' },
-          ],
-        });
-      }
+      if (o.path.includes('{device}')) add(area, o.id, DEVICE);
       for (const f of o.in) add(area, o.id, { ...property({ ...f, required: true }), name: `in_${f.name}` });
       const fields = [...o.query, ...o.fields];
       if (o.id === 'messages_send') fields.push({ name: 'body', type: 'object', about: 'The message, such as {"type": "text", "to": "6281200000001", "text": "Hello"}', required: true });

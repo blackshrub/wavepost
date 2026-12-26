@@ -1,11 +1,19 @@
 // A chat with a bot that never leaves this page.
-import { createSignal, For, type JSX, Match, onMount, Show, Switch } from 'solid-js';
+import { createSignal, For, type JSX, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { ask, type In, Refusal } from '../api';
 import { id } from '../state';
 import type { Content } from '../types';
 import { Text } from '../ui/content';
 import { Icon } from '../ui/icons';
 import { kind } from '../words';
+
+/** The chats with each bot, and how the last test went, stay while somebody looks at something else. A reload keeps the second. */
+const talks = new Map<string, { lines: Said[]; talk?: string; handed: boolean }>();
+const mark = (bot: string) => `wigwag.tried.${bot}`;
+export const tried = (bot: string) => {
+  const went = sessionStorage.getItem(mark(bot));
+  return went === null ? undefined : went === 'well';
+};
 
 type Said = { mine: boolean; text?: string; content?: Content; note?: JSX.Element; bad?: boolean };
 
@@ -69,12 +77,20 @@ export const TryIt = (p: {
   may: boolean;
   went: (well: boolean) => void;
 }) => {
-  const [lines, setLines] = createSignal<Said[]>([]);
-  const [talk, setTalk] = createSignal<string>();
+  const before = talks.get(p.bot);
+  const [lines, setLines] = createSignal<Said[]>(before?.lines ?? []);
+  const [talk, setTalk] = createSignal<string | undefined>(before?.talk);
   const [busy, setBusy] = createSignal(false);
   const [took, setTook] = createSignal('');
   // The bot handed over, so a person would answer now.
-  const [handed, setHanded] = createSignal(false);
+  const [handed, setHanded] = createSignal(before?.handed ?? false);
+  onCleanup(() => talks.set(p.bot, { lines: lines(), talk: talk(), handed: handed() }));
+  const went = (well: boolean) => {
+    sessionStorage.setItem(mark(p.bot), well ? 'well' : 'badly');
+    p.went(well);
+  };
+  let list!: HTMLElement;
+  onMount(() => before && list.scrollTo(0, list.scrollHeight));
   let field!: HTMLTextAreaElement;
   let turn = 0;
   onMount(() => matchMedia('(pointer: fine)').matches && field.focus({ preventScroll: true }));
@@ -118,7 +134,7 @@ export const TryIt = (p: {
         );
         return add({ mine: false, note: ask });
       }
-      p.went(true);
+      went(true);
       const seconds = (answer.took_ms / 1000).toFixed(answer.took_ms < 9950 ? 1 : 0);
       for (const step of answer.steps) {
         if (step.type === 'message') add({ mine: false, content: step.content });
@@ -128,10 +144,10 @@ export const TryIt = (p: {
         } else if (step.type === 'end') add({ mine: false, note: 'The conversation ends here.' });
       }
       if (!answer.steps.length) add({ mine: false, note: `It answered nothing, after ${seconds} s.` });
-      else if (answer.took_ms) setTook(`Answered in ${seconds} s`);
+      else if (answer.took_ms) setTook(Number(seconds) ? `Answered in ${seconds} s` : 'Answered in less than 0.1 s');
     } catch (e) {
       if (mine !== turn) return;
-      p.went(false);
+      went(false);
       add({ mine: false, bad: true, note: e instanceof Refusal ? e.message : String((e as Error).message) });
       if (!field.value) field.value = text;
     } finally {
@@ -157,7 +173,7 @@ export const TryIt = (p: {
           </button>
         </Show>
       </header>
-      <div class="talk">
+      <div class="talk" ref={(e) => (list = e)}>
         <ol class="said" aria-live="polite">
           <Show when={!lines().length}>
             <li class="first quiet">Write what a customer would write. The bot answers here as it would on their phone.</li>

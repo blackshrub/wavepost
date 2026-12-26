@@ -484,8 +484,13 @@ a.doc:hover .cut {
   background: var(--go);
   color: var(--go-text);
 }
-.write .icon.go:hover {
+.write .icon.go:hover:not(:disabled) {
   background: var(--go-hover);
+}
+.write .icon.go:disabled {
+  background: var(--sunk);
+  color: var(--quiet);
+  cursor: default;
 }
 .over {
   grid-column: 1 / -1;

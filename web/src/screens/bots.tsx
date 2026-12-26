@@ -12,7 +12,7 @@ import { Listing, reading } from '../ui/reading';
 import { when as at, inText, isGroup, many, phone, titleOf } from '../words';
 import { Days, here } from './schedules';
 import { type Asks, Badge, SERVICES, service } from './services';
-import { TryIt } from './tryit';
+import { TryIt, tried } from './tryit';
 
 type Draft = Omit<In<'POST /devices/{device}/bots'>, 'device'>;
 type Fields = Record<string, unknown>;
@@ -23,13 +23,29 @@ const begun = new Map<string, { name: string; s: Fields }>();
 const NOT_OURS = ['id', 'answers', 'last_at', 'last_error', 'last_error_at', 'created_at', 'has_key', 'listen_has_key'];
 const draftOf = (b: Bot) => Object.fromEntries(Object.entries(b).filter(([name]) => !NOT_OURS.includes(name))) as Draft;
 
-const some = (list: string[], and = 'and') => (list.length > 2 ? `${list.slice(0, 2).join(', ')} ${and} more` : list.join(` ${and} `));
+const some = (list: string[], and = 'and') =>
+  list.length > 2 ? `${list.slice(0, 2).join(', ')} ${and} ${list.length - 2} more` : list.join(` ${and} `);
 const PLACES = { direct: 'chats with one person', groups: 'groups', everywhere: 'every chat' } as const;
 const whoText = (b: Draft) => {
   const what = b.words?.length ? `Messages with ${some(b.words, 'or')}` : 'Every message';
   const when = b.hours ? `, ${b.hours.outside ? 'outside' : 'from'} ${b.hours.from} to ${b.hours.until}` : '';
   return `${what} in ${PLACES[b.chats ?? 'direct']}${when}`;
 };
+/** The older bot that gets every message this one waits for, so this one never answers. */
+const before = (b: Bot, all: Bot[]) =>
+  !b.paused && !b.words?.length
+    ? all
+        .slice(0, all.indexOf(b))
+        .find(
+          (o) =>
+            !o.paused &&
+            !o.words?.length &&
+            !o.hours &&
+            !o.only?.length &&
+            !o.except?.length &&
+            [b.chats ?? 'direct', 'everywhere'].includes(o.chats ?? 'direct'),
+        )
+    : undefined;
 const styleText = (b: Draft) => {
   const choices = { numbers: 'a numbered list', buttons: 'buttons', list: 'a list', poll: 'a poll' }[b.choices ?? 'numbers'];
   const rest = [b.typing !== false && 'shows typing', b.split && 'one message for each paragraph', `choices as ${choices}`];
@@ -39,12 +55,12 @@ const styleText = (b: Draft) => {
     .replace(/^./, (c) => c.toUpperCase());
 };
 const QUIET: [number, string][] = [
-  [0, 'It goes on at once'],
-  [30, 'Quiet for 30 minutes'],
-  [60, 'Quiet for an hour'],
-  [240, 'Quiet for 4 hours'],
-  [1440, 'Quiet for a day'],
-  [-1, 'Quiet until you give the chat back'],
+  [0, 'Goes on at once'],
+  [30, 'Stays quiet for 30 minutes'],
+  [60, 'Stays quiet for an hour'],
+  [240, 'Stays quiet for 4 hours'],
+  [1440, 'Stays quiet for a day'],
+  [-1, 'Stays quiet until you give the chat back'],
 ];
 const ENDS: [number, string][] = [
   [30, 'After 30 quiet minutes'],
@@ -145,6 +161,14 @@ const All = () => {
                     {b.name || service(b.service?.type ?? '')?.name}
                   </a>
                   <p class="quiet small">{whoText(b)}</p>
+                  <Show when={before(b, bots.all)}>
+                    {(o) => (
+                      <p class="small ask-text">
+                        <Icon name="warn" size={16} />
+                        <span>Gets no messages, “{o().name}” takes them first</span>
+                      </p>
+                    )}
+                  </Show>
                   <Show
                     when={b.last_error}
                     fallback={
@@ -169,12 +193,16 @@ const All = () => {
                     aria-checked={!b.paused}
                     checked={!b.paused}
                     aria-label={`${b.name} is on`}
-                    onChange={(e) =>
-                      ask('PATCH /devices/{device}/bots/{id}', { device: id(), id: b.id, paused: !e.currentTarget.checked }).then(
-                        bots.read,
-                        wrong,
-                      )
-                    }
+                    onChange={async (e) => {
+                      const lever = e.currentTarget;
+                      const on = lever.checked;
+                      if (on && !(await sureOfIt(tried(b.id), !!b.answers))) {
+                        lever.checked = false;
+                        go(href('n', id(), 'bots', b.id));
+                        return;
+                      }
+                      ask('PATCH /devices/{device}/bots/{id}', { device: id(), id: b.id, paused: !on }).then(bots.read, wrong);
+                    }}
                   />
                 </Show>
               </li>
@@ -182,7 +210,9 @@ const All = () => {
           </For>
         </ul>
         <Show when={bots.all.filter((b) => !b.paused).length > 1}>
-          <p class="quiet small">One bot answers a message: first one whose words are in it, then the oldest that takes every message.</p>
+          <p class="quiet small">
+            Each message goes to one bot. A bot that waits for certain words comes first, then the oldest bot that takes every message.
+          </p>
         </Show>
       </Listing>
       <Show when={chats.all.length}>
@@ -194,7 +224,7 @@ const All = () => {
           <ul class="rows">
             <For each={chats.all}>
               {(t) => (
-                <li class="cells bot">
+                <li class="cells bot kept">
                   <Face id={t.chat} name={t.name} group={isGroup(t.chat)} />
                   <div>
                     <a class="whole" href={href('n', id(), 'inbox', t.chat)} dir="auto">
@@ -222,6 +252,18 @@ const All = () => {
     </div>
   );
 };
+
+/** Before a bot nobody has tried, or one whose last test failed, answers customers. */
+const sureOfIt = async (went: boolean | undefined, answered: boolean) =>
+  went ||
+  (went === undefined && answered) ||
+  sure(
+    went === false ? 'The last test failed' : 'Nobody has tried it yet',
+    'From now on it answers the people who write to this number.',
+    'Switch on anyway',
+    false,
+    'Try it first',
+  );
 
 const WHY: Record<string, string> = {
   person: 'One of you wrote here',
@@ -558,15 +600,12 @@ const One = (p: { id: string }) => {
     take(b);
     return b;
   };
-  const [test, setTest] = createSignal<boolean>();
+  const [test, setTest] = createSignal(tried(me));
   const turn = async (onNow: boolean) => {
-    if (onNow && !test() && (test() === false || !bot()?.answers)) {
-      const title = test() === false ? 'The last test failed' : 'Nobody has tried it yet';
-      const text = 'From now on it answers the people who write to this number.';
-      if (!(await sure(title, text, 'Switch on anyway', false, 'Try it first'))) return void setView('try');
-    }
+    if (onNow && !(await sureOfIt(test(), !!bot()?.answers))) return void setView('try');
+    const unsaved = dirty();
     await save({ paused: !onNow });
-    tell(onNow ? 'It answers from the next message on.' : 'It is off. Nobody gets an answer from it.');
+    tell(onNow ? `${unsaved ? 'Saved. ' : ''}It answers from the next message on.` : 'It is off. Nobody gets an answer from it.');
   };
   const drop = async () => {
     if (!(await sure(`Delete “${bot()?.name}”?`, 'It stops answering at once. The messages stay.', 'Delete'))) return;
@@ -743,7 +782,7 @@ const One = (p: { id: string }) => {
               }
             >
               <Pick
-                label="The bot there is"
+                label="What the bot does then"
                 name="quiet_minutes_after_person"
                 now={d.quiet_minutes_after_person ?? 60}
                 all={withOwn(QUIET, d.quiet_minutes_after_person ?? 60, 'minute')}
@@ -866,7 +905,10 @@ const One = (p: { id: string }) => {
               </Show>
             </Fold>
 
-            <Fold title="When the bot cannot answer" now={d.on_failure ? `Sends “${d.on_failure}”` : 'Sends nothing, and tells you here'}>
+            <Fold
+              title="When the bot fails or answers too often"
+              now={d.on_failure ? `Sends “${d.on_failure}”` : 'Sends nothing, and tells you here'}
+            >
               <Line
                 label="Text for the person"
                 name="on_failure"
@@ -884,7 +926,10 @@ const One = (p: { id: string }) => {
               />
             </Fold>
 
-            <Fold title="Files people send" now={d.gateway_url ? 'The bot gets a link to each file' : 'The bot gets no link to them'}>
+            <Fold
+              title="Links to files people send"
+              now={d.gateway_url ? 'The bot gets a link to each file' : 'The bot gets no link to them'}
+            >
               <Line
                 label="Address of this gateway, as the bot reaches it"
                 name="gateway_url"

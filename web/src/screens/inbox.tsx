@@ -158,7 +158,7 @@ export const Inbox = () => {
                         fallback={
                           <>
                             <Show when={c.last_state}>{(state) => <Mast state={state()} />}</Show>
-                            {c.last_from_me ? 'You: ' : ''}
+                            {c.last_by_bot ? 'Bot: ' : c.last_from_me ? 'You: ' : ''}
                             <Line text={c.last_text || kind(c.last_kind) || 'No messages yet'} />
                           </>
                         }
@@ -171,6 +171,9 @@ export const Inbox = () => {
                       </Show>
                     </span>
                     <span class="marks">
+                      <Show when={c.waits_for_person}>
+                        <span class="tag ask">Wants a person</span>
+                      </Show>
                       <Show when={c.pinned}>
                         <Icon name="pin" size={16} />
                       </Show>

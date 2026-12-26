@@ -621,7 +621,10 @@ impl Core {
     pub async fn list_webhooks(&self, device: Option<&str>) -> Result<Vec<Webhook>, ApiError> {
         let mut found: Vec<Webhook> = {
             let all = self.webhooks.all.read();
-            all.iter().filter(|w| device.is_none() || w.device.as_deref() == device).cloned().map(shown).collect()
+            // One whose time is over hears nothing any more, and the next cleaning takes it away.
+            let there = |w: &&Webhook| w.wish.until.is_none_or(|end| end > now());
+            let wanted = |w: &&Webhook| device.is_none() || w.device.as_deref() == device;
+            all.iter().filter(there).filter(wanted).cloned().map(shown).collect()
         };
         let with_last = self.store.read(move |c| {
             for one in &mut found {

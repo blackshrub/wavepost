@@ -152,6 +152,32 @@ async fn a_rule_can_answer_one_kind_of_message() {
 }
 
 #[tokio::test]
+async fn two_automatic_replies_do_not_answer_each_other_for_ever() {
+    let mut api = Api::linked().await;
+    let away = json!({ "type": "text", "text": "We are closed. We answer tomorrow." });
+    let rule = json!({ "name": "Closed", "cooldown_seconds": 0, "most_answers_per_hour": 3, "reply": away });
+    let rule = api.call("rules.create", rule).await;
+    for n in 1..=5 {
+        let theirs = words("Thank you for your message. We will be with you soon.");
+        api.whatsapp.deliver("shop", received(&format!("L{n}"), theirs, None)).await.unwrap();
+        until("the answer", async || sent_to(&api).len() == n.min(3)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    assert_eq!(sent_to(&api).len(), 3);
+    // Somebody else still gets an answer, and without a limit everybody does.
+    let other = Inbound {
+        chat: "6281200000009@s.whatsapp.net".into(),
+        sender: "6281200000009@s.whatsapp.net".into(),
+        ..received("L6", words("Hi"), None)
+    };
+    api.whatsapp.deliver("shop", other).await.unwrap();
+    until("the answer to somebody else", async || sent_to(&api).len() == 4).await;
+    api.call("rules.update", json!({ "id": rule["id"], "most_answers_per_hour": 0 })).await;
+    api.whatsapp.deliver("shop", received("L7", words("Thank you"), None)).await.unwrap();
+    until("the answer without a limit", async || sent_to(&api).len() == 5).await;
+}
+
+#[tokio::test]
 async fn typing_shows_before_a_message_and_as_long_as_you_ask() {
     let mut api = Api::linked().await;
     let start = Instant::now();

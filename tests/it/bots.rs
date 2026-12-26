@@ -621,12 +621,15 @@ async fn a_bot_is_quiet_while_a_person_handles_the_chat() {
     // By words: the person asks for somebody, and your side switches it off and on again.
     say(&api, "M7", " Agent ").await;
     until("a person", async || told(&mut api, "bot.paused").await.len() == 3).await;
+    let waits = async |api: &mut Api| api.call("chats.list", json!({})).await["chats"][0]["waits_for_person"].clone();
+    assert_eq!(waits(&mut api).await, true, "whoever is on duty sees in the list who asked for them");
     api.whatsapp.deliver("shop", by_hand("P2", "#on")).await.unwrap();
     until("the bot", async || told(&mut api, "bot.resumed").await.len() == 2).await;
     api.whatsapp.deliver("shop", by_hand("P3", "#off")).await.unwrap();
     until("silence", async || api.call("bots.conversation", json!({ "chat": FRIEND })).await["paused_by"] == "word")
         .await;
     assert_eq!(api.call("bots.conversation", json!({ "chat": FRIEND })).await["paused_until"], Value::Null);
+    assert_eq!(waits(&mut api).await, false, "your side is there already");
 
     // A chat where no bot ever talked can be paused as well.
     let other = "6281200000077";

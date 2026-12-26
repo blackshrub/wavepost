@@ -18,11 +18,17 @@ export const BotHere = (p: { device: string; chat: string }) => {
   const refresh = soon(read, 100);
   onCleanup(listen((e) => e.device === p.device && e.event.startsWith('bot.') && e.data.chat_id === p.chat && refresh()));
   onCleanup(onReturn(refresh));
-  const turn = (what: 'pause' | 'resume') =>
-    ask(`POST /devices/{device}/bot-conversations/{chat}/${what}` as 'POST /devices/{device}/bot-conversations/{chat}/pause', {
+  // The other button comes up under the same finger, so a double tap must not take the first one back.
+  let turned = 0;
+  const turn = async (what: 'pause' | 'resume') => {
+    if (performance.now() - turned < 700) return;
+    await ask(`POST /devices/{device}/bot-conversations/{chat}/${what}` as 'POST /devices/{device}/bot-conversations/{chat}/pause', {
       device: p.device,
       chat: p.chat,
-    }).then(read);
+    });
+    await read();
+    turned = performance.now();
+  };
   const asked = () => talk()?.paused && ['word', 'bot'].includes(talk()?.paused_by ?? '');
   return (
     <Show when={talk()}>
@@ -42,7 +48,7 @@ export const BotHere = (p: { device: string; chat: string }) => {
           >
             <span>
               {asked() ? <b>A person is asked for. </b> : null}
-              The bot is quiet {t().paused_until ? `until ${inText(t().paused_until!)}` : 'here until you give the chat back'}.
+              {t().paused_until ? `The bot goes on ${inText(t().paused_until!)}.` : 'The bot is quiet here until you give the chat back.'}
             </span>
             <Act run={() => turn('resume')}>Give back to the bot</Act>
           </Show>

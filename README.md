@@ -47,7 +47,7 @@ Every value, and how to measure it yourself, is in [the comparison](docs/compari
 
 **Try it now.** [wigwag.tesarg.com](https://wigwag.tesarg.com) gives you a gateway of your own for an hour, with the whole API and [the dashboard](https://wigwag.tesarg.com/dashboard/). No account, no phone.
 
-**Plug it into what you run.** [n8n](#n8n) for workflows, [Chatwoot](#chatwoot) for a team that answers together, [PostgreSQL](#a-copy-in-postgresql) for reports, an S3 bucket for files, and [AI agents](#ai-agents) over MCP.
+**Plug it into what you run.** [Thirteen kinds of bot](#bots), [n8n](#n8n) for workflows, [Chatwoot](#chatwoot) for a team that answers together, [PostgreSQL](#a-copy-in-postgresql) for reports, an S3 bucket for files, and [AI agents](#ai-agents) over MCP.
 
 <p align="center">
 <picture>
@@ -88,6 +88,8 @@ are the ones that hurt most. The links are to people who ran into them.
 | Links to YouTube, Shopee or X arrive without title and picture. [1](https://github.com/evolution-foundation/evolution-api/issues/2812) [2](https://github.com/devlikeapro/waha/issues/302) | Wigwag reads the page under a name these sites answer, sends the sharp picture, and reads a page once for a whole blast. |
 | Messages from the API stay in a chat where messages should disappear. [1](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/142) [2](https://github.com/asternic/wuzapi/issues/459) | What Wigwag sends follows the timer of the chat, also when somebody changes it on the phone. |
 | The customer reads "Waiting for this message" and never gets the text. [1](https://github.com/evolution-foundation/evolution-api/issues/1548) [2](https://github.com/devlikeapro/waha/issues/1116) | A phone asks again for what it could not open. Wigwag keeps each sent message two weeks for that, also after a restart. |
+| The bot goes on talking after a person took over. [1](https://github.com/evolution-foundation/evolution-api/issues/873) [2](https://github.com/evolution-foundation/evolution-api/issues/2109) | As soon as somebody on your side writes, the bot leaves them the chat, and an answer it was still working on is not sent. |
+| The bot loses the first message, so the customer has to write twice. [1](https://github.com/evolution-foundation/evolution-api/issues/129) [2](https://github.com/evolution-foundation/evolution-api/issues/729) | The first message starts the conversation and gets its answer, also when the gateway restarts in between. |
 | Changing gateway means asking every customer to scan again. | `wigwag move` brings the keys, chats, contacts, webhooks and logins here. |
 
 ## Try it without a phone
@@ -247,13 +249,14 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-265 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 262 of them are tools for AI agents too.
+278 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 275 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
 | **Messages** (50) | Text, files, albums, voice notes, stickers, polls, quizzes, events, buttons, lists, carousels, live location, products. Edit, react, forward, star, pin, take back, count votes, search. Send to a phone number or to an `@username`. A location with your own picture. Typing shown before a message, for as long as you ask. Approve or refuse what a key wants to send |
 | **Blasts and schedules** (14) | A CSV with `{{name}}` in the text, a preview before sending, a result for each person, a list of people who opted out. Repeats by day, week or month in your time zone. Sending hours for a number: first messages wait for the morning, answers go out at any time |
-| **Rules and templates** (10) | Automatic replies by words, by kind of message (a voice note gets its own answer), hours and person, with a pause so two robots do not chat for ever |
+| **Bots** (12) | [Thirteen services](#bots) answer the people who write, and step aside when a person does. Try one without WhatsApp, start one by the clock, take a chat over |
+| **Rules and templates** (10) | Automatic replies by words, by kind of message (a voice note gets its own answer), hours and person. They stop when another robot answers them |
 | **Groups, communities, channels** (57) | Create, invite, approve, roles, settings. Channels with statistics and live updates |
 | **Calls** (15) | Play a file, record both sides, or connect a voice program over a WebSocket |
 | **Contacts, chats, labels** (43) | Notes and your own fields on people, which come with every event. Who is blocked, who is online. One person under all their ids. Everything about one person in one answer or erased, older messages from the phone, disappearing messages, unread, archive |
@@ -319,6 +322,7 @@ Each webhook takes what it needs:
 | `skip_own` | Leaves out what the number writes itself |
 | `embed_files_mb` | Puts the file of a message into the event as base64, up to this size, so the receiver needs no second request |
 | `headers` | Extra headers, for a receiver that wants a login |
+| `once`, `until` | Takes one event and goes away, or ends at a time. For a program that asks something and waits for the answer |
 
 `message.sent` tells you about every message a program or a Chatwoot agent sent, and `message` about the ones written on the phone. `source` says
 which: `api`, `chatwoot` or `phone`. The first message of a chat has `new_chat: true`.
@@ -356,6 +360,41 @@ network unless its own setting `SAFE_FETCH_ALLOW_PRIVATE_NETWORK` is `true`.
 - Every message webhook has `chatwoot.conversation_id`, so your bot knows which conversation it is in.
 
 The `CHATWOOT_` settings of GOWA work here too, so an `.env` that you already have can stay as it is.
+
+## Bots
+
+Bring the bot you have. Wigwag talks to it in its own form, and it answers the people who write to your number.
+
+| Your bot | How it connects |
+| --- | --- |
+| [Typebot](https://typebot.io), [Dify](https://dify.ai), [Flowise](https://flowiseai.com), [Langflow](https://www.langflow.org), [n8n](https://n8n.io) | The address of the flow and its key |
+| OpenAI and every service that speaks like it, such as Ollama, vLLM, Groq or OpenRouter | A model, your instructions, and tools that call your own system |
+| Dialogflow, Voiceflow, Botpress, Rasa, Copilot Studio and Bot Framework over Direct Line, agents that speak A2A | The key or address that the service gives you |
+| Your own program | One address. It gets the message as JSON and answers with text, files, choices or any other message |
+
+<p align="center">
+  <img src="docs/images/bots.webp" width="100%" alt="The settings of a bakery's bot, and next to them a chat where somebody tries it: the bot offers three cakes as buttons and names the price">
+</p>
+
+**Try it before a customer does.** The dashboard has a chat with your bot. It follows the words, hours and choices you set, also the ones you
+have not saved yet, and nothing goes out over WhatsApp.
+
+**A person writes, and the bot stops.** An answer from the phone, the dashboard, Chatwoot or your program keeps the bot quiet in that chat for an
+hour, or for as long as you choose. An answer the bot was still working on is not sent. The customer can ask for a person with a word, and
+the bot can hand over by itself.
+
+**Nobody is left waiting.** The first message gets an answer too, a flow that waits goes on by itself, and a message that came just before a
+restart is answered after it. Voice messages become text, pictures reach the bot, and several short messages get one answer. When the
+service fails, you see why, and the customer gets the words you wrote for that.
+
+```sh
+curl -X POST localhost:3000/v1/devices/shop/bots -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"name": "Bakery", "service": {"type": "typebot", "url": "https://typebot.example.com", "typebot": "bakery"},
+       "person_words": ["person"], "quiet_minutes_after_person": 60}'
+```
+
+`bots.start` begins a conversation from your side, and a schedule can do it every Monday at nine. Webhooks get `bot.started`, `bot.paused`,
+`bot.resumed`, `bot.ended` and `bot.failed`.
 
 ## AI agents
 
@@ -449,7 +488,7 @@ you delete here is deleted there. `wigwag doctor` tries the bucket and says what
 ### n8n
 
 [`integrations/n8n`](integrations/n8n) has two nodes for n8n: one does everything the API can, the other starts a workflow when something
-happens on WhatsApp. In n8n, open **Settings**, then **Community nodes**, and install
+happens on WhatsApp. **Send and Wait for the Answer** holds a workflow until the person writes back or picks one of your choices. In n8n, open **Settings**, then **Community nodes**, and install
 [`n8n-nodes-wigwag`](https://www.npmjs.com/package/n8n-nodes-wigwag).
 
 ### A copy in PostgreSQL
@@ -495,7 +534,7 @@ The complete list with its order is in [docs/roadmap.md](docs/roadmap.md), and t
 
 ## Help build it
 
-Most gateways are hard to work on because every change needs a phone. Here the tests bring their own WhatsApp, so more than 130 tests cover
+Most gateways are hard to work on because every change needs a phone. Here the tests bring their own WhatsApp, so more than 160 tests cover
 links, messages, calls and crashes on a laptop with no number at all. [CONTRIBUTING.md](CONTRIBUTING.md) has a list of good places to
 start.
 

@@ -135,8 +135,13 @@ main:focus {
   width: 32px;
   height: 32px;
 }
-.menu [aria-current] {
+.menu [aria-current],
+.shell nav .menu a[aria-current] {
   background: var(--chosen);
+  color: var(--text);
+}
+.shell nav .menu a[aria-current] svg {
+  color: var(--link);
 }
 .page {
   grid-template-columns: minmax(0, 1fr);
@@ -273,6 +278,9 @@ main:focus {
 nav .rest {
   display: none;
 }
+nav .rest.here > svg {
+  color: var(--sun);
+}
 @media (max-width: 760px) {
   .shell nav > h3,
   .shell nav > a:nth-of-type(n + 4) {
@@ -288,6 +296,9 @@ nav .rest {
     color: var(--night-quiet);
     font-size: 0.75rem;
     font-weight: 600;
+  }
+  .shell nav .rest.here {
+    color: var(--night-text);
   }
   .shell nav .menu a {
     flex-direction: row;

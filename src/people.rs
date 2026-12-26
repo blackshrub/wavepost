@@ -73,6 +73,10 @@ pub struct Chat {
     pub last_text: Option<String>,
     pub last_kind: Option<String>,
     pub last_from_me: Option<bool>,
+    /// A bot wrote the newest message.
+    pub last_by_bot: bool,
+    /// Somebody asked for a person, or the bot did, and nobody of your side has written since.
+    pub waits_for_person: bool,
     /// How far your own newest message is, as in the `state` of a message.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_state: Option<&'static str>,
@@ -131,6 +135,8 @@ fn chat(r: &Row) -> rusqlite::Result<Chat> {
         last_text: r.get(9)?,
         last_from_me: r.get(10)?,
         last_state: r.get::<_, Option<i64>>(11)?.map(crate::outbox::state_name),
+        last_by_bot: r.get(12)?,
+        waits_for_person: r.get(13)?,
     })
 }
 
@@ -139,7 +145,9 @@ const CONTACT: &str =
 const PEOPLE: &str = "people p LEFT JOIN people_more x ON x.device_id = p.device_id AND x.id = p.id";
 const CHAT: &str = "c.chat, coalesce(p.saved_name, c.name, p.own_name), c.last_at, c.unread, c.archived, c.pinned_at,
     c.muted_until, c.disappearing, m.kind, substr(m.body, 1, 200), m.from_me,
-    iif(m.from_me, m.state, NULL)
+    iif(m.from_me, m.state, NULL), m.from_me IS 1 AND m.metadata ->> '$.bot' IS NOT NULL,
+    (m.from_me IS NOT 1 OR m.metadata ->> '$.bot' IS NOT NULL) AND EXISTS (SELECT 1 FROM bot_talks t WHERE
+        t.device_id = c.device_id AND t.chat = c.chat AND t.why IN ('word', 'bot') AND t.quiet_until > unixepoch())
     FROM chats c LEFT JOIN people p ON p.device_id = c.device_id AND p.id = c.chat
     LEFT JOIN messages m ON m.seq = (SELECT seq FROM messages WHERE device_id = c.device_id AND chat = c.chat
         ORDER BY seq DESC LIMIT 1)";

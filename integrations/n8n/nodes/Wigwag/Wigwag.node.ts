@@ -7,9 +7,12 @@ import type {
   INodeListSearchResult,
   INodeType,
   INodeTypeDescription,
+  IWebhookFunctions,
+  IWebhookResponseData,
   JsonObject,
 } from 'n8n-workflow';
 import { NodeApiError, NodeOperationError } from 'n8n-workflow';
+import { ASK, answered, askAndWait } from './ask';
 import { EXTRA, type Field, isFile, isJson, isTime, MORE, OPERATIONS, type Operation, PROPERTIES } from './describe';
 
 /** Reads the value of a field as the gateway takes it. Nothing means that it was left empty. */
@@ -131,6 +134,8 @@ export class Wigwag implements INodeType {
     inputs: ['main'],
     outputs: ['main'],
     credentials: [{ name: 'wigwagApi', required: true }],
+    // Where the answer of "Send and Wait for the Answer" comes in. n8n opens it only while an execution waits.
+    webhooks: [{ name: 'default', httpMethod: 'POST', responseMode: 'onReceived', path: '', restartWebhook: true, isFullPath: true }],
     properties: PROPERTIES,
   };
 
@@ -151,17 +156,23 @@ export class Wigwag implements INodeType {
 
   async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
     const { url } = await this.getCredentials<{ url: string }>('wigwagApi');
+    const base = url.replace(/\/+$/, '');
+    if (this.getNodeParameter('operation', 0) === ASK) return await askAndWait.call(this, base);
     const out: INodeExecutionData[] = [];
     for (let item = 0; item < this.getInputData().length; item++) {
       try {
         const o = OPERATIONS.get(this.getNodeParameter('operation', item) as string);
         if (!o) throw new NodeOperationError(this.getNode(), 'This version of the node does not know the operation', { itemIndex: item });
-        out.push(...(await one.call(this, item, o, url.replace(/\/+$/, ''))));
+        out.push(...(await one.call(this, item, o, base)));
       } catch (error) {
         if (!this.continueOnFail()) throw error;
         out.push({ json: { error: (error as Error).message }, pairedItem: { item } });
       }
     }
     return [out];
+  }
+
+  async webhook(this: IWebhookFunctions): Promise<IWebhookResponseData> {
+    return await answered.call(this);
   }
 }

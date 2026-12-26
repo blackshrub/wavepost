@@ -184,6 +184,9 @@ pub struct Wish {
     pub typing_seconds: u64,
     /// The same person sets this rule off once in this time. 60 when left out, so two robots cannot chat for ever.
     pub cooldown_seconds: Option<i64>,
+    /// So many automatic answers one chat gets in an hour, and three times as many in a day. After that the rule is quiet
+    /// there, because another robot is probably answering it. 20 when left out, 0 means no limit.
+    pub most_answers_per_hour: Option<i64>,
     /// Try the rules after this one too.
     pub go_on: bool,
 }
@@ -289,6 +292,9 @@ impl Wish {
         self.hours.as_ref().map_or(Ok(()), Hours::check)?;
         if self.typing_seconds > 30 {
             return Err(bad("typing_seconds: at most 30."));
+        }
+        if self.most_answers_per_hour.is_some_and(|most| !(0..=3600).contains(&most)) {
+            return Err(bad("most_answers_per_hour: 0 to 3600."));
         }
         self.reply.as_ref().map_or(Ok(()), Content::check)
     }
@@ -467,7 +473,7 @@ impl Core {
                     continue;
                 }
             }
-            if !self.may_fire(&rule, &m.chat).await? {
+            if self.runs_in_circles(device, &rule, &m.chat)? || !self.may_fire(&rule, &m.chat).await? {
                 continue;
             }
             self.follow(device, m, &rule).await?;
@@ -476,6 +482,31 @@ impl Core {
             }
         }
         Ok(false)
+    }
+
+    /// Two robots that answer each other would never stop by themselves, and WhatsApp restricts numbers for less.
+    fn runs_in_circles(&self, device: &str, rule: &Rule, chat: &str) -> Result<bool, ApiError> {
+        let most = rule.wish.most_answers_per_hour.unwrap_or(20);
+        if most == 0 || rule.wish.reply.is_none() {
+            return Ok(false);
+        }
+        // In a circle every second message is an answer, so the newest few of the chat say enough.
+        let sql = "SELECT count(*) FILTER (WHERE created_at > ?3 - 3600), count(*) FROM (
+                SELECT created_at, idempotency_key AS key FROM messages WHERE device_id = ?1 AND chat = ?2 ORDER BY seq DESC LIMIT ?4
+            ) WHERE created_at > ?3 - 86400 AND key LIKE 'rule:%'";
+        let answers = |c: &Connection| {
+            c.query_row(sql, params![device, chat, now(), most * 6 + 60], |r| Ok((r.get(0)?, r.get(1)?)))
+        };
+        let (hour, day): (i64, i64) = self.store.read_now(answers)?;
+        let quiet = hour >= most || day >= most * 3;
+        if quiet {
+            tracing::warn!(
+                device,
+                rule = rule.id,
+                "a chat got too many automatic answers, so this rule is quiet there for now"
+            );
+        }
+        Ok(quiet)
     }
 
     async fn may_fire(&self, rule: &Rule, chat: &str) -> Result<bool, ApiError> {

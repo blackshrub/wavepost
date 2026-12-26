@@ -7,6 +7,7 @@
   flex: none;
   border-radius: 10px;
   background: var(--sunk);
+  box-shadow: inset 0 0 0 1px var(--line);
   color: var(--text);
   font-weight: 700;
   font-size: 1.0625rem;
@@ -41,13 +42,18 @@
   outline-offset: -2px;
   border-radius: 8px;
 }
-.bad-text {
+.bad-text,
+.ask-text {
   display: flex;
   align-items: center;
   gap: 6px;
   color: var(--bad);
 }
-.bad-text svg {
+.ask-text {
+  color: var(--ask);
+}
+.bad-text svg,
+.ask-text svg {
   flex: none;
 }
 .up {
@@ -199,8 +205,9 @@
 .fold[open] > summary svg {
   transform: rotate(180deg);
 }
+/* It keeps its place, so the heading does not jump. */
 .fold[open] .now {
-  display: none;
+  visibility: hidden;
 }
 .fold > .form {
   padding: 6px 0 24px;
@@ -239,6 +246,23 @@
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   animation: rise 0.2s var(--ease);
+  isolation: isolate;
+}
+/* What scrolls under the bar ends at a clear edge and shows no half line above or below it. */
+.unsaved::before {
+  content: "";
+  position: absolute;
+  inset: -13px -1px -16px;
+  z-index: -2;
+  background: linear-gradient(transparent, var(--ground) 12px);
+}
+.unsaved::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: 13px;
+  background: var(--raised);
 }
 .unsaved > span {
   flex: 1;
@@ -424,6 +448,15 @@
   }
 }
 @media (max-width: 760px) {
+  /* The words get the whole width, and the button stands below them. */
+  .cells.bot.kept {
+    grid-template-columns: 40px minmax(0, 1fr);
+    align-items: start;
+  }
+  .cells.bot.kept > .btn {
+    grid-column: 2;
+    justify-self: start;
+  }
   .picks {
     grid-template-columns: minmax(0, 1fr);
     gap: 0;
