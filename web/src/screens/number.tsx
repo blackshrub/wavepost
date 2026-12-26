@@ -3,9 +3,10 @@ import { Show } from 'solid-js';
 import { ask } from '../api';
 import { go, href } from '../route';
 import { device, may, readDevices } from '../state';
-import { Act, copy, Empty, Head, sure, tell } from '../ui/parts';
+import { Icon } from '../ui/icons';
+import { Act, copy, Empty, Head, Menu, sure, tell, wrong } from '../ui/parts';
 import { nameOf } from '../ui/shell';
-import { many, moment, phone } from '../words';
+import { phone } from '../words';
 import { Chatwoot } from './chatwoot';
 import { Health } from './health';
 import { Settings } from './settings';
@@ -53,63 +54,64 @@ export const NumberScreen = () => (
         go(href(), true);
         tell(todo ? `Removed here, but the phone still lists it. ${todo}` : 'Removed.');
       };
+      const again = async () => {
+        await ask('POST /devices/{device}/reconnect', { device: d.id });
+        tell('Connecting.');
+      };
+      const stop = async () => {
+        await ask('POST /devices/{device}/stop', { device: d.id });
+        tell('Stopped. Messages wait here.');
+      };
       return (
         <div class="page narrow">
-          <Head title={nameOf(d)} about={d.jid ? phone(d.jid) : 'Not linked yet'} />
-          <Show when={may('read')}>
-            <Health device={d.id} linked={!!d.jid} />
-          </Show>
-          <dl class="facts">
-            <div>
-              <dt>Name in the API</dt>
-              <dd>
-                <button type="button" class="mono" onClick={() => copy(d.id)} title="Copy">
+          <Head
+            title={nameOf(d)}
+            about={
+              <>
+                {d.jid ? phone(d.jid) : 'Not linked yet'}. In the API it is{' '}
+                <button type="button" class="mono link" onClick={() => copy(d.id)} title="Copy">
                   {d.id}
                 </button>
-              </dd>
-            </div>
-            <div>
-              <dt>Kind</dt>
-              <dd>{d.is_business ? 'WhatsApp Business' : 'WhatsApp'}</dd>
-            </div>
-            <div>
-              <dt>Added</dt>
-              <dd>{moment(d.created_at)}</dd>
-            </div>
-            <div>
-              <dt>Still to send</dt>
-              <dd>{d.waiting ? many(d.waiting, 'message') : 'Nothing'}</dd>
-            </div>
-          </dl>
-          <Show when={may('session')}>
-            <div class="row">
-              <Show
-                when={d.jid}
-                fallback={
-                  <a class="btn go" href={href('link', d.id)}>
-                    Show the code
-                  </a>
-                }
-              >
-                <Act icon="again" run={async () => (await ask('POST /devices/{device}/reconnect', { device: d.id }), tell('Connecting.'))}>
-                  {d.state === 'stopped' ? 'Start' : 'Connect again'}
-                </Act>
-                <Show when={d.state !== 'stopped'}>
-                  <Act
-                    icon="stop"
-                    run={async () => (await ask('POST /devices/{device}/stop', { device: d.id }), tell('Stopped. Messages wait here.'))}
-                  >
-                    Stop
-                  </Act>
-                </Show>
-                <Act icon="out" class="no" run={leave}>
-                  Log out
+              </>
+            }
+          >
+            <Show when={may('session')}>
+              <Show when={!d.jid}>
+                <a class="btn go" href={href('link', d.id)}>
+                  Show the code
+                </a>
+              </Show>
+              <Show when={d.jid && d.state === 'stopped'}>
+                <Act class="go" run={again}>
+                  Start
                 </Act>
               </Show>
-              <Act icon="trash" class="no" run={remove}>
-                Remove
-              </Act>
-            </div>
+              <Menu label="More for this number" button={() => <Icon name="more" />}>
+                <Show when={d.jid && d.state !== 'stopped'}>
+                  <button type="button" onClick={() => again().catch(wrong)}>
+                    <Icon name="again" />
+                    Connect again
+                  </button>
+                  <button type="button" onClick={() => stop().catch(wrong)}>
+                    <Icon name="stop" />
+                    Stop
+                  </button>
+                </Show>
+                <Show when={d.jid}>
+                  <button type="button" class="no" onClick={() => leave().catch(wrong)}>
+                    <Icon name="out" />
+                    Log out
+                  </button>
+                </Show>
+                <button type="button" class="no" onClick={() => remove().catch(wrong)}>
+                  <Icon name="trash" />
+                  Remove
+                </button>
+              </Menu>
+            </Show>
+          </Head>
+          <Show when={may('read')}>
+            <Health device={d.id} linked={!!d.jid} />
           </Show>
           <Show when={may('read')}>
             <Settings device={d.id} may={may('manage')} />

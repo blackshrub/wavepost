@@ -358,3 +358,25 @@ export const Head = (p: ParentProps<{ title: string; about?: JSX.Element }>) => 
     <div class="row">{p.children}</div>
   </header>
 );
+
+/** One group of settings: closed it says what is set, open it can be changed. */
+export const Fold = (p: ParentProps<{ title: string; now: JSX.Element; open?: boolean }>) => {
+  let box!: HTMLDetailsElement;
+  onMount(() =>
+    box.addEventListener('missed', () => {
+      box.open = true;
+    }),
+  );
+  return (
+    <details class="fold" ref={box} open={p.open}>
+      <summary>
+        <span>
+          <b>{p.title}</b>
+          <small class="quiet now">{p.now}</small>
+        </span>
+        <Icon name="down" />
+      </summary>
+      <div class="form">{p.children}</div>
+    </details>
+  );
+};

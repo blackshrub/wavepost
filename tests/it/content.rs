@@ -536,3 +536,110 @@ async fn the_sharper_copy_of_a_picture_takes_the_place_of_the_first() {
         kept.content
     );
 }
+
+/// The start of a ZIP and one line of the list at its end, which is all that says what it holds.
+fn zip(inside: &str) -> Vec<u8> {
+    [&b"PK\x03\x04"[..], &[0; 60], b"PK\x01\x02", &[0; 42], inside.as_bytes()].concat()
+}
+
+#[tokio::test]
+async fn a_document_goes_out_with_its_own_type() {
+    let mut api = Api::linked().await;
+    for (bytes, name, mime, becomes) in [
+        (
+            zip("word/document.xml"),
+            Some("Offer.docx"),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "Offer.docx",
+        ),
+        (
+            zip("xl/workbook.xml"),
+            None,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "file.xlsx",
+        ),
+        (
+            zip("ppt/slides.xml"),
+            Some("Talk"),
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            "Talk",
+        ),
+        (zip("META-INF/container.xml"), Some("Book.EPUB"), "application/epub+zip", "Book.EPUB"),
+        (zip("photo.jpg"), Some("all.zip"), "application/zip", "all.zip"),
+        (zip("photo.jpg"), Some("notes.txt"), "application/zip", "notes.txt"),
+        (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1".to_vec(), Some("Stock.xls"), "application/vnd.ms-excel", "Stock.xls"),
+    ] {
+        let file = json!({ "base64": STANDARD.encode(bytes), "name": name });
+        let (_, content) = send(&mut api, "document", json!({ "file": file })).await;
+        let file = file_of(&content);
+        assert_eq!((file.mime.as_deref(), file.name.as_deref()), (Some(mime), Some(becomes)));
+    }
+}
+
+#[tokio::test]
+async fn a_file_from_an_address_keeps_its_name_and_survives_a_busy_server() {
+    use axum::http::{StatusCode, Uri};
+    use axum::response::IntoResponse;
+    let mut api = Api::linked().await;
+    let asked = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let count = asked.clone();
+    let web = axum::Router::new().fallback(move |uri: Uri| async move {
+        let named = |how: &'static str| ([("content-disposition", how)], sample("offer.pdf")).into_response();
+        match uri.path() {
+            "/newer" => named("attachment; filename=\"x.pdf\"; filename*=UTF-8''%E6%8A%A5%E4%BB%B7.pdf"),
+            "/older" => named("attachment; filename=\"Price list.pdf\""),
+            "/login.pdf" => ([("content-type", "text/html; charset=utf-8")], "<h1>Sign in</h1>").into_response(),
+            "/busy.pdf" if count.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 => {
+                StatusCode::SERVICE_UNAVAILABLE.into_response()
+            }
+            _ => sample("offer.pdf").into_response(),
+        }
+    });
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let site = format!("http://{}", socket.local_addr().unwrap());
+    tokio::spawn(async { axum::serve(socket, web).await });
+    for (path, given, name) in [
+        ("/Harga%202026.pdf?key=a/b", None, "Harga 2026.pdf"),
+        ("/%D8%B9%D8%B1%D8%B6.pdf", None, "عرض.pdf"),
+        ("/newer", None, "报价.pdf"),
+        ("/older", None, "Price list.pdf"),
+        ("/older", Some("Mine.pdf"), "Mine.pdf"),
+        ("/busy.pdf", None, "busy.pdf"),
+    ] {
+        let file = json!({ "url": format!("{site}{path}"), "name": given });
+        let (_, content) = send(&mut api, "document", json!({ "file": file })).await;
+        assert_eq!(file_of(&content).name.as_deref(), Some(name), "{path}");
+    }
+    assert_eq!(asked.load(std::sync::atomic::Ordering::SeqCst), 2, "a busy server is asked once more");
+    let login = json!({ "to": FRIEND, "file": { "url": format!("{site}/login.pdf") } });
+    let (status, why) = api.ask("owner", "POST", "/v1/devices/shop/messages/document", login).await;
+    assert!(status == 422 && why["error"]["message"].as_str().unwrap().contains("a web page"), "{why}");
+}
+
+#[tokio::test]
+async fn base64_is_read_in_every_form_that_is_around() {
+    let mut api = Api::linked().await;
+    let plain = STANDARD.encode(sample("photo.jpg"));
+    let lines = plain.as_bytes().chunks(76).map(|l| std::str::from_utf8(l).unwrap()).collect::<Vec<_>>().join("\r\n");
+    let web = plain.replace('+', "-").replace('/', "_");
+    let mut ids = std::collections::HashSet::new();
+    for text in [lines, web, plain.trim_end_matches('=').to_owned(), format!("data:image/jpeg;base64,{plain}"), plain] {
+        let (answer, _) = send(&mut api, "document", json!({ "file": { "base64": text } })).await;
+        ids.insert(answer["content"]["file"]["id"].as_str().unwrap().to_owned());
+    }
+    assert_eq!(ids.len(), 1, "the same photo each time");
+}
+
+#[tokio::test]
+async fn a_sticker_that_moves_and_is_too_heavy_is_refused() {
+    let mut api = Api::linked().await;
+    // The extended header of WebP: it moves, 300 wide and 200 high.
+    let mut moving = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x02\0\0\0\x2b\x01\0\xc7\0\0".to_vec();
+    let (_, content) = send(&mut api, "sticker", json!({ "file": { "base64": STANDARD.encode(&moving) } })).await;
+    let facts = file_of(&content).facts.clone().unwrap();
+    assert_eq!((facts.width, facts.height, facts.animated), (Some(300), Some(200), true));
+    moving.resize(600_000, 0);
+    let heavy = json!({ "to": FRIEND, "file": { "base64": STANDARD.encode(&moving) } });
+    let (status, why) = api.ask("owner", "POST", "/v1/devices/shop/messages/sticker", heavy).await;
+    assert!(status == 413 && why["error"]["message"].as_str().unwrap().contains("600 KB"), "{why}");
+}

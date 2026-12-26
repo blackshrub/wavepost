@@ -345,8 +345,9 @@ pre {
   padding: 0;
   min-width: 0;
 }
-.settings h2 {
-  margin-top: 14px;
+.settings.folds {
+  gap: 0;
+  border-top: 1px solid var(--line);
 }
 .settings .switch {
   padding: 6px 0;
@@ -370,7 +371,7 @@ pre {
 .callbar [aria-pressed="true"] {
   background: rgb(255 255 255 / 0.16);
 }
-.shell nav h3 {
+.shell aside nav h3 {
   padding: 16px 12px 4px;
   font-size: 0.8125rem;
   color: var(--night-quiet);
