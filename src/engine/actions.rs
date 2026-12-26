@@ -356,19 +356,19 @@ async fn bytes(media: &t::Media) -> Result<Vec<u8>, ApiError> {
 }
 
 /// Runs `f` with the library's borrowed form of a message reference.
-struct Target {
+pub(super) struct Target {
     chat: Jid,
     sender: Option<Jid>,
     key: Key,
 }
 
 impl Target {
-    fn of(key: Key) -> Result<Self, ApiError> {
+    pub(super) fn of(key: Key) -> Result<Self, ApiError> {
         let sender = key.sender.as_deref().map(jid).transpose()?;
         Ok(Self { chat: jid(&key.chat)?, sender, key })
     }
 
-    fn get(&self) -> Result<MessageRef<'_>, ApiError> {
+    pub(super) fn get(&self) -> Result<MessageRef<'_>, ApiError> {
         let id = self.key.id.clone().try_into();
         let id = id.map_err(|_| ApiError::new(400, "INVALID_ID", "The message id is empty."))?;
         MessageRef::new(&self.chat, id, self.sender.as_ref(), self.key.from_me).map_err(failed)
@@ -1208,4 +1208,52 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
 fn verified(name: &VerifiedName) -> Option<String> {
     let level = name.verified_level.as_ref().filter(|level| **level != VerifiedLevel::Unknown)?;
     Some(level.as_str().to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use whatsapp_rust::wacore::protocol::ProtocolNode;
+    use whatsapp_rust::wacore_binary::builder::NodeBuilder;
+
+    use super::*;
+
+    /// The answers WhatsApp gives when people are added to a group, one line for each person.
+    #[test]
+    fn every_person_has_an_own_answer() {
+        let line = |jid: &str| NodeBuilder::new("participant").attr("jid", jid.parse::<Jid>().unwrap());
+        let invite = NodeBuilder::new("add_request").attr("code", "Zx9").attr("expiration", "1800000000").build();
+        let nodes = [
+            line("6281200000001@s.whatsapp.net").build(),
+            line("77@lid").attr("phone_number", "6281200000002@s.whatsapp.net".parse::<Jid>().unwrap()).build(),
+            line("6281200000403@s.whatsapp.net").attr("error", "403").children([invite]).build(),
+            line("6281200000404@s.whatsapp.net").attr("error", "404").build(),
+            line("6281200000408@s.whatsapp.net").attr("error", "408").build(),
+            line("6281200000409@s.whatsapp.net").attr("error", "409").build(),
+        ];
+        let read = |n: &whatsapp_rust::wacore_binary::Node| {
+            wire::ParticipantChangeResponse::try_from_node_ref(&n.as_node_ref()).unwrap()
+        };
+        let told = changes(nodes.iter().map(read).collect()).unwrap();
+        let told: Vec<t::Change> = serde_json::from_value(told).unwrap();
+        assert_eq!(told.iter().map(|c| c.ok).collect::<Vec<_>>(), [true, true, false, false, false, false]);
+        // Someone who is written under a hidden id is named by the number.
+        assert_eq!(told[1].id, "6281200000002@s.whatsapp.net");
+        // Whoever lets nobody add them gets an invitation instead.
+        assert_eq!((told[2].invite_code.as_deref(), told[2].invite_expires_at), (Some("Zx9"), Some(1_800_000_000)));
+        let errors: Vec<_> = told.iter().skip(2).map(|c| c.error.as_deref().unwrap()).collect();
+        assert_eq!(errors, ["403", "404", "408", "409"]);
+    }
+
+    #[test]
+    fn an_invitation_is_read_in_every_form() {
+        for link in [
+            "AbCdEf",
+            "https://chat.whatsapp.com/AbCdEf",
+            " https://chat.whatsapp.com/AbCdEf/ ",
+            "https://chat.whatsapp.com/AbCdEf?mode=ems_copy_t",
+            "https://chat.whatsapp.com/invite/AbCdEf",
+        ] {
+            assert_eq!(code_of(link), "AbCdEf", "{link}");
+        }
+    }
 }

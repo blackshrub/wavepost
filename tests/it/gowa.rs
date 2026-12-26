@@ -668,7 +668,12 @@ async fn people(c: &mut Client) {
     c.call("POST", "/user/unblock", friend.clone()).await;
     assert_eq!(c.call("GET", "/user/check", friend.clone()).await["is_on_whatsapp"], true);
     assert_eq!(c.call("GET", "/user/lid", friend.clone()).await["pn"], FRIEND_JID);
-    c.call("GET", "/user/business-profile", friend).await;
+    // Minutes after midnight, which GOWA passes on as text.
+    let shop = c.call("GET", "/user/business-profile", friend).await;
+    let day = &shop["business_hours"][0];
+    assert_eq!((&day["day_of_week"], &day["mode"]), (&json!("mon"), &json!("specific_hours")), "{shop}");
+    assert_eq!((&day["open_time"], &day["close_time"]), (&json!("480"), &json!("1260")));
+    assert_eq!(shop["business_hours_timezone"], "Asia/Jakarta");
 
     c.api
         .whatsapp

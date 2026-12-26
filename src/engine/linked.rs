@@ -30,7 +30,7 @@ use whatsapp_rust_tokio_transport::TokioWebSocketTransportFactory;
 use crate::content::Content;
 use crate::core::ApiError;
 use crate::guard;
-use crate::ops::types::Origin;
+use crate::ops::types::{Key, Origin};
 use crate::ops::whatsapp::Action;
 
 use super::careful::Careful;
@@ -302,6 +302,15 @@ fn inbound(m: &InboundMessage) -> Inbound {
 }
 
 /// The place of a message nobody here can read.
+/// Why a message came without its words.
+const fn why_closed(kind: &UnavailableType) -> &'static str {
+    match kind {
+        UnavailableType::ViewOnce => "view_once",
+        UnavailableType::Hosted | UnavailableType::Bot => "phone_only",
+        _ => "waiting",
+    }
+}
+
 fn lost(info: &MessageInfo, reason: &str) -> Inbound {
     let source = &info.source;
     Inbound {
@@ -482,13 +491,11 @@ impl Linked {
                         let _ = client.presence().set_unavailable().await;
                     }
                     if let Event::UndecryptableMessage(m) = &*event {
-                        let reason = match m.unavailable_type {
-                            // Reactions, votes and the like, whose loss no phone shows either.
-                            _ if m.decrypt_fail_mode == DecryptFailMode::Hide => return,
-                            UnavailableType::ViewOnce => "view_once",
-                            UnavailableType::Hosted | UnavailableType::Bot => "phone_only",
-                            _ => "waiting",
-                        };
+                        // Reactions, votes and the like, whose loss no phone shows either.
+                        if m.decrypt_fail_mode == DecryptFailMode::Hide {
+                            return;
+                        }
+                        let reason = why_closed(&m.unavailable_type);
                         if let Err(e) = sink.inbound(&device, vec![lost(&m.info, reason)]).await {
                             tracing::error!(device = %device, error = %format!("{e:#}"), "could not store a WhatsApp event");
                         }
@@ -523,8 +530,8 @@ impl Link for Session {
         Ok(compose(&self.client, &self.uploaded, message).await?.encode_to_vec())
     }
 
-    async fn download(&self, raw: &[u8], to: PathBuf) -> Result<(), ApiError> {
-        super::read::download(&self.client, raw, to).await
+    async fn download(&self, raw: &[u8], of: Option<Key>, to: PathBuf) -> Result<(), ApiError> {
+        super::fetch::download(&self.client, raw, of, to).await
     }
 
     async fn unseal(&self, vote: Sealed) -> Option<Vec<String>> {
@@ -616,7 +623,13 @@ mod tests {
         assert!(whatsapp_rust::wacore::protocol::keepalive::KEEP_ALIVE_INTERVAL_MAX.as_secs() <= 30);
     }
 
-    /// Such a phone asks for the messages it could not open when it is back.
+    /// WhatsApp keeps a photo that may be seen once on the phone. That it came is told all the same.
+    #[test]
+    fn a_photo_to_be_seen_once_is_told_without_its_file() {
+        let m = lost(&MessageInfo::default(), why_closed(&UnavailableType::ViewOnce));
+        assert!(matches!(m.content, Content::Unreadable { reason } if reason == "view_once"));
+    }
+
     #[tokio::test]
     async fn the_version_is_asked_for_through_the_proxy() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -638,6 +651,7 @@ mod tests {
         assert!(Linked::open(&folder.path().join("b.db")).await.unwrap().through(Some("ftp://x")).is_err());
     }
 
+    /// Such a phone asks for the messages it could not open when it is back.
     #[tokio::test]
     async fn sent_messages_stay_two_weeks_for_a_phone_that_was_off() {
         let folder = tempfile::tempdir().unwrap();

@@ -6,6 +6,7 @@ mod careful;
 mod channel;
 mod compose;
 pub mod fake;
+mod fetch;
 pub mod linked;
 pub mod moved;
 mod news;
@@ -25,7 +26,7 @@ use serde_json::Value;
 
 use crate::content::{Content, Extras};
 use crate::core::ApiError;
-use crate::ops::types::{Address, Origin};
+use crate::ops::types::{Address, Key, Origin};
 use crate::ops::whatsapp::Action;
 
 pub use proxy::{Proxy, Reach};
@@ -421,8 +422,8 @@ pub trait Link: Send + Sync {
     /// Uploads the files of a message and returns WhatsApp's own form of it.
     async fn prepare(&self, message: &Outgoing) -> Result<Vec<u8>, SendFailure>;
     async fn send(&self, message: &Outgoing) -> Result<(), SendFailure>;
-    /// Fetches the file of a message into `to`.
-    async fn download(&self, raw: &[u8], to: PathBuf) -> Result<(), ApiError>;
+    /// Fetches the file of a message into `to`. When WhatsApp no longer has it, the phone is asked for the message `of`.
+    async fn download(&self, raw: &[u8], of: Option<Key>, to: PathBuf) -> Result<(), ApiError>;
     /// The chosen options of a vote, or `going`, `not_going` or `maybe` for an event.
     async fn unseal(&self, vote: Sealed) -> Option<Vec<String>>;
     /// What a message says after an edit that came encrypted.

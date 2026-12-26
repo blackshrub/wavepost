@@ -22,7 +22,7 @@ use crate::guard;
 use crate::health::Counts;
 use crate::inbox::{self, Reaction};
 use crate::limits::{self, Bound, WAITS};
-use crate::ops::types::{Address, Media, Origin};
+use crate::ops::types::{Address, Key, Media, Origin};
 use crate::ops::whatsapp::{ChannelRaw, CommunityGroups, GroupGet};
 use crate::{convert, people, preview, rules, webhook};
 
@@ -589,7 +589,8 @@ impl Core {
             return Ok(media);
         }
         let raw = self.raw_message(device, id)?.ok_or_else(none)?;
-        let stored = self.fetch(device, &raw).await?;
+        let of = Key { chat: found.chat.clone(), id: id.into(), sender: found.sender.clone(), from_me: found.from_me };
+        let stored = self.fetch(device, &raw, Some(of)).await?;
         media.file = self.media.path(&stored);
         media.id = Some(stored.clone());
         if let Some(content) = &mut found.content {
@@ -631,10 +632,10 @@ impl Core {
     }
 
     /// Brings the file of a message from WhatsApp into the media store.
-    async fn fetch(&self, device: &str, raw: &[u8]) -> Result<String, ApiError> {
+    async fn fetch(&self, device: &str, raw: &[u8], of: Option<Key>) -> Result<String, ApiError> {
         let link = self.online_link(device).await?;
         let part = self.media.part();
-        match link.download(raw, part.clone()).await {
+        match link.download(raw, of, part.clone()).await {
             Ok(()) => self.media.adopt(part).await,
             Err(e) => {
                 let _ = tokio::fs::remove_file(&part).await;
@@ -646,7 +647,7 @@ impl Core {
     /// The file of a message in a channel, which need not be stored here.
     pub async fn channel_file(&self, device: &str, channel: Address, server_id: u64) -> Result<Media, ApiError> {
         let found = self.act(device, ChannelRaw { channel, server_id }).await?;
-        let id = self.fetch(device, &found.raw).await?;
+        let id = self.fetch(device, &found.raw, None).await?;
         Ok(Media { file: self.media.path(&id), id: Some(id), name: found.name, mime: found.mime, ..Media::default() })
     }
 

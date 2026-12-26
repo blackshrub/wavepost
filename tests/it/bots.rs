@@ -627,7 +627,9 @@ async fn a_bot_is_quiet_while_a_person_handles_the_chat() {
     let waits = async |api: &mut Api| api.call("chats.list", json!({})).await["chats"][0]["waits_for_person"].clone();
     assert_eq!(waits(&mut api).await, true, "whoever is on duty sees in the list who asked for them");
     api.whatsapp.deliver("shop", by_hand("P2", "#on")).await.unwrap();
-    until("the bot", async || told(&mut api, "bot.resumed").await.len() == 2).await;
+    until("the bot", async || told(&mut api, "bot.resumed").await.len() == 3).await;
+    let why: Vec<Value> = told(&mut api, "bot.resumed").await.iter().map(|r| r["reason"].clone()).collect();
+    assert_eq!(why, ["time", "request", "word"]);
     api.whatsapp.deliver("shop", by_hand("P3", "#off")).await.unwrap();
     until("silence", async || api.call("bots.conversation", json!({ "chat": FRIEND })).await["paused_by"] == "word")
         .await;
@@ -928,13 +930,11 @@ async fn messages_in_a_row_get_one_answer() {
     let mut api = Api::linked().await;
     let program = echo().await;
     bot(&mut api, json!({ "type": "http", "url": program.url }), json!({ "collect_seconds": 1 })).await;
+    let photo = Content::Image { file: media("image/jpeg"), caption: None, view_once: false, compress: false };
+    let photo = Inbound { raw: Some(sample("photo.jpg")), ..received("M3", photo, None) };
     say(&api, "M1", "Hello").await;
     say(&api, "M2", "I have a question").await;
-    let photo = Content::Image { file: media("image/jpeg"), caption: None, view_once: false, compress: false };
-    api.whatsapp
-        .deliver("shop", Inbound { raw: Some(sample("photo.jpg")), ..received("M3", photo, None) })
-        .await
-        .unwrap();
+    api.whatsapp.deliver("shop", photo).await.unwrap();
     assert_eq!(answers(&api, 1).await, ["You said: Hello\nI have a question"]);
     assert_eq!(program.last().body["files"].as_array().unwrap().len(), 1, "with the picture");
     quiet(&api, 1).await;

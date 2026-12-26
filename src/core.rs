@@ -502,7 +502,13 @@ impl Core {
             _ => None,
         };
         let echo = people::echo(&action);
-        let answer = timeout(Duration::from_secs(60), link.act(action))
+        // Whoever looks a number up has somebody waiting for the answer. A group with a thousand people may take longer.
+        let looks_up = matches!(
+            action,
+            Action::ContactCheck(_) | Action::ContactInfo(_) | Action::ContactPicture(_) | Action::BusinessGet(_)
+        );
+        let patience = if looks_up { (self.settings.answer_within / 2).max(1).unsigned_abs() } else { 60 };
+        let answer = timeout(Duration::from_secs(patience), link.act(action))
             .await
             .map_err(|_| ApiError::new(504, "WA_NO_ANSWER", "WhatsApp did not answer in time. Try again."))??;
         if let Some(echo) = echo {

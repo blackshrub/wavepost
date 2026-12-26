@@ -10,7 +10,7 @@ use base64::engine::general_purpose::STANDARD;
 use parking_lot::Mutex;
 use serde_json::json;
 use whatsapp_rust::prelude::*;
-use whatsapp_rust::upload::{UploadOptions, UploadResponse};
+use whatsapp_rust::upload::{ClientUploadError, UploadOptions, UploadResponse};
 use whatsapp_rust::wacore::download::MediaType;
 use whatsapp_rust::wacore::poll::compute_option_hash;
 use whatsapp_rust::wacore::proto_helpers::build_quote_context;
@@ -107,6 +107,20 @@ pub(super) fn again(e: impl std::fmt::Display) -> SendFailure {
     SendFailure::Retry(e.to_string())
 }
 
+/// The servers for files were asked one after the other. A file they do not want is not better the next time.
+fn refused(e: ClientUploadError) -> SendFailure {
+    match e {
+        ClientUploadError::Status(answer) if answer.status == 413 => permanent(
+            "FILE_TOO_LARGE",
+            "WhatsApp says this file is too large. Send it as a document, or make it smaller.",
+        ),
+        ClientUploadError::Status(answer) if answer.status == 415 => {
+            permanent("MEDIA_REFUSED", "WhatsApp does not take a file of this kind. Send it as a document.")
+        }
+        other => again(other),
+    }
+}
+
 fn gone(_: std::io::Error) -> SendFailure {
     permanent("MEDIA_NOT_FOUND", "The file of this message is no longer on this server.")
 }
@@ -153,7 +167,7 @@ async fn upload(
         let (source, info) = work.await.map_err(again)?.map_err(again)?;
         client.upload_stream(source, info, kind).await
     };
-    let done = Place::from(result.map_err(again)?);
+    let done = Place::from(result.map_err(refused)?);
     keep(&done);
     Ok(done)
 }
@@ -806,6 +820,31 @@ mod tests {
         assert_eq!(context.quoted_message.as_option().unwrap().conversation.as_deref(), Some("Open?"));
         let (reply_to, mentions) = read::reply_to(&whole);
         assert_eq!((reply_to.as_deref(), mentions[0].0.as_str()), (Some("Q1"), ana));
+    }
+
+    /// WhatsApp's own mark for everyone. It needs no list of numbers, so the size of the group does not matter.
+    #[tokio::test]
+    async fn everyone_is_mentioned_without_a_list() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = client(dir.path()).await;
+        let mut message = outgoing(Content::Text { text: "Meeting at nine".into(), link_preview: false });
+        message.extras.mention_all = true;
+        let whole = compose(&client, &Uploaded::default(), &message).await.unwrap();
+        let context = whole.context_info().unwrap();
+        assert_eq!((context.non_jid_mentions, context.mentioned_jid.len()), (Some(1), 0));
+        message.extras.mention_all = false;
+        let whole = compose(&client, &Uploaded::default(), &message).await.unwrap();
+        assert!(whole.context_info().is_none_or(|c| c.non_jid_mentions.is_none()));
+    }
+
+    /// What WhatsApp's servers for files say when they do not take one.
+    #[test]
+    fn a_file_that_whatsapp_refuses_is_not_sent_again_and_again() {
+        let says = |status: u16| refused(ClientUploadError::Status(whatsapp_rust::http::HttpStatusError { status }));
+        assert!(matches!(says(413), SendFailure::Permanent { code: "FILE_TOO_LARGE", .. }));
+        assert!(matches!(says(415), SendFailure::Permanent { code: "MEDIA_REFUSED", .. }));
+        assert!(matches!(says(503), SendFailure::Retry(_)));
+        assert!(matches!(refused(ClientUploadError::AllHostsFailed), SendFailure::Retry(_)));
     }
 
     #[tokio::test]

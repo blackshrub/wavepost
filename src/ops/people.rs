@@ -14,7 +14,7 @@ use crate::calls::Call;
 use crate::content::{Content, Extras, Font, Style};
 use crate::core::{ApiError, Message, NewMessage, STATUS};
 use crate::engine::Change;
-use crate::people::{Chat, Contact, Wanted, Whom};
+use crate::people::{Chat, ChatKind, Contact, Wanted, Whom};
 use crate::typing::Seen;
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -84,6 +84,12 @@ struct ListChats {
     query: Option<String>,
     /// Only archived chats, or only chats that are not archived. All chats when left out.
     archived: Option<bool>,
+    /// Only pinned chats, or only chats that are not pinned.
+    pinned: Option<bool>,
+    /// Only muted chats, or only chats that make a sound.
+    muted: Option<bool>,
+    /// Only chats with a person, only groups or only channels.
+    kind: Option<ChatKind>,
     /// Only chats with unread messages.
     #[serde(default)]
     unread: bool,
@@ -394,6 +400,9 @@ pub fn ops() -> Vec<Op> {
                 let wanted = Wanted {
                     query: i.query,
                     archived: i.archived,
+                    pinned: i.pinned,
+                    muted: i.muted,
+                    kind: i.kind,
                     unread: i.unread,
                     with_files: i.with_files,
                     limit: i.limit.unwrap_or(50),

@@ -3,9 +3,9 @@
 use std::collections::BTreeMap;
 
 use anyhow::Result;
-use rusqlite::{Connection, OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params, params_from_iter};
 use schemars::JsonSchema;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use crate::content::Extras;
@@ -86,10 +86,21 @@ pub struct Chat {
 pub struct Wanted {
     pub query: Option<String>,
     pub archived: Option<bool>,
+    pub pinned: Option<bool>,
+    pub muted: Option<bool>,
+    pub kind: Option<ChatKind>,
     pub unread: bool,
     pub with_files: bool,
     pub limit: i64,
     pub offset: i64,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum ChatKind {
+    Person,
+    Group,
+    Channel,
 }
 
 fn kind(id: &str) -> &'static str {
@@ -432,37 +443,56 @@ impl Core {
     }
 
     pub async fn chats(&self, device: &str, wanted: Wanted) -> Result<(Vec<Chat>, i64), ApiError> {
-        let device = device.to_owned();
-        let like = wanted.query.filter(|q| !q.trim().is_empty()).map(|q| format!("%{}%", q.trim()));
+        use rusqlite::types::Value as Sql;
+        // Only the conditions that were asked for. A name is looked up only when a word has to be found in it.
+        let mut fits = String::from("c.device_id = ?1 AND c.last_at IS NOT NULL AND c.chat NOT LIKE '%@broadcast'");
+        let mut values: Vec<Sql> = vec![device.to_owned().into()];
+        if let Some(archived) = wanted.archived {
+            fits.push_str(if archived { " AND c.archived" } else { " AND NOT c.archived" });
+        }
+        if wanted.unread {
+            fits.push_str(" AND c.unread > 0");
+        }
+        if let Some(pinned) = wanted.pinned {
+            fits.push_str(if pinned { " AND c.pinned_at IS NOT NULL" } else { " AND c.pinned_at IS NULL" });
+        }
+        match wanted.kind {
+            Some(ChatKind::Person) => fits.push_str(" AND (c.chat LIKE '%@s.whatsapp.net' OR c.chat LIKE '%@lid')"),
+            Some(ChatKind::Group) => fits.push_str(" AND c.chat LIKE '%@g.us'"),
+            Some(ChatKind::Channel) => fits.push_str(" AND c.chat LIKE '%@newsletter'"),
+            None => {}
+        }
+        let mut and = |condition: &str, value: Sql| {
+            values.push(value);
+            fits.push_str(&condition.replace('?', &format!("?{}", values.len())));
+        };
+        if let Some(muted) = wanted.muted {
+            // -1 is for ever.
+            let still = "coalesce(c.muted_until = -1 OR c.muted_until > ?, 0)";
+            and(&format!(" AND {still} = {}", u8::from(muted)), now().into());
+        }
+        if wanted.with_files {
+            let kinds = json!(crate::outbox::WITH_FILES).to_string();
+            let files = " AND EXISTS (SELECT 1 FROM messages m WHERE m.device_id = c.device_id AND m.chat = c.chat
+                AND m.kind IN (SELECT value FROM json_each(?)))";
+            and(files, kinds.into());
+        }
+        let named = wanted.query.filter(|q| !q.trim().is_empty());
+        if let Some(query) = &named {
+            let find = " AND (c.name LIKE ? OR p.saved_name LIKE ? OR p.own_name LIKE ? OR c.chat LIKE ?)";
+            and(find, format!("%{}%", query.trim()).into());
+        }
+        let people = named.map_or("", |_| "LEFT JOIN people p ON p.device_id = c.device_id AND p.id = c.chat");
+        let count = format!("SELECT count(*) FROM chats c {people} WHERE {fits}");
+        let (n, page) = (values.len(), [wanted.limit.clamp(1, 500), wanted.offset.max(0)]);
+        let order = "ORDER BY c.pinned_at IS NULL, c.last_at DESC, c.chat";
+        let list = format!("SELECT {CHAT} WHERE {fits} {order} LIMIT ?{} OFFSET ?{}", n + 1, n + 2);
         let read = move |c: &Connection| {
-            let fits = "WHERE c.device_id = ?1 AND c.last_at IS NOT NULL AND c.chat NOT LIKE '%@broadcast'
-                AND (?2 IS NULL OR c.archived = ?2) AND (NOT ?3 OR c.unread > 0)
-                AND (NOT ?5 OR EXISTS (SELECT 1 FROM messages m WHERE m.device_id = c.device_id AND m.chat = c.chat
-                    AND m.kind IN (SELECT value FROM json_each(?6))))
-                AND (?4 IS NULL OR c.name LIKE ?4 OR p.saved_name LIKE ?4 OR p.own_name LIKE ?4 OR c.chat LIKE ?4)";
-            let kinds = serde_json::json!(crate::outbox::WITH_FILES).to_string();
-            let filter = params![device, wanted.archived, wanted.unread, like, wanted.with_files, kinds];
-            let count = format!(
-                "SELECT count(*) FROM chats c LEFT JOIN people p ON p.device_id = c.device_id AND p.id = c.chat {fits}"
-            );
-            let total = c.prepare_cached(&count)?.query_row(filter, |r| r.get(0))?;
+            let total = c.prepare_cached(&count)?.query_row(params_from_iter(&values), |r| r.get(0))?;
+            values.extend(page.map(Sql::from));
             let rows = c
-                .prepare_cached(&format!(
-                    "SELECT {CHAT} {fits} ORDER BY c.pinned_at IS NULL, c.last_at DESC, c.chat LIMIT ?7 OFFSET ?8"
-                ))?
-                .query_map(
-                    params![
-                        device,
-                        wanted.archived,
-                        wanted.unread,
-                        like,
-                        wanted.with_files,
-                        kinds,
-                        wanted.limit.clamp(1, 500),
-                        wanted.offset.max(0)
-                    ],
-                    chat,
-                )?
+                .prepare_cached(&list)?
+                .query_map(params_from_iter(&values), chat)?
                 .collect::<rusqlite::Result<_>>()?;
             Ok((rows, total))
         };

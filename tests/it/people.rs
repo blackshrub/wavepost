@@ -310,6 +310,18 @@ async fn calls_are_kept_and_declined_when_asked() {
     assert_eq!((&offers[0]["call_id"], &offers[0]["remote_platform"]), (&json!("RANG"), &json!("android")));
     assert_eq!(told(&mut api, "call.terminate").await.len(), 3);
 
+    // A long reply, and a caller whose number WhatsApp hides.
+    let long = "Please write. ".repeat(215);
+    api.call("devices.change_settings", json!({ "reject_calls": true, "reject_call_reply": long.trim() })).await;
+    let hidden =
+        CallNews { from: "555@lid".into(), creator: "555@lid".into(), by: "555@lid".into(), ..ring("LID", "offer") };
+    api.whatsapp.tell("shop", LinkEvent::Call(hidden)).await;
+    assert_eq!(state(&mut api, "LID").await, "declined");
+    let replies = api.call("messages.list", json!({ "chat": "555@lid" })).await;
+    assert_eq!(replies["messages"][0]["text"], long.trim());
+    let told_last = told(&mut api, "call.offer").await.pop().unwrap();
+    assert_eq!((&told_last["call_id"], &told_last["auto_rejected"]), (&json!("LID"), &json!(true)));
+
     // When WhatsApp does not take the refusal the phone rings on, and nobody is told anything else.
     api.whatsapp.refuses.lock().insert("decline");
     api.whatsapp.tell("shop", LinkEvent::Call(ring("LOUD", "offer"))).await;

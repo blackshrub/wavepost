@@ -1,12 +1,9 @@
 //! Turns a received WhatsApp message into the content everyone else works with.
 
-use std::path::PathBuf;
-
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde_json::{Map, Value, json};
 use whatsapp_rust::Jid;
-use whatsapp_rust::download::{DownloadLimits, Downloadable};
 use whatsapp_rust::features::message_edit::{decrypt, extract_envelope, rewrap_as_legacy_edit};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::wacore::proto_helpers::MessageExt;
@@ -14,7 +11,6 @@ use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::waproto::whatsapp::message as part;
 
 use crate::content::{Button, Card, ContactCard, Content, ListRow, ListSection, Place};
-use crate::core::ApiError;
 use crate::ops::types::{Address, AlbumSize, Facts, Media, Origin};
 
 use super::{Change, Sealed};
@@ -94,6 +90,12 @@ fn contact(m: &part::ContactMessage) -> ContactCard {
     }
 }
 
+fn document(m: &part::DocumentMessage) -> Media {
+    let mut file = media!(m, Facts { thumbnail: encoded(m.jpeg_thumbnail.as_ref()), ..Facts::default() });
+    file.name = m.file_name.clone().or_else(|| m.title.clone());
+    file
+}
+
 fn interactive(m: &part::InteractiveMessage) -> Content {
     use part::interactive_message::{
         InteractiveMessage::{CarouselMessage, NativeFlowMessage},
@@ -151,6 +153,7 @@ fn interactive(m: &part::InteractiveMessage) -> Content {
     let file = m.header.as_option().and_then(|h| match &h.media {
         Some(Inside::ImageMessage(i)) => Some(image(i)),
         Some(Inside::VideoMessage(v)) => Some(video(v)),
+        Some(Inside::DocumentMessage(d)) => Some(document(d)),
         _ => None,
     });
     Content::Buttons { text, buttons, title, footer, file }
@@ -175,6 +178,7 @@ fn older(m: &wa::Message) -> Option<Content> {
             Some(Title::HydratedTitleText(title)) => (Some(title.clone()), None),
             Some(Title::ImageMessage(i)) => (None, Some(image(i))),
             Some(Title::VideoMessage(v)) => (None, Some(video(v))),
+            Some(Title::DocumentMessage(d)) => (None, Some(document(d))),
             _ => (None, None),
         };
         let buttons = four.hydrated_buttons.iter().filter_map(|b| {
@@ -200,6 +204,7 @@ fn older(m: &wa::Message) -> Option<Content> {
             Some(Header::Text(title)) => (Some(title.clone()), None),
             Some(Header::ImageMessage(i)) => (None, Some(image(i))),
             Some(Header::VideoMessage(v)) => (None, Some(video(v))),
+            Some(Header::DocumentMessage(d)) => (None, Some(document(d))),
             _ => (None, None),
         };
         let buttons = b.buttons.iter().map(|one| Button::Reply {
@@ -238,15 +243,19 @@ fn older(m: &wa::Message) -> Option<Content> {
 pub(super) fn content(whole: &wa::Message) -> Content {
     let m = whole.get_base_message();
     if let Some(i) = m.image_message.as_option() {
-        let view_once = i.view_once.unwrap_or(false);
-        return Content::Image { file: image(i), caption: i.caption.clone(), view_once, compress: false };
+        return Content::Image {
+            file: image(i),
+            caption: i.caption.clone(),
+            view_once: whole.is_view_once(),
+            compress: false,
+        };
     }
     if let Some(v) = m.video_message.as_option() {
         let (file, caption) = (video(v), v.caption.clone());
         return if v.gif_playback == Some(true) {
             Content::Gif { file, caption }
         } else {
-            Content::Video { file, caption, view_once: v.view_once.unwrap_or(false), compress: false }
+            Content::Video { file, caption, view_once: whole.is_view_once(), compress: false }
         };
     }
     if let Some(v) = m.ptv_message.as_option() {
@@ -256,20 +265,20 @@ pub(super) fn content(whole: &wa::Message) -> Content {
         let waveform = encoded(a.waveform.as_ref());
         let file = media!(a, Facts { seconds: a.seconds, waveform, ..Facts::default() });
         return if a.ptt == Some(true) {
-            Content::Voice { file, view_once: a.view_once.unwrap_or(false) }
+            Content::Voice { file, view_once: whole.is_view_once() }
         } else {
             Content::Audio { file }
         };
     }
     if let Some(d) = m.document_message.as_option() {
-        let mut file = media!(d, Facts { thumbnail: encoded(d.jpeg_thumbnail.as_ref()), ..Facts::default() });
-        file.name = d.file_name.clone().or_else(|| d.title.clone());
-        return Content::Document { file, caption: d.caption.clone() };
+        return Content::Document { file: document(d), caption: d.caption.clone() };
     }
     if let Some(s) = m.sticker_message.as_option() {
-        let animated = s.is_animated.unwrap_or(false);
+        let animated = s.is_animated.unwrap_or(false) || s.is_lottie.unwrap_or(false);
+        // A sticker that is drawn anew for each frame comes with a small picture of itself.
+        let thumbnail = encoded(s.png_thumbnail.as_ref());
         return Content::Sticker {
-            file: media!(s, Facts { width: s.width, height: s.height, animated, ..Facts::default() }),
+            file: media!(s, Facts { width: s.width, height: s.height, animated, thumbnail, ..Facts::default() }),
         };
     }
     if let Some(l) = m.location_message.as_option() {
@@ -558,38 +567,6 @@ pub(super) fn reply_to(whole: &wa::Message) -> (Option<String>, Vec<Address>) {
     (context.stanza_id.clone(), context.mentioned_jid.iter().cloned().map(Address).collect())
 }
 
-/// Fetches the file of a stored message from WhatsApp and decrypts it into `to`.
-pub(super) async fn download(client: &Client, raw: &[u8], to: PathBuf) -> Result<(), ApiError> {
-    let whole = wa::Message::decode_from_slice(raw).map_err(|e| ApiError::from(anyhow::anyhow!("{e}")))?;
-    let m = whole.get_base_message();
-    let none = || ApiError::new(404, "NO_FILE", "This message has no file.");
-    let header = m.interactive_message.as_option().and_then(|i| i.header.as_option()).and_then(|h| h.media.as_ref());
-    let file: &dyn Downloadable = if let Some(x) = m.image_message.as_option() {
-        x
-    } else if let Some(x) = m.video_message.as_option().or(m.ptv_message.as_option()) {
-        x
-    } else if let Some(x) = m.audio_message.as_option() {
-        x
-    } else if let Some(x) = m.document_message.as_option() {
-        x
-    } else if let Some(x) = m.sticker_message.as_option() {
-        x
-    } else {
-        use part::interactive_message::header::Media as Inside;
-        match header.ok_or_else(none)? {
-            Inside::ImageMessage(x) => x.as_ref(),
-            Inside::VideoMessage(x) => x.as_ref(),
-            Inside::DocumentMessage(x) => x.as_ref(),
-            _ => return Err(none()),
-        }
-    };
-    let writer = std::fs::File::create(&to).map_err(|e| ApiError::from(anyhow::Error::from(e)))?;
-    client.download_to_writer(file, writer, DownloadLimits::default()).await.map(drop).map_err(|e| {
-        let text = format!("WhatsApp no longer has this file, or it could not be fetched: {e}");
-        ApiError::new(502, "MEDIA_UNREACHABLE", text)
-    })
-}
-
 /// What the answers to a poll or an event are encrypted with.
 pub(super) fn secret(raw: &[u8]) -> Option<Vec<u8>> {
     wa::Message::decode_from_slice(raw).ok()?.message_context_info.as_option()?.message_secret.clone()
@@ -689,6 +666,103 @@ mod tests {
             $(one.$field = $value;)*
             one
         }};
+    }
+
+    /// A tap on a button or a row comes back in one of four forms.
+    #[test]
+    fn every_kind_of_tap_says_what_was_chosen() {
+        use part::buttons_response_message::Response;
+        use part::interactive_response_message::{Body, InteractiveResponseMessage, NativeFlowResponseMessage};
+        use part::list_response_message::SingleSelectReply;
+        let some = |text: &str| Some(text.to_owned());
+        let row = made!(SingleSelectReply { selected_row_id: some("tea") });
+        let list = made!(part::ListResponseMessage {
+            title: some("Tea"),
+            description: some("Hot"),
+            single_select_reply: Some(row).into(),
+        });
+        let button = made!(part::ButtonsResponseMessage {
+            selected_button_id: some("tea"),
+            response: Some(Response::SelectedDisplayText("Tea".into())),
+        });
+        let template =
+            made!(part::TemplateButtonReplyMessage { selected_id: some("tea"), selected_display_text: some("Tea") });
+        let flow = made!(NativeFlowResponseMessage { params_json: some(r#"{"id":"tea"}"#) });
+        let modern = made!(part::InteractiveResponseMessage {
+            body: Some(made!(Body { text: some("Tea") })).into(),
+            interactive_response_message: Some(InteractiveResponseMessage::NativeFlowResponseMessage(Box::new(flow))),
+        });
+        let told = [
+            made!(wa::Message { list_response_message: Some(list).into() }),
+            made!(wa::Message { buttons_response_message: Some(button).into() }),
+            made!(wa::Message { template_button_reply_message: Some(template).into() }),
+            made!(wa::Message { interactive_response_message: Some(modern).into() }),
+        ];
+        let from: Vec<String> = told
+            .iter()
+            .map(|m| match content(m) {
+                Content::Choice { id, text, from, .. } if id == "tea" && text == "Tea" => from,
+                other => panic!("{other:?}"),
+            })
+            .collect();
+        assert_eq!(from, ["list", "buttons", "template", "interactive"]);
+    }
+
+    #[test]
+    fn a_document_above_buttons_and_a_sticker_that_moves_keep_their_file() {
+        use part::interactive_message::{Header, InteractiveMessage::NativeFlowMessage, header::Media as Inside};
+        use part::template_message::{HydratedFourRowTemplate, hydrated_four_row_template::Title};
+        let some = |text: &str| Some(text.to_owned());
+        let paper = || {
+            let facts = made!(part::DocumentMessage { mimetype: some("application/pdf"), file_name: some("Bill.pdf") });
+            Box::new(facts)
+        };
+        let four = made!(HydratedFourRowTemplate {
+            hydrated_content_text: some("Your bill"),
+            title: Some(Title::DocumentMessage(paper())),
+        });
+        let template = made!(part::TemplateMessage { hydrated_template: Some(four).into() });
+        let buttons = made!(part::ButtonsMessage {
+            content_text: some("Your bill"),
+            header: Some(part::buttons_message::Header::DocumentMessage(paper())),
+        });
+        let modern = made!(part::InteractiveMessage {
+            header: Some(made!(Header { media: Some(Inside::DocumentMessage(paper())) })).into(),
+            interactive_message: Some(NativeFlowMessage(Box::default())),
+        });
+        for m in [
+            made!(wa::Message { template_message: Some(template).into() }),
+            made!(wa::Message { buttons_message: Some(buttons).into() }),
+            made!(wa::Message { interactive_message: Some(modern).into() }),
+        ] {
+            let told = content(&m);
+            let file = told.file().unwrap_or_else(|| panic!("{told:?}"));
+            assert_eq!((file.name.as_deref(), file.mime.as_deref()), (Some("Bill.pdf"), Some("application/pdf")));
+        }
+
+        let sticker = made!(part::StickerMessage {
+            mimetype: some("application/was"),
+            is_lottie: Some(true),
+            png_thumbnail: Some(vec![1, 2, 3]),
+        });
+        let inside = made!(wa::Message { sticker_message: Some(sticker).into() });
+        let wrapper = made!(part::FutureProofMessage { message: Some(inside).into() });
+        let told = content(&made!(wa::Message { lottie_sticker_message: Some(wrapper).into() }));
+        let Content::Sticker { file } = told else { panic!("{told:?}") };
+        let facts = file.facts.unwrap();
+        assert!(facts.animated && facts.thumbnail.as_deref() == Some("AQID"));
+        assert_eq!(crate::media::extension(file.mime.as_deref().unwrap()), "was");
+    }
+
+    #[test]
+    fn a_photo_to_be_seen_once_keeps_that_mark() {
+        let photo = made!(part::ImageMessage { mimetype: Some("image/jpeg".to_owned()) });
+        let inside = made!(wa::Message { image_message: Some(photo).into() });
+        let plain = content(&inside);
+        assert!(matches!(plain, Content::Image { view_once: false, .. }), "{plain:?}");
+        let wrapper = made!(part::FutureProofMessage { message: Some(inside).into() });
+        let once = content(&made!(wa::Message { view_once_message_v2: Some(wrapper).into() }));
+        assert!(matches!(once, Content::Image { view_once: true, .. }), "{once:?}");
     }
 
     #[test]

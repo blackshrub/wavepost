@@ -512,7 +512,9 @@ A file is on your disk first and in the bucket a moment later. The copy on the d
 is needed. If the bucket does not answer, messages go on and the files wait. Files you have already go there at the first start, and what
 you delete here is deleted there. `wigwag doctor` tries the bucket and says what is wrong with it. The `S3_` settings of GOWA work too, with
 `MEDIA_STORAGE=s3`. A file somebody sends you is fetched from
-WhatsApp when it is first opened. Set `fetch_files_mb` on a number, such as 20, and each file up to that size comes at once. A backup holds the files on the disk. Those in the bucket stay where they are.
+WhatsApp when it is first opened. When WhatsApp no longer has it, Wigwag asks the phone to send it again. Set `fetch_files_mb` on a
+number, such as 20, and each file up to that size comes at once. A backup holds the files on the disk. Those in the bucket stay where
+they are.
 
 ### n8n
 

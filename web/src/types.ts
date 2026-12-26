@@ -295,7 +295,7 @@ export type Operations = {
   'POST /devices/{device}/channels/{channel}/owner': { in: { device: string; channel: string } & { user: string }; out: Done };
   'DELETE /devices/{device}/channels/{channel}/picture': { in: { device: string; channel: string }; out: Channel };
   'PUT /devices/{device}/channels/{channel}/picture': { in: { device: string; channel: string } & { picture: { base64?: string | null; id?: string | null; mime?: string | null; name?: string | null; url?: string | null } }; out: Channel };
-  'GET /devices/{device}/chats': { in: { device: string; archived?: boolean | null; limit?: number | null; offset?: number; query?: string | null; unread?: boolean; with_files?: boolean }; out: Chats };
+  'GET /devices/{device}/chats': { in: { device: string; archived?: boolean | null; kind?: "person" | "group" | "channel" | null; limit?: number | null; muted?: boolean | null; offset?: number; pinned?: boolean | null; query?: string | null; unread?: boolean; with_files?: boolean }; out: Chats };
   'DELETE /devices/{device}/chats/{chat}': { in: { device: string; chat: string; keep_media?: boolean }; out: Done };
   'GET /devices/{device}/chats/{chat}': { in: { device: string; chat: string }; out: Chat };
   'DELETE /devices/{device}/chats/{chat}/archive': { in: { device: string; chat: string }; out: Done };

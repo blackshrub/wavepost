@@ -356,6 +356,8 @@ async fn the_description_and_the_tools_list_every_operation() {
     let create = rpc("tools/call", json!({ "name": "devices_create", "arguments": { "id": "shop" } }));
     let (_, made) = api.ask("owner", "POST", "/mcp", create).await;
     assert_eq!(made["result"]["structuredContent"]["id"], "shop");
+    let text = made["result"]["content"][0]["text"].as_str().unwrap();
+    assert_eq!(serde_json::from_str::<Value>(text).unwrap(), made["result"]["structuredContent"]);
     let wrong = rpc("tools/call", json!({ "name": "messages_send_text", "arguments": { "to": "0812", "text": "x" } }));
     let (_, refused) = api.ask("owner", "POST", "/mcp", wrong).await;
     assert_eq!(refused["result"]["isError"], true);
@@ -418,8 +420,15 @@ async fn a_path_goes_in_front_of_every_address() {
     let mut api = Api::set(Arc::default(), |s| s.base_path = base).await;
     let ask = async |api: &Api, path: &str| api.ask("owner", "GET", path, Value::Null).await;
     assert_eq!(ask(&api, "/v1/devices").await.0, 404);
-    assert_eq!(ask(&api, "/health").await.0, 200, "a container looks here");
+    // What watches the server asks for its health without a key, and learns nothing else that way.
+    let stranger = async |base: &str, path: &str| {
+        let answer = reqwest::get(format!("{base}{path}")).await.unwrap();
+        answer.status().as_u16()
+    };
+    assert_eq!(stranger(&api.base, "/health").await, 200, "a container looks here");
     api.base += "/whatsapp";
+    assert_eq!(stranger(&api.base, "/health").await, 200);
+    assert_eq!(stranger(&api.base, "/v1/devices").await, 401);
     assert_eq!(ask(&api, "/v1/devices").await.0, 200);
     assert_eq!(ask(&api, "/v1/openapi.json").await.1["servers"][0]["url"], "/whatsapp");
     assert_eq!(ask(&api, "/devices").await.0, 200, "the paths of GOWA too");

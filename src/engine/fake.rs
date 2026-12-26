@@ -15,6 +15,7 @@ use serde_json::Value;
 
 use crate::content::Content;
 use crate::core::ApiError;
+use crate::ops::types::Key;
 use crate::ops::whatsapp::Action;
 
 use super::moved::{Adopted, Keys};
@@ -73,8 +74,12 @@ pub struct Fake {
     pub asked: Arc<Mutex<Vec<Action>>>,
     /// Nobody gets or reads a message by themselves. The test says who does, with `tell`.
     pub no_eyes: Arc<AtomicBool>,
+    /// The messages whose file was fetched, once for each time.
+    pub fetched: Arc<Mutex<Vec<String>>>,
     /// How long an upload takes, in milliseconds.
     pub upload_ms: Arc<AtomicU64>,
+    /// So many uploads fail before one works.
+    pub upload_fails: Arc<AtomicU64>,
     sinks: Arc<Mutex<HashMap<String, Arc<dyn Sink>>>>,
     /// The phone behind each device. It is the same one when the device is linked again.
     phones: Mutex<HashMap<String, String>>,
@@ -168,7 +173,9 @@ struct FakeLink {
     sent: Arc<Mutex<Vec<Outgoing>>>,
     asked: Arc<Mutex<Vec<Action>>>,
     no_eyes: Arc<AtomicBool>,
+    fetched: Arc<Mutex<Vec<String>>>,
     upload_ms: Arc<AtomicU64>,
+    upload_fails: Arc<AtomicU64>,
     lose_answers: Arc<AtomicBool>,
     breaks: Arc<Mutex<HashSet<String>>>,
     peers: Peers,
@@ -284,7 +291,9 @@ impl Engine for Fake {
             sent: self.sent.clone(),
             asked: self.asked.clone(),
             no_eyes: self.no_eyes.clone(),
+            fetched: self.fetched.clone(),
             upload_ms: self.upload_ms.clone(),
+            upload_fails: self.upload_fails.clone(),
             lose_answers: self.lose_answers.clone(),
             breaks: self.breaks.clone(),
             peers: self.peers.clone(),
@@ -373,11 +382,16 @@ impl Link for FakeLink {
                 return Err(SendFailure::Permanent { code: "MEDIA_NOT_FOUND", reason: "The file is gone.".into() });
             }
         }
+        let fails = |left: u64| left.checked_sub(1);
+        if self.upload_fails.fetch_update(Ordering::Relaxed, Ordering::Relaxed, fails).is_ok() {
+            return Err(SendFailure::Retry("Failed to upload to all available media hosts".into()));
+        }
         Ok(serde_json::to_vec(&content).unwrap_or_default())
     }
 
     /// The raw form of a simulated message is the file itself.
-    async fn download(&self, raw: &[u8], to: PathBuf) -> Result<(), ApiError> {
+    async fn download(&self, raw: &[u8], of: Option<Key>, to: PathBuf) -> Result<(), ApiError> {
+        self.fetched.lock().extend(of.map(|k| k.id));
         tokio::fs::write(to, raw).await.map_err(|e| anyhow::Error::from(e).into())
     }
 
@@ -455,6 +469,9 @@ impl Link for FakeLink {
         self.may_break("act");
         if !self.lively {
             self.asked.lock().push(action.clone());
+        }
+        if self.silent.lock().contains("act") {
+            std::future::pending::<()>().await;
         }
         if matches!(action, Action::Decline(_)) && self.refuses.lock().contains("decline") {
             return Err(ApiError::new(502, "WA_REFUSED", "WhatsApp did not take the refusal."));

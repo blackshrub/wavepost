@@ -539,6 +539,8 @@ const ENDINGS: &[(&str, &str)] = &[
     ("jpeg", "image/jpeg"),
     ("png", "image/png"),
     ("webp", "image/webp"),
+    // A sticker that is drawn anew for each frame.
+    ("was", "application/was"),
     ("gif", "image/gif"),
     ("svg", "image/svg+xml"),
     ("mp4", "video/mp4"),
