@@ -2,7 +2,7 @@
 import { createSignal, For, Show } from 'solid-js';
 import { ask, miss } from '../api';
 import { id, may } from '../state';
-import type { Match, Rule, Template } from '../types';
+import type { Match, Rule, Template, Tried } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, copy, Empty, Field, Fold, Head, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
@@ -220,6 +220,73 @@ const TemplateSheet = (p: { of?: Template; onClose: () => void; done: () => void
   );
 };
 
+/** Writes as a customer would, and sees which reply goes out. */
+const TryIt = () => {
+  const [tried, setTried] = createSignal<Tried[]>();
+  let text!: HTMLInputElement;
+  const look = async () => {
+    if (!text.value.trim()) throw new Error('Write what a customer would write.');
+    setTried(await ask('POST /devices/{device}/rules/test', { device: id(), text: text.value }));
+  };
+  const answer = () => tried()?.find((t) => t.fits);
+  return (
+    <section class="form try-reply">
+      <h2>Try it</h2>
+      <form
+        class="row"
+        onSubmit={(e) => {
+          e.preventDefault();
+          look().catch(wrong);
+        }}
+      >
+        <input
+          class="in"
+          ref={text}
+          dir="auto"
+          aria-label="What a customer would write"
+          placeholder="Write as a customer: are you open today?"
+          onInput={() => setTried()}
+        />
+        <button type="submit" class="btn">
+          See the answer
+        </button>
+      </form>
+      <div role="status">
+        <Show when={tried()}>
+          <Show
+            when={answer()}
+            fallback={
+              <>
+                <p>No reply fits, so nothing goes out.</p>
+                <ul class="quiet small">
+                  <For each={tried()}>
+                    {(t) => (
+                      <li>
+                        <b>{t.name}</b>: {t.why}
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </>
+            }
+          >
+            {(t) => (
+              <>
+                <p class="quiet small">
+                  <b>{t().name}</b> answers. Nothing was sent.
+                </p>
+                <p class="answer" dir="auto">
+                  {textOf({ reply: t().reply }) || 'It has no text: it reacts, labels or passes the message on.'}
+                </p>
+              </>
+            )}
+          </Show>
+        </Show>
+      </div>
+    </section>
+  );
+};
+
 export const Replies = () => {
   const [editing, setEditing] = createSignal<Rule | true>();
   const [writing, setWriting] = createSignal<Template | true>();
@@ -308,6 +375,9 @@ export const Replies = () => {
             </For>
           </ul>
         </Listing>
+        <Show when={rules.all.length}>
+          <TryIt />
+        </Show>
         <section class="form">
           <header class="head">
             <div>

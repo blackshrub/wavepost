@@ -120,3 +120,31 @@ async fn a_person_can_have_their_data_and_be_forgotten() {
     assert_eq!((&after["messages"], &after["contact"], &after["opted_out"]), (&json!([]), &Value::Null, &json!(true)));
     assert_eq!(api.call("messages.get", json!({ "id": other })).await["text"], "Not about them");
 }
+
+#[tokio::test]
+async fn the_files_of_a_removed_number_go_and_a_shared_one_stays() {
+    let mut api = Api::linked().await;
+    let mut file = async |text: &str| {
+        let file =
+            json!({ "base64": base64::Engine::encode(&base64::prelude::BASE64_STANDARD, text), "name": "a.txt" });
+        api.call("media.upload", json!({ "file": file })).await["id"].as_str().unwrap().to_owned()
+    };
+    let (own, shared) = (file("only here").await, file("in both").await);
+    api.call("devices.create", json!({ "id": "second" })).await;
+    let second = json!({ "phone": "6281234567899" });
+    assert!(api.ask("owner", "POST", "/v1/devices/second/pair-code", second).await.0 < 300);
+    crate::automation::until("the second is linked", async || api.core.is_online("second")).await;
+    for (device, id) in [("shop", &own), ("shop", &shared), ("second", &shared)] {
+        let body = json!({ "to": FRIEND, "file": { "id": id } });
+        let (status, answer) = api.ask("owner", "POST", &format!("/v1/devices/{device}/messages/document"), body).await;
+        assert!(status < 300, "{answer}");
+    }
+    crate::automation::until("all are sent", async || {
+        count(&api, "SELECT count(*) FROM messages WHERE state > 1").await == 3
+    })
+    .await;
+    api.call("devices.delete", json!({})).await;
+    let there = async |id: &str| api.ask("owner", "GET", &format!("/v1/media/{id}"), Value::Null).await.0 == 200;
+    crate::automation::until("the file is gone", async || !there(&own).await).await;
+    assert!(there(&shared).await, "the other number still has it");
+}

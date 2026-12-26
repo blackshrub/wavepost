@@ -1,12 +1,12 @@
 //! How the server is doing: what it handled, what it uses, and what is left.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
-use parking_lot::Mutex;
+use parking_lot::{Mutex, RwLock};
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -27,10 +27,76 @@ impl Counts {
     }
 }
 
+/// The upper ends of the groups in which the time of a request is counted, in seconds.
+const TOOK: [f64; 8] = [0.001, 0.005, 0.025, 0.1, 0.5, 1.0, 5.0, 30.0];
+const VERBS: [&str; 5] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+/// How often each route was asked by each method, by the first digit of the answer from 2 to 5. A route stands here
+/// with its pattern, so no number and no id is ever in it.
+type Asked = [[AtomicU64; 4]; VERBS.len()];
+
+#[derive(Debug, Default)]
+pub(crate) struct Requests {
+    routes: RwLock<HashMap<Box<str>, Asked>>,
+    took: [AtomicU64; TOOK.len() + 1],
+    micros: AtomicU64,
+}
+
+impl Requests {
+    pub fn count(&self, verb: &str, route: &str, status: u16, took: Duration) {
+        let Some(verb) = VERBS.iter().position(|v| *v == verb) else { return };
+        let kind = usize::from(status / 100).clamp(2, 5) - 2;
+        let slot = TOOK.iter().position(|end| took.as_secs_f64() <= *end).unwrap_or(TOOK.len());
+        self.took[slot].fetch_add(1, Ordering::Relaxed);
+        self.micros.fetch_add(took.as_micros() as u64, Ordering::Relaxed);
+        if let Some(asked) = self.routes.read().get(route) {
+            asked[verb][kind].fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        self.routes.write().entry(route.into()).or_default()[verb][kind].fetch_add(1, Ordering::Relaxed);
+    }
+
+    fn metrics(&self) -> RequestMetrics {
+        let read = |n: &AtomicU64| n.load(Ordering::Relaxed);
+        let mut found = RequestMetrics { took: self.took.each_ref().map(read), ..RequestMetrics::default() };
+        for (route, asked) in self.routes.read().iter() {
+            for (verb, kinds) in VERBS.iter().zip(asked) {
+                for (kind, n) in kinds.iter().map(read).enumerate().filter(|(_, n)| *n > 0) {
+                    match kind {
+                        0 | 1 => found.answered += n,
+                        2 => found.refused += n,
+                        _ => found.failed += n,
+                    }
+                    found.routes.push((verb, route.to_string(), kind + 2, n));
+                }
+            }
+        }
+        found.routes.sort();
+        found.seconds = read(&self.micros) as f64 / 1e6;
+        found
+    }
+}
+
+#[derive(Debug, Clone, Default, Serialize, JsonSchema)]
+pub struct RequestMetrics {
+    pub answered: u64,
+    /// Answers from 400 to 499, for a request with a fault or without permission.
+    pub refused: u64,
+    /// Answers from 500 on.
+    pub failed: u64,
+    /// Time spent on all of them together.
+    pub seconds: f64,
+    #[serde(skip)]
+    took: [u64; TOOK.len() + 1],
+    #[serde(skip)]
+    routes: Vec<(&'static str, String, usize, u64)>,
+}
+
 #[derive(Debug)]
 pub(crate) struct Health {
     started: Instant,
-    started_at: i64,
+    pub started_at: i64,
+    pub requests: Requests,
     pub webhooks_delivered: AtomicU64,
     pub webhooks_refused: AtomicU64,
     /// Walking a folder with many files is slow, so its size is kept for a minute.
@@ -42,6 +108,7 @@ impl Default for Health {
         Self {
             started: Instant::now(),
             started_at: now(),
+            requests: Requests::default(),
             webhooks_delivered: AtomicU64::default(),
             webhooks_refused: AtomicU64::default(),
             folders: Mutex::default(),
@@ -56,6 +123,7 @@ pub struct Metrics {
     pub uptime_seconds: u64,
     pub devices: Vec<DeviceMetrics>,
     pub webhooks: WebhookMetrics,
+    pub requests: RequestMetrics,
     /// Only when files are kept in a bucket.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub bucket: Option<crate::bucket::BucketMetrics>,
@@ -211,6 +279,7 @@ impl Core {
                 refused: read(&self.health.webhooks_refused),
                 waiting,
             },
+            requests: self.health.requests.metrics(),
             bucket: self.media.bucket.as_ref().map(|b| b.metrics()),
             postgres: self.mirror.as_ref().map(|m| m.metrics()).transpose()?,
             faults: crate::guard::FAULTS.load(Ordering::Relaxed),
@@ -250,6 +319,18 @@ impl Metrics {
         let answers = answers.map(|(name, n)| (format!("{{result=\"{name}\"}}"), n as f64)).to_vec();
         family("webhook_attempts_total", "counter", "Webhook requests by result.", answers);
         family("webhook_waiting", "gauge", "Webhook requests still to be made.", one(self.webhooks.waiting as f64));
+        let asked = self.requests.routes.iter().map(|(verb, route, kind, n)| {
+            (format!("{{method=\"{verb}\",route=\"{route}\",status=\"{kind}xx\"}}"), *n as f64)
+        });
+        family("http_requests_total", "counter", "Requests by route and kind of answer.", asked.collect());
+        let mut all = 0;
+        let mut slots: Vec<(String, f64)> = Vec::new();
+        for (n, end) in self.requests.took.iter().zip(TOOK.iter().map(f64::to_string).chain(["+Inf".into()])) {
+            all += n;
+            slots.push((format!("_bucket{{le=\"{end}\"}}"), all as f64));
+        }
+        slots.extend([("_sum".into(), self.requests.seconds), ("_count".into(), all as f64)]);
+        family("http_request_duration_seconds", "histogram", "Time until a request was answered.", slots);
         if let Some(bucket) = &self.bucket {
             family("bucket_waiting", "gauge", "Files that are not in the bucket yet.", one(bucket.waiting as f64));
             let help = "Whether the last attempt to reach the bucket worked.";

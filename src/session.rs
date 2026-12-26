@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use axum::extract::{Extension, State};
-use axum::http::{HeaderMap, Method, Request, StatusCode, header};
+use axum::http::{Extensions, HeaderMap, Method, Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::{Json, body::Body};
 use parking_lot::{Mutex, RwLock};
@@ -93,7 +93,10 @@ impl Access {
         let looks = matches!(*request.method(), Method::GET | Method::HEAD);
         if !request.uri().path().starts_with("/v1/")
             || headers.contains_key(header::UPGRADE)
-            || headers.contains_key(header::AUTHORIZATION)
+            // The password of a proxy in front of the gateway comes along with each request, and is not meant for us.
+            || headers.get(header::AUTHORIZATION).is_some_and(|v| {
+                !v.as_bytes().get(..6).is_some_and(|scheme| scheme.eq_ignore_ascii_case(b"basic "))
+            })
             || !(looks || headers.contains_key(OURS))
         {
             return None;
@@ -151,13 +154,19 @@ fn cookie(core: &Core, headers: &HeaderMap, secret: &str, seconds: i64) -> [(hea
 
 pub(crate) async fn enter(
     State(core): State<std::sync::Arc<Core>>,
+    extensions: Extensions,
     headers: HeaderMap,
     Json(wish): Json<Enter>,
 ) -> Result<Response, ApiError> {
     if !headers.contains_key(OURS) {
         return Err(ApiError::new(400, "NOT_THE_DASHBOARD", "This address is for the dashboard. Use your API key."));
     }
-    let Some(key) = core.access.key_of(&wish) else {
+    let secret = wish.key.as_deref().unwrap_or_default().trim();
+    let secret = secret.split_once(':').map_or(secret, |(_, password)| password);
+    // The code of a link is long, so nobody has to wait for it.
+    let from = crate::access::from(&extensions, &headers).filter(|_| wish.code.is_none());
+    let found = core.access.try_secret(secret, from, || core.access.key_of(&wish)).map_err(|wait| wait.error())?;
+    let Some(key) = found else {
         // Slower for somebody who guesses a password.
         tokio::time::sleep(std::time::Duration::from_millis(700)).await;
         let text = match wish.code {

@@ -1,0 +1,38 @@
+# Keep your number
+
+Every program that links as a device can get a number restricted or banned, this one too. WhatsApp publishes no limits, so nobody outside can
+tell you how large the risk is. People who did not expect you can report you with two taps, and that is the part you have in your hand.
+
+## Before you send
+
+1. **Let people write first.** Put a link, `https://wa.me/6281200000001`, on your page or a QR code on the counter. An answer is never a new chat.
+2. **Try with another number.** Build your program with `--demo`, then with a number you can lose. The number of your business comes last.
+3. **Start slowly.** Wigwag does that by itself, 6 new chats in a minute and this many in a day:
+
+| Linked since | New chats in a day |
+| --- | --- |
+| today | 20 |
+| 1 day | 40 |
+| 3 days | 80 |
+| 1 week | 160 |
+| 2 weeks | 400 |
+| 1 month | no limit |
+
+Messages above that wait in the outbox and go out later. `new_chats_per_minute` and `new_chats_per_day` in the settings of a number change it, and so
+do `WIGWAG_NEW_CHATS_PER_MINUTE` and `WIGWAG_NEW_CHATS_PER_DAY` for all of them. Chats you already have are not counted.
+
+4. **Send at hours people are awake.** With sending hours in the settings of a number, a message to somebody who did not write in the last day waits until the morning.
+5. **Let people leave.** Somebody who writes `stop` gets no more blasts, and `start` brings them back. Say so in your first message.
+6. **Do not send everybody the same words.** A name and a reason, "your order 1042", is what a person can place.
+
+## When it happens
+
+- **Restricted.** The device shows `restricted_reason`, and new chats wait. What to do stands under [Error 463](words.md#error-463).
+- **Logged out.** Somebody removed the device on the phone, or WhatsApp did. The event `device.logged_out` tells you. Link it again once. When it
+  happens a second time, stop and wait a day.
+- **Banned.** The phone shows it too. Ask for a review in the app. No gateway can lift it.
+
+## When to use the official Cloud API
+
+When you write to people who never wrote to you, when a ban would stop your business, or when you need WhatsApp's own templates and its promise. It costs per
+message and asks for a verified business. Wigwag is for conversations, for groups and channels, and for the number you already have.

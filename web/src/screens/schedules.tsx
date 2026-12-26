@@ -2,11 +2,11 @@
 import { createSignal, For, onMount, Show } from 'solid-js';
 import { ask, miss } from '../api';
 import { id, may } from '../state';
-import type { Bot, Repeat, Schedule } from '../types';
+import type { Bot, Chat, Repeat, Schedule } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, Empty, Field, Fold, Head, Note, Sheet, sure, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
-import { inText, kind, many, phone } from '../words';
+import { inText, isGroup, kind, many, phone } from '../words';
 import { local } from './extras';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -53,7 +53,16 @@ const NewSheet = (p: { onClose: () => void; done: () => void }) => {
   const [bots, setBots] = createSignal<Bot[]>([]);
   const [bot, setBot] = createSignal('');
   const [most, setMost] = createSignal('');
-  onMount(() => ask('GET /devices/{device}/bots', { device: id() }, { quiet: true }).then(setBots, () => {}));
+  const [chats, setChats] = createSignal<Chat[]>([]);
+  onMount(() => {
+    const quiet = { quiet: true };
+    ask('GET /devices/{device}/bots', { device: id() }, quiet).then(setBots, () => {});
+    const written = (c: Chat) => isGroup(c.id) || c.id.endsWith('@s.whatsapp.net');
+    ask('GET /devices/{device}/chats', { device: id(), limit: 200 }, quiet).then(
+      (found) => setChats(found.chats.filter(written)),
+      () => {},
+    );
+  });
   let form!: HTMLDivElement;
   const value = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value.trim() ?? '';
   const save = async () => {
@@ -88,8 +97,13 @@ const NewSheet = (p: { onClose: () => void; done: () => void }) => {
       }
     >
       <div class="form" ref={form}>
-        <Field label="To" hint="A number with its country code, or the id of a group.">
-          <input class="in num" name="to" />
+        <Field label="To" hint="A name from your chats, or a number with its country code.">
+          <input class="in num" name="to" list="known-chats" autocomplete="off" />
+          <datalist id="known-chats">
+            <For each={chats()}>
+              {(c) => <option value={isGroup(c.id) ? c.id : phone(c.id)}>{c.name ?? (isGroup(c.id) ? 'Group without a name' : '')}</option>}
+            </For>
+          </datalist>
         </Field>
         <Show when={bots().length}>
           <Field label="What happens">

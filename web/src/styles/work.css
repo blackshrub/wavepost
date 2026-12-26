@@ -418,3 +418,25 @@ pre {
     grid-column: 1 / -1;
   }
 }
+
+.try-reply form {
+  flex-wrap: nowrap;
+}
+.try-reply .in {
+  flex: 1;
+  min-width: 0;
+}
+.try-reply .answer {
+  width: fit-content;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 12px 12px 12px 4px;
+  background: var(--hover);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+/* On a phone the menu stays beside the name instead of on a line of its own. */
+.one-number > .head {
+  flex-wrap: nowrap;
+}

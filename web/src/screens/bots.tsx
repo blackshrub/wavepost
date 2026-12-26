@@ -597,7 +597,9 @@ const Connect = (p: { about: About }) => {
           <Act class="go" run={save}>
             Save and try it
           </Act>
-          <span class="quiet small">It stays off. Nobody gets an answer yet.</span>
+          <span class="quiet small">
+            {about.fields.some((f) => f.knows) ? 'Next you tell it what it has to know. ' : ''}It stays off until you switch it on.
+          </span>
         </div>
         {/* Enter in a field presses the button above, which shows that it is busy. */}
         <button type="submit" class="hidden" tabindex={-1} aria-hidden="true">
@@ -1043,7 +1045,11 @@ const One = (p: { id: string }) => {
                     <span class="tag" classList={{ good: !b().paused }}>
                       {b().paused ? 'Off' : 'On'}
                     </span>{' '}
-                    {b().answers ? `Answered ${many(b().answers, 'time')}, last ${at(b().last_at ?? 0)}` : 'No answers yet'}
+                    {b().answers
+                      ? `Answered ${many(b().answers, 'time')}, last ${at(b().last_at ?? 0)}`
+                      : b().paused
+                        ? 'Only you can write to it, here'
+                        : 'Nobody has written to it yet'}
                   </p>
                 </div>
               </div>

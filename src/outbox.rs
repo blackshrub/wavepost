@@ -579,6 +579,33 @@ impl Core {
         Ok(media)
     }
 
+    /// Fetches the files of the last days that are wanted before anybody opens them. A file that fails is tried again when
+    /// the number connects or the next file arrives.
+    pub(crate) async fn fetch_ahead(&self, device: &str) {
+        let Ok(line) = self.line(device) else { return };
+        let _one = line.fetching.lock().await;
+        let most = self.device_settings(device).map_or(0, |s| s.fetch_files_mb);
+        if most == 0 {
+            return;
+        }
+        let find = "SELECT id FROM messages WHERE device_id = ?1 AND seq > (SELECT max(seq) - 5000 FROM messages)
+            AND created_at > ?2 AND raw IS NOT NULL AND kind IN (SELECT value FROM json_each(?3))
+            AND json_extract(content, '$.file.id') IS NULL
+            AND coalesce(json_extract(content, '$.file.facts.size'), 0) <= ?4 ORDER BY seq DESC LIMIT 500";
+        let (row, kinds) = (device.to_owned(), json!(WITH_FILES).to_string());
+        let waiting = self.store.read(move |c| {
+            let mut sql = c.prepare_cached(find)?;
+            let ids =
+                sql.query_map(params![row, now() - 3 * 86_400, kinds, i64::from(most) * 1_048_576], |r| r.get(0))?;
+            ids.collect::<rusqlite::Result<Vec<String>>>()
+        });
+        for id in waiting.await.unwrap_or_default() {
+            if let Err(e) = self.message_file(device, &id).await {
+                tracing::warn!(device, message = id, error = e.message, "a file could not be fetched ahead");
+            }
+        }
+    }
+
     /// Brings the file of a message from WhatsApp into the media store.
     async fn fetch(&self, device: &str, raw: &[u8]) -> Result<String, ApiError> {
         let link = self.online_link(device).await?;

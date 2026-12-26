@@ -1,8 +1,8 @@
 // What a number does by itself. Each change is saved at once.
-import { createResource, For, Show } from 'solid-js';
+import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { ask } from '../api';
-import type { DeviceSettings } from '../types';
+import type { DeviceSettings, ServerInfo } from '../types';
 import { Field, Fold, Switch, tell, wrong } from '../ui/parts';
 import { Days, here } from './schedules';
 
@@ -56,12 +56,19 @@ export const Settings = (p: { device: string; may: boolean }) => {
           ],
           'Everything',
         );
+  const [server, setServer] = createSignal<ServerInfo>();
+  onMount(() => ask('GET /server', {}, { quiet: true }).then(setServer, () => {}));
+  /** What counts while the fields are empty. */
+  const byServer = () => {
+    const info = server();
+    if (!info) return 'The limit of the server';
+    const day =
+      info.new_chats_per_day === null ? '20 on the first day, more each week' : `${info.new_chats_per_day || 'any number'} each day`;
+    return `At most ${day}, and ${info.new_chats_per_minute} each minute`;
+  };
   const newPeople = () => {
     const most = (n: number | null | undefined, word: string) => (n == null ? '' : n === 0 ? `No limit ${word}` : `At most ${n} ${word}`);
-    return (
-      [most(s.new_chats_per_day, 'each day'), most(s.new_chats_per_minute, 'each minute')].filter(Boolean).join(', ') ||
-      'The limit of the server'
-    );
+    return [most(s.new_chats_per_day, 'each day'), most(s.new_chats_per_minute, 'each minute')].filter(Boolean).join(', ') || byServer();
   };
   return (
     <Show when={ready()}>
@@ -149,7 +156,7 @@ export const Settings = (p: { device: string; may: boolean }) => {
         </Fold>
         <Fold title="New people" now={newPeople()}>
           <div class="two">
-            <Field label="New people each day" hint="Empty takes the limit of the server. 0 means no limit.">
+            <Field label="New people each day" hint={`Empty means: ${byServer()}. 0 means no limit.`}>
               <input
                 class="in num"
                 type="number"

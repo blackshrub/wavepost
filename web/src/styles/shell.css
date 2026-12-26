@@ -81,9 +81,12 @@
     background 0.15s,
     color 0.15s;
 }
-.shell aside nav a:hover {
-  background: var(--night-2);
-  color: var(--night-text);
+/* A finger leaves its hover behind, and two places would look open. */
+@media (hover: hover) {
+  .shell aside nav a:hover {
+    background: var(--night-2);
+    color: var(--night-text);
+  }
 }
 .shell aside nav a[aria-current] {
   background: var(--night-2);
@@ -328,6 +331,8 @@ nav .rest.here > svg {
     font-weight: 600;
   }
   .shell aside nav .rest.here {
+    border-radius: 10px;
+    background: var(--night-2);
     color: var(--night-text);
   }
   .shell aside nav .menu a {

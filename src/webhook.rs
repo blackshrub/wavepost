@@ -92,6 +92,9 @@ pub struct Webhook {
     #[serde(flatten)]
     pub wish: Wish,
     pub has_secret: bool,
+    /// Set by `WIGWAG_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub from_environment: bool,
     pub created_at: i64,
     /// How the newest call that was tried went.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -142,6 +145,106 @@ pub struct Webhooks {
     clients: [OnceLock<reqwest::Client>; 2],
 }
 
+/// Every event there is. A name that is in no list is refused, because a webhook that waits for it would never hear one.
+pub const EVENTS: &[&str] = &[
+    "blast.completed",
+    "blast.paused",
+    "bot.ended",
+    "bot.failed",
+    "bot.paused",
+    "bot.resumed",
+    "bot.started",
+    "call.accept",
+    "call.connected",
+    "call.ended",
+    "call.offer",
+    "call.recording",
+    "call.reject",
+    "call.terminate",
+    "chat_presence",
+    "chat.changed",
+    "contact.about",
+    "contact.blocked",
+    "contact.favorites",
+    "contact.number_changed",
+    "contact.opted_in",
+    "contact.opted_out",
+    "contact.phone_note",
+    "contact.picture",
+    "contact.unblocked",
+    "device.connected",
+    "device.created",
+    "device.disconnected",
+    "device.link_failed",
+    "device.link_page",
+    "device.logged_out",
+    "device.outdated",
+    "device.passkey",
+    "device.qr",
+    "device.qr_expired",
+    "device.reachout_timelock",
+    "device.removed",
+    "device.self_test",
+    "device.temporary_ban",
+    "group.info",
+    "group.joined",
+    "group.participants",
+    "history.received",
+    "label.association",
+    "label.edit",
+    "message",
+    "message.ack",
+    "message.deleted",
+    "message.edited",
+    "message.event_answer",
+    "message.failed",
+    "message.needs_approval",
+    "message.pinned",
+    "message.poll_vote",
+    "message.reaction",
+    "message.refused",
+    "message.revoked",
+    "message.sent",
+    "message.starred",
+    "message.state",
+    "message.unreadable",
+    "newsletter.message",
+    "presence",
+];
+
+/// Names that GOWA documents and that WhatsApp's library does not report. Taken, so that a list from there still works.
+const FOREIGN: &[&str] = &["newsletter.joined", "newsletter.left", "newsletter.mute"];
+
+fn is_event(wanted: &str) -> bool {
+    let wanted = wanted.trim();
+    match wanted.strip_suffix('*') {
+        Some(start) => EVENTS.iter().any(|e| e.starts_with(start)),
+        None => EVENTS.iter().chain(FOREIGN).any(|e| e.eq_ignore_ascii_case(wanted)),
+    }
+}
+
+/// What to say about a name that is none, with the one that was probably meant.
+pub fn no_event(wanted: &str) -> Option<String> {
+    let wanted = wanted.trim();
+    if wanted.is_empty() || is_event(wanted) {
+        return None;
+    }
+    let plain = |name: &str| name.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "");
+    let own = plain(wanted);
+    let near = |e: &&&str| {
+        plain(e) == own || plain(e).strip_suffix('s') == Some(&own) || own.strip_suffix('s') == Some(&plain(e))
+    };
+    let kind = wanted.split(['.', '-', '_', ':']).next().unwrap_or_default().to_lowercase();
+    let same: Vec<&str> = EVENTS.iter().filter(|e| e.split('.').next() == Some(&kind)).copied().collect();
+    Some(match (EVENTS.iter().find(near), same.is_empty()) {
+        (Some(meant), _) => format!("There is no event \"{wanted}\". It is \"{meant}\"."),
+        (None, false) => format!("There is no event \"{wanted}\". There are {}.", same.join(", ")),
+        (None, true) => format!(
+            "There is no event \"{wanted}\". The first words are bot, blast, call, chat, contact, device, group, history, label, message, newsletter and presence, such as message.* for everything about a message."
+        ),
+    })
+}
+
 fn urls(list: &str) -> impl Iterator<Item = &str> {
     list.split(',').map(str::trim).filter(|u| !u.is_empty())
 }
@@ -184,6 +287,7 @@ impl Webhooks {
                     id: r.get(0)?,
                     device: r.get(1)?,
                     has_secret: wish.secret.is_some(),
+                    from_environment: false,
                     wish,
                     created_at: r.get(3)?,
                     last: None,
@@ -204,6 +308,7 @@ impl Webhooks {
     }
 
     fn receivers(&self, device: &str, event: &str, payload: &Value) -> Vec<(String, String)> {
+        debug_assert!(EVENTS.contains(&event), "{event} is missing in EVENTS");
         let all = self.all.read();
         let has_own = all.iter().any(|w| w.device.as_deref() == Some(device) && !w.wish.passing());
         let mine = all.iter().filter(|w| w.device.as_deref().is_none_or(|d| d == device));
@@ -557,6 +662,11 @@ pub(crate) fn last_of(c: &Connection, webhook: &str, device: Option<&str>) -> ru
     c.prepare_cached(sql)?.query_row(params![webhook, device], read).optional()
 }
 
+fn fixed(id: &str) -> Result<(), ApiError> {
+    let text = "This webhook comes from WIGWAG_WEBHOOK in the settings of the server. Change it there.";
+    if id == CONFIGURED { Err(ApiError::new(409, "FROM_ENVIRONMENT", text)) } else { Ok(()) }
+}
+
 fn missing(id: &str) -> ApiError {
     ApiError::new(404, "WEBHOOK_NOT_FOUND", format!("There is no webhook \"{id}\"."))
 }
@@ -575,6 +685,9 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
         if !reqwest::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()) {
             return bad(format!("url: \"{url}\" is not a web address."));
         }
+    }
+    if let Some(text) = wish.events.iter().find_map(|name| no_event(name)) {
+        return bad(format!("events: {text}"));
     }
     for (name, value) in &wish.headers {
         let fine = reqwest::header::HeaderName::from_bytes(name.as_bytes()).is_ok()
@@ -688,6 +801,17 @@ impl Core {
         true
     }
 
+    /// The one from the settings of the server.
+    fn configured(&self) -> Option<Webhook> {
+        let wish = self.webhooks.server.clone();
+        if wish.url.is_empty() {
+            return None;
+        }
+        let (has_secret, created_at) = (!self.webhooks.secret.is_empty(), self.health.started_at);
+        let id = CONFIGURED.to_owned();
+        Some(shown(Webhook { id, device: None, wish, has_secret, from_environment: true, created_at, last: None }))
+    }
+
     pub async fn list_webhooks(&self, device: Option<&str>) -> Result<Vec<Webhook>, ApiError> {
         let mut found: Vec<Webhook> = {
             let all = self.webhooks.all.read();
@@ -696,6 +820,9 @@ impl Core {
             let wanted = |w: &&Webhook| device.is_none() || w.device.as_deref() == device;
             all.iter().filter(there).filter(wanted).cloned().map(shown).collect()
         };
+        if let Some(own) = self.configured().filter(|_| device.is_none()) {
+            found.insert(0, own);
+        }
         let with_last = self.store.read(move |c| {
             for one in &mut found {
                 one.last = last_of(c, &one.id, None)?;
@@ -706,16 +833,21 @@ impl Core {
     }
 
     pub fn webhook(&self, id: &str) -> Result<Webhook, ApiError> {
+        if id == CONFIGURED {
+            return self.configured().ok_or_else(|| missing(id));
+        }
         let all = self.webhooks.all.read();
         all.iter().find(|w| w.id == id).cloned().map(shown).ok_or_else(|| missing(id))
     }
 
     /// With its secret, for changing only some of its fields.
     pub fn webhook_wish(&self, id: &str) -> Result<Wish, ApiError> {
+        fixed(id)?;
         self.webhooks.wish(id).ok_or_else(|| missing(id))
     }
 
     pub async fn save_webhook(&self, id: String, device: Option<String>, mut wish: Wish) -> Result<Webhook, ApiError> {
+        fixed(&id)?;
         check(&wish)?;
         // An empty secret takes the own secret away. Signing with an empty key would protect nothing.
         wish.secret = wish.secret.filter(|s| !s.is_empty());
@@ -739,7 +871,15 @@ impl Core {
                 Some(known) => (known.has_secret, known.wish) = (wish.secret.is_some(), wish),
                 None => {
                     let has_secret = wish.secret.is_some();
-                    all.push(Webhook { id: id.clone(), device, wish, has_secret, created_at: at, last: None });
+                    all.push(Webhook {
+                        id: id.clone(),
+                        device,
+                        wish,
+                        has_secret,
+                        from_environment: false,
+                        created_at: at,
+                        last: None,
+                    });
                 }
             }
         }
@@ -747,6 +887,7 @@ impl Core {
     }
 
     pub async fn remove_webhook(&self, id: &str) -> Result<(), ApiError> {
+        fixed(id)?;
         self.webhook(id)?;
         let row = id.to_owned();
         self.store

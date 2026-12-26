@@ -133,8 +133,9 @@ async fn files_reach_whatsapp_in_a_form_it_shows() {
 #[tokio::test]
 async fn a_file_can_come_from_a_link_a_form_or_an_id() {
     let mut api = Api::linked().await;
+    let photo = axum::body::Bytes::from(sample("photo.jpg"));
     let web = axum::Router::new()
-        .route("/a/photo.jpg", get(|| async { sample("photo.jpg") }))
+        .route("/a/photo.jpg", get(move || async move { photo }))
         .route("/gone.jpg", get(|| async { axum::http::StatusCode::NOT_FOUND }));
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let site = format!("http://{}", socket.local_addr().unwrap());
@@ -272,9 +273,11 @@ async fn a_link_shows_what_its_page_says() {
     let mut api = Api::linked().await;
     let page = "<title>Shop</title><meta property=\"og:title\" content=\"Fresh fish\">\
         <meta name=\"description\" content=\"Every day\"><meta property=\"og:image\" content=\"/p.jpg\">";
+    // The first test that asks for a sample makes all of them, which can take longer than a preview may wait.
+    let photo = axum::body::Bytes::from(sample("photo.jpg"));
     let web = axum::Router::new()
         .route("/", get(move || async move { axum::response::Html(page) }))
-        .route("/p.jpg", get(|| async { sample("photo.jpg") }));
+        .route("/p.jpg", get(move || async move { photo }));
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let site = format!("http://{}/", socket.local_addr().unwrap());
     tokio::spawn(async { axum::serve(socket, web).await });
@@ -320,9 +323,10 @@ async fn a_preview_comes_from_shops_that_ask_who_is_there_and_is_read_once() {
         };
         axum::response::Html(format!("<head><script>{}</script>{tags}</head>", "x".repeat(900_000)))
     };
+    let photo = axum::body::Bytes::from(sample("photo.jpg"));
     let web = axum::Router::new()
         .route("/mug", get(shop))
-        .route("/p.jpg", get(|| async { sample("photo.jpg") }))
+        .route("/p.jpg", get(move || async move { photo }))
         .route("/silent", get(|| async { std::future::pending::<()>().await }));
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let site = format!("http://{}", socket.local_addr().unwrap());
@@ -642,4 +646,51 @@ async fn a_sticker_that_moves_and_is_too_heavy_is_refused() {
     let heavy = json!({ "to": FRIEND, "file": { "base64": STANDARD.encode(&moving) } });
     let (status, why) = api.ask("owner", "POST", "/v1/devices/shop/messages/sticker", heavy).await;
     assert!(status == 413 && why["error"]["message"].as_str().unwrap().contains("600 KB"), "{why}");
+}
+
+#[tokio::test]
+async fn files_are_fetched_when_they_arrive_if_that_is_wished() {
+    let mut api = Api::linked().await;
+    let photo = |id: &str, size: u64| {
+        let facts = Facts { size, ..Facts::default() };
+        let file = Media { mime: Some("image/jpeg".into()), facts: Some(facts), ..Media::default() };
+        let content = Content::Image { file, caption: None, view_once: false, compress: false };
+        Inbound { raw: Some(sample("photo.jpg")), ..received(id, content, None) }
+    };
+    let stored = async |api: &mut Api, id: &str| {
+        for _ in 0..100 {
+            let found = api.call("messages.get", json!({ "id": id })).await["content"]["file"]["id"].clone();
+            if found.is_string() {
+                return true;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+        }
+        false
+    };
+    // Left with WhatsApp until somebody opens it.
+    api.whatsapp.deliver("shop", photo("F0", 5_000)).await.unwrap();
+    assert!(!stored(&mut api, "F0").await);
+    api.call("devices.change_settings", json!({ "fetch_files_mb": 2 })).await;
+    api.whatsapp.deliver("shop", photo("F1", 5_000)).await.unwrap();
+    assert!(stored(&mut api, "F1").await);
+    // One that waited comes along, and one that is too large stays there.
+    assert!(stored(&mut api, "F0").await);
+    api.whatsapp.deliver("shop", photo("F2", 3 << 20)).await.unwrap();
+    assert!(!stored(&mut api, "F2").await);
+}
+
+#[tokio::test]
+async fn news_about_a_message_nobody_has_breaks_nothing() {
+    let mut api = Api::linked().await;
+    let changes = [
+        Change::Edit { target: "NONE".into(), content: Box::new(words("New")) },
+        Change::Revoke { target: "NONE".into(), by_admin: false },
+        Change::Reaction { target: "NONE".into(), emoji: "+".into() },
+        Change::Vote { target: "NONE".into(), sealed: vec![0], nonce: Vec::new() },
+    ];
+    for (n, change) in changes.into_iter().enumerate() {
+        api.whatsapp.deliver("shop", received(&format!("X{n}"), words("New"), Some(change))).await.unwrap();
+    }
+    api.whatsapp.deliver("shop", received("AFTER", words("Still here"), None)).await.unwrap();
+    assert_eq!(api.call("messages.get", json!({ "id": "AFTER" })).await["text"], "Still here");
 }

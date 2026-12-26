@@ -2,13 +2,13 @@
 
 use std::io::Write;
 use std::sync::{Arc, LazyLock};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use axum::body::Bytes;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocketUpgrade};
-use axum::extract::{Extension, Path, Query, Request, State};
-use axum::http::{HeaderMap, StatusCode, header};
+use axum::extract::{Extension, MatchedPath, Path, Query, Request, State};
+use axum::http::{Extensions, HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
@@ -17,6 +17,7 @@ use axum::{Json, Router};
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
+use tower_http::cors::{AllowHeaders, AllowMethods, CorsLayer};
 
 use crate::core::{ApiError, Core};
 use crate::events::Filter;
@@ -36,19 +37,40 @@ type App = State<Arc<Core>>;
 
 pub fn router(core: Arc<Core>) -> Router {
     let base = core.settings.base_path.clone();
-    let all = routes(core).layer(middleware::from_fn(careful));
+    let (counted, seen, prefix) = (core.clone(), core.clone(), base.clone());
+    let all = routes(core).layer(middleware::from_fn(move |request: Request, next: Next| {
+        let (core, prefix) = (seen.clone(), prefix.clone());
+        async move { careful(&core, &prefix, request, next).await }
+    }));
+    let allowed = &counted.settings.cors;
+    let all = if allowed.is_empty() { all } else { all.layer(others(allowed)) };
     // A proxy or a container asks for the state without knowing the path.
     if base.is_empty() { all } else { Router::new().route("/health", get(async || "OK")).nest(&base, all) }
 }
 
 /// A fault in one request is an answer to that request.
-async fn careful(request: Request, next: Next) -> Response {
+async fn careful(core: &Core, prefix: &str, request: Request, next: Next) -> Response {
     let own = request.uri().path().contains("/v1/");
+    let (from, verb) = (Instant::now(), request.method().clone());
+    let route = request.extensions().get::<MatchedPath>().cloned();
     let done = guard::task(next.run(request)).await;
-    done.unwrap_or_else(|broken| {
+    let answer = done.unwrap_or_else(|broken| {
         let error = ApiError::new(500, "FAULT", broken.to_string());
         if own { crate::ops::rest::failure(&error) } else { error.into_response() }
-    })
+    });
+    let route = route.as_ref().map_or("other", |r| r.as_str().strip_prefix(prefix).unwrap_or(r.as_str()));
+    core.health.requests.count(verb.as_str(), route, answer.status().as_u16(), from.elapsed());
+    answer
+}
+
+/// Pages of other hosts call with a key of their own. The cookie of the dashboard is never taken from them.
+fn others(allowed: &[HeaderValue]) -> CorsLayer {
+    CorsLayer::new()
+        .allow_origin(allowed.to_vec())
+        .allow_methods(AllowMethods::mirror_request())
+        .allow_headers(AllowHeaders::mirror_request())
+        .expose_headers([HeaderName::from_static("x-wigwag-version"), header::RETRY_AFTER])
+        .max_age(Duration::from_secs(3600))
 }
 
 fn routes(core: Arc<Core>) -> Router {
@@ -77,18 +99,33 @@ fn routes(core: Arc<Core>) -> Router {
         .route_layer(middleware::from_fn(move |mut request: Request, next: Next| {
             let core = guarded.clone();
             async move {
-                let known = core.access.caller(request.headers()).or_else(|| core.access.visitor(&request));
+                // A key wins over the cookie of a browser. Somebody who has signed in guesses nothing.
+                let known = match core.access.visitor(&request) {
+                    Some(visitor) => core.access.caller(request.headers()).or(Some(visitor)),
+                    None => {
+                        let from = crate::access::from(request.extensions(), request.headers());
+                        match core.access.known(request.headers(), from) {
+                            Ok(known) => known,
+                            Err(wait) => return wait.into_response(),
+                        }
+                    }
+                };
                 if let Some(caller) = known {
                     request.extensions_mut().insert(caller);
-                    return next.run(request).await;
+                    let mut answer = next.run(request).await;
+                    // Only for somebody with a key. To others it would tell which holes to look for.
+                    let version = HeaderValue::from_static(env!("CARGO_PKG_VERSION"));
+                    answer.headers_mut().insert("x-wigwag-version", version);
+                    return answer;
                 }
                 // A browser would open its own login window, over the one of the dashboard.
                 if request.uri().path().starts_with("/v1/") {
                     // Tells the dashboard that it can offer a number to somebody without a key.
                     let open = (core.settings.guests > 0).then_some([("x-wigwag-playground", "1")]);
-                    return (open, locked()).into_response();
+                    return (open, core.access.refusal(request.headers())).into_response();
                 }
-                ([(header::WWW_AUTHENTICATE, "Basic realm=\"Wigwag\"")], locked()).into_response()
+                let refusal = core.access.refusal(request.headers());
+                ([(header::WWW_AUTHENTICATE, "Basic realm=\"Wigwag\"")], refusal).into_response()
             }
         }));
     Router::new()
@@ -155,10 +192,6 @@ struct Carry {
     buffer_ms: Option<usize>,
 }
 
-fn locked() -> ApiError {
-    ApiError::new(401, "UNAUTHORIZED", "Send your API key as \"Authorization: Bearer <key>\".")
-}
-
 /// The largest message is one picture. Sound comes in pieces far smaller.
 const LARGEST_FRAME: usize = 200 * 1024;
 
@@ -166,12 +199,12 @@ const LARGEST_FRAME: usize = 200 * 1024;
 fn call_socket(
     core: &Core,
     (device, call): &(String, String),
-    headers: &HeaderMap,
+    (extensions, headers): (&Extensions, &HeaderMap),
     socket: WebSocketUpgrade,
     kind: Kind,
     buffer_ms: Option<usize>,
 ) -> Result<Response, ApiError> {
-    let caller = core.access.caller(headers);
+    let caller = core.access.known(headers, crate::access::from(extensions, headers)).map_err(|wait| wait.error())?;
     if let Some(caller) = &caller {
         caller.may(Scope::Send)?;
         caller.is_free()?;
@@ -179,7 +212,7 @@ fn call_socket(
     }
     let trusted = caller.is_some();
     // Without a key nobody learns which devices and calls exist.
-    let live = core.talk(device, call).map_err(|e| if trusted { e } else { locked() })?;
+    let live = core.talk(device, call).map_err(|e| if trusted { e } else { core.access.refusal(headers) })?;
     Ok(socket.max_message_size(LARGEST_FRAME).on_upgrade(move |s| live.attach(kind, s, trusted, buffer_ms, caller)))
 }
 
@@ -187,19 +220,21 @@ async fn call_sound(
     State(core): App,
     Path(call): Path<(String, String)>,
     Query(q): Query<Carry>,
+    extensions: Extensions,
     headers: HeaderMap,
     socket: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
-    call_socket(&core, &call, &headers, socket, Kind::Sound, q.buffer_ms)
+    call_socket(&core, &call, (&extensions, &headers), socket, Kind::Sound, q.buffer_ms)
 }
 
 async fn call_pictures(
     State(core): App,
     Path(call): Path<(String, String)>,
+    extensions: Extensions,
     headers: HeaderMap,
     socket: WebSocketUpgrade,
 ) -> Result<Response, ApiError> {
-    call_socket(&core, &call, &headers, socket, Kind::Pictures, None)
+    call_socket(&core, &call, (&extensions, &headers), socket, Kind::Pictures, None)
 }
 
 #[derive(Deserialize)]

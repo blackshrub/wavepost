@@ -564,6 +564,10 @@ impl Core {
         self.hooks_due.notify_one();
         self.line(device).ok().inspect(|line| line.wake.notify_one());
         let (core, device) = (self.arc(), device.to_owned());
+        if fresh.iter().any(|m| outbox::WITH_FILES.contains(&m.content.kind())) {
+            let (core, device) = (core.clone(), device.clone());
+            tokio::spawn(async move { core.fetch_ahead(&device).await });
+        }
         tokio::spawn(async move {
             for m in fresh.into_iter().filter(|m| !matches!(m.content, Content::Unreadable { .. })) {
                 let _ = guard::task(core.react_to(&device, m)).await;

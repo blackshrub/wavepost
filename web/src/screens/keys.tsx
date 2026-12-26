@@ -1,7 +1,7 @@
 // Who may use this gateway, and what each of them may do.
 import { createSignal, For, Show } from 'solid-js';
 import { ask, miss, Refusal } from '../api';
-import { devices } from '../state';
+import { devices, may, me } from '../state';
 import type { Key, NewKey, Scope } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, copy, Empty, Field, Fold, Head, Note, Sheet, sure, Tick, tell } from '../ui/parts';
@@ -163,7 +163,24 @@ const NewSheet = (p: { onClose: () => void; done: (key: NewKey) => void }) => {
 const [fresh, setFresh] = createSignal<NewKey>();
 addEventListener('beforeunload', (e) => fresh() && e.preventDefault());
 
-export const Keys = () => {
+export const Keys = () => (
+  <Show when={!may('admin')} fallback={<All />}>
+    <div class="page">
+      <Head
+        title="Keys"
+        about="Each person and each program gets a key of its own, with only what it needs. You can end one without the others."
+      />
+      <Empty icon="key" title="Only for whoever runs the gateway">
+        <p>
+          {me()?.demo
+            ? 'The playground has none. In your own Wigwag you make them here.'
+            : 'Your key may not see them. Ask for one that may do everything.'}
+        </p>
+      </Empty>
+    </div>
+  </Show>
+);
+const All = () => {
   const [making, setMaking] = createSignal(false);
   const list = reading<Key>(
     () => ask('GET /keys', {}, { quiet: true }),

@@ -299,6 +299,14 @@ fn settings_and_rules() -> Vec<Op> {
             |cx, i: rules::Wish| async move { cx.core.save_rule(&cx.device, None, i).await },
         )
         .status(201),
+        op(
+            "rules.test",
+            Post,
+            "/devices/{device}/rules/test",
+            Read,
+            "See which automatic answer a text would get, and why the others stay quiet. Nothing goes to WhatsApp.",
+            |cx, i: rules::Trial| async move { cx.core.try_rules(&cx.device, i) },
+        ),
         op("rules.get", Get, "/devices/{device}/rules/{id}", Read, "Read one rule.", |cx, i: One| async move {
             cx.core.rule(&cx.device, &i.id)
         }),

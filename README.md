@@ -165,6 +165,8 @@ curl -X POST localhost:3000/v1/devices/shop/messages/text -H "Authorization: Bea
 The answer above is shortened. Ask for the message again and `state` has moved on to `read`. Send to a number that ends in 463 to see how a
 refused message looks. The full description of the API is on your own server at `/v1/openapi.json`.
 
+[First steps](docs/first-steps.md) goes on from here: a picture, a PDF, a receiver for your messages, a second number.
+
 **With a real number**, leave out `--demo`, press "Link a number" in the dashboard and scan the code with WhatsApp under Linked devices. A
 code to type and passkeys are there as well. For a program it is `GET /v1/devices/shop/qr`.
 
@@ -252,14 +254,14 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-278 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 275 of them are tools for AI agents too.
+282 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 279 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
 | **Messages** (50) | Text, files, albums, voice notes, stickers, polls, quizzes, events, buttons, lists, carousels, live location, products. Edit, react, forward, star, pin, take back, count votes, search. Send to a phone number or to an `@username`. A location with your own picture. Typing shown before a message, for as long as you ask. Approve or refuse what a key wants to send |
 | **Blasts and schedules** (14) | A CSV with `{{name}}` in the text, a preview before sending, a result for each person, a list of people who opted out. Repeats by day, week or month in your time zone. Sending hours for a number: first messages wait for the morning, answers go out at any time |
 | **Bots** (12) | [Thirteen services](#bots) answer the people who write, and step aside when a person does. Try one without WhatsApp, start one by the clock, take a chat over |
-| **Rules and templates** (10) | Automatic replies by words, by kind of message (a voice note gets its own answer), hours and person. They stop when another robot answers them |
+| **Rules and templates** (10) | Automatic replies by words, by kind of message (a voice note gets its own answer), hours and person. They stop when another robot answers them. Try a text on them and see which one answers, and why the others do not |
 | **Groups, communities, channels** (57) | Create, invite, approve, roles, settings. Channels with statistics and live updates |
 | **Calls** (15) | Play a file, record both sides, or connect a voice program over a WebSocket |
 | **Contacts, chats, labels** (43) | Notes and your own fields on people, which come with every event. Who is blocked, who is online. One person under all their ids. Everything about one person in one answer or erased, older messages from the phone, disappearing messages, unread, archive |
@@ -454,12 +456,13 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_BASE_PATH` | none | A path in front of every address, such as `/whatsapp`, for a server behind a proxy that shares its name |
 | `WIGWAG_DATA` | `data` | The folder everything is kept in |
 | `WIGWAG_WEBHOOK` | none | Where events go, more than one with commas between them |
-| `WIGWAG_WEBHOOK_EVENTS` | all | Only these events |
+| `WIGWAG_WEBHOOK_EVENTS` | all | Only these events. A name that is no event is reported in the log with the right one |
 | `WIGWAG_WEBHOOK_SECRET` | made at first start | Signs every webhook |
 | `WIGWAG_BASIC_AUTH` | none | `name:password` logins, for programs that cannot send a key |
 | `WIGWAG_NEW_CHATS_PER_MINUTE` | `6` | How fast a number may start new chats. 0 means no limit |
 | `WIGWAG_NEW_CHATS_PER_DAY` | by age of the link | A fixed limit instead. 0 means no limit |
 | `WIGWAG_MEDIA_HOSTS` | none | Hosts in your own network that files may come from |
+| `WIGWAG_CORS_ORIGINS` | none | Web pages that may call the API from a browser, such as `https://app.example.com`. A key in a page can be read by everybody who opens it, so give it one that may do little |
 | `WIGWAG_GUESTS` | `0` | With `--demo`: how many visitors may each get a device and key of their own for an hour, from `POST /v1/guests` |
 | `WIGWAG_DEVICE_NAME` | `Wigwag` | The name phones show under Linked devices. A device can have its own, `name_on_phone` in its settings |
 | `WIGWAG_PROXY` | none | A proxy for the connection to WhatsApp |
@@ -471,8 +474,22 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_THREADS` | up to 8 | Worker threads |
 | `WIGWAG_LOG` | `wigwag=info,warn` | How much is logged |
 
-There is no default password. The dashboard trades the key for a cookie that scripts cannot read and other sites cannot use. The API key is made at the first start and kept in a file that only you can read. Logs hold no phone
+`GET /v1/server/settings` lists what is in use, with every secret left out. `GET /v1/server/log` has the last
+warnings and errors, also that the run before was cut off.
+
+There is no default password, and an empty one opens nothing. A key goes in `Authorization: Bearer KEY`. A program made for another gateway
+can keep its own header: `X-Api-Key`, `apikey` and `token` work too. A refusal says whether the key is missing, unknown or past its day.
+After ten wrong passwords in a minute an address has to wait, while the long keys Wigwag makes never do. A key you remove ends its open
+streams at once.
+
+The dashboard trades the key for a cookie that scripts cannot read and other sites cannot use. The API key is made at the first start and kept in a file that only you can read. Logs hold no phone
 numbers and no message text.
+
+### Watching it
+
+`GET /health` answers without a key, and the image asks it by itself. `GET /metrics` speaks Prometheus to a key that may do everything: the state of every number, its
+messages, webhooks, memory and disk, and for each route how many requests came, how they ended and how long they took. No phone number
+stands in it. Each answer to a caller with a key names the version in `X-Wigwag-Version`.
 
 ### Files in a bucket
 
@@ -491,7 +508,8 @@ MinIO, Cloudflare R2, Backblaze B2 or SeaweedFS:
 A file is on your disk first and in the bucket a moment later. The copy on the disk leaves a day after its last use and comes back when it
 is needed. If the bucket does not answer, messages go on and the files wait. Files you have already go there at the first start, and what
 you delete here is deleted there. `wigwag doctor` tries the bucket and says what is wrong with it. The `S3_` settings of GOWA work too, with
-`MEDIA_STORAGE=s3`. A backup holds the files on the disk. Those in the bucket stay where they are.
+`MEDIA_STORAGE=s3`. A file somebody sends you is fetched from
+WhatsApp when it is first opened. Set `fetch_files_mb` on a number, such as 20, and each file up to that size comes at once. A backup holds the files on the disk. Those in the bucket stay where they are.
 
 ### n8n
 
@@ -554,6 +572,7 @@ Questions and ideas are welcome in the [issues](https://github.com/blackshrub/wi
 Yes, that can happen with every program that links as a device, this one too. It breaks WhatsApp's terms. Write only to people who
 expect it, start slowly with a new number, and use the official Cloud API for anything your business cannot lose. Wigwag paces new
 chats and stops them when WhatsApp restricts a number. It has no tricks for hiding automation and will not get any.
+[Keep your number](docs/keep-your-number.md) has the limits and what to do after a restriction.
 
 **Which WhatsApp library is inside?**
 [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), kept in `vendor/` with our changes. The protocol tables are renewed from the live

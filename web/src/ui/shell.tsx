@@ -44,7 +44,7 @@ const PLACES: Place[] = [
   },
   { word: 'Blasts', icon: 'blast', tabs: [['blasts', 'Blasts']] },
   {
-    word: 'Automatic replies',
+    word: 'Replies and bots',
     icon: 'reply',
     tabs: [
       ['replies', 'Automatic replies'],
@@ -67,7 +67,6 @@ const link = (p: Place, to: string) => (p.server ? href(to) : href('n', id(), to
 const open = (p: Place, to: string) =>
   p.server ? parts()[0] === to : (!parts().length || parts()[0] === 'n') && (parts()[2] ?? 'inbox') === to;
 const here = (p: Place) => p.tabs.some(([to]) => open(p, to));
-const tabs = (p: Place) => p.tabs.filter(([to]) => !p.server || to === 'api' || may('admin'));
 
 /** The sisters of the screen that is open. Deeper pages have their own way back. */
 const Tabs = () => {
@@ -76,9 +75,9 @@ const Tabs = () => {
   return (
     <Show when={(!deep() || parts()[2] === 'inbox') && place()} keyed>
       {(p) => (
-        <Show when={tabs(p).length > 1}>
+        <Show when={p.tabs.length > 1}>
           <nav class="tabs" classList={{ deep: deep() }} aria-label={p.word}>
-            <For each={tabs(p)}>
+            <For each={p.tabs}>
               {([to, word]) => (
                 <a href={link(p, to)} aria-current={open(p, to) ? 'page' : undefined}>
                   {word}

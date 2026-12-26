@@ -86,6 +86,9 @@ const WATCHED: [EventKind; 45] = [
     EventKind::LabelAssociationUpdate,
 ];
 
+/// The version of WhatsApp Web that the tables of this build were made from.
+pub const WEB: &str = WA_WEB_VERSION_STR;
+
 type Version = (u32, u32, u32);
 
 pub struct Linked {

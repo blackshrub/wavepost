@@ -144,3 +144,34 @@ async fn words_that_come_later_take_their_place() {
     whatsapp.deliver("shop", letter("C", "").unreadable("waiting")).await.unwrap();
     assert_eq!(api.call("messages.get", json!({ "id": "C" })).await["text"], "Are you there?");
 }
+
+#[tokio::test]
+async fn requests_are_counted_by_route_and_no_number_is_in_the_text() {
+    let mut api = Api::linked().await;
+    for _ in 0..3 {
+        api.call("chats.list", json!({})).await;
+    }
+    let missing = "/v1/devices/shop/chats/6281234567890@s.whatsapp.net/nothing";
+    assert_eq!(api.ask("owner", "GET", missing, Value::Null).await.0, 404);
+    let version = api.http.get(format!("{}/v1/devices/none", api.base)).bearer_auth("owner").send().await.unwrap();
+    assert_eq!(
+        (version.status().as_u16(), version.headers()["x-wigwag-version"].to_str().unwrap()),
+        (404, env!("CARGO_PKG_VERSION"))
+    );
+    let stranger = api.http.get(format!("{}/v1/devices", api.base)).send().await.unwrap();
+    assert!(stranger.headers().get("x-wigwag-version").is_none());
+
+    let metrics = api.call("server.metrics", json!({})).await["requests"].clone();
+    assert!(metrics["answered"].as_u64().unwrap() >= 5 && metrics["refused"].as_u64().unwrap() >= 3, "{metrics}");
+    let text = api.http.get(format!("{}/metrics", api.base)).bearer_auth("owner").send().await.unwrap();
+    let text = text.text().await.unwrap();
+    let line = "wigwag_http_requests_total{method=\"GET\",route=\"/v1/devices/{device}/chats\",status=\"2xx\"} 3";
+    assert!(text.contains(line), "{text}");
+    let asked: Vec<&str> = text.lines().filter(|l| l.starts_with("wigwag_http")).collect();
+    assert!(!asked.iter().any(|l| l.contains("62812") || l.contains("shop")), "{asked:?}");
+    let last = |name: &str| asked.iter().find_map(|l| l.strip_prefix(name)).unwrap().to_owned();
+    assert_eq!(
+        last("wigwag_http_request_duration_seconds_bucket{le=\"+Inf\"}"),
+        last("wigwag_http_request_duration_seconds_count")
+    );
+}

@@ -28,6 +28,7 @@ pub mod limits;
 pub mod link_page;
 pub mod links;
 pub mod live;
+pub mod log;
 pub mod mcp;
 pub mod media;
 pub mod mirror;

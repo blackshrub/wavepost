@@ -25,6 +25,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_BACKUP_PASSWORD",
     "WIGWAG_BASE_PATH",
     "WIGWAG_BASIC_AUTH",
+    "WIGWAG_CORS_ORIGINS",
     "WIGWAG_DATA",
     "WIGWAG_DEVICE_NAME",
     "WIGWAG_GUESTS",
@@ -52,6 +53,48 @@ const KNOWN: &[&str] = &[
     "WIGWAG_WEBHOOK_EVENTS",
     "WIGWAG_WEBHOOK_SECRET",
 ];
+
+/// A setting that has a value, and where it comes from.
+#[derive(Debug, Clone, serde::Serialize, schemars::JsonSchema)]
+pub struct Active {
+    pub name: &'static str,
+    /// Nothing for a secret.
+    pub value: Option<String>,
+    /// `environment`, or `file` for the settings file in the data folder and for a secret in a file of its own.
+    pub from: &'static str,
+}
+
+/// Every setting that is not left at its default. A password in an address is hidden, and so is the user before it.
+pub fn active() -> Vec<Active> {
+    let hidden = |name: &str| ["PASSWORD", "SECRET", "AUTH", "KEY_ID"].iter().any(|part| name.ends_with(part));
+    let shown = |value: String| match reqwest::Url::parse(&value) {
+        Ok(mut url) if url.password().is_some() || url.query().is_some() => {
+            let _ = (url.set_username(""), url.set_password(None));
+            url.set_query(None);
+            url.to_string()
+        }
+        _ => value,
+    };
+    let one = |name: &&'static str| {
+        let here = std::env::var(name).is_ok_and(|v| !v.trim().is_empty());
+        let value = env(&[name])?;
+        let value = (!hidden(name)).then(|| value.split(',').map(|v| shown(v.trim().to_owned())).collect::<Vec<_>>());
+        let value = value.map(|parts| parts.join(", "));
+        Some(Active { name, value, from: if here { "environment" } else { "file" } })
+    };
+    KNOWN.iter().filter_map(one).collect()
+}
+
+/// Web pages that may call the API from a browser, such as `https://app.example.com`.
+pub fn cors() -> Result<Vec<axum::http::HeaderValue>> {
+    let text = env(&["WIGWAG_CORS_ORIGINS"]).unwrap_or_default();
+    let origin = |one: &str| {
+        let whole = reqwest::Url::parse(one).is_ok_and(|u| u.has_host() && u.origin().ascii_serialization() == one);
+        anyhow::ensure!(whole, "WIGWAG_CORS_ORIGINS: {one:?} is no origin. Write it like https://app.example.com.");
+        Ok(axum::http::HeaderValue::from_str(one)?)
+    };
+    text.split(',').map(str::trim).filter(|o| !o.is_empty()).map(origin).collect()
+}
 
 /// Names that look like a setting and are none, usually a typing error.
 pub fn unknown() -> Vec<String> {

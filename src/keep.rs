@@ -361,7 +361,7 @@ impl Core {
     }
 
     /// Removes files that no other message and nothing planned uses.
-    async fn drop_files(&self, mut files: HashSet<String>) -> Result<usize, ApiError> {
+    pub(crate) async fn drop_files(&self, mut files: HashSet<String>) -> Result<usize, ApiError> {
         if files.is_empty() {
             return Ok(0);
         }
@@ -381,6 +381,17 @@ impl Core {
         }
         Ok(gone)
     }
+}
+
+/// The files in the messages of a device.
+pub(crate) fn files_of(c: &rusqlite::Connection, device: &str) -> rusqlite::Result<HashSet<String>> {
+    let mut files = HashSet::new();
+    let mut sql = c.prepare("SELECT content FROM messages WHERE device_id = ?1 AND instr(content, '\"file\"')")?;
+    let mut rows = sql.query([device])?;
+    while let Some(row) = rows.next()? {
+        files_in(row.get_ref(0)?.as_str()?, &mut files);
+    }
+    Ok(files)
 }
 
 pub async fn run(core: Weak<Core>) {

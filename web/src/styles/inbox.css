@@ -662,3 +662,21 @@ a.doc:hover .cut {
     display: none;
   }
 }
+
+.try-bot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0 12px 8px;
+  padding: 0 12px;
+  border-radius: 10px;
+  background: var(--hover);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.try-bot svg:last-child {
+  margin-left: auto;
+}

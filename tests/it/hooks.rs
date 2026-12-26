@@ -252,3 +252,42 @@ async fn somebody_with_a_username_is_named_in_the_event() {
     }
     assert_eq!(api.call("contacts.get", json!({ "contact": hidden })).await["username"], "ana.rahma");
 }
+
+#[tokio::test]
+async fn a_name_that_is_no_event_is_refused_with_the_right_one() {
+    let api = Api::linked().await;
+    let make = async |events: Value| {
+        let body = json!({ "url": "http://127.0.0.1:9/", "events": events });
+        let (status, body) = api.ask("owner", "POST", "/v1/webhooks", body).await;
+        (status, body["error"]["message"].as_str().unwrap_or_default().to_owned())
+    };
+    for (wrong, right) in
+        [("group-participants", "group.participants"), ("messages", "message"), ("call.offered", "call.offer")]
+    {
+        let (status, text) = make(json!(["message", wrong])).await;
+        assert!(status == 400 && text.contains(wrong) && text.contains(right), "{status} {text}");
+    }
+    assert!(make(json!(["nothing.*"])).await.1.contains("message.*"));
+    assert_eq!(make(json!(["message.*", " Group.Info ", "newsletter.joined", "presence"])).await.0, 201);
+}
+
+#[tokio::test]
+async fn the_webhook_from_the_settings_is_listed_and_changed_only_there() {
+    let api = Api::set(Arc::new(wigwag::engine::fake::Fake::default()), |s| {
+        (s.webhook_url, s.webhook_secret) = (Some("http://127.0.0.1:9/in".into()), "shh".into());
+    });
+    let mut api = api.await.link().await;
+    let all = api.call("webhooks.list", json!({})).await;
+    let one = &all[0];
+    assert_eq!(
+        (&one["id"], &one["from_environment"], &one["has_secret"]),
+        (&json!("server"), &json!(true), &json!(true))
+    );
+    assert!(one["url"] == "http://127.0.0.1:9/in" && !all.to_string().contains("shh"), "{all}");
+    assert_eq!(api.call("webhooks.get", json!({ "id": "server" })).await["from_environment"], true);
+    for (method, body) in [("PATCH", json!({ "url": "http://127.0.0.1:9/other" })), ("DELETE", Value::Null)] {
+        let (status, answer) = api.ask("owner", method, "/v1/webhooks/server", body).await;
+        let text = answer["error"]["message"].as_str().unwrap_or_default();
+        assert!(status == 409 && text.contains("WIGWAG_WEBHOOK"), "{status} {answer}");
+    }
+}

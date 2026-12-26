@@ -2,6 +2,8 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
 use wigwag::core::{Core, Settings};
 use wigwag::engine::{Engine, fake::Fake, linked::Linked};
 use wigwag::http::router;
@@ -16,7 +18,13 @@ fn random_secret() -> String {
 /// Reads a secret from the data folder, or makes one that only this user can read.
 fn kept_secret(path: &Path, prefix: &str) -> Result<(String, bool)> {
     if let Ok(found) = std::fs::read_to_string(path) {
-        return Ok((found.trim().to_owned(), false));
+        let found = found.trim().to_owned();
+        anyhow::ensure!(
+            !found.is_empty(),
+            "{} is empty. Remove it, and the next start makes a new one",
+            path.display()
+        );
+        return Ok((found, false));
     }
     let made = format!("{prefix}{}", random_secret());
     let mut options = std::fs::OpenOptions::new();
@@ -82,7 +90,8 @@ async fn run() -> Result<()> {
     let looking = command.as_deref() == Some("doctor");
     let filing = matches!(command.as_deref(), Some("backup" | "restore" | "export"));
     let usual = if moving || looking || filing { "off" } else { "wigwag=info,warn" };
-    tracing_subscriber::fmt().with_env_filter(env(&["WIGWAG_LOG"]).unwrap_or_else(|| usual.into())).init();
+    let filter = tracing_subscriber::EnvFilter::new(env(&["WIGWAG_LOG"]).unwrap_or_else(|| usual.into()));
+    tracing_subscriber::registry().with(filter).with(tracing_subscriber::fmt::layer()).with(wigwag::log::Kept).init();
     wigwag::guard::watch();
     let listen = wigwag::settings::listen()?;
     if looking {
@@ -133,6 +142,10 @@ async fn run() -> Result<()> {
     let (key, first) = kept_secret(&key_file, "wigwag_")?;
     let logins = env(&["WIGWAG_BASIC_AUTH", "APP_BASIC_AUTH"]);
     let logins = logins.iter().flat_map(|l| l.split(',')).map(|l| l.trim().to_owned());
+    let logins: Vec<String> = logins.filter(|l| !l.is_empty()).collect();
+    if logins.iter().any(|l| l.ends_with(':')) {
+        anyhow::bail!("WIGWAG_BASIC_AUTH has a user without a password. Write user:password.");
+    }
     let guests: usize = env(&["WIGWAG_GUESTS"]).map_or(Ok(0), |v| v.parse()).context("WIGWAG_GUESTS is a number")?;
     if guests > 0 && !demo {
         anyhow::bail!("WIGWAG_GUESTS gives keys to anyone who asks, so it works only together with --demo.");
@@ -143,7 +156,7 @@ async fn run() -> Result<()> {
         demo,
         keep,
         base_path: wigwag::settings::base_path(&env(&["WIGWAG_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?,
-        owner_secrets: logins.chain([key.clone()]).collect(),
+        owner_secrets: logins.into_iter().chain([key.clone()]).collect(),
         webhook_url: env(&["WIGWAG_WEBHOOK", "WHATSAPP_WEBHOOK"]),
         webhook_secret,
         webhook_events: env(&["WIGWAG_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]),
@@ -156,6 +169,7 @@ async fn run() -> Result<()> {
             .unwrap_or_default(),
         bucket: wigwag::settings::bucket(),
         postgres: wigwag::settings::postgres()?,
+        cors: wigwag::settings::cors()?,
         proxy: env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]),
         name_on_phone: env(&["WIGWAG_DEVICE_NAME", "APP_OS"]),
     };
@@ -164,10 +178,24 @@ async fn run() -> Result<()> {
         return wigwag::cli::moving(&args, &data, engine, settings).await;
     };
     let _alone = wigwag::store::alone(&data)?;
+    // It goes when this run ends in order. One that is still here tells of a run that did not.
+    let mark = data.join("running");
+    if let Ok(begun) = std::fs::metadata(&mark).and_then(|m| m.modified()) {
+        let hours = begun.elapsed().unwrap_or_default().as_secs() / 3600;
+        tracing::warn!(
+            "The run before this one, begun {hours} hours ago, was cut off: killed, out of memory, or the power went. \
+             Messages that waited go out now."
+        );
+    }
+    std::fs::write(&mark, "")?;
     let core = Core::start(opened.await??, engine, settings).await?;
 
     for name in wigwag::settings::unknown() {
         tracing::warn!("There is no setting {name}. Compare its spelling with the README.");
+    }
+    let events = env(&["WIGWAG_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]).unwrap_or_default();
+    for text in events.split(',').filter_map(wigwag::webhook::no_event) {
+        tracing::warn!("WIGWAG_WEBHOOK_EVENTS: {text}");
     }
     let socket = tokio::net::TcpListener::bind(&listen).await.with_context(|| format!("listen on {listen}"))?;
     tracing::info!("Wigwag is ready on http://{listen}");
@@ -186,11 +214,11 @@ async fn run() -> Result<()> {
     // Built once here. Given as a plain router, axum copies and rebuilds every route for each new connection.
     let told = Arc::new(tokio::sync::Notify::new());
     let stop = told.clone();
-    let serve =
-        axum::serve(socket, router(core).with_state(()).into_make_service()).with_graceful_shutdown(async move {
-            asked_to_stop().await;
-            stop.notify_one();
-        });
+    let app = router(core).with_state(()).into_make_service_with_connect_info::<std::net::SocketAddr>();
+    let serve = axum::serve(socket, app).with_graceful_shutdown(async move {
+        asked_to_stop().await;
+        stop.notify_one();
+    });
     // A live stream of events never ends by itself, and Docker kills a program that takes ten seconds.
     let patience = async {
         told.notified().await;
@@ -200,6 +228,7 @@ async fn run() -> Result<()> {
         ended = serve => ended?,
         () = patience => {}
     }
+    let _ = std::fs::remove_file(mark);
     Ok(())
 }
 

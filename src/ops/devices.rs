@@ -74,9 +74,16 @@ struct OneChannel {
 #[derive(Debug, Serialize, JsonSchema)]
 struct ServerInfo {
     version: &'static str,
+    /// The version of WhatsApp Web that this one was made for. It follows newer ones by itself.
+    whatsapp_web_version: &'static str,
     os: &'static str,
     /// The largest file it takes, in bytes.
     max_file_bytes: u64,
+    /// How many people a number may write to for the first time in a minute, when its own settings do not say it.
+    new_chats_per_minute: i64,
+    /// The same for a day. Nothing means that it grows with the age of the number: 20 on the first day, 400 after two
+    /// weeks, no limit after a month. 0 means no limit.
+    new_chats_per_day: Option<i64>,
 }
 
 fn proxy_info(cx: &Context, reconnected: bool) -> Result<ProxyInfo, ApiError> {
@@ -97,6 +104,7 @@ async fn own_webhook(cx: &Context) -> Result<Webhook, ApiError> {
         device: Some(cx.device.clone()),
         wish: Wish::default(),
         has_secret: false,
+        from_environment: false,
         created_at,
         last: None,
     })
@@ -265,13 +273,32 @@ pub fn ops() -> Vec<Op> {
             "/server",
             Read,
             "Read the version and the limits of this server.",
-            |_, _: Nothing| async move {
+            |cx, _: Nothing| async move {
                 Ok::<_, ApiError>(ServerInfo {
                     version: env!("CARGO_PKG_VERSION"),
+                    whatsapp_web_version: crate::engine::linked::WEB,
                     os: std::env::consts::OS,
                     max_file_bytes: crate::media::LARGEST,
+                    new_chats_per_minute: cx.core.settings.new_chats_per_minute,
+                    new_chats_per_day: cx.core.settings.new_chats_per_day,
                 })
             },
+        ),
+        op(
+            "server.log",
+            Get,
+            "/server/log",
+            Admin,
+            "Read the last 300 warnings and errors of this server, newest first. They are kept until it ends.",
+            |_, _: Nothing| async move { Ok::<_, ApiError>(crate::log::last()) },
+        ),
+        op(
+            "server.settings",
+            Get,
+            "/server/settings",
+            Admin,
+            "Read which settings the server was started with. A secret is only named.",
+            |_, _: Nothing| async move { Ok::<_, ApiError>(crate::settings::active()) },
         ),
         op(
             "server.metrics",

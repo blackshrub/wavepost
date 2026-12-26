@@ -95,6 +95,9 @@ server {
 
 **Cloudflare Tunnel**: let the public name point to `http://localhost:3000`. Cloudflare refuses files above 100 MB on its free plan.
 
+A proxy may ask for a password of its own in front. The dashboard still opens with its link or its key, and a program sends its key in
+`X-Api-Key`, because the proxy uses the `Authorization` header for itself.
+
 Does the name already serve something else? Set `WIGWAG_BASE_PATH=/whatsapp` and send only that path here, without cutting it off.
 
 ## Without Docker

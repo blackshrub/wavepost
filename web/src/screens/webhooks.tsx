@@ -1,8 +1,8 @@
 // Where the gateway tells your programs what happened, and how that went each time.
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { ask, miss } from '../api';
-import { go, href, parts } from '../route';
-import { devices } from '../state';
+import { back, go, href, parts } from '../route';
+import { devices, may, me } from '../state';
 import type { Delivery, Webhook } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, copy, Empty, Field, Fold, Head, Menu, Note, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
@@ -141,7 +141,7 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
                 label="Other events"
                 hint={
                   <>
-                    By name, such as <code>presence.update</code>.
+                    By name, such as <code>presence</code>.
                   </>
                 }
               >
@@ -266,39 +266,47 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
   return (
     <div class="page">
       <div>
-        <a class="small" href={href('webhooks')}>
-          All webhooks
-        </a>
+        <button type="button" class="up" onClick={() => back(href('webhooks'))}>
+          <Icon name="left" size={18} />
+          Webhooks
+        </button>
       </div>
       <Head title={`${host(p.hook.url)}${path(p.hook.url)}`} about={<span class="mono cut">{p.hook.url}</span>}>
         <Act class="go" icon="send" run={test}>
           Send a test
         </Act>
-        <button type="button" class="btn" onClick={p.edit}>
-          <Icon name="edit" size={18} />
-          Change
-        </button>
+        <Show when={!p.hook.from_environment}>
+          <button type="button" class="btn" onClick={p.edit}>
+            <Icon name="edit" size={18} />
+            Change
+          </button>
+        </Show>
         <Menu label="More for this webhook" button={() => <Icon name="more" />}>
           <button type="button" onClick={since}>
             <Icon name="again" size={18} />
             Send events again
           </button>
-          <button
-            type="button"
-            onClick={async () => {
-              await ask('PATCH /webhooks/{id}', { id: p.hook.id, paused: !p.hook.paused });
-              p.changed();
-            }}
-          >
-            <Icon name={p.hook.paused ? 'play' : 'pause'} size={18} />
-            {p.hook.paused ? 'Go on' : 'Pause'}
-          </button>
-          <button type="button" class="no" onClick={drop}>
-            <Icon name="trash" size={18} />
-            Delete
-          </button>
+          <Show when={!p.hook.from_environment}>
+            <button
+              type="button"
+              onClick={async () => {
+                await ask('PATCH /webhooks/{id}', { id: p.hook.id, paused: !p.hook.paused });
+                p.changed();
+              }}
+            >
+              <Icon name={p.hook.paused ? 'play' : 'pause'} size={18} />
+              {p.hook.paused ? 'Go on' : 'Pause'}
+            </button>
+            <button type="button" class="no" onClick={drop}>
+              <Icon name="trash" size={18} />
+              Delete
+            </button>
+          </Show>
         </Menu>
       </Head>
+      <Show when={p.hook.from_environment}>
+        <Note>It comes from WIGWAG_WEBHOOK in the settings of the server. Change it there.</Note>
+      </Show>
       <Show when={p.hook.paused}>
         <Note kind="ask">Paused. New events are not sent to it until you let it go on.</Note>
       </Show>
@@ -379,7 +387,24 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
   );
 };
 
-export const Webhooks = () => {
+export const Webhooks = () => (
+  <Show when={!may('admin')} fallback={<All />}>
+    <div class="page">
+      <Head
+        title="Webhooks"
+        about="The gateway calls your program when something happens: a message comes in, one was read, a phone went offline."
+      />
+      <Empty icon="hook" title="Only for whoever runs the gateway">
+        <p>
+          {me()?.demo
+            ? 'The playground has none. In your own Wigwag you make them here.'
+            : 'Your key may not see them. Ask for one that may do everything.'}
+        </p>
+      </Empty>
+    </div>
+  </Show>
+);
+const All = () => {
   const [editing, setEditing] = createSignal<Webhook | true>();
   // Read again on the way back to the list, because the last answers have changed.
   const atList = createMemo(() => !parts()[1]);
@@ -417,6 +442,9 @@ export const Webhooks = () => {
                           {host(w.url)}
                           <span class="path">{path(w.url)}</span>
                         </b>
+                        <Show when={w.from_environment}>
+                          <span class="tag">From the server</span>
+                        </Show>
                         <Show when={!w.paused} fallback={<span class="tag ask">Paused</span>}>
                           <Show when={w.last} fallback={<span class="tag">Nothing sent yet</span>}>
                             {(last) => <Answer state={last().state} status={last().status} />}

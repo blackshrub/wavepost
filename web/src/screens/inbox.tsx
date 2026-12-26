@@ -5,7 +5,7 @@ import { ask } from '../api';
 import { draft } from '../drafts';
 import { listen, onReturn, soon } from '../live';
 import { go, href, parts } from '../route';
-import { id, may } from '../state';
+import { id, may, me } from '../state';
 import type { Chat, Message } from '../types';
 import { Line } from '../ui/content';
 import { Icon } from '../ui/icons';
@@ -134,6 +134,13 @@ export const Inbox = () => {
             </For>
           </div>
         </header>
+        <Show when={me()?.name === 'guest' && !query()}>
+          <a class="try-bot" href={href('n', id(), 'bots', 'new')}>
+            <Icon name="bot" size={18} />
+            Try a bot that answers by itself
+            <Icon name="right" size={18} />
+          </a>
+        </Show>
         <Show when={total() !== undefined} fallback={<Waiting rows={8} high={64} />}>
           <ul class="chats">
             <Show when={!query() && view() === 'all' && !chats.some((c) => c.id === open()) && open()}>

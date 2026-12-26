@@ -155,6 +155,84 @@ fn interactive(m: &part::InteractiveMessage) -> Content {
     Content::Buttons { text, buttons, title, footer, file }
 }
 
+/// Buttons, lists and templates in the forms that came before the interactive message. Businesses still send them, and
+/// login codes and notices of delivery stand in them.
+fn older(m: &wa::Message) -> Option<Content> {
+    use part::{
+        buttons_message::Header, template_message::Format, template_message::hydrated_four_row_template::Title,
+    };
+    let part = |text: &Option<String>| text.clone().filter(|t| !t.is_empty());
+    let sent = m.highly_structured_message.as_option().and_then(|h| h.hydrated_hsm.as_option());
+    if let Some(t) = m.template_message.as_option().or(sent) {
+        let four = match &t.format {
+            Some(Format::InteractiveMessageTemplate(i)) => return Some(interactive(i)),
+            Some(Format::HydratedFourRowTemplate(four)) => Some(&**four),
+            _ => None,
+        };
+        let four = t.hydrated_template.as_option().or(four)?;
+        let (title, file) = match &four.title {
+            Some(Title::HydratedTitleText(title)) => (Some(title.clone()), None),
+            Some(Title::ImageMessage(i)) => (None, Some(image(i))),
+            Some(Title::VideoMessage(v)) => (None, Some(video(v))),
+            _ => (None, None),
+        };
+        let buttons = four.hydrated_buttons.iter().filter_map(|b| {
+            use wa::hydrated_template_button::HydratedButton as H;
+            let own = |text: &Option<String>| text.clone().unwrap_or_default();
+            Some(match b.hydrated_button.as_ref()? {
+                H::QuickReplyButton(r) => Button::Reply { id: own(&r.id), text: own(&r.display_text) },
+                H::UrlButton(u) => Button::Url { text: own(&u.display_text), url: own(&u.url) },
+                H::CallButton(c) => Button::Call { text: own(&c.display_text), phone: own(&c.phone_number) },
+                _ => return None,
+            })
+        });
+        return Some(Content::Buttons {
+            text: part(&four.hydrated_content_text).unwrap_or_default(),
+            buttons: buttons.collect(),
+            title,
+            footer: part(&four.hydrated_footer_text),
+            file,
+        });
+    }
+    if let Some(b) = m.buttons_message.as_option() {
+        let (title, file) = match &b.header {
+            Some(Header::Text(title)) => (Some(title.clone()), None),
+            Some(Header::ImageMessage(i)) => (None, Some(image(i))),
+            Some(Header::VideoMessage(v)) => (None, Some(video(v))),
+            _ => (None, None),
+        };
+        let buttons = b.buttons.iter().map(|one| Button::Reply {
+            id: one.button_id.clone().unwrap_or_default(),
+            text: one.button_text.as_option().and_then(|t| t.display_text.clone()).unwrap_or_default(),
+        });
+        return Some(Content::Buttons {
+            text: part(&b.content_text).unwrap_or_default(),
+            buttons: buttons.collect(),
+            title,
+            footer: part(&b.footer_text),
+            file,
+        });
+    }
+    let l = m.list_message.as_option()?;
+    let rows = |rows: &[part::list_message::Row]| {
+        let row = |r: &part::list_message::Row| ListRow {
+            id: r.row_id.clone().unwrap_or_default(),
+            title: r.title.clone().unwrap_or_default(),
+            description: part(&r.description),
+        };
+        rows.iter().map(row).collect()
+    };
+    let sections = l.sections.iter();
+    let sections = sections.map(|s| ListSection { title: s.title.clone().unwrap_or_default(), rows: rows(&s.rows) });
+    Some(Content::List {
+        text: part(&l.description).unwrap_or_default(),
+        button: l.button_text.clone().unwrap_or_default(),
+        sections: sections.collect(),
+        title: part(&l.title),
+        footer: part(&l.footer_text),
+    })
+}
+
 /// The message as people see it. Wrappers such as disappearing and view once are already taken off.
 pub(super) fn content(whole: &wa::Message) -> Content {
     let m = whole.get_base_message();
@@ -329,6 +407,9 @@ pub(super) fn content(whole: &wa::Message) -> Content {
         let params: serde_json::Value = serde_json::from_str(&params).unwrap_or_default();
         let text = r.body.as_option().and_then(|b| b.text.clone()).unwrap_or_default();
         return choice("interactive", params["id"].as_str().map(str::to_owned), text, None);
+    }
+    if let Some(older) = older(m) {
+        return older;
     }
     match m.text_content() {
         Some(text) => Content::Text { text: text.into(), link_preview: false },
@@ -573,4 +654,59 @@ pub(super) fn with_caption(raw: &[u8], text: &str) -> Option<wa::Message> {
         whole.document_message.as_option_mut()?.caption = Some(text.into());
     }
     Some(whole)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The types of the library can only be filled field by field.
+    macro_rules! made {
+        ($kind:ty { $($field:ident: $value:expr),* $(,)? }) => {{
+            let mut one = <$kind>::default();
+            $(one.$field = $value;)*
+            one
+        }};
+    }
+
+    #[test]
+    fn older_buttons_lists_and_templates_keep_their_words() {
+        use part::buttons_message::{Button as Pressed, button::ButtonText};
+        use part::list_message::{Row, Section};
+        use part::template_message::{Format, HydratedFourRowTemplate, hydrated_four_row_template::Title};
+        use wa::hydrated_template_button::{HydratedButton, HydratedURLButton};
+        let some = |text: &str| Some(text.to_owned());
+        let link = made!(HydratedURLButton { display_text: some("Track"), url: some("https://a.example") });
+        let link =
+            made!(wa::HydratedTemplateButton { hydrated_button: Some(HydratedButton::UrlButton(Box::new(link))) });
+        let four = made!(HydratedFourRowTemplate {
+            hydrated_content_text: some("Your code is 123-456."),
+            hydrated_footer_text: some("Do not share it"),
+            hydrated_buttons: vec![link],
+            title: Some(Title::HydratedTitleText("Sign in".into())),
+        });
+        let template = made!(part::TemplateMessage { format: Some(Format::HydratedFourRowTemplate(Box::new(four))) });
+        let told = json!(content(&made!(wa::Message { template_message: Some(template).into() })));
+        let button = json!({ "type": "url", "text": "Track", "url": "https://a.example" });
+        assert_eq!((&told["type"], &told["text"]), (&json!("buttons"), &json!("Your code is 123-456.")));
+        assert_eq!((&told["title"], &told["footer"]), (&json!("Sign in"), &json!("Do not share it")));
+        assert_eq!(told["buttons"][0], button);
+
+        let row = made!(Row { title: some("Red"), row_id: some("r") });
+        let section = made!(Section { title: some("Colours"), rows: vec![row] });
+        let list = made!(part::ListMessage {
+            description: some("Which one?"),
+            button_text: some("Choose"),
+            sections: vec![section],
+        });
+        let told = json!(content(&made!(wa::Message { list_message: Some(list).into() })));
+        assert_eq!((&told["type"], &told["text"]), (&json!("list"), &json!("Which one?")));
+        assert_eq!(told["sections"][0]["rows"][0]["id"], "r");
+
+        let text = made!(ButtonText { display_text: some("Yes") });
+        let yes = made!(Pressed { button_id: some("yes"), button_text: Some(text).into() });
+        let asked = made!(part::ButtonsMessage { content_text: some("Is it right?"), buttons: vec![yes] });
+        let told = json!(content(&made!(wa::Message { buttons_message: Some(asked).into() })));
+        assert_eq!((&told["text"], &told["buttons"][0]["text"]), (&json!("Is it right?"), &json!("Yes")));
+    }
 }

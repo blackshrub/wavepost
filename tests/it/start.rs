@@ -24,15 +24,24 @@ fn free_port() -> String {
     any.find(free).unwrap().to_string()
 }
 
+/// A program that ends with its test, also when the test fails.
+struct Running(Child);
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        let _ = (self.0.kill(), self.0.wait());
+    }
+}
+
 /// Starts it and reads its log up to the line with the dashboard.
-fn started(data: &Path, settings: &[(&str, &str)]) -> (Child, String) {
+fn started(data: &Path, settings: &[(&str, &str)]) -> (Running, String) {
     let mut child = wigwag(data, settings).arg("--demo").spawn().unwrap();
     let mut log = String::new();
     for line in BufReader::new(child.stdout.take().unwrap()).lines() {
         log += &line.unwrap();
         log.push('\n');
         if log.contains("/dashboard/") {
-            return (child, log);
+            return (Running(child), log);
         }
     }
     // Its log has ended, so the program has too.
@@ -40,11 +49,11 @@ fn started(data: &Path, settings: &[(&str, &str)]) -> (Child, String) {
     panic!("it did not start: {log}{why}");
 }
 
-fn stop(mut child: Child) {
-    let id = rustix::process::Pid::from_child(&child);
+fn stop(mut child: Running) {
+    let id = rustix::process::Pid::from_child(&child.0);
     rustix::process::kill_process(id, rustix::process::Signal::TERM).unwrap();
     let from = Instant::now();
-    assert!(child.wait().unwrap().success(), "it ends in order");
+    assert!(child.0.wait().unwrap().success(), "it ends in order");
     assert!(from.elapsed() < Duration::from_secs(9), "Docker would have killed it");
 }
 
@@ -126,4 +135,138 @@ fn it_says_why_it_cannot_start() {
     assert!(!refused.status.success() && told(&refused).contains("PORT is a number"), "{}", told(&refused));
     let refused = wigwag(&data, &[]).arg("--dmeo").output().unwrap();
     assert!(refused.status.code() == Some(2) && told(&refused).contains("does not know \"--dmeo\""));
+}
+
+/// What curl prints: the code, and the seconds to wait when it was told any.
+fn curl(port: &str, path: &str, more: &[&str]) -> String {
+    let url = format!("http://127.0.0.1:{port}{path}");
+    let told = ["-s", "-o", "/dev/null", "-w", "%{http_code} %header{retry-after}"];
+    let answer = Command::new("curl").args(told).args(more).arg(url).output().unwrap();
+    String::from_utf8(answer.stdout).unwrap().trim().to_owned()
+}
+
+#[test]
+fn an_empty_password_opens_nothing() {
+    let dir = tempfile::tempdir().unwrap();
+    let (data, port) = (dir.path().join("data"), free_port());
+    // A comma at the end is easily left behind.
+    let settings = [("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:secret, ")];
+    let (child, _) = started(&data, &settings);
+    let as_user = |login: &str| curl(&port, "/v1/devices", &["-u", login]);
+    assert_eq!(
+        (as_user("ana:secret").as_str(), as_user(":").as_str(), as_user("ana:").as_str()),
+        ("200", "401", "401")
+    );
+    assert_eq!(curl(&port, "/v1/devices", &["-H", "Authorization: Bearer "]), "401");
+    stop(child);
+
+    let refused = wigwag(&data, &[("WIGWAG_BASIC_AUTH", "ana:")]).arg("--demo").output().unwrap();
+    assert!(!refused.status.success() && told(&refused).contains("a user without a password"), "{}", told(&refused));
+    std::fs::write(data.join("api-key"), "\n").unwrap();
+    let refused = wigwag(&data, &[]).arg("--demo").output().unwrap();
+    assert!(!refused.status.success() && told(&refused).contains("api-key is empty"), "{}", told(&refused));
+}
+
+#[test]
+fn a_password_cannot_be_guessed_one_after_another() {
+    let dir = tempfile::tempdir().unwrap();
+    let (data, port) = (dir.path().join("data"), free_port());
+    let (child, _) = started(&data, &[("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:secret")]);
+    let key = std::fs::read_to_string(data.join("api-key")).unwrap();
+    let ask = |login: &str, by: &str| {
+        curl(&port, "/v1/devices", &["-u", login, "-H", &format!("X-Forwarded-For: 1.2.3.4, {by}")])
+    };
+    // A program with an old password is not guessing.
+    assert!((0..15).all(|_| ask("ana:old", "203.0.113.7") == "401"));
+    assert!((1..10).all(|n| ask(&format!("ana:{n}"), "203.0.113.7") == "401"));
+    let refused = ask("ana:secret", "203.0.113.7");
+    let wait = refused.strip_prefix("429 ").and_then(|s| s.parse::<u8>().ok());
+    assert!(wait.is_some_and(|s| (1..=60).contains(&s)), "also the right one has to wait: {refused}");
+    assert_eq!(ask("ana:secret", "203.0.113.8"), "200", "somebody else does not");
+    let own = format!("Authorization: Bearer {key}");
+    let with_key = curl(&port, "/v1/devices", &["-H", &own, "-H", "X-Forwarded-For: 203.0.113.7"]);
+    assert_eq!(with_key, "200", "a long key cannot be guessed");
+    // Another address in the header for each try does not help for long.
+    let each = (0..120).map(|n| ask(&format!("ana:x{n}"), &format!("198.51.100.{n}")));
+    assert!(each.filter(|answer| answer.starts_with("429")).count() >= 20);
+    stop(child);
+}
+
+#[test]
+fn the_settings_in_use_are_listed_without_a_secret() {
+    let dir = tempfile::tempdir().unwrap();
+    let (data, port) = (dir.path().join("data"), free_port());
+    std::fs::create_dir(&data).unwrap();
+    std::fs::write(data.join("settings.env"), "WIGWAG_KEEP_EVENTS_DAYS=9\n").unwrap();
+    let hook = "https://ana:pass@hooks.example.com/in?token=abc";
+    let settings = [("PORT", port.as_str()), ("WIGWAG_WEBHOOK", hook), ("WIGWAG_WEBHOOK_SECRET", "shh")];
+    let (child, _) = started(&data, &settings);
+    let key = std::fs::read_to_string(data.join("api-key")).unwrap();
+    let url = format!("http://127.0.0.1:{port}/v1/server/settings");
+    let answer = Command::new("curl").args(["-s", "-H", &format!("X-Api-Key: {key}"), &url]).output().unwrap();
+    let all: serde_json::Value = serde_json::from_slice(&answer.stdout).unwrap();
+    let one = |name: &str| all.as_array().unwrap().iter().find(|s| s["name"] == name).cloned().unwrap_or_default();
+    assert_eq!(one("WIGWAG_WEBHOOK")["value"], "https://hooks.example.com/in", "{all}");
+    let secret = one("WIGWAG_WEBHOOK_SECRET");
+    assert_eq!((&secret["value"], &secret["from"]), (&serde_json::Value::Null, &serde_json::json!("environment")));
+    let days = one("WIGWAG_KEEP_EVENTS_DAYS");
+    assert_eq!((&days["value"], &days["from"]), (&serde_json::json!("9"), &serde_json::json!("file")));
+    assert!(!String::from_utf8_lossy(&answer.stdout).contains("shh"));
+    stop(child);
+}
+
+#[tokio::test]
+async fn warnings_can_be_read_without_a_terminal_and_a_cut_run_is_told() {
+    let (dir, port) = (tempfile::tempdir().unwrap(), free_port());
+    let settings = [("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:a-long-password"), ("WIGWAG_LISTNE", "x")];
+    let log = async || -> Vec<String> {
+        let ask = reqwest::Client::new().get(format!("http://127.0.0.1:{port}/v1/server/log"));
+        let answer = ask.basic_auth("ana", Some("a-long-password")).send().await.unwrap();
+        let lines: serde_json::Value = answer.json().await.unwrap();
+        lines.as_array().unwrap().iter().map(|l| l["text"].as_str().unwrap().to_owned()).collect()
+    };
+    let (child, _) = started(dir.path(), &settings);
+    let first = log().await;
+    assert!(first.iter().any(|l| l.contains("There is no setting WIGWAG_LISTNE")), "{first:?}");
+    assert!(!first.iter().any(|l| l.contains("was cut off")), "{first:?}");
+    // Killed, as a machine without memory does it.
+    drop(child);
+    let (child, _) = started(dir.path(), &settings);
+    let second = log().await;
+    assert!(second.iter().any(|l| l.contains("was cut off")), "{second:?}");
+    stop(child);
+    let (_child, _) = started(dir.path(), &settings);
+    let third = log().await;
+    assert!(!third.iter().any(|l| l.contains("was cut off")), "{third:?}");
+}
+
+#[test]
+fn a_quiet_start_writes_no_warning() {
+    let (dir, port) = (tempfile::tempdir().unwrap(), free_port());
+    let (_child, log) = started(dir.path(), &[("PORT", &port)]);
+    assert!(!log.contains("WARN") && !log.contains("ERROR"), "{log}");
+}
+
+#[tokio::test]
+async fn a_page_of_a_named_host_may_call_the_api_and_another_may_not() {
+    let (dir, port) = (tempfile::tempdir().unwrap(), free_port());
+    let wrong = wigwag(dir.path(), &[("WIGWAG_CORS_ORIGINS", "app.example.com")]).arg("--demo").output().unwrap();
+    assert!(told(&wrong).contains("is no origin"), "{}", told(&wrong));
+
+    let (_child, _) = started(dir.path(), &[("PORT", &port), ("WIGWAG_CORS_ORIGINS", "https://app.example.com")]);
+    let preflight = async |origin: &str| {
+        let ask =
+            reqwest::Client::new().request(reqwest::Method::OPTIONS, format!("http://127.0.0.1:{port}/v1/devices"));
+        let ask = ask.header("Origin", origin).header("Access-Control-Request-Method", "PATCH");
+        ask.header("Access-Control-Request-Headers", "authorization,content-type").send().await.unwrap()
+    };
+    let named = preflight("https://app.example.com").await;
+    let allowed = |name: &str| named.headers().get(name).map(|v| v.to_str().unwrap().to_owned()).unwrap_or_default();
+    assert!(named.status().is_success());
+    assert_eq!(allowed("access-control-allow-origin"), "https://app.example.com");
+    assert_eq!(allowed("access-control-allow-methods"), "PATCH");
+    assert!(allowed("access-control-allow-headers").contains("authorization"));
+    // The cookie of the dashboard stays out of it.
+    assert_eq!(allowed("access-control-allow-credentials"), "");
+    assert!(preflight("https://other.example.com").await.headers().get("access-control-allow-origin").is_none());
 }

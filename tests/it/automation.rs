@@ -51,7 +51,10 @@ pub async fn every_operation(api: &mut Api) {
     assert_eq!((&changed["paused"], &changed["words"][0]), (&json!(true), &json!("open")));
     api.call("rules.get", json!({ "id": rule })).await;
     assert_eq!(api.call("rules.list", json!({})).await.as_array().unwrap().len(), 1);
+    assert_eq!(api.call("rules.test", json!({ "text": "Open?" })).await[0]["fits"], false);
     api.call("rules.delete", json!({ "id": rule })).await;
+    let server = api.call("server.info", json!({})).await;
+    assert!(server["new_chats_per_minute"].is_i64(), "{server}");
 
     let hi = json!({ "id": "hi", "content": { "type": "text", "text": "Hi {{name}}" } });
     assert_eq!(api.call("templates.save", hi).await["variables"], json!(["name"]));
@@ -412,4 +415,33 @@ async fn a_stream_ends_with_the_key_that_opened_it() {
         last = crate::calls::next(&mut timed).await;
     }
     assert!(ended(last), "a key that ran out goes on listening");
+}
+
+#[tokio::test]
+async fn a_text_is_tried_on_the_automatic_answers_without_sending() {
+    let mut api = Api::linked().await;
+    let reply = |text: &str| json!({ "type": "text", "text": text });
+    for rule in [
+        json!({ "name": "Off", "words": ["open"], "paused": true, "reply": reply("Off") }),
+        json!({ "name": "Groups", "words": ["open"], "chats": "groups", "reply": reply("Group") }),
+        json!({ "name": "Hours", "words": ["open"], "reply": reply("Hi {{name}}, from nine.") }),
+        json!({ "name": "Rest", "reply": reply("One moment.") }),
+    ] {
+        api.call("rules.create", rule).await;
+    }
+    let tried = api.call("rules.test", json!({ "text": "Are you OPEN today?" })).await;
+    let fits = |tried: &Value| tried.as_array().unwrap().iter().map(|t| t["fits"] == true).collect::<Vec<_>>();
+    assert_eq!(fits(&tried), [false, false, true, false], "{tried}");
+    assert_eq!(tried[2]["reply"]["text"], "Hi Ana, from nine.");
+    assert_eq!((&tried[0]["why"], &tried[1]["why"]), (&json!("It is off."), &json!("It listens only in groups.")));
+    assert_eq!(fits(&api.call("rules.test", json!({ "text": "Thanks" })).await), [false, false, false, true]);
+    assert_eq!(
+        fits(&api.call("rules.test", json!({ "text": "open", "group": true })).await),
+        [false, true, false, false]
+    );
+
+    // Nothing went out, and no rule counted it.
+    let rules = api.call("rules.list", json!({})).await;
+    assert!(rules.as_array().unwrap().iter().all(|r| r["hits"] == 0), "{rules}");
+    assert_eq!(api.call("messages.list", json!({ "from_me": true })).await["messages"], json!([]));
 }

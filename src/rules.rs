@@ -65,6 +65,9 @@ pub struct DeviceSettings {
     /// This number only sends. What people write to it stays on the phone: it is not stored here, not told to your programs
     /// and sets off no rule. Receipts still come, and the words that end the blasts still work.
     pub only_send: bool,
+    /// Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until
+    /// somebody opens it, and WhatsApp removes old files.
+    pub fetch_files_mb: u32,
 }
 
 impl Default for DeviceSettings {
@@ -88,6 +91,7 @@ impl Default for DeviceSettings {
             allow_other_number: false,
             send_hours: None,
             only_send: false,
+            fetch_files_mb: 0,
         }
     }
 }
@@ -299,22 +303,52 @@ impl Wish {
         self.reply.as_ref().map_or(Ok(()), Content::check)
     }
 
-    fn fits(&self, m: &Inbound, at: i64) -> bool {
+    /// Why this message does not set the rule off. Nothing when it does.
+    fn passes_by(&self, m: &Inbound, at: i64) -> Option<&'static str> {
         let group = m.chat.ends_with("@g.us");
-        let place = match self.chats {
-            Where::Direct => !group,
-            Where::Groups => group,
-            Where::Everywhere => true,
-        };
-        let kind = self.kinds.is_empty() || self.kinds.iter().any(|k| k == m.content.kind());
-        if self.paused || !place || !kind || !(self.from.is_empty() || self.from.iter().any(|f| f.0 == m.sender)) {
-            return false;
+        if self.paused {
+            return Some("It is off.");
+        }
+        match self.chats {
+            Where::Direct if group => return Some("It listens only in chats with one person."),
+            Where::Groups if !group => return Some("It listens only in groups."),
+            _ => {}
+        }
+        if !(self.kinds.is_empty() || self.kinds.iter().any(|k| k == m.content.kind())) {
+            return Some("It waits for another kind of message.");
+        }
+        if !(self.from.is_empty() || self.from.iter().any(|f| f.0 == m.sender)) {
+            return Some("It listens only to the people chosen for it.");
         }
         if self.hours.as_ref().is_some_and(|hours| !hours.allow(at).unwrap_or(false)) {
-            return false;
+            return Some("It does not answer at this hour.");
         }
-        self.words.is_empty() || hears(&self.words, self.how, m.content.text().unwrap_or_default())
+        let hears = self.words.is_empty() || hears(&self.words, self.how, m.content.text().unwrap_or_default());
+        (!hears).then_some("Its words do not fit this text.")
     }
+}
+
+/// A message to try the rules with.
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Trial {
+    /// What somebody would write.
+    pub text: String,
+    /// As if it was written in a group.
+    #[serde(default)]
+    pub group: bool,
+}
+
+/// What one rule does with the message of a trial.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct Tried {
+    pub id: String,
+    pub name: String,
+    pub fits: bool,
+    /// Why it stays quiet.
+    pub why: Option<&'static str>,
+    /// What would go out.
+    pub reply: Option<Content>,
 }
 
 /// Whether one of the words is in the text, in the way that was asked for.
@@ -355,6 +389,16 @@ pub(crate) fn heard(
         return Ok(crate::blast::opt_out(c, device, &m.chat, "message", false)?.then_some("contact.opted_in"));
     }
     Ok(None)
+}
+
+/// What the places in an answer are filled with.
+fn places(m: &Inbound) -> Variables {
+    let phone = m.sender.split('@').next().unwrap_or_default().to_owned();
+    Variables::from([
+        ("name".into(), if m.name.is_empty() { phone.clone() } else { m.name.clone() }),
+        ("phone".into(), phone),
+        ("text".into(), m.content.text().unwrap_or_default().to_owned()),
+    ])
 }
 
 impl Core {
@@ -444,6 +488,38 @@ impl Core {
     }
 
     /// Runs after a message is on disk. A problem here never stops messages from arriving.
+    /// What the rules would do if somebody new wrote this now, in the order they are tried. Nothing is sent or counted.
+    pub fn try_rules(&self, device: &str, trial: Trial) -> Result<Vec<Tried>, ApiError> {
+        let at = now();
+        let chat = if trial.group { "120363000000000000@g.us" } else { "6281234567890@s.whatsapp.net" };
+        let m = Inbound {
+            id: "trial".into(),
+            chat: chat.into(),
+            sender: "6281234567890@s.whatsapp.net".into(),
+            from_me: false,
+            name: "Ana".into(),
+            content: Content::Text { text: trial.text, link_preview: false },
+            change: None,
+            reply_to: None,
+            mentions: Vec::new(),
+            sender_lid: None,
+            username: None,
+            origin: None,
+            raw: None,
+            at,
+        };
+        let mut answered = false;
+        let each = self.rules(device)?.into_iter().map(|rule| {
+            let why = if answered { Some("One before it answers already.") } else { rule.wish.passes_by(&m, at) };
+            let fits = why.is_none();
+            answered |= fits && !rule.wish.go_on;
+            let reply =
+                rule.wish.reply.as_ref().filter(|_| fits).map(|r| template::fill(r, &places(&m))).transpose()?;
+            Ok(Tried { id: rule.id, name: rule.wish.name, fits, why, reply })
+        });
+        each.collect()
+    }
+
     pub(crate) async fn react_to(&self, device: &str, m: Inbound) {
         let answered = self.follow_rules(device, &m).await.unwrap_or_else(|e| {
             tracing::warn!(device, message = m.id, error = e.message, "a rule could not finish");
@@ -465,7 +541,7 @@ impl Core {
         if settings.mark_read {
             self.seen(device, m).await?;
         }
-        for rule in self.rules(device)?.into_iter().filter(|r| r.wish.fits(m, now())) {
+        for rule in self.rules(device)?.into_iter().filter(|r| r.wish.passes_by(m, now()).is_none()) {
             if rule.wish.first_only {
                 let sql = "SELECT count(*) FROM (SELECT 1 FROM messages WHERE device_id = ?1 AND chat = ?2 LIMIT 2)";
                 let known: i64 = self.store.read_now(|c| c.query_row(sql, [device, &m.chat], |r| r.get(0)))?;
@@ -568,13 +644,7 @@ impl Core {
             self.send(forward).await?;
         }
         if let Some(reply) = &wish.reply {
-            let phone = m.sender.split('@').next().unwrap_or_default().to_owned();
-            let with = Variables::from([
-                ("name".into(), if m.name.is_empty() { phone.clone() } else { m.name.clone() }),
-                ("phone".into(), phone),
-                ("text".into(), m.content.text().unwrap_or_default().to_owned()),
-            ]);
-            let mut answer = new(&m.chat, template::fill(reply, &with)?, "rule");
+            let mut answer = new(&m.chat, template::fill(reply, &places(m))?, "rule");
             answer.extras.typing_seconds = u32::try_from(wish.typing_seconds).ok().filter(|s| *s > 0);
             answer.reply_to = wish.quote.then(|| m.id.clone());
             self.send(answer).await?;

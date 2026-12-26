@@ -12,6 +12,7 @@ import { count, inText, kind, many, moment, phone } from '../words';
 import { StoryPanel } from './story';
 
 const VIEWS = [
+  ['all', 'All'],
   ['failed', 'Failed'],
   ['queued', 'Waiting'],
   ['accepted', 'Not delivered yet'],
@@ -19,6 +20,7 @@ const VIEWS = [
   ['read', 'Read'],
 ] as const;
 const NOTHING: Record<string, [string, string]> = {
+  all: ['Nothing was sent yet', 'Every message of this number stands here with how far it got, whoever sent it.'],
   failed: ['Nothing failed', 'A message that could not be sent stands here with the reason and what you can do.'],
   queued: ['Nothing is waiting', 'Messages planned for later, and messages written while the number has no connection, wait here.'],
   accepted: ['Everything was delivered', 'Here stands what WhatsApp has and the phone of the other person does not yet.'],
@@ -29,12 +31,14 @@ const NOTHING: Record<string, [string, string]> = {
 export const Outbox = () => {
   // The address says which messages, so that it can be kept and sent to somebody.
   const named = createMemo(() => VIEWS.find(([name]) => name === parts()[3])?.[0]);
-  const view = createMemo(() => named() ?? 'failed');
+  const view = createMemo(() => named() ?? 'all');
   const chosen = () => parts()[named() ? 4 : 3];
   const [names, setNames] = createSignal<Record<string, string>>({});
   const list = reading<Message>(
     async () => {
-      const found = await ask('GET /devices/{device}/messages', { device: id(), state: view(), limit: 100 });
+      const seen = view();
+      const wish = seen === 'all' ? { from_me: true } : { state: seen };
+      const found = await ask('GET /devices/{device}/messages', { device: id(), ...wish, limit: 100 });
       setNames(found.names);
       return found.messages;
     },

@@ -54,6 +54,9 @@ async fn online(api: &mut Api) {
 pub async fn connection(api: &mut Api) {
     assert_eq!(api.call("server.info", json!({})).await["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(api.call("server.metrics", json!({})).await["devices"][0]["online"], true);
+    assert!(
+        api.call("server.settings", json!({})).await.is_array() && api.call("server.log", json!({})).await.is_array()
+    );
     api.call("devices.reconnect", json!({})).await;
     online(api).await;
     api.call("devices.stop", json!({})).await;

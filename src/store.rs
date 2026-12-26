@@ -24,6 +24,8 @@ pub struct Store {
     readers: Arc<Readers>,
 }
 
+const IDLE: usize = 16;
+
 struct Readers {
     path: PathBuf,
     idle: Mutex<Vec<Connection>>,
@@ -448,7 +450,12 @@ impl Readers {
             None => reader(&self.path)?,
         };
         let result = f(&conn);
-        self.idle.lock().push(conn);
+        // A rush of readers may open many. They are not kept for ever, each holds memory and two files.
+        let mut idle = self.idle.lock();
+        if idle.len() < IDLE {
+            idle.push(conn);
+        }
+        drop(idle);
         Ok(result?)
     }
 }

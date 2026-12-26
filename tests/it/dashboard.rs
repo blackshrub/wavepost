@@ -117,3 +117,46 @@ async fn the_dashboard_is_there_also_behind_a_path() {
     let missing = http.get(format!("{}/wa/dashboard/assets/none.js", api.base)).send().await.unwrap();
     assert_eq!(missing.status(), 404);
 }
+
+#[tokio::test]
+async fn the_password_of_a_proxy_leaves_the_dashboard_open() {
+    let api = Api::linked().await;
+    let cookie = cookie(&enter(&api, json!({ "key": "owner" })).await);
+    let look = async |own: &str, cookie: &str| {
+        let request = api.http.get(format!("{}/v1/session", api.base)).header(header::AUTHORIZATION, own);
+        request.header(header::COOKIE, cookie).send().await.unwrap().status().as_u16()
+    };
+    // The browser sends the login of the proxy along with every request. "ana:proxy"
+    assert_eq!(look("Basic YW5hOnByb3h5", &cookie).await, 200);
+    assert_eq!(look("Basic YW5hOnByb3h5", "").await, 401);
+    assert_eq!(look("Bearer wrong", &cookie).await, 401, "a program with a wrong key learns that it is wrong");
+}
+
+#[tokio::test]
+async fn a_key_is_found_in_the_headers_of_other_gateways_and_a_refusal_says_why() {
+    let mut api = Api::linked().await;
+    let ask = async |name: &str, value: &str| {
+        let answer = api.http.get(format!("{}/v1/devices", api.base)).header(name, value).send().await.unwrap();
+        let status = answer.status().as_u16();
+        (status, answer.json::<Value>().await.unwrap())
+    };
+    for (name, value) in [
+        ("Authorization", "bearer owner"),
+        ("Authorization", "BEARER  owner "),
+        ("Authorization", "basic YW5hOm93bmVy"),
+        ("Authorization", "owner"),
+        ("X-Api-Key", "owner"),
+        ("apikey", "owner"),
+        ("token", "owner"),
+    ] {
+        assert_eq!(ask(name, value).await.0, 200, "{name}: {value}");
+    }
+    let code = |(status, body): (u16, Value)| (status, body["code"].as_str().unwrap_or_default().to_owned());
+    assert_eq!(code(ask("Accept", "*/*").await), (401, "UNAUTHORIZED".into()));
+    assert_eq!(code(ask("X-Api-Key", "wrong").await), (401, "UNKNOWN_KEY".into()));
+    let new = json!({ "name": "Short", "permissions": ["read"], "expires_at": wigwag::core::now() + 1 });
+    let secret = api.call("keys.create", new).await["secret"].as_str().unwrap().to_owned();
+    tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+    let (status, body) = api.ask(&secret, "GET", "/v1/devices", Value::Null).await;
+    assert_eq!(code((status, body)), (401, "KEY_EXPIRED".into()));
+}

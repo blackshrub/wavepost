@@ -88,6 +88,8 @@ pub struct Settings {
     pub bucket: Option<crate::bucket::Place>,
     /// Where a live copy goes for reports.
     pub postgres: Option<crate::mirror::Place>,
+    /// Web pages of other hosts that may call the API from a browser.
+    pub cors: Vec<axum::http::HeaderValue>,
     /// The proxy of every device that has none of its own.
     pub proxy: Option<String>,
     /// How many visitors a `--demo` server takes at once. None means that it is no playground.
@@ -202,6 +204,8 @@ pub(crate) struct Line {
     pub(crate) test: Mutex<Option<(String, oneshot::Sender<Option<String>>)>>,
     /// One test at a time.
     pub(crate) testing: Arc<tokio::sync::Mutex<()>>,
+    /// One file at a time is fetched ahead.
+    pub(crate) fetching: tokio::sync::Mutex<()>,
     /// What WhatsApp last said about new chats, and when it was asked.
     pub(crate) new_chats: Mutex<(i64, Option<NewChatLimit>)>,
     /// Chats that show "typing" before their next message.
@@ -424,6 +428,7 @@ impl Core {
             faults: Mutex::default(),
             test: Mutex::default(),
             testing: Arc::default(),
+            fetching: tokio::sync::Mutex::default(),
             new_chats: Mutex::default(),
             typers: AtomicUsize::new(0),
             typing: Mutex::default(),
@@ -895,11 +900,23 @@ impl Core {
         let (_, listed) = self.unlink(id, &line).await?;
         self.lines.write().remove(id);
         let row = id.to_owned();
-        self.store.write(move |c| c.execute("DELETE FROM devices WHERE id = ?1", [row])).await?;
+        let files = self.store.write(move |c| {
+            let files = crate::keep::files_of(c, &row)?;
+            c.execute("DELETE FROM devices WHERE id = ?1", [row])?;
+            Ok(files)
+        });
+        let files = files.await?;
         self.forget_webhooks_of(id);
         // Its queue is gone with it, so only the live stream can tell.
         self.tell("device.removed", id, vec![], json!({}));
         self.engine.remove(line.session.load(Ordering::Relaxed)).await?;
+        // Looking for who else uses a file reads every message that has one, and nobody has to wait for that.
+        let core = self.arc();
+        tokio::spawn(async move {
+            if let Err(e) = core.drop_files(files).await {
+                tracing::warn!(error = %e.message, "could not remove the files of a removed number");
+            }
+        });
         Ok(listed)
     }
 
@@ -1049,6 +1066,8 @@ impl Core {
                     let (core, device) = (self.arc(), device.to_owned());
                     tokio::spawn(async move { core.appear(&device, true).await });
                 }
+                let (core, row) = (self.arc(), device.to_owned());
+                tokio::spawn(async move { core.fetch_ahead(&row).await });
                 let data = json!({ "jid": jid, "name": name });
                 if missed {
                     self.device_event(device, "device.connected", data).await?;
