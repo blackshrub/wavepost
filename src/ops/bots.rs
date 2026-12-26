@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 use super::patch::{Alone, Id, Patch};
 use super::types::{Address, Destination};
 use super::{DONE, Nothing, Op, Scope, Verb, op};
-use crate::bot::{Trial, Wish};
+use crate::bot::{Service, Trial, Wish};
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -33,6 +33,16 @@ struct Try {
     /// Ask also when the bot would leave this message alone because of its words or its hours.
     #[serde(default)]
     anyway: bool,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Offer {
+    /// A service of the type `openai`. Its `model` may be left out.
+    service: Service,
+    /// Use the saved key of this bot, when you leave the key out.
+    #[serde(default)]
+    bot: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -121,6 +131,14 @@ pub fn ops() -> Vec<Op> {
                 cx.core.remove_bot(&cx.device, &i.id).await?;
                 Ok(DONE)
             },
+        ),
+        op(
+            "bots.models",
+            Post,
+            "/devices/{device}/bots/models",
+            Manage,
+            "List the models of OpenAI or a service that speaks like it, to choose one for a bot.",
+            |cx, i: Offer| async move { cx.core.bot_models(&cx.device, i.service, i.bot.as_deref()).await },
         ),
         op(
             "bots.test",
