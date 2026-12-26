@@ -619,12 +619,26 @@ pub(super) async fn compose(
             around.context_info = with.context();
             out.interactive_message = MessageField::some(around);
         }
-        Content::Product { owner, product_id, title, description, currency, price, url, file, text, footer } => {
+        Content::Product {
+            owner,
+            product_id,
+            title,
+            description,
+            currency,
+            price,
+            sale_price,
+            url,
+            file,
+            text,
+            footer,
+        } => {
             let mut product = part::product_message::ProductSnapshot::default();
             (product.product_id, product.title) = (Some(product_id.clone()), Some(title.clone()));
             (product.description, product.url) = (description.clone(), url.clone());
             product.currency_code = currency.as_ref().map(|c| c.to_uppercase());
-            product.price_amount1000 = price.map(|p| (p * 1000.0).round() as i64);
+            let amount = |p: &f64| (p * 1000.0).round() as i64;
+            product.price_amount1000 = price.as_ref().map(amount);
+            product.sale_price_amount1000 = sale_price.as_ref().map(amount);
             if let Some(file) = file {
                 product.product_image = MessageField::some(with.image(file, None).await?);
                 product.product_image_count = Some(1);

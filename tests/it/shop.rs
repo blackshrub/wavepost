@@ -1,7 +1,11 @@
 //! The catalog of the own number.
 use serde_json::{Value, json};
 
+use wigwag::content::Content;
+use wigwag::ops::whatsapp::Action;
+
 use super::common::Api;
+use super::content::received;
 use super::ops::PNG;
 
 #[tokio::test]
@@ -29,6 +33,28 @@ pub async fn every_operation(api: &mut Api) {
     let shown = api.call("business.collections", json!({ "business": me })).await;
     let party = &shown["collections"][0];
     assert_eq!((&party["name"], &party["products"]), (&json!("Party"), &json!([cake])));
+
+    let few = api.call("business.collections", json!({ "business": me, "products_limit": 1 })).await;
+    assert_eq!(few["collections"][0]["more"], true);
+
+    let order = Content::Order {
+        order: "77".into(),
+        token: "AR5==".into(),
+        title: None,
+        text: Some("Please before noon".into()),
+        items: Some(1),
+        total_1000: Some(12_500),
+        currency: Some("USD".into()),
+        seller: None,
+    };
+    api.whatsapp.deliver("shop", received("ORDER", order, None)).await.unwrap();
+    let ordered = api.call("messages.order", json!({ "id": "ORDER" })).await;
+    assert_eq!((&ordered["lines"][0]["name"], &ordered["total"]["amount_1000"]), (&json!("Mug"), &json!(12_500)));
+    let asked = api.whatsapp.asked.lock().iter().rev().find_map(|a| match a {
+        Action::BusinessOrder(o) => Some((o.business.0.clone(), o.order.clone(), o.token.clone())),
+        _ => None,
+    });
+    assert_eq!(asked.unwrap(), (me.as_str().unwrap().to_owned(), "77".into(), "AR5==".into()));
 
     api.call("business.delete_product", json!({ "product": mug["id"] })).await;
     let left = api.call("business.products", json!({ "business": me })).await;

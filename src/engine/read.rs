@@ -366,6 +366,7 @@ pub(super) fn content(whole: &wa::Message) -> Content {
             description: product.description,
             currency: product.currency_code,
             price: product.price_amount1000.map(|p| p as f64 / 1000.0),
+            sale_price: product.sale_price_amount1000.map(|p| p as f64 / 1000.0),
             url: product.url,
             file: product.product_image.as_option().map(image),
             text: p.body.clone(),
@@ -752,6 +753,42 @@ mod tests {
         let facts = file.facts.unwrap();
         assert!(facts.animated && facts.thumbnail.as_deref() == Some("AQID"));
         assert_eq!(crate::media::extension(file.mime.as_deref().unwrap()), "was");
+    }
+
+    #[test]
+    fn an_order_and_a_product_on_sale_arrive_whole() {
+        let some = |text: &str| Some(text.to_owned());
+        let order = made!(part::OrderMessage {
+            order_id: some("77"),
+            token: some("AR5=="),
+            item_count: Some(2),
+            total_amount1000: Some(25_000),
+            total_currency_code: some("USD"),
+            seller_jid: some("6281200000009@s.whatsapp.net"),
+            message: some("Please before noon"),
+        });
+        let told = serde_json::to_value(content(&made!(wa::Message { order_message: Some(order).into() }))).unwrap();
+        let whole = serde_json::json!({
+            "type": "order", "order": "77", "token": "AR5==", "title": null, "text": "Please before noon", "items": 2,
+            "total_1000": 25_000, "currency": "USD", "seller": "6281200000009@s.whatsapp.net",
+        });
+        assert_eq!(told, whole);
+
+        // A sale price of nothing is a price too.
+        for (sent, shown) in [(Some(0), Some(0.0)), (Some(9_990), Some(9.99)), (None, None)] {
+            let snapshot = made!(part::product_message::ProductSnapshot {
+                product_id: some("7"),
+                price_amount1000: Some(12_500),
+                sale_price_amount1000: sent,
+            });
+            let offer = made!(part::ProductMessage { product: Some(snapshot).into() });
+            let Content::Product { price, sale_price, .. } =
+                content(&made!(wa::Message { product_message: Some(offer).into() }))
+            else {
+                panic!("not a product");
+            };
+            assert_eq!((price, sale_price), (Some(12.5), shown));
+        }
     }
 
     #[test]

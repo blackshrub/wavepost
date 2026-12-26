@@ -399,6 +399,8 @@ actions! {
             business: Address,
             limit: Option<u32>,
             after: Option<String>,
+            /// How many products of each collection, 1 to 500. 50 when left out.
+            products_limit: Option<u32>,
         } -> Collections;
         /// Read what someone ordered. The order message holds the `order` id and the `token`.
         "business.order" Get "/business/{business}/orders/{order}" Read BusinessOrder {

@@ -122,11 +122,12 @@ pub fn parts(device: &str, m: &Inbound) -> Map<String, Value> {
             let all: Vec<Value> = buttons.iter().map(button).collect();
             put("buttons", known(json!({ "title": title, "body": text, "footer": footer, "buttons": all })));
         }
-        Content::Product { owner, product_id, title, description, currency, price, url, .. } => put(
+        Content::Product { owner, product_id, title, description, currency, price, sale_price, url, .. } => put(
             "product",
             known(json!({
                 "product_id": product_id, "title": title, "description": description, "currency_code": currency,
-                "price_amount_1000": price.map(|p| (p * 1000.0).round() as i64), "url": url,
+                "price_amount_1000": price.map(|p| (p * 1000.0).round() as i64),
+                "sale_price_amount_1000": sale_price.map(|p| (p * 1000.0).round() as i64), "url": url,
                 "business_owner_jid": owner,
             })),
         ),

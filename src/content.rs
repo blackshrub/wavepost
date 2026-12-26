@@ -502,6 +502,9 @@ kinds! {
         currency: Option<String>,
         #[serde(default)]
         price: Option<f64>,
+        /// Lower than the price, which is then shown crossed out.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        sale_price: Option<f64>,
         #[serde(default)]
         url: Option<String>,
         #[serde(default)]

@@ -6,7 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 use super::types::{Address, Destination, Going, Key as MessageKey, Media, Question, Sent};
-use super::whatsapp::{AnswerEvent, DeleteForMe, Edit, MarkRead, PinMessage, React, Revoke, Star, Vote};
+use super::whatsapp::{AnswerEvent, BusinessOrder, DeleteForMe, Edit, MarkRead, PinMessage, React, Revoke, Star, Vote};
 use super::{Context, DONE, Done, Nothing, Op, Scope, Verb, op};
 use crate::access::{Key, NewKey};
 use crate::content::{self, Content, Extras, SendAny};
@@ -704,6 +704,24 @@ fn messages() -> Vec<Op> {
                 let mut found = cx.core.message(&cx.device, &i.id).await?;
                 found.reactions = cx.core.reactions(&cx.device, &i.id)?;
                 Ok(found)
+            },
+        ),
+        op(
+            "messages.order",
+            Get,
+            "/devices/{device}/messages/{id}/order",
+            Read,
+            "Read what somebody ordered with a message: each product with its price, and the sum.",
+            |cx, i: OneMessage| async move {
+                let Some(Content::Order { order, token, seller, .. }) =
+                    cx.core.message(&cx.device, &i.id).await?.content
+                else {
+                    return Err(ApiError::new(400, "NOT_AN_ORDER", "This message is not an order."));
+                };
+                // Orders come to the business, so without a name it is this number.
+                let own = cx.core.device(&cx.device).await?.jid;
+                let business = Address(seller.or(own).unwrap_or_default());
+                cx.core.act(&cx.device, BusinessOrder { business, order, token }).await
             },
         ),
         op(

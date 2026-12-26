@@ -636,7 +636,7 @@ impl World {
                 self.made += 1;
                 let id = format!("C{}", self.made);
                 let products = self.products.iter().filter(|p| a.products.contains(&p.id)).cloned().collect();
-                self.collections.push(Collection { id: Some(id.clone()), name: Some(a.name), products });
+                self.collections.push(Collection { id: Some(id.clone()), name: Some(a.name), products, more: false });
                 return answer(CollectionState { id, review: Some("pending".into()) });
             }
             A::BusinessChangeCollection(a) => {
@@ -657,12 +657,24 @@ impl World {
                 return answer(Products { products: [vec![mug()], own].concat(), next: None });
             }
             A::BusinessCollections(a) if a.business.0 == me && !self.collections.is_empty() => {
-                return answer(Collections { collections: self.collections.clone(), next: None });
+                let most = a.products_limit.unwrap_or(50) as usize;
+                let mut collections = self.collections.clone();
+                for c in &mut collections {
+                    c.more = c.products.len() >= most;
+                    c.products.truncate(most);
+                }
+                return answer(Collections { collections, next: None });
             }
             A::BusinessCollections(_) => {
-                let one = Collection { id: Some("1".into()), name: Some("Kitchen".into()), products: vec![mug()] };
+                let one = Collection {
+                    id: Some("1".into()),
+                    name: Some("Kitchen".into()),
+                    products: vec![mug()],
+                    more: false,
+                };
                 return answer(Collections { collections: vec![one], next: None });
             }
+            A::BusinessOrder(a) if a.token.is_empty() => Err(unknown("order")),
             A::BusinessOrder(_) => {
                 let (mug, price) = (mug(), Price { amount_1000: 12_500, currency: Some("USD".into()) });
                 let line = OrderLine { id: Some(mug.id), name: mug.name, price: mug.price, quantity: Some(1) };

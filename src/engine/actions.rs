@@ -1177,7 +1177,10 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             answer(t::Products { products: page.products.iter().map(product).collect(), next: page.after_cursor })
         }),
         A::BusinessCollections(a) => Box::pin(async move {
-            let mut options = CollectionOptions::default().with_collection_limit(a.limit.unwrap_or(20).clamp(1, 100));
+            let most = a.products_limit.unwrap_or(50).clamp(1, 500);
+            let mut options = CollectionOptions::default()
+                .with_collection_limit(a.limit.unwrap_or(20).clamp(1, 100))
+                .with_item_limit(most);
             if let Some(after) = a.after {
                 options = options.with_after(after);
             }
@@ -1186,6 +1189,7 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
                 id: c.id.clone(),
                 name: c.name.clone(),
                 products: c.products.iter().map(product).collect(),
+                more: c.products.len() >= most as usize,
             };
             answer(t::Collections { collections: page.collections.iter().map(one).collect(), next: page.after_cursor })
         }),

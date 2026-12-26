@@ -568,6 +568,8 @@ pub struct Collection {
     pub id: Option<String>,
     pub name: Option<String>,
     pub products: Vec<Product>,
+    /// There may be more products than `products_limit` let through.
+    pub more: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
