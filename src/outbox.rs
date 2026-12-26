@@ -338,6 +338,7 @@ impl Core {
             let random = [uuid::Uuid::new_v4(), uuid::Uuid::new_v4()];
             new.extras.secret = Some(random.map(|r| r.simple().to_string()).concat());
         }
+        let by_person = new.extras.by_person;
         let first = new_message_id();
         let mut rows = vec![Fresh::of(first.clone(), &new.content, &new.extras)?];
         if let Content::Album { items } = &new.content {
@@ -425,6 +426,12 @@ impl Core {
             return self.sent_before(&device, &key, &asked)?.ok_or_else(reused);
         }
         line.wake.notify_one();
+        if by_person && saved.id == first {
+            let words = saved.text.as_deref().unwrap_or_default();
+            if let Err(e) = self.person_wrote(&device, &saved.chat, words, now()).await {
+                tracing::warn!(device, error = e.message, "the bots were not told that a person wrote");
+            }
+        }
         saved.chat_lid = self.lid_of(&device, &saved.chat)?;
         Ok(saved)
     }

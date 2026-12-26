@@ -253,6 +253,43 @@ CREATE TABLE IF NOT EXISTS rule_uses (
     at INTEGER NOT NULL,
     PRIMARY KEY (rule_id, chat)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS bots (
+    id TEXT PRIMARY KEY,
+    device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    config TEXT NOT NULL,
+    answers INTEGER NOT NULL DEFAULT 0,
+    last_at INTEGER,
+    last_error TEXT,
+    last_error_at INTEGER,
+    created_at INTEGER NOT NULL
+) STRICT;
+CREATE TABLE IF NOT EXISTS bot_talks (
+    device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    chat TEXT NOT NULL,
+    bot_id TEXT REFERENCES bots(id) ON DELETE CASCADE,
+    talk TEXT NOT NULL,
+    memory TEXT NOT NULL,
+    options TEXT NOT NULL,
+    variables TEXT NOT NULL,
+    quiet_until INTEGER NOT NULL,
+    why TEXT,
+    started_at INTEGER NOT NULL,
+    last_at INTEGER NOT NULL,
+    nudge_at INTEGER,
+    ends_at INTEGER,
+    counted_from INTEGER NOT NULL,
+    counted INTEGER NOT NULL,
+    PRIMARY KEY (device_id, chat)
+) STRICT, WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS bot_talks_bot ON bot_talks (bot_id);
+CREATE TABLE IF NOT EXISTS bot_waiting (
+    device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    chat TEXT NOT NULL,
+    message TEXT NOT NULL,
+    at INTEGER NOT NULL,
+    PRIMARY KEY (device_id, chat, message)
+) STRICT;
+CREATE TABLE IF NOT EXISTS secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS live_channels (
     device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
     channel TEXT NOT NULL,

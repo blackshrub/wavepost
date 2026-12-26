@@ -343,6 +343,8 @@ impl Core {
                 gone("DELETE FROM people WHERE device_id = ?1 AND (id IN (?2, ?3, ?4) OR lid IN (?2, ?3, ?4))")?;
                 gone("DELETE FROM schedules WHERE device_id = ?1 AND json_extract(plan, '$.to') IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM rule_uses WHERE rule_id IN (SELECT id FROM rules WHERE device_id = ?1) AND chat IN (?2, ?3, ?4)")?;
+                gone("DELETE FROM bot_talks WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
+                gone("DELETE FROM bot_waiting WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM blast_people WHERE blast_id IN (SELECT id FROM blasts WHERE device_id = ?1) AND chat IN (?2, ?3, ?4)")?;
                 for table in ["chatwoot_messages", "chatwoot_jobs"] {
                     gone(&format!("DELETE FROM {table} WHERE device_id = ?1 AND conversation IN

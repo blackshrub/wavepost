@@ -91,6 +91,10 @@ pub async fn knock(
     let number = |v: &Value| v.as_i64().or(v.as_str().and_then(|t| t.parse().ok())).unwrap_or_default();
     let (account, inbox) = (number(&body["account"]["id"]), &body["conversation"]["inbox_id"]);
     let inbox = if inbox.is_null() { number(&body["inbox"]["id"]) } else { number(inbox) };
+    // The news about a conversation is the conversation itself, which names these two elsewhere.
+    let moved = body["event"] == "conversation_status_changed";
+    let (account, inbox) =
+        if moved { (number(&body["messages"][0]["account_id"]), number(&body["inbox_id"])) } else { (account, inbox) };
     let unknown = || ApiError::new(404, "CHATWOOT_NOT_CONNECTED", "No device is connected to this inbox.");
     let device = match device {
         Some(Path(device)) => device,
@@ -101,6 +105,12 @@ pub async fn knock(
     if !proven(&wish, &headers, &query, &bytes) {
         let text = "This request is not signed with the secret of the inbox.";
         return Err(ApiError::new(401, "UNAUTHORIZED", text));
+    }
+    if moved {
+        if wish.inbox_id == Some(inbox) && !wish.paused {
+            core.chatwoot_moved(&device, number(&body["id"]), &body).await?;
+        }
+        return done("Taken");
     }
     let Some(wanted) = wanted(&body) else { return done("Nothing to do") };
     if wish.account_id != account || wish.inbox_id != Some(inbox) {
@@ -141,6 +151,13 @@ pub async fn knock(
     }
     core.bridges().due.notify_one();
     done("Taken")
+}
+
+/// Whether an agent typed it. A bot of Chatwoot, an automation, a greeting and a survey are programs.
+fn by_agent(body: &Value) -> bool {
+    body["message_type"] == "outgoing"
+        && body["sender"]["type"] != "agent_bot"
+        && body["content_attributes"]["automation_rule_id"].is_null()
 }
 
 /// Name of the row that remembers that a message never left.
@@ -276,6 +293,38 @@ pub async fn serve(core: Arc<Core>) {
 }
 
 impl Core {
+    /// Tells the bots what the agents did with a conversation: it belongs to a person, to the bots again, or is done.
+    async fn chatwoot_moved(&self, device: &str, conversation: i64, body: &Value) -> Result<(), ApiError> {
+        let row = device.to_owned();
+        let sql = "SELECT chat FROM chatwoot_chats WHERE device_id = ?1 AND conversation = ?2";
+        let chat = self.store.read(move |c| c.query_row(sql, params![row, conversation], |r| r.get(0)).optional());
+        let Some(chat): Option<String> = chat.await? else { return Ok(()) };
+        let before = body["changed_attributes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .find_map(|a| a["status"]["previous_value"].as_str());
+        match body["status"].as_str().unwrap_or_default() {
+            "resolved" => self.end_talk(device, &chat, "resolved").await,
+            "pending" => self.unhush(device, &chat, "chatwoot").await,
+            "open" if before == Some("pending") => self.person_wrote(device, &chat, "", now()).await,
+            _ => Ok(()),
+        }
+    }
+
+    /// A bot called a person, so its conversation goes to the open ones. Whether that works or not, the bot is quiet.
+    pub(crate) async fn open_in_chatwoot(&self, device: &str, chat: &str) {
+        let Some(wish) = self.bridges().wish(device).filter(|w| !w.paused) else { return };
+        let (row, chat) = (device.to_owned(), chat.to_owned());
+        let sql = "SELECT max(conversation) FROM chatwoot_chats WHERE device_id = ?1 AND chat = ?2";
+        let found = self.store.read(move |c| c.query_row(sql, [row, chat], |r| r.get::<_, Option<i64>>(0))).await;
+        let Ok(Some(conversation)) = found else { return };
+        let there = Chatwoot { http: self.bridges().http(), wish: &wish };
+        if let Err(e) = there.open(conversation).await {
+            tracing::warn!(device, conversation, error = e.text, "Chatwoot did not open the conversation");
+        }
+    }
+
     /// Says whether the next message of the conversation may go.
     async fn do_job(&self, job: &Job) -> bool {
         let Some(wish) = self.bridges().wish(&job.device) else { return false };
@@ -401,9 +450,10 @@ impl Core {
         if chat.ends_with("@g.us") && text.contains('@') {
             (text, mentions) = words::called(&text, &self.writers(&job.device, &chat).await?);
         }
-        // A person wrote this now, so it does not wait for the sending hours.
-        let mut extras =
-            Extras { mentions: mentions.into_iter().map(Address).collect(), any_hour: true, ..Extras::default() };
+        // A person wrote this now, so it does not wait for the sending hours, and a bot leaves the chat to them.
+        let by_person = by_agent(body);
+        let mentions = mentions.into_iter().map(Address).collect();
+        let mut extras = Extras { mentions, any_hour: true, by_person, ..Extras::default() };
         let files = body["attachments"].as_array().map_or(&[][..], Vec::as_slice);
         let files: Vec<&Value> = files.iter().filter(|a| a["data_url"].is_string()).collect();
         let mut parts: Vec<Content> = Vec::new();

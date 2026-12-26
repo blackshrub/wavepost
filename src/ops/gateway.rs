@@ -74,6 +74,22 @@ struct OneFile {
     id: String,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct LinkFor {
+    id: String,
+    /// How long the link works: 1 to 10080, a day when left out.
+    #[serde(default)]
+    minutes: Option<i64>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct FileLink {
+    /// Put it behind the address of your gateway. Whoever has it can read this one file, and nothing else.
+    url: String,
+    until: i64,
+}
+
 #[derive(Debug, Serialize, JsonSchema)]
 struct FileInfo {
     id: String,
@@ -600,6 +616,23 @@ fn messages() -> Vec<Op> {
             },
         )
         .file(),
+        op(
+            "messages.file_link",
+            Post,
+            "/devices/{device}/messages/{id}/file-link",
+            Read,
+            "Make a link to the file of a message that works for a while without a key.",
+            |cx, i: LinkFor| async move {
+                let minutes = i.minutes.unwrap_or(24 * 60);
+                if !(1..=7 * 24 * 60).contains(&minutes) {
+                    return Err(ApiError::new(400, "VALIDATION_ERROR", "minutes: 1 to 10080, which is a week."));
+                }
+                let media = cx.core.message_file(&cx.device, &i.id).await?;
+                let (file, until) = (described(&cx, media).await?, crate::core::now() + minutes * 60);
+                let name = file.name.as_deref().unwrap_or_default();
+                Ok(FileLink { url: cx.core.file_path(&file.id, name, &file.mime, until).await?, until })
+            },
+        ),
         op(
             "channels.file",
             Get,

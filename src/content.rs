@@ -172,6 +172,9 @@ pub struct Extras {
     /// It goes out at once, also outside the sending hours of the device.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub any_hour: bool,
+    /// A person wrote it, so the bots leave the chat to them.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_person: bool,
     /// Show "typing" for this many seconds before it goes out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typing_seconds: Option<u32>,
@@ -254,6 +257,10 @@ macro_rules! kinds {
                 /// Send it at once, also outside the sending hours of this device. For a login code, for example.
                 #[serde(default)]
                 pub any_hour: bool,
+                /// A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when
+                /// somebody writes on the phone.
+                #[serde(default)]
+                pub by_person: bool,
                 /// Show "typing" for this many seconds first, or "recording" before a voice note. At most 60.
                 #[serde(default)]
                 pub typing_seconds: Option<u32>,
@@ -274,6 +281,7 @@ macro_rules! kinds {
                         disappearing_seconds: self.disappearing_seconds,
                         forwarded: self.forwarded,
                         any_hour: self.any_hour,
+                        by_person: self.by_person,
                         typing_seconds: self.typing_seconds.filter(|s| *s > 0),
                         ..Extras::default()
                     };

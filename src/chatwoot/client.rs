@@ -207,6 +207,11 @@ impl Chatwoot<'_> {
         self.json(Method::POST, &format!("conversations/{conversation}/update_last_seen"), json!({})).await.map(drop)
     }
 
+    pub async fn open(&self, conversation: i64) -> Result<(), Trouble> {
+        let path = format!("conversations/{conversation}/toggle_status");
+        self.json(Method::POST, &path, json!({ "status": "open" })).await.map(drop)
+    }
+
     pub async fn is_resolved(&self, conversation: i64) -> Result<bool, Trouble> {
         Ok(self.get(&format!("conversations/{conversation}")).await?["status"] == "resolved")
     }

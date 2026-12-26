@@ -78,7 +78,10 @@ pub(crate) fn same_person(c: &Connection, device: &str, id: &str, lid: &str) -> 
         "UPDATE OR IGNORE opt_outs SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
         "UPDATE OR IGNORE rule_uses SET chat = ?2 WHERE chat = ?3 AND rule_id IN (SELECT id FROM rules WHERE device_id = ?1)",
         "UPDATE OR IGNORE people_more SET id = ?2 WHERE device_id = ?1 AND id = ?3",
-    ] {
+    ]
+    .into_iter()
+    .chain(crate::bot::SAME_PERSON)
+    {
         c.prepare_cached(sql)?.execute([device, id, lid])?;
     }
     // What is left was there under the number as well.

@@ -15,7 +15,7 @@ use crate::schedule::zone;
 use crate::template::{self, Variables};
 
 /// Messages older than this came from the time the gateway was off. Answering them now would surprise people.
-const FRESH: i64 = 600;
+pub(crate) const FRESH: i64 = 600;
 
 fn words(all: &[&str]) -> Vec<String> {
     all.iter().map(|w| (*w).to_owned()).collect()
@@ -307,19 +307,22 @@ impl Wish {
         if self.hours.as_ref().is_some_and(|hours| !hours.allow(at).unwrap_or(false)) {
             return false;
         }
-        let text = m.content.text().unwrap_or_default();
-        let low = text.trim().to_lowercase();
-        self.words.is_empty()
-            || self.words.iter().any(|word| match self.how {
-                Match::Contains => low.contains(&word.to_lowercase()),
-                Match::Exact => low == word.trim().to_lowercase(),
-                Match::StartsWith => low.starts_with(&word.to_lowercase()),
-                Match::Pattern => {
-                    let built = regex::RegexBuilder::new(word).case_insensitive(true).build();
-                    built.is_ok_and(|p| p.is_match(text))
-                }
-            })
+        self.words.is_empty() || hears(&self.words, self.how, m.content.text().unwrap_or_default())
     }
+}
+
+/// Whether one of the words is in the text, in the way that was asked for.
+pub(crate) fn hears(words: &[String], how: Match, text: &str) -> bool {
+    let low = text.trim().to_lowercase();
+    words.iter().any(|word| match how {
+        Match::Contains => low.contains(&word.to_lowercase()),
+        Match::Exact => low == word.trim().to_lowercase(),
+        Match::StartsWith => low.starts_with(&word.to_lowercase()),
+        Match::Pattern => {
+            let built = regex::RegexBuilder::new(word).case_insensitive(true).build();
+            built.is_ok_and(|p| p.is_match(text))
+        }
+    })
 }
 
 fn rule(r: &Row) -> rusqlite::Result<Rule> {
@@ -436,15 +439,21 @@ impl Core {
 
     /// Runs after a message is on disk. A problem here never stops messages from arriving.
     pub(crate) async fn react_to(&self, device: &str, m: Inbound) {
-        if let Err(e) = self.follow_rules(device, &m).await {
+        let answered = self.follow_rules(device, &m).await.unwrap_or_else(|e| {
             tracing::warn!(device, message = m.id, error = e.message, "a rule could not finish");
+            false
+        });
+        // One message gets one answer.
+        if !answered && let Err(e) = self.bots_hear(device, &m).await {
+            tracing::warn!(device, message = m.id, error = e.message, "no bot got this message");
         }
     }
 
-    async fn follow_rules(&self, device: &str, m: &Inbound) -> Result<(), ApiError> {
+    /// True when a rule answered and nothing after it may.
+    async fn follow_rules(&self, device: &str, m: &Inbound) -> Result<bool, ApiError> {
         let person = m.chat.ends_with("@s.whatsapp.net") || m.chat.ends_with("@lid");
         if m.from_me || m.at < now() - FRESH || !(person || m.chat.ends_with("@g.us")) {
-            return Ok(());
+            return Ok(false);
         }
         let settings = self.device_settings(device)?;
         if settings.mark_read {
@@ -463,10 +472,10 @@ impl Core {
             }
             self.follow(device, m, &rule).await?;
             if !rule.wish.go_on {
-                break;
+                return Ok(rule.wish.reply.is_some());
             }
         }
-        Ok(())
+        Ok(false)
     }
 
     async fn may_fire(&self, rule: &Rule, chat: &str) -> Result<bool, ApiError> {

@@ -101,6 +101,7 @@ async fn every_operation_answers() {
     assert_eq!(forwarded["kind"], "poll");
     let image = api.call("messages.send_image", json!({ "to": friend, "file": file })).await;
     api.call("messages.file", json!({ "id": image["id"] })).await;
+    api.call("messages.file_link", json!({ "id": image["id"] })).await;
     api.call("media.get", json!({ "id": image["content"]["file"]["id"] })).await;
     // These start from sound and video, which ffmpeg makes in tests/content.rs.
     for kind in ["video", "gif", "video_note", "voice", "audio"] {
@@ -239,6 +240,7 @@ async fn every_operation_answers() {
     api.call("keys.revoke", json!({ "id": key["id"] })).await;
     crate::limits::every_operation(&mut api).await;
     crate::automation::every_operation(&mut api).await;
+    crate::bots::every_operation(&mut api).await;
     crate::chatwoot::every_operation(&mut api).await;
     crate::condition::every_operation(&mut api).await;
     crate::people::connection(&mut api).await;

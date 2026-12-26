@@ -2,6 +2,7 @@
 //! the command line all come from this list, so they cannot drift apart.
 
 pub mod automation;
+pub mod bots;
 pub mod calls;
 pub mod chatwoot;
 pub mod devices;
@@ -272,6 +273,7 @@ pub fn all() -> Registry {
             gateway::ops(),
             devices::ops(),
             automation::ops(),
+            bots::ops(),
             chatwoot::ops(),
             people::ops(),
             calls::ops(),

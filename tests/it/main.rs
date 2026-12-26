@@ -3,6 +3,7 @@
 mod automation;
 mod away;
 mod backup;
+mod bots;
 mod bucket;
 mod calls;
 mod chatwoot;

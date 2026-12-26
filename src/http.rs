@@ -94,6 +94,7 @@ fn routes(core: Arc<Core>) -> Router {
     Router::new()
         .route("/health", get(async || "OK"))
         .route("/statics/qrcode/{file}", get(qr_picture))
+        .route("/files/{until}/{sign}/{id}/{name}", get(crate::links::open))
         .route("/v1/guests", post(welcome))
         .route("/chatwoot/webhook", post(crate::chatwoot::knock))
         .route("/chatwoot/webhook/{device}", post(crate::chatwoot::knock))

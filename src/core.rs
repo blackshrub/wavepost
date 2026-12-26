@@ -255,6 +255,7 @@ pub struct Core {
     /// Wakes the renewal of live channels.
     pub(crate) live_due: Arc<Notify>,
     pub(crate) health: Health,
+    pub(crate) bots: crate::bot::Desk,
     pub media: MediaStore,
     pub mirror: Option<Arc<crate::mirror::Mirror>>,
     pub access: Access,
@@ -331,6 +332,7 @@ impl Core {
             clock: Arc::default(),
             live_due: Arc::default(),
             health: Health::default(),
+            bots: crate::bot::Desk::default(),
             proxy,
             name_on_phone,
             engine,
@@ -368,6 +370,7 @@ impl Core {
         }
         core.mirror.as_ref().map_or(Ok(()), crate::mirror::run)?;
         guard::lasting(core.me.clone(), crate::schedule::run_clock);
+        guard::lasting(core.me.clone(), crate::bot::run);
         guard::lasting(core.me.clone(), crate::live::run);
         guard::lasting(core.me.clone(), crate::keep::run);
         guard::lasting(core.me.clone(), crate::access::run);

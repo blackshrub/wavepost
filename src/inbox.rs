@@ -383,6 +383,17 @@ fn wishes(
     Ok(())
 }
 
+/// A reaction or a vote, for the bots.
+fn sign(m: &Inbound, votes: &[String]) -> Option<crate::bot::Heard> {
+    let (kind, target, text) = match m.change.as_ref()? {
+        Change::Reaction { target, emoji, .. } => ("reaction", target, emoji.clone()),
+        Change::Vote { target, .. } => ("poll_vote", target, votes.join(", ")),
+        _ => return None,
+    };
+    // Taking a reaction or a vote back says nothing.
+    (!text.is_empty()).then(|| crate::bot::Heard::sign(m, kind, target, text))
+}
+
 /// A message to a number that only sends leaves nothing but its time, which the limits for new chats need.
 fn only_noted(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<()> {
     c.prepare_cached(
@@ -490,11 +501,11 @@ impl Core {
             }
         }
         let (row, hooks) = (device.to_owned(), self.webhooks.clone());
-        let (stored, fresh) = self
+        let (stored, fresh, signs) = self
             .store
             .write(move |c| {
                 let settings = rules::settings(c, &row)?;
-                let (mut stored, mut fresh) = (Vec::new(), Vec::new());
+                let (mut stored, mut fresh, mut signs) = (Vec::new(), Vec::new(), Vec::new());
                 for (index, m) in batch.iter().enumerate() {
                     let ignored = (settings.ignore_groups && m.chat.ends_with("@g.us"))
                         || (settings.ignore_channels && m.chat.ends_with("@newsletter"))
@@ -519,9 +530,12 @@ impl Core {
                     if told.is_some() && m.change.is_none() {
                         fresh.push(m.clone());
                     }
+                    if told.is_some() && !m.from_me {
+                        signs.extend(sign(m, votes.map_or(&[], Vec::as_slice)));
+                    }
                     stored.extend(told);
                 }
-                Ok((stored, fresh))
+                Ok((stored, fresh, signs))
             })
             .await?;
         if let Ok(line) = self.line(device) {
@@ -539,6 +553,9 @@ impl Core {
         tokio::spawn(async move {
             for m in fresh.into_iter().filter(|m| !matches!(m.content, Content::Unreadable { .. })) {
                 let _ = guard::task(core.react_to(&device, m)).await;
+            }
+            for sign in signs {
+                let _ = guard::task(core.bots_see(&device, sign)).await;
             }
         });
         Ok(())

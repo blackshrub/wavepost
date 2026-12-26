@@ -4,7 +4,7 @@ mod client;
 mod from;
 mod history;
 mod to;
-mod words;
+pub(crate) mod words;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
