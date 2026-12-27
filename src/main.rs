@@ -176,6 +176,7 @@ async fn run() -> Result<()> {
         cors: wigwag::settings::cors()?,
         proxy: env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]),
         name_on_phone: env(&["WIGWAG_DEVICE_NAME", "APP_OS"]),
+        releases: wigwag::settings::releases()?.filter(|_| !demo),
     };
     let Some(opened) = opened else {
         let args: Vec<String> = std::env::args().skip(2).filter(|a| a != "--demo").collect();

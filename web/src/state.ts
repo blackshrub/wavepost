@@ -13,6 +13,8 @@ export type Me = {
   all_devices: boolean;
   limited: boolean;
   version: string;
+  /** A newer Wigwag, for somebody who may update it. */
+  update: { version: string; page: string } | null;
   demo: { phone: string; about: string }[] | null;
   devices: Device[];
 };

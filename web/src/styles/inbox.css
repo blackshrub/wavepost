@@ -52,17 +52,27 @@
   display: flex;
   gap: 4px;
 }
-.views button {
+.views > button {
   padding: 3px 11px;
   border-radius: 8px;
   color: var(--quiet);
   font-weight: 600;
   font-size: 0.875rem;
 }
-.views button:hover {
+.views > button:hover {
   background: var(--hover);
 }
-.views button[aria-pressed="true"] {
+.views > button[aria-pressed="true"] {
+  background: var(--chosen);
+  color: var(--text);
+}
+.views .only {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.views .only.on {
   background: var(--chosen);
   color: var(--text);
 }

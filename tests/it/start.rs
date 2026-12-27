@@ -160,6 +160,23 @@ fn a_secret_can_stand_in_a_file() {
     assert!(!refused.status.success() && told(&refused).contains("WIGWAG_BASIC_AUTH_FILE names /not/there"));
 }
 
+/// Whoever writes `never` wants no question to go out. It has to work, or be refused.
+#[test]
+fn the_look_for_updates_is_yes_or_no() {
+    let dir = tempfile::tempdir().unwrap();
+    let refused = wigwag(dir.path(), &[("WIGWAG_UPDATE_CHECK", "never")]).arg("--demo").output().unwrap();
+    assert!(!refused.status.success());
+    assert!(told(&refused).contains("WIGWAG_UPDATE_CHECK is yes or no, not \"never\""), "{}", told(&refused));
+    let port = free_port();
+    let settings = [("PORT", port.as_str()), ("WIGWAG_UPDATE_CHECK", "No")];
+    let (child, log) = started(dir.path(), &settings);
+    assert!(
+        health(dir.path(), &settings) && !log.contains("WIGWAG_UPDATE_CHECK"),
+        "it is a setting that is known: {log}"
+    );
+    stop(child);
+}
+
 #[test]
 fn it_says_why_it_cannot_start() {
     let dir = tempfile::tempdir().unwrap();

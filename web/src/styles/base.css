@@ -725,7 +725,7 @@ dialog::backdrop {
 .menu a:hover,
 .menu :focus-visible {
   background: var(--hover);
-  outline: none;
+  outline-offset: -2px;
 }
 .menu button.no {
   color: var(--bad);

@@ -104,6 +104,8 @@ pub struct Settings {
     pub base_path: String,
     /// How long a request for a code waits for WhatsApp. None means 20 seconds.
     pub link_wait: Option<Duration>,
+    /// The address that leads to the newest release. None means that nobody is asked.
+    pub releases: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -281,6 +283,7 @@ pub struct Core {
     /// Wakes the renewal of live channels.
     pub(crate) live_due: Arc<Notify>,
     pub(crate) health: Health,
+    pub(crate) update: crate::update::Known,
     pub(crate) bots: crate::bot::Desk,
     pub media: MediaStore,
     pub mirror: Option<Arc<crate::mirror::Mirror>>,
@@ -362,6 +365,7 @@ impl Core {
             clock: Arc::default(),
             live_due: Arc::default(),
             health: Health::default(),
+            update: Default::default(),
             bots: crate::bot::Desk::default(),
             proxy,
             name_on_phone,
@@ -407,6 +411,9 @@ impl Core {
         guard::lasting(core.me.clone(), crate::condition::run);
         if core.settings.guests > 0 {
             guard::lasting(core.me.clone(), crate::guests::clean);
+        }
+        if core.settings.releases.is_some() {
+            guard::lasting(core.me.clone(), crate::update::run);
         }
         Ok(core)
     }

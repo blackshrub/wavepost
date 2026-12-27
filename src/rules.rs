@@ -426,6 +426,10 @@ impl Core {
         if new.history_days.is_some_and(|days| days > 1095) {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "history_days: 0 to 1095."));
         }
+        // WhatsApp takes no larger file.
+        if new.fetch_files_mb > 2048 {
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "fetch_files_mb: 0 to 2048."));
+        }
         new.send_hours.as_ref().map_or(Ok(()), Hours::check)?;
         let old = self.device_settings(device)?;
         let renamed = (&old.name_on_phone, old.history_days) != (&new.name_on_phone, new.history_days);

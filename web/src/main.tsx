@@ -25,6 +25,7 @@ const Calls = lazy(() => import('./screens/calls').then((m) => ({ default: m.Cal
 const CallBar = lazy(() => import('./screens/calls').then((m) => ({ default: m.CallBar })));
 const Webhooks = lazy(() => import('./screens/webhooks').then((m) => ({ default: m.Webhooks })));
 const Keys = lazy(() => import('./screens/keys').then((m) => ({ default: m.Keys })));
+const Server = lazy(() => import('./screens/server').then((m) => ({ default: m.Server })));
 const Api = lazy(() => (book(), import('./screens/api')).then((m) => ({ default: m.Api })));
 
 declare global {
@@ -81,6 +82,9 @@ const App = () => {
                 </Match>
                 <Match when={parts()[0] === 'api'}>
                   <Api />
+                </Match>
+                <Match when={parts()[0] === 'server'}>
+                  <Server />
                 </Match>
                 <Match when={parts()[2] === 'number' || !devices.length}>
                   <NumberScreen />

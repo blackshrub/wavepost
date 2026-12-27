@@ -147,6 +147,7 @@
   font-size: 0.9375rem;
 }
 .door > summary {
+  position: relative;
   display: inline-flex;
   align-items: center;
   gap: 6px;

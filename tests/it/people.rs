@@ -54,6 +54,11 @@ async fn online(api: &mut Api) {
 pub async fn connection(api: &mut Api) {
     assert_eq!(api.call("server.info", json!({})).await["version"], env!("CARGO_PKG_VERSION"));
     assert_eq!(api.call("server.metrics", json!({})).await["devices"][0]["online"], true);
+    let about = |facts: &Value| facts.as_array().unwrap().iter().map(|f| f["about"].clone()).collect::<Vec<_>>();
+    assert_eq!(
+        about(&api.call("server.health", json!({})).await["facts"]),
+        ["disk", "memory", "numbers", "faults", "version"]
+    );
     assert!(
         api.call("server.settings", json!({})).await.is_array() && api.call("server.log", json!({})).await.is_array()
     );

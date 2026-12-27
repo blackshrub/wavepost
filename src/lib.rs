@@ -55,5 +55,6 @@ pub mod talk;
 pub mod template;
 mod tls;
 pub mod typing;
+pub mod update;
 pub mod web;
 pub mod webhook;

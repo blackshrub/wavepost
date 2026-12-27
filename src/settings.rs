@@ -49,6 +49,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_S3_REGION",
     "WIGWAG_S3_SECRET",
     "WIGWAG_THREADS",
+    "WIGWAG_UPDATE_CHECK",
     "WIGWAG_WEBHOOK",
     "WIGWAG_WEBHOOK_EVENTS",
     "WIGWAG_WEBHOOK_SECRET",
@@ -138,6 +139,20 @@ pub fn env(names: &[&str]) -> Option<String> {
     let kept = |name: &&str| KEPT.get().and_then(|k| k.get(*name).cloned());
     let found = names.iter().find_map(|n| std::env::var(n).ok()).filter(|v| !v.trim().is_empty());
     found.or_else(|| names.iter().find_map(kept)).filter(|v| !v.trim().is_empty())
+}
+
+/// A setting that is yes or no, and yes when nobody set it. One that turns something off may not fail silently.
+pub fn yes(name: &str) -> Result<bool> {
+    match env(&[name]).map(|v| v.trim().to_lowercase()).as_deref() {
+        None | Some("yes" | "true" | "1" | "on") => Ok(true),
+        Some("no" | "false" | "0" | "off") => Ok(false),
+        Some(other) => anyhow::bail!("{name} is yes or no, not \"{other}\"."),
+    }
+}
+
+/// Where the newest version is looked up. Nothing when somebody turned that off.
+pub fn releases() -> Result<Option<String>> {
+    Ok(yes("WIGWAG_UPDATE_CHECK")?.then(|| crate::update::RELEASES.to_owned()))
 }
 
 /// A path as people write it, `whatsapp/` or `/whatsapp`, in the form that goes in front of an address.

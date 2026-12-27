@@ -104,7 +104,7 @@ docker logs wigwag            # shows a link that opens the dashboard
 <details>
 <summary>Without Docker</summary>
 
-The [release page](https://github.com/blackshrub/wigwag/releases/latest) has the program for Linux on Intel, AMD and ARM. Unpack it and
+The [release page](https://github.com/blackshrub/wigwag/releases/latest) has the program for Linux on Intel, AMD and ARM, from 1.2.0 on also for 32-bit ARM such as an older Raspberry Pi. Unpack it and
 start `./wigwag --demo`. Voice notes and video need `ffmpeg`.
 
 </details>
@@ -254,7 +254,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-291 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 288 of them are tools for AI agents too.
+292 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 289 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
@@ -477,6 +477,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_BACKUP_PASSWORD` | asked for | The password of `wigwag backup` and `wigwag restore`. Keep it outside this server too |
 | `WIGWAG_THREADS` | up to 8 | Worker threads |
 | `WIGWAG_LOG` | `wigwag=info,warn` | How much is logged |
+| `WIGWAG_UPDATE_CHECK` | `yes` | Looks once a day whether a newer version is out. The question goes to GitHub and says nothing about your server. `no` turns it off |
 
 `GET /v1/server/settings` lists what is in use, with every secret left out. `GET /v1/server/log` has the last
 warnings and errors, also that the run before was cut off.
@@ -494,6 +495,11 @@ numbers and no message text.
 `GET /health` answers without a key, and the image asks it by itself. `GET /metrics` speaks Prometheus to a key that may do everything: the state of every number, its
 messages, webhooks, memory and disk, and for each route how many requests came, how they ended and how long they took. No phone number
 stands in it. Each answer to a caller with a key names the version in `X-Wigwag-Version`.
+
+`GET /v1/server/health` says in words how the server is doing: disk, memory, faults, the bucket, PostgreSQL and its version, each with what to do.
+`GET /v1/server` says which version runs and, under `update`, whether a newer one is out. The log, `wigwag doctor` and the dashboard say it too.
+The page "This server" in the dashboard has the version, memory, disk, the last warnings and the settings in use, and copies them as a report
+without secrets for a question.
 
 ### Files in a bucket
 

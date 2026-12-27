@@ -38,3 +38,4 @@ mod receipts;
 mod shop;
 mod start;
 mod story;
+mod update;

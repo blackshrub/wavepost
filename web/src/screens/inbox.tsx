@@ -1,5 +1,5 @@
 // Chats on the left, the open one beside it. On a phone one of the two is on the screen.
-import { createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js';
+import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { ask } from '../api';
 import { draft } from '../drafts';
@@ -8,8 +8,8 @@ import { go, href, parts } from '../route';
 import { id, may, me } from '../state';
 import type { Chat, Message } from '../types';
 import { Line } from '../ui/content';
-import { Icon } from '../ui/icons';
-import { Empty, Face, Mast, Waiting, wrong } from '../ui/parts';
+import { Icon, type IconName } from '../ui/icons';
+import { Empty, Face, Mast, Menu, Waiting, wrong } from '../ui/parts';
 import { isGroup, kind, titleOf, when } from '../words';
 import { NewMessage } from './new';
 import { Thread } from './thread';
@@ -23,10 +23,31 @@ const VIEWS: [View, string][] = [
   ['archived', 'Archived'],
 ];
 
+type Kind = 'person' | 'group' | 'channel';
+type Only = Kind | 'pinned' | 'muted';
+const ONLY: [Only, string, IconName][] = [
+  ['person', 'People', 'person'],
+  ['group', 'Groups', 'people'],
+  ['channel', 'Channels', 'blast'],
+  ['pinned', 'Pinned', 'pin'],
+  ['muted', 'Muted', 'hush'],
+];
+
 export const Inbox = () => {
   const [chats, setChats] = createStore<Chat[]>([]);
   const [total, setTotal] = createSignal<number>();
-  const [view, setView] = createSignal<View>('all');
+  // Kept for this tab, so a reload or a look at another screen does not lose the choice.
+  const kept = JSON.parse(sessionStorage.getItem('wigwag.chats') ?? '{}') as { view?: View; only?: Only };
+  const [view, setView] = createSignal<View>(kept.view ?? 'all');
+  const [only, setOnly] = createSignal(kept.only);
+  createEffect(() => sessionStorage.setItem('wigwag.chats', JSON.stringify({ view: view(), only: only() })));
+  const filter = () => ONLY.find(([name]) => name === only())?.[1];
+  /** Back to the whole list, with the cursor in the search, because the button that was pressed goes away. */
+  const everything = () => {
+    search.value = '';
+    batch(() => (setQuery(''), setPages(1), setOnly(), setView('all')));
+    search.focus({ preventScroll: true });
+  };
   const [query, setQuery] = createSignal('');
   const [words, setWords] = createSignal<Message[]>([]);
   const [names, setNames] = createSignal<Record<string, string>>({});
@@ -45,6 +66,9 @@ export const Inbox = () => {
       query: query() || undefined,
       unread: view() === 'unread' || undefined,
       archived: view() === 'archived' ? true : query() ? undefined : false,
+      kind: only() === 'pinned' || only() === 'muted' ? undefined : (only() as Kind | undefined),
+      pinned: only() === 'pinned' || undefined,
+      muted: only() === 'muted' || undefined,
     };
     // The gateway gives at most 500 in one answer, so a long list is asked for in parts.
     const size = PAGE * pages();
@@ -71,7 +95,7 @@ export const Inbox = () => {
     setTotal(found[0].total);
   };
   createEffect(on(id, () => (setChats([]), setTotal(undefined), setPages(1)), { defer: true }));
-  createEffect(on([id, view, pages], () => void read().catch(wrong)));
+  createEffect(on([id, view, only, pages], () => void read().catch(wrong)));
   let typed: ReturnType<typeof setTimeout> | undefined;
   createEffect(on(query, () => (clearTimeout(typed), (typed = setTimeout(() => read().catch(wrong), 160))), { defer: true }));
   const refresh = soon(read);
@@ -127,11 +151,41 @@ export const Inbox = () => {
           <div class="views" role="group" aria-label="Which chats">
             <For each={VIEWS}>
               {([name, word]) => (
-                <button type="button" aria-pressed={view() === name} onClick={() => (setPages(1), setView(name))}>
+                <button
+                  type="button"
+                  aria-pressed={view() === name && !(name === 'all' && only())}
+                  onClick={() => (setPages(1), name === 'all' && setOnly(), setView(name))}
+                >
                   {word}
                 </button>
               )}
             </For>
+            <Menu
+              label={only() ? `Filter: ${filter()}` : 'Filter'}
+              class={only() ? 'only on' : 'only'}
+              button={() => (
+                <>
+                  <Icon name="filter" size={16} />
+                  {filter() ?? 'Filter'}
+                </>
+              )}
+            >
+              <For each={ONLY}>
+                {([name, word, icon]) => (
+                  <button type="button" aria-current={only() === name ? 'true' : undefined} onClick={() => (setPages(1), setOnly(name))}>
+                    <Icon name={icon} />
+                    {word}
+                  </button>
+                )}
+              </For>
+              <Show when={only()}>
+                <hr />
+                <button type="button" onClick={() => setOnly()}>
+                  <Icon name="x" />
+                  No filter
+                </button>
+              </Show>
+            </Menu>
           </div>
         </header>
         <Show when={me()?.name === 'guest' && !query()}>
@@ -143,7 +197,7 @@ export const Inbox = () => {
         </Show>
         <Show when={total() !== undefined} fallback={<Waiting rows={8} high={64} />}>
           <ul class="chats">
-            <Show when={!query() && view() === 'all' && !chats.some((c) => c.id === open()) && open()}>
+            <Show when={!query() && !only() && view() === 'all' && !chats.some((c) => c.id === open()) && open()}>
               {(chat) => (
                 <li>
                   <a href={href('n', id(), 'inbox', chat())} aria-current="true">
@@ -233,7 +287,7 @@ export const Inbox = () => {
           </Show>
           <Show when={!chats.length && !words().length}>
             <Show
-              when={query()}
+              when={query() || only()}
               fallback={
                 <Empty icon="inbox" title={view() === 'all' ? 'No chats yet' : view() === 'unread' ? 'Nothing unread' : 'Nothing archived'}>
                   <Show
@@ -251,9 +305,25 @@ export const Inbox = () => {
                 </Empty>
               }
             >
-              <Empty icon="search" title="Nothing found">
-                <p>No chat and no message has “{query()}” in it.</p>
-              </Empty>
+              <Show
+                when={only()}
+                fallback={
+                  <Empty icon="search" title="Nothing found">
+                    <p>No chat and no message has “{query()}” in it.</p>
+                  </Empty>
+                }
+              >
+                <Empty icon="filter" title={query() ? 'Nothing found' : 'No chat fits this filter'}>
+                  <Show when={query()}>
+                    <p>
+                      Nothing under {filter()} has “{query()}” in it.
+                    </p>
+                  </Show>
+                  <button type="button" class="btn" onClick={everything}>
+                    Show every chat
+                  </button>
+                </Empty>
+              </Show>
             </Show>
           </Show>
           <div ref={end} />

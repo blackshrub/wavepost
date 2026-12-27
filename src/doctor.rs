@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, OpenFlags};
 
+use crate::condition::Mood;
 use crate::core::now;
 use crate::engine::linked;
 use crate::settings;
@@ -37,8 +38,6 @@ fn look(what: impl Into<String>, todo: impl Into<String>) -> Finding {
 fn broken(what: impl Into<String>, todo: impl Into<String>) -> Finding {
     Finding { level: Level::Broken, what: what.into(), todo: Some(todo.into()) }
 }
-
-const GB: u64 = 1024 * 1024 * 1024;
 
 /// Makes the data folder, for its owner alone. Fails with the words that help, because a folder of another user is what
 /// a volume of Docker or a hosting panel often is.
@@ -103,15 +102,10 @@ fn folder(data: &Path) -> Vec<Finding> {
     }
     #[cfg(unix)]
     if let Ok(disk) = rustix::fs::statvfs(data) {
-        let free = disk.f_bavail * disk.f_frsize;
-        let text = format!("{:.1} GB free on the disk.", free as f64 / GB as f64);
-        found.push(match free {
-            _ if free < GB / 5 => broken(text, "Make room. Without it no message can be stored, so none is accepted."),
-            _ if free < 2 * GB => look(
-                text,
-                "Make room soon, or let old files go with WIGWAG_KEEP_FILES_DAYS and WIGWAG_KEEP_EVENTS_DAYS.",
-            ),
-            _ => fine(text),
+        found.push(match crate::health::room(disk.f_bavail * disk.f_frsize) {
+            (Mood::Stopped, text, next) => broken(text, next.unwrap_or_default()),
+            (Mood::Attention, text, next) => look(text, next.unwrap_or_default()),
+            (Mood::Good, text, _) => fine(text),
         });
     }
     found
@@ -178,6 +172,24 @@ async fn running(listen: &str) -> Finding {
             "Stop the other program, or give Wigwag another port with WIGWAG_LISTEN.",
         ),
         Err(_) => look(format!("Wigwag is not running on http://{near}."), "Start it with `wigwag`."),
+    }
+}
+
+/// Which version this is, and whether a newer one is out.
+async fn version(releases: anyhow::Result<Option<String>>) -> Finding {
+    let mine = env!("CARGO_PKG_VERSION");
+    let releases = match releases {
+        Ok(Some(releases)) => releases,
+        Ok(None) => return fine(format!("This is Wigwag {mine}.")),
+        Err(e) => return broken(format!("This is Wigwag {mine}, and it does not start: {e}"), "Correct this setting."),
+    };
+    match crate::update::newest(&releases).await {
+        Ok(new) if crate::update::newer(&new.version, mine) => look(
+            format!("Wigwag {} is out, this is {mine}.", new.version),
+            format!("Read {} and update. Your numbers stay linked.", new.page),
+        ),
+        Ok(_) => fine(format!("This is Wigwag {mine}, and no newer version is out.")),
+        Err(e) => fine(format!("This is Wigwag {mine}. Whether a newer one is out could not be looked up: {e:#}.")),
     }
 }
 
@@ -257,10 +269,12 @@ pub async fn local(data: &Path, listen: &str) -> Vec<Finding> {
 
 /// Prints what it finds. False when something is broken.
 pub async fn run(data: &Path, listen: &str, offline: bool) -> bool {
-    let (mut found, files, copy, outside) = tokio::join!(local(data, listen), bucket(), postgres(data), async {
-        if offline { None } else { Some(whatsapp().await) }
-    });
-    found.extend(files.into_iter().chain(copy).chain(outside));
+    let releases = settings::releases().map(|r| r.filter(|_| !offline));
+    let (about, here, files, copy, outside) =
+        tokio::join!(version(releases), local(data, listen), bucket(), postgres(data), async {
+            if offline { None } else { Some(whatsapp().await) }
+        });
+    let found: Vec<Finding> = [about].into_iter().chain(here).chain(files).chain(copy).chain(outside).collect();
     for f in &found {
         let mark = match f.level {
             Level::Fine => "  ok      ",
@@ -281,6 +295,33 @@ pub async fn run(data: &Path, listen: &str, offline: bool) -> bool {
 mod tests {
     use super::*;
     use crate::store::Store;
+
+    #[tokio::test]
+    async fn it_says_which_version_this_is_and_whether_a_newer_one_is_out() {
+        let mine = env!("CARGO_PKG_VERSION");
+        let told = async |newest: &str| {
+            let to = format!("/some/one/releases/tag/{newest}");
+            let web = axum::Router::new().fallback(async move || axum::response::Redirect::to(&to));
+            let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let at = format!("http://{}/releases/latest", socket.local_addr().unwrap());
+            tokio::spawn(async { axum::serve(socket, web).await });
+            version(Ok(Some(at))).await
+        };
+        let new = told("v99.1.0").await;
+        assert_eq!((new.level, new.what), (Level::Look, format!("Wigwag 99.1.0 is out, this is {mine}.")));
+        assert!(new.todo.unwrap().contains("/some/one/releases/tag/v99.1.0"));
+        let old = told("v0.1.0").await;
+        assert_eq!(
+            (old.level, old.what),
+            (Level::Fine, format!("This is Wigwag {mine}, and no newer version is out."))
+        );
+        // No way out to the internet is no fault of this installation.
+        let alone = version(Ok(Some("http://127.0.0.1:9/releases/latest".into()))).await;
+        assert!(alone.level == Level::Fine && alone.what.contains("could not be looked up"), "{alone:?}");
+        assert_eq!(version(Ok(None)).await.what, format!("This is Wigwag {mine}."));
+        let wrong = version(Err(anyhow::anyhow!("WIGWAG_UPDATE_CHECK is yes or no, not \"never\"."))).await;
+        assert!(wrong.level == Level::Broken && wrong.what.contains("WIGWAG_UPDATE_CHECK"), "{wrong:?}");
+    }
 
     #[tokio::test]
     async fn it_names_what_is_wrong_and_what_to_do() {

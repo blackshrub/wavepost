@@ -192,6 +192,7 @@ async fn about(core: &Core, caller: &Caller) -> Result<serde_json::Value, ApiErr
         "all_devices": caller.devices.is_empty(),
         "limited": caller.bound.is_some(),
         "version": env!("CARGO_PKG_VERSION"),
+        "update": core.update().filter(|_| caller.may(Scope::Admin).is_ok()),
         "demo": core.settings.demo.then(|| people.collect::<Vec<_>>()),
         "devices": devices,
     }))

@@ -71,8 +71,8 @@ pub enum Mood {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Fact {
-    /// `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or
-    /// `webhooks`.
+    /// Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test`
+    /// or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults` or `version`.
     pub about: &'static str,
     pub state: Mood,
     pub text: String,
@@ -89,6 +89,16 @@ pub struct Condition {
     pub summary: String,
     pub next: Option<&'static str>,
     pub facts: Vec<Fact>,
+}
+
+impl Condition {
+    /// The worst fact speaks for all of them.
+    pub(crate) fn of(facts: Vec<Fact>) -> Self {
+        let state = facts.iter().map(|f| f.state).max().unwrap_or(Mood::Good);
+        let worst = facts.iter().find(|f| f.state == state).filter(|_| state != Mood::Good);
+        let (summary, next) = worst.map_or(("Works. Nothing needs you.".into(), None), |f| (f.text.clone(), f.next));
+        Self { state, summary, next, facts }
+    }
 }
 
 /// Read from the database in one go.
@@ -360,11 +370,7 @@ impl Core {
             }
         };
         let limit = rules::daily_limit(own, numbers.linked_at, now());
-        let facts = facts(numbers, limit);
-        let state = facts.iter().map(|f| f.state).max().unwrap_or(Mood::Good);
-        let worst = facts.iter().find(|f| f.state == state).filter(|_| state != Mood::Good);
-        let (summary, next) = worst.map_or(("Works. Nothing needs you.".into(), None), |f| (f.text.clone(), f.next));
-        Ok(Condition { state, summary, next, facts })
+        Ok(Condition::of(facts(numbers, limit)))
     }
 
     /// Sends a message to the own number and waits for WhatsApp to answer it. It is not kept in the inbox, and it is

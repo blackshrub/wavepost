@@ -1,5 +1,5 @@
 // The frame around every screen: which number, where to go, and whether we still hear the gateway.
-import { For, type JSX, type ParentProps, Show } from 'solid-js';
+import { createEffect, For, type JSX, type ParentProps, Show } from 'solid-js';
 import { failures, followFailures } from '../failures';
 import { connected } from '../live';
 import { go, href, parts } from '../route';
@@ -23,7 +23,7 @@ export const nameOf = (d: Device) => d.name || d.id;
 const alike = (d: Device) => !!d.jid && devices.some((x) => x.id !== d.id && nameOf(x) === nameOf(d));
 
 type Tab = [to: string, word: string];
-type Place = { word: string; icon: IconName; tabs: Tab[]; server?: boolean };
+type Place = { word: string; icon: IconName; tabs: Tab[]; server?: boolean; admin?: boolean };
 /** The menu. Screens about one matter share a place in it and stand side by side as tabs. */
 const PLACES: Place[] = [
   {
@@ -62,10 +62,12 @@ const PLACES: Place[] = [
       ['keys', 'Keys'],
     ],
   },
+  { word: 'This server', icon: 'server', server: true, admin: true, tabs: [['server', 'This server']] },
 ];
 const link = (p: Place, to: string) => (p.server ? href(to) : href('n', id(), to));
 const open = (p: Place, to: string) =>
   p.server ? parts()[0] === to : (!parts().length || parts()[0] === 'n') && (parts()[2] ?? 'inbox') === to;
+const mine = (all: Place[]) => all.filter((p) => !p.admin || may('admin'));
 const here = (p: Place) => p.tabs.some(([to]) => open(p, to));
 
 /** The sisters of the screen that is open. Deeper pages have their own way back. */
@@ -94,6 +96,17 @@ const Tabs = () => {
 /** On a phone these stand behind "More". */
 const REST = PLACES.slice(3);
 
+/** A newer Wigwag is out. */
+const Dot = () => (
+  <Show when={me()?.update}>
+    {(update) => (
+      <i class="dot" title={`Wigwag ${update().version} is out`}>
+        <span class="hidden">Wigwag {update().version} is out</span>
+      </i>
+    )}
+  </Show>
+);
+
 const To = (p: { place: Place }) => (
   <a href={link(p.place, p.place.tabs[0][0])} aria-current={here(p.place) ? 'page' : undefined}>
     <Icon name={p.place.icon} />
@@ -105,6 +118,9 @@ const To = (p: { place: Place }) => (
           <span class="hidden"> not sent</span>
         </span>
       )}
+    </Show>
+    <Show when={p.place.admin}>
+      <Dot />
     </Show>
   </a>
 );
@@ -165,6 +181,11 @@ const Numbers = () => (
 
 export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
   followFailures();
+  createEffect(() => {
+    const place = PLACES.find(here);
+    const word = place?.tabs.find(([to]) => open(place, to))?.[1];
+    document.title = word ? `${word} · Wigwag` : 'Wigwag';
+  });
   return (
     <div class="shell">
       <button type="button" class="btn skip" onClick={() => document.getElementById('main')?.focus()}>
@@ -173,7 +194,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
       <aside>
         <Numbers />
         <nav aria-label="Screens">
-          <For each={PLACES}>{(x) => <To place={x} />}</For>
+          <For each={mine(PLACES)}>{(x) => <To place={x} />}</For>
           <Menu
             label="More screens"
             class={REST.some(here) ? 'rest here' : 'rest'}
@@ -182,10 +203,11 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
               <>
                 <Icon name="more" />
                 More
+                <Dot />
               </>
             )}
           >
-            <For each={REST}>{(x) => <To place={x} />}</For>
+            <For each={mine(REST)}>{(x) => <To place={x} />}</For>
           </Menu>
         </nav>
         <Menu

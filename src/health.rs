@@ -10,7 +10,10 @@ use parking_lot::{Mutex, RwLock};
 use schemars::JsonSchema;
 use serde::Serialize;
 
+use crate::condition::{Condition, Fact, Mood};
 use crate::core::{ApiError, Core, now};
+use crate::log::Line;
+use crate::update::Release;
 
 /// Counted since the start of the server.
 #[derive(Debug, Default)]
@@ -136,11 +139,13 @@ pub struct Metrics {
 }
 
 /// The counters start at zero with the server.
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, JsonSchema, Default)]
 pub struct DeviceMetrics {
     pub id: String,
     pub linked: bool,
     pub online: bool,
+    /// Disconnected on purpose, until somebody connects it again.
+    pub stopped: bool,
     /// Whether WhatsApp keeps this number from starting new chats.
     pub restricted: bool,
     /// Messages in the queue.
@@ -227,7 +232,110 @@ fn folders(data: &Path) -> BTreeMap<String, u64> {
     sizes
 }
 
+const GB: u64 = 1024 * 1024 * 1024;
+
+/// How much room is left, and what to do before there is none.
+pub(crate) fn room(free: u64) -> (Mood, String, Option<&'static str>) {
+    let text = format!("{:.1} GB free on the disk.", free as f64 / GB as f64);
+    match free {
+        _ if free < GB / 5 => {
+            (Mood::Stopped, text, Some("Make room. Without it no message can be stored, so none is accepted."))
+        }
+        _ if free < 2 * GB => {
+            let next = "Make room soon, or let old files go with WIGWAG_KEEP_FILES_DAYS and WIGWAG_KEEP_EVENTS_DAYS.";
+            (Mood::Attention, text, Some(next))
+        }
+        _ => (Mood::Good, text, None),
+    }
+}
+
+/// How the server is doing, the troubles before the news.
+fn facts(m: &Metrics, newer: Option<Release>, looked_up: Option<i64>, error: Option<&Line>) -> Vec<Fact> {
+    use Mood::{Attention, Good};
+    let s = &m.system;
+    let mut all = Vec::new();
+    let mut add = |about, (state, text, next): (Mood, String, Option<&'static str>), at| {
+        all.push(Fact { about, state, text, next, at });
+    };
+    // A system that does not tell its size has none.
+    if s.disk_total_bytes > 0 {
+        add("disk", room(s.disk_free_bytes), None);
+    }
+    let waiting = |n: i64, what: &str| if n > 0 { format!(" {n} {what} on the way.") } else { String::new() };
+    if let Some(bucket) = &m.bucket {
+        let what = match &bucket.error {
+            Some(e) => {
+                let next = "Compare the WIGWAG_S3_ settings with your storage. Until then files stay on this disk.";
+                (Attention, format!("The bucket takes no files: {}.", e.trim_end_matches('.')), Some(next))
+            }
+            None => (Good, format!("Files go to the bucket.{}", waiting(bucket.waiting as i64, "are")), None),
+        };
+        add("bucket", what, None);
+    }
+    if let Some(copy) = &m.postgres {
+        let what = match &copy.error {
+            Some(e) => {
+                let next = "Compare WIGWAG_POSTGRES with your server. Until then changes wait in the data folder.";
+                (Attention, format!("PostgreSQL does not take the copy: {}.", e.trim_end_matches('.')), Some(next))
+            }
+            None => (Good, format!("PostgreSQL has the copy.{}", waiting(copy.waiting, "changes are")), None),
+        };
+        add("postgres", what, None);
+    }
+    // What the program holds itself. The number of the container counts files that the system keeps at hand too.
+    let mb = |bytes: u64| bytes / (1024 * 1024);
+    let what = match s.container_memory_limit_bytes {
+        Some(most) if s.memory_bytes * 10 > most * 9 => {
+            let next = "Give the container more memory. At the limit the system ends Wigwag, and what was sent waits for the next start.";
+            (Attention, format!("{} of {} MB of memory are in use.", mb(s.memory_bytes), mb(most)), Some(next))
+        }
+        Some(most) => (Good, format!("{} of {} MB of memory are in use.", mb(s.memory_bytes), mb(most)), None),
+        None => (Good, format!("{} MB of memory in use.", mb(s.memory_bytes)), None),
+    };
+    add("memory", what, None);
+    let wanted = || m.devices.iter().filter(|d| d.linked && !d.stopped);
+    match (wanted().count(), wanted().filter(|d| !d.online).count()) {
+        (0, _) => {}
+        (all, 0) => add("numbers", (Good, format!("{all} connected."), None), None),
+        (all, away) => {
+            let next = "Open the page of the number. It says what to do.";
+            add("numbers", (Attention, format!("{away} of {all} numbers without a connection."), Some(next)), None);
+        }
+    }
+    let what = match (m.faults, error) {
+        (0, None) => (Good, "No error in the last hour.".into(), None),
+        (0, Some(e)) => {
+            let next = "It is the newest error of the last hour. The last warnings have the others.";
+            let times = if e.times > 1 { format!(" ({} times)", e.times) } else { String::new() };
+            (Attention, format!("An error{times}: {}.", e.text.trim_end_matches('.')), Some(next))
+        }
+        (n, _) => {
+            let times = if n == 1 { "One fault".to_owned() } else { format!("{n} faults") };
+            let next = "The last warnings name the place. Please report it: github.com/blackshrub/wigwag/issues";
+            (Attention, format!("{times} in Wigwag since the start. The work beside it went on."), Some(next))
+        }
+    };
+    add("faults", what, error.map(|e| e.at));
+    let what = match newer {
+        Some(new) => {
+            let next = "Read what is new, then update. Your numbers stay linked.";
+            (Attention, format!("Wigwag {} is out. This server runs {}.", new.version, m.version), Some(next))
+        }
+        None if looked_up.is_some() => (Good, format!("Wigwag {}, the newest version.", m.version), None),
+        None => (Good, format!("Wigwag {}. Not compared with the newest one.", m.version), None),
+    };
+    add("version", what, looked_up);
+    all
+}
+
 impl Core {
+    pub async fn server_health(&self) -> Result<Condition, ApiError> {
+        let looked_up = self.update.lock().as_ref().map(|(at, _)| *at);
+        let last = crate::log::last();
+        let error = last.iter().filter(|l| l.level == "error" && l.at > now() - 3600).max_by_key(|l| l.at);
+        Ok(Condition::of(facts(&self.metrics().await?, self.update(), looked_up, error)))
+    }
+
     fn system(&self) -> SystemMetrics {
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
         let mut kept = self.health.folders.lock();
@@ -255,6 +363,7 @@ impl Core {
             Some(DeviceMetrics {
                 linked: d.jid.is_some(),
                 online: line.online.load(Ordering::Relaxed),
+                stopped: d.state == "stopped",
                 restricted: d.restricted_until.is_some(),
                 waiting: d.waiting,
                 sent: read(&line.counts.sent),
@@ -357,6 +466,77 @@ impl Metrics {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::bucket::BucketMetrics;
+    use crate::mirror::MirrorMetrics;
+
+    fn metrics(free: u64) -> Metrics {
+        Metrics {
+            version: "1.1.0",
+            started_at: 5,
+            uptime_seconds: 60,
+            devices: Vec::new(),
+            webhooks: WebhookMetrics { delivered: 0, refused: 0, waiting: 0 },
+            requests: RequestMetrics::default(),
+            bucket: None,
+            postgres: None,
+            faults: 0,
+            system: SystemMetrics {
+                memory_bytes: 70 << 20,
+                disk_total_bytes: 100 * GB,
+                disk_free_bytes: free,
+                ..SystemMetrics::default()
+            },
+        }
+    }
+
+    #[test]
+    fn the_server_says_what_is_wrong_and_the_trouble_comes_first() {
+        let told = |m: &Metrics, newer: Option<&str>| {
+            let newer = newer.map(|v| Release { version: v.into(), page: "https://example.com".into() });
+            Condition::of(facts(m, newer, Some(9), None))
+        };
+        let well = told(&metrics(40 * GB), None);
+        assert_eq!((well.state, well.summary.as_str(), well.next), (Mood::Good, "Works. Nothing needs you.", None));
+        let about: Vec<_> = well.facts.iter().map(|f| f.about).collect();
+        assert_eq!(about, ["disk", "memory", "faults", "version"]);
+        assert_eq!(well.facts[3].text, "Wigwag 1.1.0, the newest version.");
+        assert_eq!(
+            facts(&metrics(40 * GB), None, None, None)[3].text,
+            "Wigwag 1.1.0. Not compared with the newest one."
+        );
+
+        let line = Line { at: 7, level: "error", text: "could not read the webhook outbox".into(), times: 12 };
+        let wrong = Condition::of(facts(&metrics(40 * GB), None, None, Some(&line)));
+        assert_eq!(wrong.summary, "An error (12 times): could not read the webhook outbox.");
+        assert_eq!((wrong.state, wrong.facts[2].at), (Mood::Attention, Some(7)));
+
+        let old = told(&metrics(40 * GB), Some("1.2.0"));
+        assert_eq!(
+            (old.state, old.summary.as_str()),
+            (Mood::Attention, "Wigwag 1.2.0 is out. This server runs 1.1.0.")
+        );
+        // A disk that fills up matters more than a new version.
+        assert_eq!(told(&metrics(GB), Some("1.2.0")).summary, "1.0 GB free on the disk.");
+        assert_eq!(told(&metrics(GB / 10), Some("1.2.0")).state, Mood::Stopped);
+
+        let number = |online, stopped| DeviceMetrics { linked: true, online, stopped, ..DeviceMetrics::default() };
+        let mut numbers = metrics(40 * GB);
+        numbers.devices = vec![number(true, false), number(false, true)];
+        assert_eq!(told(&numbers, None).facts[2].text, "1 connected.", "one that was stopped on purpose is no trouble");
+        numbers.devices.push(number(false, false));
+        assert_eq!(told(&numbers, None).summary, "1 of 2 numbers without a connection.");
+
+        let mut ill = metrics(40 * GB);
+        ill.faults = 2;
+        ill.bucket = Some(BucketMetrics { waiting: 3, error: Some("403 Forbidden.".into()) });
+        ill.postgres = Some(MirrorMetrics { waiting: 0, error: Some("password refused".into()) });
+        ill.system.container_memory_limit_bytes = Some(72 << 20);
+        let ill = told(&ill, None);
+        assert_eq!(ill.summary, "The bucket takes no files: 403 Forbidden.");
+        let wrong: Vec<_> = ill.facts.iter().filter(|f| f.state != Mood::Good).map(|f| f.about).collect();
+        assert_eq!(wrong, ["bucket", "postgres", "memory", "faults"]);
+        assert!(ill.facts.iter().all(|f| (f.state == Mood::Good) == f.next.is_none()));
+    }
 
     #[test]
     fn the_limit_of_open_files_is_as_high_as_the_system_allows() {

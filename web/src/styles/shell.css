@@ -419,3 +419,34 @@ nav .rest.here > svg {
 .in.fixed {
   resize: none;
 }
+/* Something new waits behind this button. */
+.dot {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin-left: auto;
+  border-radius: 50%;
+  background: var(--sun);
+}
+.menu .names small {
+  color: var(--ask);
+}
+@media (max-width: 760px) {
+  .shell > aside > .mine-menu {
+    justify-content: center;
+  }
+  .rest {
+    position: relative;
+  }
+  .rest .dot {
+    position: absolute;
+    top: 8px;
+    left: calc(50% + 10px);
+  }
+  .views > button::after,
+  .door > summary::after {
+    content: "";
+    position: absolute;
+    inset: -6px 0;
+  }
+}

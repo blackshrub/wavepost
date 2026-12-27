@@ -318,6 +318,36 @@ export const Field = (p: ParentProps<{ label: string; hint?: JSX.Element; wrong?
     </label>
   );
 };
+/** A number from 0 on. What does not fit stays in the field, with the reason under it, and is not saved. */
+export const Amount = (p: {
+  label: string;
+  hint?: JSX.Element;
+  value: number | null | undefined;
+  most?: number;
+  set: (n: number | null) => void;
+}) => {
+  const [wrong, setWrong] = createSignal('');
+  const check = (e: Event & { currentTarget: HTMLInputElement }) => {
+    const box = e.currentTarget;
+    const fits = box.checkValidity();
+    setWrong(fits ? '' : p.most ? `Write a whole number from 0 to ${p.most}.` : 'Write a whole number, 0 or more.');
+    if (fits) p.set(box.value === '' ? null : Number(box.value));
+  };
+  return (
+    <Field label={p.label} hint={p.hint} wrong={wrong()}>
+      <input
+        class="in num"
+        type="number"
+        inputmode="numeric"
+        min="0"
+        max={p.most}
+        aria-invalid={wrong() ? 'true' : undefined}
+        value={p.value ?? ''}
+        onChange={check}
+      />
+    </Field>
+  );
+};
 export const Switch = (p: ParentProps<{ on: boolean; set: (on: boolean) => void; label: string; hint?: string; disabled?: boolean }>) => (
   <label class="switch">
     <span>

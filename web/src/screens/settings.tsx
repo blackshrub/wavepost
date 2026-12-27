@@ -3,7 +3,8 @@ import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { ask } from '../api';
 import type { DeviceSettings, ServerInfo } from '../types';
-import { Field, Fold, Switch, tell, wrong } from '../ui/parts';
+import { Amount, Field, Fold, Switch, tell, wrong } from '../ui/parts';
+import { many } from '../words';
 import { Days, here } from './schedules';
 
 export const Settings = (p: { device: string; may: boolean }) => {
@@ -30,12 +31,10 @@ export const Settings = (p: { device: string; may: boolean }) => {
       .filter(Boolean);
   const hours = (change: Partial<NonNullable<DeviceSettings['send_hours']>>) =>
     s.send_hours && save({ send_hours: { ...unwrap(s.send_hours), ...change } });
-  const limit = (e: Event) =>
-    (e.currentTarget as HTMLInputElement).value === '' ? null : Number((e.currentTarget as HTMLInputElement).value);
   /** What is on, in a few words, for a group that is closed. */
   const said = (all: [unknown, string][], none: string) => {
     const on = all.filter(([is]) => is).map(([, word]) => word);
-    return on.length ? on.join(', ') : none;
+    return on.map((word, at) => (at ? word[0].toLowerCase() + word.slice(1) : word)).join(', ') || none;
   };
   const byItself = () =>
     said(
@@ -53,6 +52,9 @@ export const Settings = (p: { device: string; may: boolean }) => {
           [
             [s.ignore_groups, 'No groups'],
             [s.ignore_statuses, 'No status updates'],
+            [s.history_days === 0, 'No old messages when linked'],
+            [s.history_days, `${many(s.history_days ?? 0, 'day')} of old messages when linked`],
+            [s.fetch_files_mb, `Downloads files up to ${s.fetch_files_mb} MB`],
           ],
           'Everything',
         );
@@ -117,6 +119,20 @@ export const Settings = (p: { device: string; may: boolean }) => {
             on={!!s.only_send}
             set={(on) => save({ only_send: on })}
           />
+          <Amount
+            label="Download files automatically, up to so many MB each"
+            most={2048}
+            hint="Empty or 0: a file is fetched when somebody opens it, and WhatsApp removes old ones."
+            value={s.fetch_files_mb || null}
+            set={(n) => save({ fetch_files_mb: n ?? 0 })}
+          />
+          <Amount
+            label="Days of old messages to load when you link again"
+            hint="It counts when you link the number again. Empty lets WhatsApp choose, 0 loads none."
+            most={1095}
+            value={s.history_days}
+            set={(n) => save({ history_days: n })}
+          />
         </Fold>
         <Fold title="Sending hours" now={s.send_hours ? `${s.send_hours.from} to ${s.send_hours.until}` : 'At any time'}>
           <Switch
@@ -156,24 +172,18 @@ export const Settings = (p: { device: string; may: boolean }) => {
         </Fold>
         <Fold title="New people" now={newPeople()}>
           <div class="two">
-            <Field label="New people each day" hint={`Empty means: ${byServer()}. 0 means no limit.`}>
-              <input
-                class="in num"
-                type="number"
-                min="0"
-                value={s.new_chats_per_day ?? ''}
-                onChange={(e) => save({ new_chats_per_day: limit(e) })}
-              />
-            </Field>
-            <Field label="New people each minute" hint="WhatsApp punishes writing to many strangers fast. 0 means no limit.">
-              <input
-                class="in num"
-                type="number"
-                min="0"
-                value={s.new_chats_per_minute ?? ''}
-                onChange={(e) => save({ new_chats_per_minute: limit(e) })}
-              />
-            </Field>
+            <Amount
+              label="New people each day"
+              hint={`Empty means: ${byServer()}. 0 means no limit.`}
+              value={s.new_chats_per_day}
+              set={(n) => save({ new_chats_per_day: n })}
+            />
+            <Amount
+              label="New people each minute"
+              hint="WhatsApp punishes writing to many strangers fast. 0 means no limit."
+              value={s.new_chats_per_minute}
+              set={(n) => save({ new_chats_per_minute: n })}
+            />
           </div>
         </Fold>
         <Fold title="Words that stop your news" now={s.opt_out_words?.join(', ') || 'None'}>
@@ -210,31 +220,19 @@ export const Settings = (p: { device: string; may: boolean }) => {
             on={!!s.allow_other_number}
             set={(on) => save({ allow_other_number: on })}
           />
-          <Field
+          <Amount
             label="Test this number every so many hours"
             hint="It sends a message to itself and deletes it. Without an answer it connects again. Empty or 0 means never."
-          >
-            <input
-              class="in num"
-              type="number"
-              min="0"
-              max="168"
-              value={s.self_test_hours || ''}
-              onChange={(e) => save({ self_test_hours: Number(e.currentTarget.value) || 0 })}
-            />
-          </Field>
-          <Field
+            most={168}
+            value={s.self_test_hours || null}
+            set={(n) => save({ self_test_hours: n ?? 0 })}
+          />
+          <Amount
             label="Report a lost connection after so many seconds"
             hint="Your programs hear nothing of one that is back sooner. Empty or 0 reports each one at once."
-          >
-            <input
-              class="in num"
-              type="number"
-              min="0"
-              value={s.tell_offline_after || ''}
-              onChange={(e) => save({ tell_offline_after: Number(e.currentTarget.value) || 0 })}
-            />
-          </Field>
+            value={s.tell_offline_after || null}
+            set={(n) => save({ tell_offline_after: n ?? 0 })}
+          />
         </Fold>
       </fieldset>
     </Show>

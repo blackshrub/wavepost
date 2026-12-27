@@ -74,9 +74,15 @@ struct OneChannel {
 #[derive(Debug, Serialize, JsonSchema)]
 struct ServerInfo {
     version: &'static str,
+    /// A newer version, when one is out.
+    update: Option<crate::update::Release>,
+    /// When the newest version was looked up, which happens once a day. Nothing when that is turned off, or nobody answered yet.
+    update_checked_at: Option<i64>,
     /// The version of WhatsApp Web that this one was made for. It follows newer ones by itself.
     whatsapp_web_version: &'static str,
     os: &'static str,
+    /// The kind of processor, such as `x86_64`, `aarch64` or `arm`.
+    arch: &'static str,
     /// The largest file it takes, in bytes.
     max_file_bytes: u64,
     /// How many people a number may write to for the first time in a minute, when its own settings do not say it.
@@ -272,17 +278,28 @@ pub fn ops() -> Vec<Op> {
             Get,
             "/server",
             Read,
-            "Read the version and the limits of this server.",
+            "Read the version and the limits of this server, and whether a newer version is out.",
             |cx, _: Nothing| async move {
                 Ok::<_, ApiError>(ServerInfo {
                     version: env!("CARGO_PKG_VERSION"),
+                    update: cx.core.update(),
+                    update_checked_at: cx.core.update.lock().as_ref().map(|(at, _)| *at),
                     whatsapp_web_version: crate::engine::linked::WEB,
                     os: std::env::consts::OS,
+                    arch: std::env::consts::ARCH,
                     max_file_bytes: crate::media::LARGEST,
                     new_chats_per_minute: cx.core.settings.new_chats_per_minute,
                     new_chats_per_day: cx.core.settings.new_chats_per_day,
                 })
             },
+        ),
+        op(
+            "server.health",
+            Get,
+            "/server/health",
+            Admin,
+            "Read how the server is doing, in words: the disk, memory, faults, the bucket, PostgreSQL and its version, and what to do about each.",
+            |cx, _: Nothing| async move { cx.core.server_health().await },
         ),
         op(
             "server.log",
