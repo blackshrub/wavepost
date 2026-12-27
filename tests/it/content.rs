@@ -737,6 +737,40 @@ async fn files_are_fetched_when_they_arrive_if_that_is_wished() {
 }
 
 #[tokio::test]
+async fn an_answer_of_meta_ai_grows_in_one_message() {
+    use wavepost::ops::types::Origin;
+    let mut api = Api::linked().await;
+    let piece = |id: &str, content: Content, complete: bool| {
+        let change = (id != "P1").then(|| Change::Edit { target: "P1".into(), content: Box::new(content.clone()) });
+        let origin = Some(Origin { complete: Some(complete), ..Origin::default() });
+        Inbound { origin, ..received(id, content, change) }
+    };
+    let empty = Content::Other { kind: "unknown".into(), text: None };
+    let pieces = [
+        piece("P1", words("Tea"), false),
+        piece("P2", words("Tea is a"), false),
+        piece("P3", words("Tea is a drink."), false),
+        // The end may come without words.
+        piece("P4", empty, true),
+    ];
+    for piece in pieces {
+        api.whatsapp.deliver("shop", piece).await.unwrap();
+    }
+    let all = api.call("messages.list", json!({})).await;
+    assert_eq!(all["messages"].as_array().unwrap().len(), 1, "{all}");
+    let kept = api.call("messages.get", json!({ "id": "P1" })).await;
+    assert_eq!((&kept["text"], &kept["origin"]["complete"]), (&json!("Tea is a drink."), &json!(true)), "{kept}");
+
+    let first = crate::people::told(&mut api, "message").await;
+    assert_eq!((first.len(), &first[0]["complete"]), (1, &json!(false)), "{first:?}");
+    let told = crate::people::told(&mut api, "message.edited").await;
+    let ends: Vec<_> = told.iter().map(|e| (&e["original_message_id"], &e["complete"])).collect();
+    let (id, no, yes) = (json!("P1"), json!(false), json!(true));
+    assert_eq!(ends, [(&id, &no), (&id, &no), (&id, &yes)], "{told:?}");
+    assert_eq!(told[2]["body"], "Tea is a drink.");
+}
+
+#[tokio::test]
 async fn news_about_a_message_nobody_has_breaks_nothing() {
     let mut api = Api::linked().await;
     let changes = [

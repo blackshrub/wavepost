@@ -127,6 +127,7 @@ A message came in, or somebody wrote one on the phone of this number. With the f
 | `conversion` | object, not always | The way into the chat |
 | `server_id` | number, not always | The number of a post in a channel |
 | `group_status` | yes or no, not always | Yes when it stands in the status of the group, not in its chat |
+| `complete` | yes or no, not always | On an answer of Meta AI, which grows while it is written. No while more words follow, yes when it is whole |
 
 ### `message.sent`
 
@@ -191,6 +192,7 @@ A message has new words. With the fields of [who and where](#who-and-where).
 | `body` | text, null | Its new words |
 | `content` | object | Its new content |
 | `known` | yes or no, not always | No when WavePost never saw that message |
+| `complete` | yes or no, not always | On an answer of Meta AI, which grows while it is written. No while more words follow, yes when it is whole |
 
 ### `message.revoked`
 

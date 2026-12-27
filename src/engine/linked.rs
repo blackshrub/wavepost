@@ -19,7 +19,7 @@ use whatsapp_rust::store::{SqliteDatabase, SqliteDatabaseConfig};
 use whatsapp_rust::types::events::{
     DecryptFailMode, Event, EventHandler, EventInterest, EventKind, InboundMessage, UnavailableType,
 };
-use whatsapp_rust::types::message::{EditAttribute, MessageInfo, MessageSource};
+use whatsapp_rust::types::message::{BotEditType, EditAttribute, MessageInfo, MessageSource};
 use whatsapp_rust::types::presence::ReceiptType;
 use whatsapp_rust::version::fetch_latest_app_version;
 use whatsapp_rust::wacore::store::DevicePropsOverride;
@@ -362,10 +362,25 @@ fn in_status(origin: Option<Origin>, info: &MessageInfo) -> Option<Origin> {
     Some(Origin { group_status: true, ..origin.unwrap_or_default() })
 }
 
+/// Meta AI sends its answer in pieces. Each is a message of its own that holds all the words so far, and only its
+/// envelope names the first one, which it replaces.
+fn piece(message: &wa::Message, info: &MessageInfo) -> Option<Change> {
+    let bot = info.bot_info.as_ref().filter(|b| !info.source.is_from_me && b.edit_type != Some(BotEditType::First))?;
+    let target = bot.edit_target_id.as_ref().filter(|id| **id != info.id)?.to_string();
+    Some(Change::Edit { target, content: Box::new(super::read::content(message)) })
+}
+
+/// Whether the answer of a bot is whole. One that comes at once names no piece.
+fn with_end(origin: Option<Origin>, info: &MessageInfo) -> Option<Origin> {
+    let Some(bot) = info.bot_info.as_ref().filter(|_| !info.source.is_from_me) else { return origin };
+    let complete = !matches!(bot.edit_type, Some(BotEditType::First | BotEditType::Inner));
+    Some(Origin { complete: Some(complete), ..origin.unwrap_or_default() })
+}
+
 fn inbound(m: &InboundMessage) -> Inbound {
     let source = &m.info.source;
     let (reply_to, mentions) = super::read::reply_to(&m.message);
-    let mut change = super::read::change(&m.message);
+    let mut change = super::read::change(&m.message).or_else(|| piece(&m.message, &m.info));
     if let Some(Change::Revoke { by_admin, .. }) = &mut change {
         *by_admin = m.info.edit == EditAttribute::AdminRevoke;
     }
@@ -392,7 +407,10 @@ fn inbound(m: &InboundMessage) -> Inbound {
         mentions,
         sender_lid: hidden(source),
         username: m.info.sender_username().map(str::to_owned),
-        origin: in_status(with_number(super::read::origin(&m.message), m.info.newsletter_server_id), &m.info),
+        origin: with_end(
+            in_status(with_number(super::read::origin(&m.message), m.info.newsletter_server_id), &m.info),
+            &m.info,
+        ),
         raw: Some(m.message.encode_to_vec()),
         at: m.info.timestamp.as_secs(),
     }
@@ -866,6 +884,27 @@ mod tests {
             assert_eq!(told.code, "DEVICE_NOT_READY", "{name}: {told}");
         }
         link.stop().await;
+    }
+
+    #[test]
+    fn a_later_piece_of_meta_ai_changes_the_first() {
+        use whatsapp_rust::types::message::MsgBotInfo;
+        let words = wa::Message { conversation: Some("Tea is a drink".into()), ..Default::default() };
+        let told = |edit_type: Option<BotEditType>, target: Option<&str>| {
+            let bot = MsgBotInfo { edit_type, edit_target_id: target.map(Into::into), edit_sender_timestamp_ms: None };
+            let info = MessageInfo { id: "P2".into(), bot_info: Some(Box::new(bot)), ..Default::default() };
+            let target = match piece(&words, &info) {
+                Some(Change::Edit { target, content }) if content.text() == Some("Tea is a drink") => Some(target),
+                _ => None,
+            };
+            (target, with_end(None, &info).and_then(|o| o.complete))
+        };
+        let first = Some("P1".to_owned());
+        assert_eq!(told(Some(BotEditType::First), None), (None, Some(false)));
+        assert_eq!(told(Some(BotEditType::Inner), Some("P1")), (first.clone(), Some(false)));
+        assert_eq!(told(Some(BotEditType::Last), Some("P1")), (first, Some(true)));
+        assert_eq!(told(None, None), (None, Some(true)));
+        assert_eq!(with_end(None, &MessageInfo::default()), None);
     }
 
     #[test]

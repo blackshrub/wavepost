@@ -241,6 +241,10 @@ fn changed(
         Change::Edit { target, content } => {
             let known = author(target)?;
             let mut more = json!({ "original_message_id": target, "body": content.text(), "content": light(content) });
+            let complete = m.origin.as_ref().and_then(|o| o.complete);
+            if let Some(complete) = complete {
+                more["complete"] = complete.into();
+            }
             if known.is_none() {
                 late_votes::wait(c, device, m)?;
                 // Written before this number was linked, or not kept. Whoever knows the message still hears of it.
@@ -256,13 +260,21 @@ fn changed(
             let sql = "SELECT content FROM messages WHERE device_id = ?1 AND id = ?2 AND chat = ?3";
             let old: Option<String> = c.prepare_cached(sql)?.query_row([device, target, &m.chat], |r| r.get(0))?;
             let old = old.and_then(|t| serde_json::from_str::<Content>(&t).ok());
-            // An edit of a picture brings only its new caption.
-            let caption = |mut kept: Content| content.text().is_some_and(|t| kept.set_caption(t)).then_some(kept);
+            // A piece of Meta AI without words takes none away. An edit of a picture brings only its new caption.
+            let wordless = complete.is_some() && matches!(**content, Content::Other { .. });
+            let caption = |mut kept: Content| {
+                (wordless || content.text().is_some_and(|t| kept.set_caption(t))).then_some(kept)
+            };
             let after = old.and_then(caption).unwrap_or_else(|| Content::clone(content));
             c.prepare_cached(
                 "UPDATE messages SET body = ?4, content = ?5, edited_at = ?6 WHERE device_id = ?1 AND id = ?2 AND chat = ?3",
             )?
             .execute(params![device, target, m.chat, after.text(), text_of(&after), m.at])?;
+            if let Some(complete) = complete {
+                let sql = "UPDATE messages SET extras = json_patch(extras, ?4) WHERE device_id = ?1 AND id = ?2 AND chat = ?3";
+                let origin = json!({ "origin": { "complete": complete } }).to_string();
+                c.prepare_cached(sql)?.execute(params![device, target, m.chat, origin])?;
+            }
             (more["body"], more["content"]) = (json!(after.text()), json!(light(&after)));
             tell("message.edited", target, more)
         }

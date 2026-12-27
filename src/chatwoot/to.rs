@@ -126,8 +126,12 @@ impl Core {
                 };
                 self.carry(there, device, &told, attempts).await.map(drop)
             }
-            // Written before this number was linked, or an edit that nobody here can open.
-            "message.edited" if payload["known"] == false || payload["body"].is_null() => Ok(()),
+            // Written before this number was linked, an edit that nobody here can open, or half an answer of Meta AI.
+            "message.edited"
+                if payload["known"] == false || payload["body"].is_null() || payload["complete"] == false =>
+            {
+                Ok(())
+            }
             "message.edited" => {
                 let words = language.say("**Edited:** {0}", &[&words::to_markdown(text("body"))]);
                 self.remark(there, device, chat, text("original_message_id"), words, payload, false).await

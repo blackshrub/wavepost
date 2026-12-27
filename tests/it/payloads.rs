@@ -147,6 +147,7 @@ fn from_an_ad() -> Origin {
         replied_to_status: true,
         replied_to_sender: text(FRIEND_JID),
         server_id: None,
+        complete: None,
     }
 }
 

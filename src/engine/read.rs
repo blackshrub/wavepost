@@ -526,10 +526,27 @@ pub(super) fn content(whole: &wa::Message) -> Content {
     if let Some(older) = older(m) {
         return older;
     }
-    match m.text_content() {
-        Some(text) => Content::Text { text: text.into(), link_preview: false },
+    let rich = m.rich_response_message.as_option().and_then(rich);
+    match rich.or_else(|| m.text_content().map(str::to_owned)) {
+        Some(text) => Content::Text { text, link_preview: false },
         None => Content::Other { kind: "unknown".into(), text: None },
     }
+}
+
+/// The words, code and tables of Meta AI, one below the other.
+fn rich(answer: &wa::AIRichResponseMessage) -> Option<String> {
+    let parts = answer.submessages.iter().filter_map(|part| {
+        if let Some(code) = part.code_metadata.as_option() {
+            // It is cut up only for its colours.
+            return Some(code.code_blocks.iter().filter_map(|b| b.code_content.as_deref()).collect());
+        }
+        if let Some(table) = part.table_metadata.as_option() {
+            return Some(table.rows.iter().map(|row| row.items.join(" | ")).collect::<Vec<_>>().join("\n"));
+        }
+        part.message_text.clone()
+    });
+    let parts: Vec<String> = parts.filter(|text| !text.is_empty()).collect();
+    (!parts.is_empty()).then(|| parts.join("\n\n"))
 }
 
 /// Messages that change an earlier one instead of being one: reactions, edits, deletions, votes and answers.
@@ -969,6 +986,14 @@ mod tests {
         let wrapper = made!(part::FutureProofMessage { message: Some(inside).into() });
         let once = content(&made!(wa::Message { view_once_message_v2: Some(wrapper).into() }));
         assert!(matches!(once, Content::Image { view_once: true, .. }), "{once:?}");
+    }
+
+    #[test]
+    fn an_answer_of_meta_ai_is_read_as_text() {
+        let part = |text: &str| made!(wa::AIRichResponseSubMessage { message_text: Some(text.to_owned()) });
+        let answer = made!(wa::AIRichResponseMessage { submessages: vec![part("Tea is a drink."), part("Try it.")] });
+        let answer = made!(wa::Message { rich_response_message: MessageField::some(answer) });
+        assert_eq!(content(&answer).text(), Some("Tea is a drink.\n\nTry it."));
     }
 
     #[test]

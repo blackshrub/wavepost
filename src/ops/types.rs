@@ -131,6 +131,9 @@ pub struct Origin {
     /// The number of a post in a channel. Its file, its counts and the posts before it are asked for with it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_id: Option<u64>,
+    /// On an answer of Meta AI, which grows while it is written: `false` while more words follow, `true` when it is whole.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub complete: Option<bool>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
