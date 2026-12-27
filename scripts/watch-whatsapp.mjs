@@ -102,6 +102,12 @@ function protocol() {
     if (risky.length) say(risky.some((c) => c.domain === 'tokens') ? 'CRIT' : 'WARN', text);
     else console.log(`protocol ${version}: ${diff.changes.length} changes, none in the parts we depend on`);
   }
+  // The name under which the catalogs of other shops are read. WhatsApp Web has it in its files, and may change it.
+  const visitor = fs.readFileSync(path.join(repo, 'src/engine/shop.rs'), 'utf8').match(/VISITOR: &str = "([^"]+)"/)?.[1];
+  const files = path.join(scratch, 'bundles', 'bundles');
+  if (visitor && !fs.readdirSync(files).some((name) => fs.readFileSync(path.join(files, name)).includes(visitor))) {
+    say('WARN', `WhatsApp gateway: WhatsApp Web ${version} no longer has the name in VISITOR of src/engine/shop.rs, so catalogs of other shops may stop`);
+  }
   fs.rmSync(last, { recursive: true, force: true });
   fs.renameSync(now, last);
   memory.protocol = { version, on: today };

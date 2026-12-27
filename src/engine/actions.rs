@@ -1410,7 +1410,7 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             if let Some(after) = a.after {
                 options = options.with_after(after);
             }
-            let page = client.business().get_catalog(&jid(&a.business.0)?, &options).await.map_err(failed)?;
+            let page = shop::visit(client).get_catalog(&jid(&a.business.0)?, &options).await.map_err(failed)?;
             answer(t::Products { products: page.products.iter().map(product).collect(), next: page.after_cursor })
         }),
         A::BusinessCollections(a) => Box::pin(async move {
@@ -1421,7 +1421,7 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             if let Some(after) = a.after {
                 options = options.with_after(after);
             }
-            let page = client.business().get_collections(&jid(&a.business.0)?, &options).await.map_err(failed)?;
+            let page = shop::visit(client).get_collections(&jid(&a.business.0)?, &options).await.map_err(failed)?;
             let one = |c: &Collection| t::Collection {
                 id: c.id.clone(),
                 name: c.name.clone(),

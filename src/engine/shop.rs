@@ -1,10 +1,10 @@
-//! Changes to the catalog of this number, in the requests that WhatsApp Web makes.
+//! The catalog of this number and those of other shops, in the requests that WhatsApp Web makes.
 
 use std::sync::Arc;
 
 use serde_json::{Value, json};
 use whatsapp_rust::Client;
-use whatsapp_rust::features::{BusinessError, Product, read_product};
+use whatsapp_rust::features::{Business, BusinessError, Product, read_product};
 
 use super::SendFailure;
 use super::actions::{Answer, answer, bytes, failed, product};
@@ -27,6 +27,10 @@ const NEW_COLLECTION: &str = "29361942130088470";
 const EDIT_COLLECTION: &str = "24486970300891371";
 const DELETE_COLLECTION: &str = "29970196299234260";
 const COMMERCE: &str = "9797519763673469";
+
+/// The name under which WhatsApp Web asks for the catalog of somebody else. It is the same in every browser and says
+/// which app asks, not who. Without it WhatsApp shows only the catalog of this number.
+const VISITOR: &str = "WA|787118555984857|7bb1544a3599aa180ac9a3f7688ba243";
 
 /// WhatsApp's code for a product, a collection or a catalog that is not there.
 const MISSING: i64 = 2_498_052;
@@ -54,7 +58,7 @@ pub(super) fn refused(code: Option<i64>, message: Option<&str>) -> ApiError {
         }
         code => {
             let code = code.map(|c| format!(" with code {c}")).unwrap_or_default();
-            ApiError::new(502, "WA_REFUSED", format!("WhatsApp refused this change of the catalog{code}{why}."))
+            ApiError::new(502, "WA_REFUSED", format!("WhatsApp refused this for the catalog{code}{why}."))
         }
     }
 }
@@ -65,6 +69,11 @@ fn invalid(text: &str) -> ApiError {
 
 fn unclear() -> ApiError {
     ApiError::new(502, "WA_REFUSED", "WhatsApp did not say whether the catalog changed. Read it before you try again.")
+}
+
+/// Reads the catalog of any business.
+pub(super) fn visit(client: &Client) -> Business<'_> {
+    client.business().with_catalog_visitor_token(VISITOR)
 }
 
 fn me(client: &Client) -> Result<String, ApiError> {
