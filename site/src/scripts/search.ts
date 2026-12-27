@@ -1,3 +1,5 @@
+import { asked, has } from './words';
+
 // One search for the docs and the operations. Its list is fetched when somebody opens it, never before.
 const box = document.getElementById('find-all') as HTMLDialogElement;
 const word = document.getElementById('find-word') as HTMLInputElement;
@@ -7,22 +9,24 @@ type Row = [at: string, name: string, more: string];
 let rows: Promise<Row[]> | undefined;
 
 async function look() {
-  const words = word.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = asked(word.value);
   const all: Row[] = await (rows ??= fetch('/search.json').then((r) => r.json()));
   const found = !words.length ? [] : all
     .map(([at, name, more]) => {
       const [low, rest] = [name.toLowerCase(), `${more} ${at}`.toLowerCase()];
-      let worth = 0;
+      let [worth, met] = [0, 0];
       for (const one of words) {
-        if (low.startsWith(one)) worth += 6;
-        else if (low.includes(one)) worth += 4;
-        else if (rest.includes(one)) worth += 1;
-        else return undefined;
+        const [inName, inRest] = [has(low, one), has(rest, one)];
+        worth += Math.max(inName * (low.startsWith(one[0]) ? 6 : 4), inRest);
+        met += Number(inName + inRest > 0);
       }
-      return { at, name, more, worth: worth + (at.startsWith('/console') ? 0 : 1) };
+      // Guides answer first, then operations and the names of events. The long list of complaints comes last.
+      const shelf = at.startsWith('/docs/complaints') ? -5 : /^[a-z_]+\.[a-z_]+$/.test(name) || at.startsWith('/console') ? 0 : 3;
+      return { at, name, more, met, worth: worth + shelf };
     })
-    .filter((one) => !!one)
-    .sort((a, b) => b.worth - a.worth)
+    // All words, or all but one when somebody typed a sentence.
+    .filter((one) => one.met && one.met >= (words.length > 2 ? words.length - 1 : words.length))
+    .sort((a, b) => b.met - a.met || b.worth - a.worth)
     .slice(0, 24);
   list.replaceChildren(...found.map((one, i) => {
     const [item, link, name, more] = ['li', 'a', 'b', 'small'].map((tag) => document.createElement(tag)) as [HTMLElement, HTMLAnchorElement, HTMLElement, HTMLElement];

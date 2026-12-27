@@ -1,8 +1,19 @@
 import { call, copy, curl, paint, sandbox } from './sandbox';
+import { asked, has } from './words';
 
 interface Field { name: string; type: string; about: string; required?: boolean; sample?: string }
-interface Op { id: string; verb: string; path: string; about: string; scope: string; in: Field[]; query: Field[]; fields: Field[]; body?: object }
+interface Op { id: string; verb: string; path: string; about: string; scope: string; in: Field[]; query: Field[]; fields: Field[]; body?: object; first?: string; into?: string; more?: object; needs?: keyof typeof NEEDS }
 
+/** What an operation needs that the sandbox does not have. scripts/examples.mjs finds out by running them all. */
+const NEEDS = {
+  number: 'This one needs a linked number: the sandbox has no calls and no older history.',
+  cloud: "This one needs a number on Meta's official API.",
+  admin: 'This one needs an admin key, and the sandbox does not hand those out.',
+  speech: 'This one needs a speech server.',
+  answer: 'This one works on a message that somebody sent to you.',
+  relay: 'This one needs a program that you connect with `relay.connect`.',
+  more: 'The sandbox has nothing yet for this one to work on.',
+};
 const find = document.getElementById('find') as HTMLInputElement;
 const sections = [...document.querySelectorAll<HTMLElement>('.list section')];
 let loaded: Promise<Map<string, Op>> | undefined;
@@ -38,6 +49,20 @@ async function onward(id: string, tell: (text: string, bad: boolean) => void) {
   }
 }
 
+/** Makes what this operation works on, with the example of the operation that makes it. */
+async function prepare(op: Op): Promise<string | undefined> {
+  const maker = (await load()).get(op.first!)!;
+  const path = maker.in.reduce((path, f) => path.replace(`{${f.name}}`, f.sample || '-'), maker.path);
+  const { status, body } = await call(maker.verb, path, { ...maker.body, ...op.more });
+  if (status >= 300) return;
+  for (let i = 0; body.state === 'queued' && i < 16; i++) {
+    const now = await call('GET', `/v1/devices/{device}/messages/${body.id}`);
+    if (['delivered', 'read', 'failed'].includes(now.body?.state)) break;
+    await new Promise((done) => setTimeout(done, 250));
+  }
+  return body.id ?? maker.in.at(-1)?.sample;
+}
+
 function table(fields: Field[]): HTMLElement {
   return make('dl', {}, ...fields.map((f) =>
     make('div', {}, make('dt', {}, f.name, ' ', make('span', {}, f.type), ...(f.required ? [make('em', {}, 'needed')] : [])), make('dd', {}, ...words(f.about))),
@@ -50,9 +75,9 @@ async function fill(row: HTMLDetailsElement) {
   const here = row.querySelector('script');
   const op: Op = here ? JSON.parse(here.textContent!) : (await load()).get(row.id)!;
   const area = op.path.split('/')[4] ?? '';
-  const inputs = op.in.map((f) => ({ f, box: make('input', { value: known[`${area}/${f.name}`] ?? f.sample ?? '', placeholder: f.about.slice(0, 60) }) }));
+  const inputs = op.in.map((f) => ({ f, box: make('input', { value: known[`${area}/${f.name}`] ?? f.sample ?? '', placeholder: f.name === op.into ? 'Left empty, Run makes one first' : f.about.slice(0, 60) }) }));
   const asks = op.query.slice(0, 12);
-  const query = asks.length ? make('input', { placeholder: asks.map((f) => `${f.name}=`).join('&').slice(0, 60) }) : undefined;
+  const query = asks.length ? make('input', { value: asks.filter((f) => f.required).map((f) => `${f.name}=${f.sample ?? ''}`).join('&'), placeholder: asks.map((f) => `${f.name}=`).join('&').slice(0, 60) }) : undefined;
   const text = op.body ? make('textarea', { value: sessionStorage.getItem(`wavepost-body-${op.id}`) ?? JSON.stringify(op.body, null, 2), spellcheck: false, rows: 6 }) : undefined;
   text?.addEventListener('input', () => sessionStorage.setItem(`wavepost-body-${op.id}`, text.value));
   const [answer, said, then] = [make('pre', { hidden: true }), make('output'), make('p', { className: 'then', hidden: true })];
@@ -71,6 +96,8 @@ async function fill(row: HTMLDetailsElement) {
     try {
       body = text && JSON.parse(text.value);
     } catch (e) {
+      // The answer below belongs to an earlier body.
+      answer.hidden = then.hidden = true;
       return void (said.textContent = `This is not valid JSON: ${(e as Error).message}`);
     }
     run.disabled = true;
@@ -79,13 +106,23 @@ async function fill(row: HTMLDetailsElement) {
     then.hidden = true;
     const mine = ++turn;
     try {
+      const empty = op.first && inputs.find(({ f, box }) => f.name === op.into && !box.value.trim());
+      if (empty) {
+        said.textContent = 'Making one first…';
+        const id = await prepare(op);
+        if (id) empty.box.value = known[`${area}/${op.into}`] = id;
+      }
       const got = await call(op.verb, path(), body);
       said.className = got.status < 400 ? '' : 'no';
       said.textContent = `${got.status} in ${got.ms} ms`;
       answer.hidden = false;
       answer.innerHTML = got.body === '' ? 'Done. There is nothing to show for this one.' : paint(got.body);
+      // On a phone the answer begins below the edge.
+      if (answer.getBoundingClientRect().top > innerHeight - 160) said.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       const id = got.body?.id ?? got.body?.[0]?.id ?? got.body?.items?.[0]?.id;
-      if (id) known[`${area}/id`] = String(id);
+      // An answer of `groups` names the {group} of the operations beside it, one of `messages` their {id}.
+      const beside = op.path.split('/').length === 5 && [...(await load()).values()].find((other) => other.first === op.id && other.path.split('/')[4] === area);
+      if (id) known[`${area}/${beside ? beside.into : 'id'}`] = String(id);
       if (op.verb === 'POST' && got.body?.state === 'queued') {
         onward(got.body.id, (text, bad) => {
           if (mine !== turn) return;
@@ -102,7 +139,7 @@ async function fill(row: HTMLDetailsElement) {
   };
   copied.onclick = async () => {
     const guest = await sandbox();
-    copy(curl(op.verb, path().replace('{device}', guest.device), text && JSON.parse(text.value)).replace('$KEY', guest.key), copied);
+    copy(curl(op.verb, path().replace('{device}', guest.device), text && JSON.parse(text.value.replaceAll('{device}', guest.device))).replace('$KEY', guest.key), copied);
   };
 
   const left = make('div', {});
@@ -112,7 +149,7 @@ async function fill(row: HTMLDetailsElement) {
   for (const { f, box } of inputs) right.append(make('label', {}, f.name, box));
   if (query) right.append(make('label', {}, 'After the question mark, if you like', query));
   if (text) right.append(make('label', {}, 'Body', text));
-  if (op.scope === 'admin') right.append(make('p', { className: 'lead' }, 'This one needs an admin key. The sandbox does not hand those out, so Run shows you the refusal.'));
+  if (op.needs) right.append(make('p', { className: 'lead' }, ...words(`${NEEDS[op.needs]} Run shows you what the gateway says then.`)));
   right.append(make('div', { className: 'acts' }, run, copied, said), then, answer);
   row.append(make('div', { className: 'open' }, left, right));
 }
@@ -132,13 +169,13 @@ for (const row of document.querySelectorAll('details')) {
 }
 
 function search() {
-  const words = find.value.toLowerCase().split(/\s+/).filter(Boolean);
+  const words = asked(find.value);
   let any = false;
   for (const section of sections) {
     let some = 0;
     for (const row of section.querySelectorAll('details')) {
       const text = `${row.id.replaceAll('_', ' ')} ${row.querySelector('summary')!.textContent}`.toLowerCase();
-      row.hidden = !words.every((w) => text.includes(w));
+      row.hidden = !words.every((w) => has(text, w));
       some += Number(!row.hidden);
     }
     section.hidden = !some;

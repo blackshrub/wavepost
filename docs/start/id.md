@@ -21,7 +21,7 @@ Selesai mencoba? Hapus semuanya, supaya port 3000 bebas lagi: `docker rm -f wave
 ## Jalankan dengan Docker
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
+curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
 docker compose logs wavepost
 ```

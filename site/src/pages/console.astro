@@ -1,6 +1,7 @@
 ---
 import Page from '../layouts/Page.astro';
 import data from '../../public/operations.json';
+import { runs } from '../scripts/facts';
 
 const ORDER = ['messages', 'devices', 'webhooks', 'events', 'chats', 'contacts', 'groups', 'blasts', 'schedules', 'templates', 'rules'];
 const place = (area: string) => (ORDER.indexOf(area) + 1 || 99);
@@ -12,23 +13,28 @@ const total = areas.reduce((sum, [, list]) => sum + list.length, 0);
 const words = (text: string) => text.split('`');
 const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_', ' ');
 ---
-<Page title={`Console: ${total} operations of WavePost you can run here`} about={`Every operation of the WavePost WhatsApp gateway, with its fields and an example. Run any of them on your own sandbox, without an account.`} at="/console" wide early="/find.js">
+<Page title={`Console: all ${total} operations of WavePost`} about={`Every operation of the WavePost WhatsApp gateway, with its fields and an example. ${runs} of them run here at once, in a sandbox of your own and without an account.`} at="/console" wide early="/find.js">
   <div class="page">
     <aside>
       <label class="hidden" for="find">Search the operations</label>
       <input id="find" type="search" placeholder="Search, e.g. poll" autocomplete="off" />
       <nav aria-label="Areas">
+        <a href="#basics">Keys, errors, live events</a>
         {areas.map(([area, list]) => <a href={`#${area}`}>{name(area)} <span>{list.length}</span></a>)}
       </nav>
     </aside>
     <div class="list">
-      <h1>{total} operations to try right here</h1>
+      <h1>{total} operations, {runs} to run right here</h1>
       <p class="lead">
-        Open one, change the example, press Run. It goes to a sandbox of your own that lasts an hour. For your code there is
+        Open one, change the example, press Run. It goes to a sandbox of your own that lasts an hour. The rest need a linked number, an admin key or Meta's official API, and each says which. For your code there is
         <a href="/v1/openapi.json">the OpenAPI file</a>, and all but three of these are also
         tools for AI agents at <code>/mcp</code>. An agent sees only the ones its key may use.
       </p>
-      <div class="basics">
+      <p id="none" hidden>Nothing has that word. Try a shorter one, or look through the areas.</p>
+      {areas.map(([area, list], i) => (
+        <>
+        {i === 1 && (
+      <div class="basics" id="basics">
         <div>
           <h2>Your key</h2>
           <p>Every request carries one. This page adds yours by itself. On your own server the first one is in <code>data/api-key</code>, and <code>POST /v1/keys</code> makes keys that may do less.</p>
@@ -53,8 +59,7 @@ const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_'
    /calls/{call}/audio`}</pre>
         </div>
       </div>
-      <p id="none" hidden>Nothing has that word. Try a shorter one, or look through the areas.</p>
-      {areas.map(([area, list]) => (
+        )}
         <section id={area}>
           <h2>{name(area)}</h2>
           {list.map((op) => (
@@ -64,6 +69,7 @@ const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_'
             </details>
           ))}
         </section>
+        </>
       ))}
     </div>
   </div>
@@ -85,7 +91,7 @@ const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_'
   .page h1 { font-size: clamp(2rem, 1.4rem + 1.6vw, 2.75rem); }
   .page .lead { margin-bottom: 8px; }
   .finding .list { visibility: hidden; }
-  .page .basics { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 40px; margin-top: 28px; }
+  .page .basics { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 40px; margin-top: 56px; scroll-margin-top: 84px; }
   .page .basics > div { min-width: 0; } .page .basics h2 { font-size: 1.125rem; font-weight: 600; letter-spacing: 0; } .page .basics p { margin: 6px 0 10px; font-size: 0.9375rem; color: var(--wp-text-2); }
   .page .basics pre, .page .open pre { padding: 12px 16px; border-radius: var(--wp-radius); background: var(--wp-code); font-size: 0.8125rem; }
   .page #none { margin-top: 32px; font-size: 1.125rem; }

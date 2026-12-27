@@ -1,0 +1,36 @@
+{
+ "recorded": "2026-12-27",
+ "answer": {
+  "id": "3EB064885AD3D23D4BAD83",
+  "state": "queued",
+  "chat": "6281200000001@s.whatsapp.net",
+  "text": "Your order is ready.",
+  "metadata": {
+   "order": 1042
+  }
+ },
+ "steps": [
+  [
+   "queued",
+   13
+  ],
+  [
+   "sending",
+   16
+  ],
+  [
+   "accepted",
+   477
+  ],
+  [
+   "delivered",
+   1200
+  ],
+  [
+   "read",
+   2300
+  ]
+ ],
+ "replied": 3800,
+ "reply": "I read: Your order is ready."
+}

@@ -7,7 +7,7 @@ One program and one folder. There is no database to set up and no second contain
 ## With Docker
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
+curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
 docker compose logs wavepost    # shows a link that opens the dashboard
 ```
@@ -345,7 +345,7 @@ Every release has its checksums in `SHA256SUMS`, signed with a key that is not o
 [docs/release-signers](release-signers). In the folder with the files of a release:
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/docs/release-signers
+curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/docs/release-signers
 ssh-keygen -Y verify -f release-signers -I wavepost -n file -s SHA256SUMS.sig < SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```

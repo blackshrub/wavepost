@@ -21,7 +21,7 @@ Terminou o teste? Apague tudo para liberar a porta 3000: `docker rm -f wavepost 
 ## Rode com Docker
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
+curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
 docker compose logs wavepost
 ```

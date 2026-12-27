@@ -20,7 +20,7 @@ docker logs wavepost
 ## 用 Docker 运行
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
+curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
 docker compose logs wavepost
 ```

@@ -24,9 +24,10 @@ function where(row: number[], now: number): number {
 }
 
 function words(now: number): string {
-  if (now >= END) return 'All 40 were read. None got lost, none went out twice.';
+  if (now >= END) return 'We killed the server on the way. All 40 were read, none got lost, none went out twice.';
   if (now >= run.up) return `The server is back. ${count(now, 4)} of 40 read, and the rest goes on by itself.`;
   if (now >= run.down) return `We kill the server. ${40 - count(run.down, 4)} messages are still on their way.`;
+  if (!count(now, 0)) return 'An app is about to send 40 messages.';
   return count(now, 4) ? `${count(now, 4)} of 40 read.` : `${count(now, 0)} messages on disk, on their way.`;
 }
 
@@ -84,7 +85,7 @@ function draw(now: number, swell: number) {
 let [turn, now, swell] = [0, END, 1];
 function show() {
   draw(now, swell);
-  clock.textContent = `${(Math.min(now, END) / 1000).toFixed(1)} s`;
+  clock.textContent = `${(Math.max(0, Math.min(now, END)) / 1000).toFixed(1)} s`;
   const text = words(now);
   if (said.textContent !== text) said.textContent = text;
   trip.dataset.server = now >= run.down && now < run.up ? 'dead' : 'alive';

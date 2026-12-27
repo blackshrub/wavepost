@@ -13,7 +13,7 @@ const day = new Date(run.recorded).toLocaleDateString('en-GB', { day: 'numeric',
     {STATES.map((name, i) => <span class="state" style={`left:${place(i) * 100}%;top:${height(place(i)) * 100}%`}>{name}</span>)}
   </div>
   <figcaption class="wrap">
-    <p class="now" aria-hidden="true"><b id="trip-clock">{(end / 1000).toFixed(1)} s</b> <span id="trip-said">All 40 were read. None got lost, none went out twice.</span></p>
+    <p class="now" aria-hidden="true"><b id="trip-clock">{(end / 1000).toFixed(1)} s</b> <span id="trip-said">We killed the server on the way. All 40 were read, none got lost, none went out twice.</span></p>
     <button type="button" id="trip-play" hidden>Play it again</button>
     <p class="how">A real run at its real speed, recorded on {day} with the practice phones that come with WavePost.</p>
   </figcaption>

@@ -2,7 +2,7 @@
 const tests = [
   [100, 'crashes while 10,000 messages went out', 'messages lost', 'We killed the gateway 100 times in the middle of sending. Every message still went out, under the id it was promised.'],
   [20, 'crashes while each of 10,000 messages was asked for three times at once', 'sent twice', '30,000 requests became 10,000 messages, each with one id.'],
-  [10, 'times the receiver of the events was gone, and 6,422 calls broke', 'events lost', 'It hung up, answered with errors or was not there. Every event still arrived.'],
+  [10, 'times your own server was away, and 6,422 calls to it broke', 'events lost', 'It hung up, answered with errors or was not there. Every event still arrived.'],
 ] as const;
 /** One line for the whole test, broken once for each time we broke it. The line itself rises and falls like the wave of the mark. */
 function pieces(cuts: number) {

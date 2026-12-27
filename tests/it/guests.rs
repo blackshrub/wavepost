@@ -181,6 +181,15 @@ async fn guests_leave_after_an_hour_and_make_room() {
     enter(&api).await;
 }
 
+/// A visitor who presses a button at once finds the phone connected.
+#[tokio::test]
+async fn the_first_call_of_a_visitor_is_not_too_early() {
+    let api = Api::with(Arc::new(Fake::lively()), 9).await;
+    let (device, key) = enter(&api).await;
+    let (status, groups) = api.ask(&key, "GET", &format!("/v1/devices/{device}/groups"), Value::Null).await;
+    assert_eq!(status, 200, "{groups}");
+}
+
 /// The door of the dashboard offers a number only where one is to be had.
 #[tokio::test]
 async fn a_refusal_says_whether_there_is_a_playground() {

@@ -8,6 +8,8 @@ const features = read(import.meta.glob<string>('../../../docs/switch/features.ts
 const ledger = read(import.meta.glob<string>('../../../docs/complaints.json', { query: '?raw', import: 'default', eager: true }))[0];
 
 export const total = Object.values(operations.areas).reduce((sum, list) => sum + list.length, 0);
+/** Those that work in the sandbox at the first press, measured by scripts/examples.mjs. */
+export const runs = (Object.values(operations.areas).flat() as { needs?: string }[]).filter((op) => !op.needs).length;
 export const many = (n: number) => n.toLocaleString('en');
 
 const NAMES: Record<string, string> = { 'evolution-api': 'Evolution API', 'evolution-go': 'Evolution Go', openwa: 'OpenWA', waha: 'WAHA', waxum: 'waxum', wppconnect: 'WPPConnect', wuzapi: 'WuzAPI' };
@@ -18,9 +20,10 @@ export const field = Object.entries(tables)
   .map(([file, table]) => {
     const kinds = lines(table).map((cells) => cells[1]);
     const here = kinds.filter((kind) => kind === 'op' || kind === 'way').length;
-    return { name: NAMES[file.split('/').at(-1)!.replace('.tsv', '')], here, inside: kinds.length - here };
+    const [, version] = table.match(/^# (version: \S+|date: \S+)/m)!;
+    return { version: version.replace('date:', 'of').replace(':', ''), name: NAMES[file.split('/').at(-1)!.replace('.tsv', '')], here, inside: kinds.length - here };
   })
-  .concat({ name: 'GOWA', here: parity.match(/^- \[x\]/gm)?.length ?? 0, inside: 0 })
+  .concat({ version: `of ${parity.match(/\(commit \w+, ([\d-]+)\)/)?.[1]}`, name: 'GOWA', here: parity.match(/^- \[x\]/gm)?.length ?? 0, inside: 0 })
   .sort((a, b) => b.here + b.inside - a.here - a.inside);
 export const routes = field.reduce((sum, one) => sum + one.here, 0);
 export const wishes = lines(features).filter((cells) => ['op', 'way'].includes(cells[3])).length;

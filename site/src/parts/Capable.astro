@@ -1,12 +1,13 @@
 ---
-import { complaints, field, many, routes, total, wishes } from '../scripts/facts';
+import { complaints, field, many, routes, runs, total, wishes } from '../scripts/facts';
 const only = [
-  ['The server dies during a send', 'The message goes out by itself after the restart, under the same id.', 'Seven lose it. One marks it as failed.'],
+  ['The server dies during a send', 'The message goes out by itself after the restart, and arrives once.', 'Seven lose it. One marks it as failed.'],
   ['You leave your old gateway', 'Your numbers move in with their chats and keys. Nobody scans again.', 'A new QR code for every number.'],
   ['You build without a phone', 'Practice people read, answer, stay silent or refuse, like the six on this page.', 'You need a real phone and a real number.'],
-  ['Your app was offline', 'The live stream goes on after the last event you saw.', 'The stream starts at now, or there is none.'],
+  ['Your app was offline', 'Your app gets every event it missed.', 'The stream starts at now, or there is none.'],
   ['A new number writes to many strangers', 'New chats are paced from the first start, and the rest waits in line.', 'Five have no limit. Three have one that is off until you find it.'],
 ];
+const left = field.reduce((sum, one) => sum + one.inside, 0);
 const ROW = 24;
 const GAP = 9;
 /** Dots in rows of 24: whole rows as one rectangle, the last one as another. */
@@ -15,11 +16,11 @@ const cut = (n: number) => [Math.floor(n / ROW), n % ROW] as const;
 <section class="wrap" id="capable">
   <h2>Why we say the most capable</h2>
   <p class="lead">
-    We took the route lists of the eight other gateways and answered every line. One dot is one address you can call over there. A full dot is
-    something WavePost does too. The rings are about the insides of that program and mean nothing outside it.
+    This is everything the eight other gateways can be asked to do, one dot for each thing. A full dot is something WavePost does too. We left
+    out {left} rings, because they are about the inside of that program. <a href="/docs/switch">See every line, and why</a>
   </p>
   <ul class="field">
-    {field.map(({ name, here, inside }) => {
+    {field.map(({ name, here, inside, version }) => {
       const all = here + inside;
       const [rows, rest] = cut(here);
       const high = Math.ceil(all / ROW) * GAP;
@@ -34,7 +35,7 @@ const cut = (n: number) => [Math.floor(n / ROW), n % ROW] as const;
             <rect y={rows * GAP} width={rest * GAP} height={GAP} fill="url(#full)" />
             {Array.from({ length: inside }, (_, i) => here + i).map((n) => <circle cx={(n % ROW) * GAP + 4.5} cy={Math.floor(n / ROW) * GAP + 4.5} r="2.6" class="ring" />)}
           </svg>
-          <b>{name}</b><span>{here} of {here + inside}</span>
+          <b>{name}</b><span>{here} of {here + inside}</span><small>{version}</small>
         </li>
       );
     })}
@@ -43,7 +44,7 @@ const cut = (n: number) => [Math.floor(n / ROW), n % ROW] as const;
     <div><dt>{many(routes)}</dt><dd>addresses of the others that have their answer here, each with a test</dd></div>
     <div><dt>{wishes}</dt><dd>features from their documentation, each with a test</dd></div>
     {complaints > 0 && <div><dt>{many(complaints)}</dt><dd>problems and wishes their users wrote on GitHub, each read and <a href="/docs/complaints">answered</a></dd></div>}
-    <div><dt>{total}</dt><dd>operations in WavePost, <a href="/console">all to try in the console</a></dd></div>
+    <div><dt>{total}</dt><dd>operations in WavePost, <a href="/console">{runs} of them run in your browser</a></dd></div>
   </dl>
   <h3>And what none of the eight does</h3>
   <table>
@@ -59,7 +60,7 @@ const cut = (n: number) => [Math.floor(n / ROW), n % ROW] as const;
   .field { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 40px; align-items: end; margin-top: 40px; }
   svg { display: block; width: 100%; max-width: 240px; height: auto; margin-bottom: 10px; }
   .full { fill: light-dark(#ff7230, #ff8a4c); } .ring { fill: none; stroke: var(--wp-text-3); stroke-width: 1.2; }
-  .field b { font-weight: 600; margin-right: 8px; } .field span { color: var(--wp-text-2); font-variant-numeric: tabular-nums; }
+  .field b { font-weight: 600; margin-right: 8px; } .field span { color: var(--wp-text-2); font-variant-numeric: tabular-nums; } .field small { display: block; color: var(--wp-text-2); font-size: 0.8125rem; }
   dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 24px 40px; margin-top: 52px; padding-top: 28px; border-top: 1px solid var(--wp-line); }
   dt { font: 700 2.5rem/1.1 var(--wp-head); font-variant-numeric: tabular-nums; } dd { margin-top: 4px; color: var(--wp-text-2); }
   h3 { margin-top: 72px; font-size: 1.5rem; }

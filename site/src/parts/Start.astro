@@ -1,8 +1,8 @@
 ---
-import { getEntry } from 'astro:content';
+import { height, line } from '../scripts/wave';
 const files = 'https://github.com/blackshrub/wavepost/releases/latest';
 const ways = [
-  ['docker', 'Docker', `curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
+  ['docker', 'Docker', `curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
 docker compose logs wavepost`, 'For Intel, AMD and ARM, also 32-bit.', '/docs/install#with-docker'],
   ['linux', 'Linux', `tar -xzf wavepost-*-linux-*.tar.gz
@@ -23,9 +23,13 @@ const moves = [
   ['Evolution Go', 'Tokens, webhook addresses and proxies come along. It keeps no messages, so the history starts here.'],
   ['Evolution API, OpenWA, WAHA', 'Their routes are listed beside ours. The numbers need one new QR code each.'],
 ];
-const news = await getEntry('releases', '1.3.0');
-/** The bold names of the groups in the notes: what the release is about. */
-const about = [...(news?.body ?? '').matchAll(/^\*\*(.+?)\*\*$/gm)].map(([, name]) => name);
+const news = [
+  'A program for Windows and one for macOS, beside Docker and Linux.',
+  'A button that updates. It tries the new version on a copy of your data and goes back when it does not start.',
+  'A second server that goes on with the same numbers when the first one is lost.',
+];
+/** The numbers on their way over: they ride the wave of the first screen. */
+const riders = Array.from({ length: 9 }, (_, i) => 0.14 + i * 0.09);
 ---
 <section class="run" id="run">
   <div class="wrap">
@@ -45,7 +49,7 @@ const about = [...(news?.body ?? '').matchAll(/^\*\*(.+?)\*\*$/gm)].map(([, name
     <ol class="next">
       <li><b>Open the link in the log</b><p>It signs you in to the dashboard. It works once, within an hour.</p></li>
       <li><b>Link a number</b><p>Scan the code with the phone, or type eight letters there. Add <code>--demo</code> to begin with practice phones.</p></li>
-      <li><b>Send the first message</b><p>From the dashboard, or with the request you saw above. <a href="/docs/first-steps">First steps</a></p></li>
+      <li><b>Write to a practice phone</b><p>Or to your own. From the dashboard, or with the request you saw above. <a href="/docs/first-steps">First steps</a></p></li>
     </ol>
   </div>
 </section>
@@ -53,12 +57,18 @@ const about = [...(news?.body ?? '').matchAll(/^\*\*(.+?)\*\*$/gm)].map(([, name
   <div>
     <h2>Bring your numbers along</h2>
     <p class="lead"><code>wavepost move</code> reads a copy of your old gateway, checks that it understands every key and shows what would come along. Then it asks once.</p>
+    <svg class="ferry" viewBox="0 0 640 150" role="img" aria-label="Nine numbers ride a wave from your old gateway to WavePost">
+      <path d={line(640, 150)} />
+      {riders.map((at) => <circle cx={at * 640} cy={height(at) * 150 - 15} r="7" />)}
+      <text x="0" y="78">Your old gateway</text><text x="640" y="142" text-anchor="end">WavePost</text>
+    </svg>
     <dl>{moves.map(([from, what]) => <div><dt>{from}</dt><dd>{what}</dd></div>)}</dl>
   </div>
   <aside>
     <h3>Can a number be banned?</h3>
     <p>Yes. That can happen with every program that links as a device, and it breaks WhatsApp's terms. Write to people who expect it. WavePost paces new chats and stops them when WhatsApp restricts a number. It has no tricks for hiding automation and will not get any.</p>
-    {news && <><h3 class="new">New in 1.3.0</h3><ul>{about.map((name) => <li>{name}</li>)}</ul><p><a href="/releases">All releases</a></p></>}
+    <h3 class="new">New in 1.3.0</h3>
+    <ul>{news.map((what) => <li>{what}</li>)}</ul><p><a href="/releases">All that is new</a></p>
   </aside>
 </section>
 <script>
@@ -96,7 +106,7 @@ const about = [...(news?.body ?? '').matchAll(/^\*\*(.+?)\*\*$/gm)].map(([, name
   [role='tabpanel'] { grid-area: 1 / 1; min-width: 0; visibility: hidden; }
   [role='tabpanel'].on { visibility: visible; }
   .command { position: relative; border: 1px solid var(--wp-line); border-radius: var(--wp-radius-surface); background: var(--wp-surface); }
-  .command pre { padding: 22px 96px 22px 24px; font-size: 1rem; }
+  .command pre { padding: 22px 96px 22px 24px; font-size: 1rem; white-space: pre-wrap; overflow-wrap: anywhere; }
   .command .copy { position: absolute; top: 14px; right: 14px; }
   .sheet p { margin-top: 12px; color: var(--wp-text-2); }
   .next { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; margin-top: 44px; counter-reset: step; }
@@ -105,6 +115,9 @@ const about = [...(news?.body ?? '').matchAll(/^\*\*(.+?)\*\*$/gm)].map(([, name
   dl { margin-top: 28px; border-top: 1px solid var(--wp-line); }
   dl > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--wp-line); }
   dt { font-weight: 600; } dd, aside p { color: var(--wp-text-2); }
+  .ferry { display: block; width: 100%; max-width: 640px; margin-top: 28px; overflow: visible; }
+  .ferry path { fill: none; stroke: light-dark(#ff7230, #ff8a4c); stroke-width: 5; stroke-linecap: round; } .ferry circle { fill: currentColor; } .ferry text { fill: currentColor; font: 600 1.125rem var(--wp-head); }
+  @media (max-width: 860px) { .ferry { margin-top: 44px; } .ferry text { font-size: 2.125rem; } .ferry text:first-of-type { transform: translateY(-22px); } .ferry path { stroke-width: 7; } }
   aside p { margin-top: 8px; } aside .new { margin-top: 36px; }
   aside li { padding: 6px 0; border-bottom: 1px solid var(--wp-line); }
   @media (max-width: 860px) {

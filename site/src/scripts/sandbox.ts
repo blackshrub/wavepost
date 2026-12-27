@@ -49,7 +49,7 @@ export function visitor(name = '') {
       const headers: Record<string, string> = { authorization: `Bearer ${guest.key}`, ...more };
       if (body !== undefined) headers['content-type'] = 'application/json';
       const begin = performance.now();
-      const answer = await fetch(path.replace('{device}', guest.device), { method, headers, body: body === undefined ? undefined : JSON.stringify(body) });
+      const answer = await fetch(path.replace('{device}', guest.device), { method, headers, body: body === undefined ? undefined : JSON.stringify(body).replaceAll('{device}', guest.device) });
       const text = await answer.text();
       const ms = Math.round(performance.now() - begin);
       if (answer.status === 401 && turn === 0) continue;

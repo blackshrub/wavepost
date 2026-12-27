@@ -1,6 +1,7 @@
 //! The playground of a `--demo` server: every visitor gets a device and a key of their own for an hour.
 
 use std::collections::HashSet;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, SystemTime};
 
 use serde::Serialize;
@@ -47,6 +48,14 @@ impl Core {
         let device = format!("shop-{}", &random[..12]);
         self.add_device(NewDevice { id: Some(device.clone()), ..NewDevice::default() }).await?;
         self.login(&device).await?;
+        // The practice phone connects a moment later. The first call of a visitor must not come before that.
+        let line = self.line(&device)?;
+        for _ in 0..100 {
+            if line.online.load(Ordering::Relaxed) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
         let expires_at = now() + STAYS;
         let key = Key {
             id: format!("key_{}", &random[12..24]),

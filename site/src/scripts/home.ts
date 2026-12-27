@@ -1,3 +1,4 @@
+import run from '../parts/send.json';
 import { copy, curl, openDashboard, paint, reason, visitor, type Told } from './sandbox';
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -24,8 +25,8 @@ function bubble(words: string, mine: boolean) {
 }
 
 /** The message this page follows. Kept for the tab, so that a reload or a look at the API does not lose it. */
-interface Last { id: string; to: string; name: string; words: string; at: number }
-const LAST = 'wavepost-last';
+interface Last { id: string; to: string; name: string; words: string; at: number; answer?: any; status?: number; ms?: number }
+const [LAST, DRAFT] = ['wavepost-last', 'wavepost-draft'];
 const [shop, eka] = [visitor(), visitor('-eka')];
 const line = (to: string) => (to.endsWith('463') ? eka : shop);
 let stop = new AbortController();
@@ -54,7 +55,10 @@ function say(words: string, bad = false, again?: ReturnType<typeof visitor>) {
     stop.abort();
     await again.sandbox(true);
     clear();
-    say('This is a new number. Send away.');
+    // Eka always refuses.
+    form.querySelector<HTMLInputElement>('input[name=to]')!.checked = true;
+    form.dispatchEvent(new Event('input'));
+    say('This is a new number, and it writes to Ana. Press Send.');
   };
   said.append(' ', fresh);
 }
@@ -175,7 +179,7 @@ async function send() {
       get('answered').innerHTML = paint(answer.body);
       throw new Error(reason(answer.body) ?? 'The gateway did not take it.');
     }
-    last = mine = { id: answer.body.id, to, name, words, at };
+    last = mine = { id: answer.body.id, to, name, words, at, answer: answer.body, status: answer.status, ms: answer.ms };
     sessionStorage.setItem(LAST, JSON.stringify(mine));
     show(answer.body);
     reach('queued', answer.ms, {});
@@ -195,7 +199,19 @@ function failed(data: any) {
   const nobody = data.error_code === 'NOT_ON_WHATSAPP';
   get('none').textContent = nobody ? 'Nobody uses WhatsApp on this number.' : 'Nothing arrived here.';
   phone.dataset.face = 'none';
-  say(nobody ? why : 'WhatsApp will not let this number start new chats now, so WavePost holds them back.', true, nobody ? undefined : line(last!.to));
+  say(nobody ? why : 'WhatsApp refused it: this number may not start new chats now. WavePost holds back the next ones until it may.', true, nobody ? undefined : line(last!.to));
+}
+
+/** Before anybody pressed Send: one send that was recorded here, so that nobody has to guess what comes. */
+function example() {
+  last = { id: run.answer.id, to: '6281200000001', name: 'Ana', words: run.answer.text, at: 0 };
+  get('note').textContent = run.answer.text;
+  get('took').textContent = `202 in ${run.steps[0][1]} ms`;
+  show(run.answer);
+  for (const [state, at] of run.steps as [string, number][]) reach(state, at, { state });
+  reply(run.reply, run.replied);
+  say('This is a recorded one. Press Send for your own.');
+  last = undefined;
 }
 
 /** After a reload, or back from another page: the same message, where it is now. */
@@ -204,14 +220,18 @@ async function restore() {
   try {
     kept = JSON.parse(sessionStorage.getItem(LAST) ?? '');
   } catch {
-    return;
+    return example();
   }
   const { call, has } = line(kept.to);
-  if (!has()) return sessionStorage.removeItem(LAST);
+  if (!has()) {
+    sessionStorage.removeItem(LAST);
+    return example();
+  }
   stop.abort();
   stop = new AbortController();
   form.querySelector<HTMLInputElement>(`input[value="${kept.to}"]`)!.checked = true;
-  text.value = get('note').textContent = kept.words;
+  get('note').textContent = kept.words;
+  text.value = sessionStorage.getItem(DRAFT) ?? kept.words;
   form.dispatchEvent(new Event('input'));
   const { signal } = stop;
   const found = await call('GET', `/v1/devices/{device}/messages/${kept.id}`);
@@ -220,7 +240,11 @@ async function restore() {
   if (found.status >= 300) return;
   last = kept;
   sessionStorage.setItem(LAST, JSON.stringify(kept));
-  show(found.body);
+  show(kept.answer ?? found.body);
+  if (kept.ms) {
+    get('took').textContent = `${kept.status} in ${kept.ms} ms`;
+    reach('queued', kept.ms, {});
+  }
   listen(() => kept, [], () => {}, kept.to);
 }
 
@@ -232,6 +256,8 @@ form.addEventListener('input', () => {
   get('asked').innerHTML = paint(shown());
   get('owner').textContent = `${chosen().dataset.name}'s phone`;
 });
+text.addEventListener('input', () => sessionStorage.setItem(DRAFT, text.value));
+text.value = sessionStorage.getItem(DRAFT) ?? text.value;
 get('asked').innerHTML = paint(shown());
 get('copy').onclick = async () => {
   const guest = await line(chosen().value).sandbox();

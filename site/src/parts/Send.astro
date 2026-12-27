@@ -58,6 +58,10 @@ for (let x = 10; x <= 1000; x += 10) wave += `L${x} ${(20 - 14 * Math.cos(Math.P
     <figure><figcaption>Events to your server</figcaption><ol id="events"><li class="quiet">Each step comes here live, the way a webhook gets it.</li></ol></figure>
   </div>
   <p class="desk"><button type="button" class="plain" id="dashboard">See it in the dashboard</button> <span id="dashboard-said" role="status">Chats, blasts, bots and keys, on a computer or a phone. You are signed in for an hour.</span></p>
+  <picture class="board">
+    <source media="(prefers-color-scheme: dark)" srcset="/dashboard-dark.webp" />
+    <img src="/dashboard.webp" width="1920" height="1200" loading="lazy" alt="The inbox of WavePost: the chats, one conversation with Ana, and beside it when each message was queued, sent, delivered and read" />
+  </picture>
 </section>
 <script src="../scripts/home.ts"></script>
 <style>
@@ -120,12 +124,13 @@ for (let x = 10; x <= 1000; x += 10) wave += `L${x} ${(20 - 14 * Math.cos(Math.P
   figure { min-width: 0; padding: 12px 18px 16px; background: var(--wp-code); }
   figcaption { display: flex; justify-content: space-between; align-items: center; min-height: 34px; margin-bottom: 6px; font-weight: 600; }
   figcaption span { font: 600 0.875rem var(--wp-mono); }
-  figure pre, #events { height: 200px; overflow: auto; font: 400 0.8125rem/1.6 var(--wp-mono); }
+  figure pre, #events { height: 200px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 400 0.8125rem/1.6 var(--wp-mono); }
   #events :global(li) { display: grid; grid-template-columns: 58px 1fr; gap: 10px; overflow-wrap: anywhere; }
   #events :global(li.quiet), #answered :global(.quiet) { display: block; font: 400 0.9375rem/1.5 var(--wp-sans); }
   #events :global(time) { font-weight: 600; text-align: right; }
   .desk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 24px; color: var(--wp-text-2); }
   .desk button { color: var(--wp-text); }
+  .board img { display: block; width: 100%; height: auto; margin-top: 20px; border: 1px solid var(--wp-line); border-radius: var(--wp-radius-surface); }
 
   @media (max-width: 860px) {
     section { padding-top: 64px; }
