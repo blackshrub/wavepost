@@ -14,6 +14,8 @@ pub mod moved;
 mod news;
 pub mod proxy;
 mod read;
+#[cfg(test)]
+mod realm;
 mod shop;
 mod voice;
 mod world;

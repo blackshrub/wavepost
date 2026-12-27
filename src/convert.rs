@@ -212,6 +212,20 @@ pub async fn as_jpeg(bytes: Vec<u8>) -> Result<Vec<u8>, ApiError> {
     tokio::task::spawn_blocking(move || jpeg(&picture(&bytes)?, 90)).await.map_err(anyhow::Error::from)?
 }
 
+/// The picture of a person, a group or a channel: a square JPEG, cut from the middle as the phone does it. WhatsApp refuses
+/// everything else.
+pub async fn as_avatar(bytes: Vec<u8>) -> Result<Vec<u8>, ApiError> {
+    const SIDE: u32 = 640;
+    let work = move || {
+        let whole = picture(&bytes)?;
+        let side = whole.width().min(whole.height());
+        let square = whole.crop_imm((whole.width() - side) / 2, (whole.height() - side) / 2, side, side);
+        let filter = image::imageops::FilterType::Lanczos3;
+        jpeg(&if side > SIDE { square.resize_exact(SIDE, SIDE, filter) } else { square }, 90)
+    };
+    tokio::task::spawn_blocking(work).await.map_err(anyhow::Error::from)?
+}
+
 fn jpeg(picture: &DynamicImage, quality: u8) -> Result<Vec<u8>, ApiError> {
     let mut out = Vec::new();
     // JPEG has no transparency. Without this, see-through parts of a logo turn black.

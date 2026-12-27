@@ -1,0 +1,202 @@
+//! Two numbers of the real engine that talk to each other.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tempfile::TempDir;
+
+use super::*;
+use crate::core::{Core, Settings};
+use crate::engine::linked::Linked;
+use crate::ops::{Caller, Registry, all};
+use crate::store::Store;
+
+const ANA: &str = "628111000001";
+const BUDI: &str = "628111000002";
+const CITRA: &str = "628111000003";
+
+/// A gateway whose numbers are linked with the stand-in.
+struct Town {
+    realm: Arc<Realm>,
+    core: Arc<Core>,
+    ops: Registry,
+    _dir: TempDir,
+}
+
+impl Town {
+    async fn new() -> Self {
+        // RUST_LOG=whatsapp_rust=debug shows what the engine does.
+        let filter = tracing_subscriber::EnvFilter::from_default_env();
+        let _ = tracing_subscriber::fmt().with_env_filter(filter).with_test_writer().try_init();
+        let (realm, dir) = (Realm::new(), tempfile::tempdir().unwrap());
+        let engine = Linked::open(&dir.path().join("keys.db")).await.unwrap().on(realm.clone());
+        let store = Store::open(&dir.path().join("wigwag.db")).unwrap();
+        let settings = Settings { new_chats_per_minute: 1000, answer_within: 30, ..Default::default() };
+        let core = Core::start(store, Arc::new(engine), settings).await.unwrap();
+        Self { realm, core, ops: all(), _dir: dir }
+    }
+
+    async fn ask(&self, device: &str, name: &str, mut input: Value) -> Result<Value, String> {
+        let op = self.ops.find(name).unwrap_or_else(|| panic!("no operation {name}"));
+        let fields = input.as_object_mut().unwrap();
+        if op.takes_device() {
+            fields.insert("device".into(), device.into());
+        }
+        let answer = self.ops.call(op, self.core.clone(), Caller::owner(), None, std::mem::take(fields)).await;
+        answer.map_err(|e| format!("{e:?}"))
+    }
+
+    async fn call(&self, device: &str, name: &str, input: Value) -> Value {
+        self.ask(device, name, input).await.unwrap_or_else(|e| panic!("{name}: {e}"))
+    }
+
+    /// Links a device of the gateway with the phone of this number, by its QR code.
+    async fn link(&self, device: &str, phone: &str) {
+        self.call(device, "devices.create", json!({ "id": device })).await;
+        let code = self.until(device, "devices.qr", json!({}), |a| a["code"].is_string()).await;
+        self.realm.scan(code["code"].as_str().unwrap(), phone);
+        self.until(device, "devices.get", json!({ "id": device }), |a| a["state"] == "logged_in").await;
+    }
+
+    async fn until(&self, device: &str, name: &str, input: Value, fits: impl Fn(&Value) -> bool) -> Value {
+        let mut last = Value::Null;
+        for _ in 0..1000 {
+            match self.ask(device, name, input.clone()).await {
+                Ok(answer) if fits(&answer) => return answer,
+                Ok(answer) => last = answer,
+                Err(e) => last = e.into(),
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{name} of {device} never fitted: {last:#}");
+    }
+
+    async fn send(&self, device: &str, to: &str, text: &str) -> String {
+        let sent = self.call(device, "messages.send", json!({ "type": "text", "to": to, "text": text })).await;
+        sent["id"].as_str().unwrap().to_owned()
+    }
+
+    /// Waits until this device has a message with this text in a chat.
+    async fn reads(&self, device: &str, chat: &str, text: &str) -> Value {
+        let found = |a: &Value| a["messages"].as_array().is_some_and(|all| all.iter().any(|m| m["text"] == text));
+        let all = self.until(device, "messages.list", json!({ "chat": chat }), found).await;
+        all["messages"].as_array().unwrap().iter().find(|m| m["text"] == text).unwrap().clone()
+    }
+
+    /// Waits until the phone of this number shows a message with this text.
+    async fn shows(&self, phone: &str, text: &str) -> phone::Shown {
+        for _ in 0..1000 {
+            if let Some(shown) = self.realm.shows(phone).into_iter().find(|s| s.text() == text) {
+                return shown;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let shows: Vec<String> = self.realm.shows(phone).iter().map(phone::Shown::text).collect();
+        panic!("the phone {phone} never showed {text:?}: {shows:?}, closed: {:?}", self.realm.closed(phone));
+    }
+
+    /// What these people have in their role in a group: `owner`, `admin`, `member`, or nothing when they are not in it.
+    async fn roles(&self, device: &str, group: &str, want: &[(&str, &str)]) {
+        let role = |a: &Value, who: &str| {
+            let all = a["participants"].as_array().unwrap();
+            let found = all.iter().find(|p| p["phone"].as_str().is_some_and(|n| n.starts_with(who)));
+            found.map_or_else(String::new, |p| p["role"].as_str().unwrap().to_owned())
+        };
+        let fits = |a: &Value| want.iter().all(|(who, what)| role(a, who) == *what);
+        self.until(device, "groups.get", json!({ "group": group }), fits).await;
+    }
+
+    /// Waits until a sent message has come this far.
+    async fn stands(&self, device: &str, id: &str, status: &str) {
+        self.until(device, "messages.get", json!({ "id": id }), |m| m["state"] == status).await;
+    }
+}
+
+mod groups;
+mod phones;
+mod sharing;
+
+fn text(text: &str) -> wa::Message {
+    let mut message = wa::Message::default();
+    message.conversation = Some(text.into());
+    message
+}
+
+/// Ana and Budi, each with a phone and one device of the gateway.
+async fn two() -> Town {
+    let town = Town::new().await;
+    town.realm.person(ANA, "Ana");
+    town.realm.person(BUDI, "Budi");
+    tokio::join!(town.link("ana", ANA), town.link("budi", BUDI));
+    town
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn two_linked_numbers_write_to_each_other() {
+    let town = two().await;
+    let asked = town.send("ana", BUDI, "Is the shop open?").await;
+    let got = town.reads("budi", ANA, "Is the shop open?").await;
+    assert_eq!((&got["id"], &got["from_me"]), (&json!(asked), &json!(false)), "{got:#}");
+    town.stands("ana", &asked, "delivered").await;
+    town.call("budi", "messages.read", json!({ "id": asked })).await;
+    town.stands("ana", &asked, "read").await;
+    town.send("budi", ANA, "Until six.").await;
+    town.reads("ana", BUDI, "Until six.").await;
+}
+
+/// The network goes away in the middle. The message that came in the meantime is there once it is back, and once only.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_number_that_was_away_gets_what_it_missed() {
+    let town = two().await;
+    town.send("ana", BUDI, "one").await;
+    town.reads("budi", ANA, "one").await;
+    town.call("budi", "devices.stop", json!({})).await;
+    for text in ["two", "three", "four"] {
+        town.send("ana", BUDI, text).await;
+    }
+    town.call("budi", "devices.start", json!({})).await;
+    town.reads("budi", ANA, "four").await;
+    let texts = |a: &Value| -> Vec<String> {
+        a["messages"].as_array().unwrap().iter().map(|m| m["text"].as_str().unwrap().to_owned()).collect()
+    };
+    let all = town.call("budi", "messages.list", json!({ "chat": ANA })).await;
+    assert_eq!(texts(&all).len(), 4, "{all:#}");
+    town.realm.cut(BUDI);
+    town.send("ana", BUDI, "five").await;
+    town.reads("budi", ANA, "five").await;
+}
+
+/// Everybody in a group reads what is written there, also somebody who links again and has new keys.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_group_reads_along_also_after_somebody_links_again() {
+    let town = two().await;
+    town.realm.person(CITRA, "Citra");
+    town.link("citra", CITRA).await;
+    let made = town.call("ana", "groups.create", json!({ "name": "Team", "participants": [BUDI, CITRA] })).await;
+    let group = made["id"].as_str().unwrap();
+    town.send("ana", group, "Welcome").await;
+    let (a, b) = tokio::join!(town.reads("budi", group, "Welcome"), town.reads("citra", group, "Welcome"));
+    let ana = json!(format!("{ANA}@{SERVER}"));
+    assert_eq!((&a["sender"], &b["sender"]), (&ana, &ana));
+    town.send("citra", group, "Hello all").await;
+    tokio::join!(town.reads("ana", group, "Hello all"), town.reads("budi", group, "Hello all"));
+    town.call("citra", "devices.logout", json!({})).await;
+    town.link("citra2", CITRA).await;
+    town.send("ana", group, "Back again?").await;
+    tokio::join!(town.reads("budi", group, "Back again?"), town.reads("citra2", group, "Back again?"));
+    town.send("citra2", group, "Yes").await;
+    tokio::join!(town.reads("ana", group, "Yes"), town.reads("budi", group, "Yes"));
+}
+
+/// One number linked twice: both devices have every message, whoever wrote it.
+#[tokio::test(flavor = "multi_thread")]
+async fn two_devices_of_one_number_have_the_same_messages() {
+    let town = two().await;
+    town.link("office", ANA).await;
+    let id = town.send("ana", BUDI, "From the shop").await;
+    let copy = town.reads("office", BUDI, "From the shop").await;
+    assert_eq!((&copy["id"], &copy["from_me"]), (&json!(id), &json!(true)), "{copy:#}");
+    town.send("budi", ANA, "Thanks").await;
+    tokio::join!(town.reads("ana", BUDI, "Thanks"), town.reads("office", BUDI, "Thanks"));
+    assert_eq!(town.realm.sent(ANA, "message").len(), 1);
+}

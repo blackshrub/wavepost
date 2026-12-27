@@ -369,6 +369,10 @@ pub(super) async fn bytes(media: &t::Media) -> Result<Vec<u8>, ApiError> {
     tokio::fs::read(path).await.map_err(|e| anyhow::Error::from(e).into())
 }
 
+async fn avatar(media: &t::Media) -> Result<Vec<u8>, ApiError> {
+    crate::convert::as_avatar(bytes(media).await?).await
+}
+
 /// Runs `f` with the library's borrowed form of a message reference.
 pub(super) struct Target {
     chat: Jid,
@@ -530,7 +534,7 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             picture(client, target, a.small).await
         }),
         A::GroupSetPicture(a) => Box::pin(async move {
-            groups.set_profile_picture(jid(&a.group.0)?, bytes(&a.picture).await?).await.map_err(failed)?;
+            groups.set_profile_picture(jid(&a.group.0)?, avatar(&a.picture).await?).await.map_err(failed)?;
             answer(DONE)
         }),
         A::GroupRemovePicture(a) => Box::pin(async move {
@@ -777,7 +781,7 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             Box::pin(async move { client.profile().clear_text_status().await.map_err(failed).and_then(done) })
         }
         A::ProfileSetPicture(a) => Box::pin(async move {
-            client.profile().set_profile_picture(bytes(&a.picture).await?).await.map_err(failed)?;
+            client.profile().set_profile_picture(avatar(&a.picture).await?).await.map_err(failed)?;
             answer(DONE)
         }),
         A::ProfileRemovePicture(_) => Box::pin(async move {
@@ -812,7 +816,7 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             Box::pin(async move { channels.delete(&jid(&a.channel.0)?).await.map_err(failed).and_then(done) })
         }
         A::ChannelSetPicture(a) => Box::pin(async move {
-            let data = bytes(&a.picture).await?;
+            let data = avatar(&a.picture).await?;
             answer(channel(&channels.set_picture(&jid(&a.channel.0)?, &data).await.map_err(failed)?))
         }),
         A::ChannelRemovePicture(a) => {

@@ -102,6 +102,9 @@ pub struct Linked {
     version: Mutex<Option<Version>>,
     /// Seconds in which a sent message can go out again for a phone that could not open it.
     resend_for: u64,
+    /// The stand-in that tests talk to in place of WhatsApp.
+    #[cfg(test)]
+    pub(super) realm: Option<Arc<super::realm::Realm>>,
 }
 
 /// A phone that was off for days asks for a message again when it is back. WhatsApp itself drops a linked device after
@@ -112,7 +115,21 @@ impl Linked {
     pub async fn open(path: &Path) -> Result<Self> {
         let path = path.to_str().context("the data folder needs a UTF-8 path")?;
         let db = SqliteDatabase::open(path, SqliteDatabaseConfig::default()).await?;
-        Ok(Self { db, http: Arc::new(UreqHttpClient::new()), version: Mutex::default(), resend_for: RESEND_FOR as u64 })
+        Ok(Self {
+            db,
+            http: Arc::new(UreqHttpClient::new()),
+            version: Mutex::default(),
+            resend_for: RESEND_FOR as u64,
+            #[cfg(test)]
+            realm: None,
+        })
+    }
+
+    #[cfg(test)]
+    pub(super) fn on(mut self, realm: Arc<super::realm::Realm>) -> Self {
+        (self.http, self.realm) = (realm.clone(), Some(realm));
+        *self.version.lock() = Some((2, 3000, 1_000_000_000));
+        self
     }
 
     /// The question for the current version of WhatsApp Web takes the way of the numbers and not the direct one.
@@ -493,6 +510,11 @@ impl Linked {
             http = Arc::new(proxy.http()?);
             let way = TokioWebSocketTransportFactory::new().with_dialer(proxy.clone());
             builder = builder.with_transport_factory(way);
+        }
+        #[cfg(test)]
+        if let Some(realm) = &self.realm {
+            let trust = whatsapp_rust::handshake::NoiseCertPolicy::DangerSkipCertChainVerify;
+            builder = builder.with_transport_factory_arc(realm.clone()).with_noise_cert_policy(trust);
         }
         let bot = builder
             .with_cache_config(self.memory())
