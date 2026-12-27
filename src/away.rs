@@ -271,7 +271,9 @@ impl Core {
         for device in self.line_ids() {
             let (Ok(line), Ok(own)) = (self.line(&device), self.device_settings(&device)) else { continue };
             let due = line.shown.load(Ordering::Relaxed) + SHOWN_EVERY <= now();
-            if own.show_online || !due || !line.online.load(Ordering::Relaxed) {
+            // Nobody sees a number on the official API online.
+            let own_way = self.cloud_account(&device).is_ok_and(|account| account.is_some());
+            if own.show_online || own_way || !due || !line.online.load(Ordering::Relaxed) {
                 continue;
             }
             line.shown.store(now(), Ordering::Relaxed);

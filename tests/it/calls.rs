@@ -81,7 +81,7 @@ async fn recorded(api: &mut Api, call: &str) -> Value {
 #[tokio::test]
 async fn a_call_plays_a_file_records_it_and_hangs_up() {
     let mut api = Api::linked().await;
-    let wish = json!({ "to": FRIEND, "play": tone(500), "hang_up_after": true, "record_with_consent": true });
+    let wish = json!({ "to": FRIEND, "play": tone(1000), "hang_up_after": true, "record_with_consent": true });
     let call = api.call("calls.start", wish).await;
     // On a busy machine the other side has already picked up.
     assert_eq!((call["state"] != "ended", &call["direction"]), (true, &json!("outgoing")));
@@ -105,7 +105,7 @@ async fn a_call_plays_a_file_records_it_and_hangs_up() {
         let samples = wav[44..].chunks_exact(4).map(|both| i16::from_le_bytes([both[at], both[at + 1]]));
         samples.filter(|s| s.unsigned_abs() > 4000).count()
     };
-    assert!(side(0) > 6000 && side(2) > 4000, "left {} and right {}", side(0), side(2));
+    assert!(side(0) > 12000 && side(2) > 4000, "left {} and right {}", side(0), side(2));
 
     let connected = told(&mut api, "call.connected").await;
     while told(&mut api, "call.recording").await.is_empty() {

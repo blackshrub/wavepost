@@ -122,7 +122,7 @@ async fn answers(api: &Api, count: usize) -> Vec<String> {
 
 /// Long enough for an answer that must not come.
 async fn quiet(api: &Api, count: usize) {
-    tokio::time::sleep(Duration::from_millis(250)).await;
+    tokio::time::sleep(Duration::from_millis(750)).await;
     let all = sent(api);
     assert_eq!(all.len(), count, "{all:?}");
 }

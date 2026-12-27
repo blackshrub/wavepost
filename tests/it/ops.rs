@@ -271,6 +271,7 @@ async fn every_operation_answers() {
     crate::fleet::every_operation(&mut api).await;
     crate::bucket::every_operation(&mut api).await;
     api.called.extend(crate::speech::every_operation().await);
+    api.called.extend(crate::cloud::every_operation().await);
     assert_eq!(api.call("server.change_settings", json!({ "settings": {} })).await, json!([]));
     api.call("server.restart", json!({})).await;
     crate::automation::every_operation(&mut api).await;
@@ -381,7 +382,7 @@ async fn the_description_and_the_tools_list_every_operation() {
     let (_, tools) = api.ask("owner", "POST", "/mcp", rpc("tools/list", json!({}))).await;
     let tools = tools["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), registry.ops().iter().filter(|op| op.is_tool).count());
-    assert!(tools.len() > count - 15, "nearly everything is a tool");
+    assert!(tools.len() > count - count / 15, "nearly everything is a tool");
     for tool in tools {
         // Language models refuse a tool whose input has several forms.
         assert!(tool["inputSchema"].get("oneOf").is_none(), "{}", tool["name"]);

@@ -353,6 +353,8 @@ async fn forward(cx: &Context, i: Forward) -> Result<Message, ApiError> {
         | Content::Choice { .. }
         | Content::Order { .. }
         | Content::Bill { .. }
+        | Content::Template { .. }
+        | Content::Flow { .. }
         | Content::OrderStatus { .. }
         | Content::PaymentRequest { .. }
         | Content::ChannelInvite { .. } => {

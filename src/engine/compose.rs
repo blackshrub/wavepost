@@ -905,6 +905,9 @@ pub(super) async fn compose(
         Content::Unreadable { .. } => {
             return Err(permanent("NOT_SENDABLE", "Nobody here knows what this message says."));
         }
+        Content::Template { .. } | Content::Flow { .. } => {
+            return Err(permanent("ONLY_ON_CLOUD_API", "Only a number on the official API can send this."));
+        }
         Content::Other { kind, .. } => {
             return Err(permanent("NOT_SENDABLE", format!("Messages of the kind \"{kind}\" cannot be sent again.")));
         }

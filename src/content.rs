@@ -692,6 +692,39 @@ kinds! {
         #[serde(default)]
         footer: Option<String>,
     }
+    /// Send a template that Meta approved, the only way to write first with a number on the official API. `cloud.templates` lists them.
+    "template" "messages.send_template" "/devices/{device}/messages/template" Template SendTemplate {
+        name: String,
+        /// The language of the template as Meta writes it, such as `id` or `en_US`.
+        language: String,
+        /// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+        #[serde(default)]
+        components: Vec<Value>,
+    }
+    /// Send a form of several screens (a WhatsApp Flow) with a button that opens it. Only a number on the official API can.
+    "flow" "messages.send_flow" "/devices/{device}/messages/flow" Flow SendFlow {
+        text: String,
+        /// The text on the button that opens the form.
+        button: String,
+        /// The id of the flow, or its name.
+        flow: String,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        footer: Option<String>,
+        /// Your own word for this one form. It comes back with the answers.
+        #[serde(default)]
+        token: Option<String>,
+        /// The first screen. Without it, the endpoint of the flow is asked.
+        #[serde(default)]
+        screen: Option<String>,
+        /// What the first screen gets to show.
+        #[serde(default)]
+        data: Option<Value>,
+        /// Send a flow that is not published yet, to try it.
+        #[serde(default)]
+        draft: bool,
+    }
 }
 
 fn one() -> u32 {
@@ -787,7 +820,8 @@ impl Content {
     pub fn text(&self) -> Option<&str> {
         match self {
             Self::Text { text, .. } | Self::List { text, .. } | Self::Buttons { text, .. } => Some(text),
-            Self::Carousel { text, .. } | Self::LocationRequest { text, .. } => Some(text),
+            Self::Carousel { text, .. } | Self::LocationRequest { text, .. } | Self::Flow { text, .. } => Some(text),
+            Self::Template { name, .. } => Some(name),
             Self::Link { text, url, .. } => Some(text.as_ref().unwrap_or(url)),
             Self::Image { caption, .. } | Self::Video { caption, .. } | Self::Gif { caption, .. } => caption.as_deref(),
             Self::Document { caption, .. } | Self::LiveLocation { caption, .. } => caption.as_deref(),

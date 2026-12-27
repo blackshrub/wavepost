@@ -354,10 +354,11 @@ enum Heard {
 impl Core {
     pub async fn condition(&self, device: &str) -> Result<Condition, ApiError> {
         let line = self.line(device)?;
-        let own = self.device_settings(device)?.new_chats_per_day.or(self.settings.new_chats_per_day);
+        let (own, all) = (self.device_settings(device)?, self.settings.clone());
         let row = device.to_owned();
         let whatsapp = self.known_limit(device, &line).await;
-        let mut numbers = self.store.read(move |c| read(c, &row)).await?;
+        let read = move |c: &Connection| Ok((read(c, &row)?, rules::chosen_limits(c, &row, &own, &all)?.1));
+        let (mut numbers, own) = self.store.read(read).await?;
         numbers.whatsapp = whatsapp;
         numbers.now = {
             let away = line.away.lock();
@@ -377,6 +378,10 @@ impl Core {
     /// deleted on the phone again.
     async fn ask_myself(&self, device: &str) -> Result<Heard, ApiError> {
         let link = self.online_link(device).await?;
+        // The official API lets nobody write to themselves. It says how the number is.
+        if self.cloud_account(device)?.is_some() {
+            return Ok(self.ask_meta(device).await?.map_or_else(Heard::Refused, Heard::Answer));
+        }
         let line = self.line(device)?;
         let sql = "SELECT jid FROM devices WHERE id = ?1";
         let jid: Option<String> = self.store.read_now(|c| c.query_row(sql, [device], |r| r.get(0)))?;

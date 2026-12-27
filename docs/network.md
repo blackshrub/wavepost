@@ -12,7 +12,7 @@ the whole list of what it reaches, so that you can write the rules of a firewall
 | `mmg.whatsapp.net`, `mmg-fallback.whatsapp.net` and other names under `whatsapp.net` | Files, in and out. WhatsApp names the host for your place | No |
 | `pps.whatsapp.net` | Profile pictures | No |
 | `static.whatsapp.net` | Packs of stickers, when you ask for one | Do not ask |
-| `graph.whatsapp.com`, `graph.facebook.com` | The catalog of a business, when you ask for it | Do not ask |
+| `graph.whatsapp.com`, `graph.facebook.com` | The catalog of a business, when you ask for it, and every question of a [number on the official API](official-api.md) | Do not ask, and connect no such number |
 | `github.com` | Once a day, whether a newer version is out. The question says nothing about your server | `WIGWAG_UPDATE_CHECK=no` |
 
 A call sends its sound over UDP to an address WhatsApp names for that call. With a [proxy](install.md#reach-whatsapp-through-a-proxy), everything

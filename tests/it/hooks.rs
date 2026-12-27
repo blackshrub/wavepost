@@ -295,6 +295,8 @@ async fn the_webhook_from_the_settings_is_listed_and_changed_only_there() {
 #[tokio::test]
 async fn a_webhook_that_asks_gets_qr_codes_and_hears_of_a_removed_number() {
     let api = Api::start().await;
+    // A code that was scanned is used up, and its picture goes with it.
+    api.whatsapp.no_hands.store(true, std::sync::atomic::Ordering::Relaxed);
     let ((asks, url), (all, plain)) = (receiver().await, receiver().await);
     for (url, events) in [(url, json!(["device.*"])), (plain, json!([]))] {
         let (status, made) = api.ask("owner", "POST", "/v1/webhooks", json!({ "url": url, "events": events })).await;

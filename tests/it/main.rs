@@ -9,6 +9,7 @@ mod bucket;
 mod calls;
 mod chatwoot;
 mod choices;
+mod cloud;
 mod common;
 mod condition;
 mod content;

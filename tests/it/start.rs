@@ -57,7 +57,8 @@ fn stop(mut child: Running) {
     let id = rustix::process::Pid::from_child(&child.0);
     rustix::process::kill_process(id, rustix::process::Signal::TERM).unwrap();
     let from = Instant::now();
-    assert!(child.0.wait().unwrap().success(), "it ends in order");
+    let end = child.0.wait().unwrap();
+    assert!(end.success(), "it ends in order, not with {end}");
     assert!(from.elapsed() < Duration::from_secs(9), "Docker would have killed it");
 }
 
@@ -343,6 +344,18 @@ async fn warnings_can_be_read_without_a_terminal_and_a_cut_run_is_told() {
     let (_child, _) = started(dir.path(), &settings);
     let third = log().await;
     assert!(!third.iter().any(|l| l.contains("was cut off")), "{third:?}");
+}
+
+/// Whoever waits for the line that it is ready may stop it at once, and that is no run that was cut off.
+#[test]
+fn a_stop_right_after_the_start_is_in_order() {
+    let dir = tempfile::tempdir().unwrap();
+    for _ in 0..5 {
+        let port = free_port();
+        let (child, log) = started(dir.path(), &[("PORT", &port)]);
+        assert!(!log.contains("was cut off"), "{log}");
+        stop(child);
+    }
 }
 
 #[test]

@@ -75,7 +75,13 @@ fn read_name(from: &mut &[u8]) -> String {
 
 /// A RabbitMQ that takes the login shop with the password p/w@d, and frames of 4,096 bytes.
 async fn rabbit(mut wire: BufReader<TcpStream>, shelf: Shared) -> std::io::Result<()> {
-    wire.read_exact(&mut [0; 8]).await?;
+    let mut hello = [0; 8];
+    let read = wire.read_exact(&mut hello).await;
+    if read.is_err() || &hello != b"AMQP\x00\x00\x09\x01" {
+        // The system gives the port of a server that ended to the next one, and its visitors still knock.
+        shelf.lock().connections -= 1;
+        return Ok(());
+    }
     wire.write_all(&method(0, 10, 10, &[0, 9, 0, 0, 0, 0, 0, 0, 0, 5, b'P', b'L', b'A', b'I', b'N', 0, 0, 0, 0]))
         .await?;
     let (mut place, mut id, mut size, mut body, mut tag) = (Vec::new(), String::new(), 0, Vec::new(), 0u64);

@@ -113,7 +113,7 @@ Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every 
 | PostgreSQL | a live copy for reports, the data stays in one folder | yes | yes | yes | yes | yes | no | yes | yes |
 | Files on S3 | yes | yes | yes | yes | yes | yes | yes | yes | recordings |
 | Chatwoot | yes | yes | yes | yes | yes | no | yes | no | no |
-| Official Cloud API too | not yet | no | yes | no | no | no | no | no | yes |
+| Official Cloud API too | [yes](official-api.md) | no | yes | no | no | no | no | no | yes |
 | Ready-made image | yes, also for ARM | yes | yes | yes | yes | yes | yes | yes | yes |
 | Licence | MIT | MIT | Apache 2.0 with conditions | Apache 2.0 | MIT | MIT | Apache 2.0 | Apache 2.0 with conditions | MIT |
 

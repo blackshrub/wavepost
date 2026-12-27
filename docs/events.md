@@ -752,6 +752,16 @@ A number that heard nothing for long was tried by itself.
 | `took_ms` | number | How long the test took |
 | `at` | number | When, in Unix seconds |
 
+### `cloud.news`
+
+Meta said something about a number on the official API that is no message: a template was approved or refused, the quality of the number
+changed, somebody asked for no more advertising, or a form went wrong. `data` is Meta's own text.
+
+| Field | Kind | What it says |
+| --- | --- | --- |
+| `about` | text | What it is about, by Meta's name, such as `message_template_status_update` |
+| `data` | object, or a text or null | What Meta said |
+
 ### `history.received`
 
 The phone sent a part of the old messages.

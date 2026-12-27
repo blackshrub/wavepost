@@ -197,6 +197,8 @@ async fn run() -> Result<bool> {
         None => (Some(socket), None),
         Some(files) => (None, Some(wigwag::https::Listener::new(socket, files, look_every)?)),
     };
+    // Before the first word that it is ready: whoever reads that may ask it to stop at once.
+    let stopped = asked_to_stop();
     let http = if secure.is_some() { "https" } else { "http" };
     tracing::info!("Wigwag {} is ready on {http}://{listen}", env!("CARGO_PKG_VERSION"));
     if first {
@@ -224,7 +226,7 @@ async fn run() -> Result<bool> {
     let once_more = asked.clone();
     let ending = async move {
         tokio::select! {
-            () = asked_to_stop() => {}
+            () = stopped => {}
             () = again.notified() => once_more.store(true, std::sync::atomic::Ordering::Relaxed),
         }
         stop.notify_one();
@@ -255,14 +257,22 @@ async fn run() -> Result<bool> {
 }
 
 /// Ctrl+C, or what `docker stop` and systemd send. As the first program of a container, nothing else would end it.
-async fn asked_to_stop() {
+/// It listens from the moment it is called, not from the first time somebody waits for it.
+fn asked_to_stop() -> impl Future<Output = ()> {
     #[cfg(unix)]
-    if let Ok(mut terminate) = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::terminate()) {
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = terminate.recv() => {}
+    let asked = {
+        use tokio::signal::unix::{SignalKind, signal};
+        (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
+    };
+    async move {
+        #[cfg(unix)]
+        if let (Ok(mut terminate), Ok(mut interrupt)) = asked {
+            tokio::select! {
+                _ = terminate.recv() => {}
+                _ = interrupt.recv() => {}
+            }
+            return;
         }
-        return;
+        let _ = tokio::signal::ctrl_c().await;
     }
-    let _ = tokio::signal::ctrl_c().await;
 }

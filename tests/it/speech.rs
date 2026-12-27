@@ -17,7 +17,7 @@ use crate::common::Api;
 use crate::content::received;
 
 /// A second of a tone, two sides, 16 kHz.
-fn sound() -> Vec<u8> {
+pub fn sound() -> Vec<u8> {
     let samples: Vec<u8> = (0..16_000i32)
         .flat_map(|n| {
             let one = ((n % 40 - 20) * 400) as i16;

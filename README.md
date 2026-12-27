@@ -254,11 +254,11 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-361 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 352 of them are tools for AI agents too.
+405 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 385 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
-| **Messages** (53) | Text, files, albums, voice notes, stickers, polls, quizzes, events, buttons, lists, carousels, live location, products. Edit, react, forward, star, pin, take back, count votes, search. Send to a phone number or to an `@username`. A location with your own picture. Typing shown before a message, for as long as you ask. Approve or refuse what a key wants to send |
+| **Messages** (55) | Text, files, albums, voice notes, stickers, polls, quizzes, events, buttons, lists, carousels, live location, products. Edit, react, forward, star, pin, take back, count votes, search. Send to a phone number or to an `@username`. A location with your own picture. Typing shown before a message, for as long as you ask. Approve or refuse what a key wants to send |
 | **Blasts and schedules** (14) | A CSV with `{{name}}` in the text, a preview before sending, a result for each person, a list of people who opted out. Repeats by day, week or month in your time zone. Sending hours for a number: first messages wait for the morning, answers go out at any time |
 | **Bots** (13) | [Thirteen services](#bots) answer the people who write, and step aside when a person does. Try one without WhatsApp, start one by the clock, take a chat over |
 | **Rules and templates** (11) | Automatic replies by words, by kind of message (a voice note gets its own answer), hours and person. They stop when another robot answers them. Try a text on them and see which one answers, and why the others do not |
@@ -266,6 +266,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 | **Shop** (11) | Products with pictures, a price, a sale price and your own code. Hide one, sort them into collections, switch the cart on or off, read what somebody ordered |
 | **Calls** (15) | Play a file, record both sides, or connect a voice program over a WebSocket |
 | **Contacts, chats, labels** (43) | Notes and your own fields on people, which come with every event. Who is blocked, who is online. One person under all their ids. Everything about one person in one answer or erased, as many days of old messages as you want when a number is linked, older ones on request, disappearing messages, unread, archive |
+| **The official API** (42) | [Numbers on Meta's Cloud API](docs/official-api.md) beside your linked phones, with the same routes and events. Templates, flows, QR codes, statistics, and any other path of Meta's API |
 | **Webhooks and events** (10) | Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](#into-a-queue) |
 | **Devices and keys** (33) | QR, code or passkey. A proxy per device. Health in words and a test message to the number itself. API keys limited to devices, to kinds of work, in time, to some chats, to a number of messages a day, to hours and to addresses |
 
@@ -321,7 +322,7 @@ curl -X POST localhost:3000/v1/webhooks -H "Authorization: Bearer $KEY" -H 'Cont
 }
 ```
 
-[All 66 events](docs/events.md) stand on one page with every field.
+[All 67 events](docs/events.md) stand on one page with every field.
 
 `X-Hub-Signature-256` signs the body the way GitHub does. `X-Webhook-Signature-256` signs the time and the body, so your receiver can refuse an
 old one that is sent again. `X-Webhook-Request-Id` stays the same when a
@@ -636,7 +637,6 @@ We would rather tell you here than let you find out later.
 - **No program for Windows or macOS.** Docker runs it there.
 - **PostgreSQL holds a copy only.** The data itself stays in the folder of the gateway, so two servers cannot share it.
 - **No OAuth for agents.** They use a key.
-- **No official Cloud API.** It is planned behind the same routes.
 
 Every line of the comparison with the other gateways is in [docs/comparison.md](docs/comparison.md), also the ones where another one is ahead.
 

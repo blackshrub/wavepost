@@ -208,8 +208,14 @@ fn cpu_seconds() -> f64 {
 pub fn more_open_files() -> Option<u64> {
     use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
     let limit = getrlimit(Resource::Nofile);
-    // Some systems refuse "as many as you like" here, and then the old limit stays.
-    let _ = setrlimit(Resource::Nofile, Rlimit { current: limit.maximum, maximum: limit.maximum });
+    if setrlimit(Resource::Nofile, Rlimit { current: limit.maximum, maximum: limit.maximum }).is_err() {
+        // Linux refuses every change while the second limit stands above its own highest number, so that one comes down first.
+        let most = std::fs::read_to_string("/proc/sys/fs/nr_open").ok().and_then(|n| n.trim().parse().ok());
+        if most > limit.current && limit.current.is_some() {
+            // Other systems refuse "as many as you like" here, and then the old limit stays.
+            let _ = setrlimit(Resource::Nofile, Rlimit { current: most, maximum: most });
+        }
+    }
     getrlimit(Resource::Nofile).current
 }
 

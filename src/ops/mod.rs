@@ -5,6 +5,7 @@ pub mod automation;
 pub mod bots;
 pub mod calls;
 pub mod chatwoot;
+pub mod cloud;
 pub mod devices;
 pub mod gateway;
 pub mod message;
@@ -314,6 +315,7 @@ pub fn all() -> Registry {
             automation::ops(),
             bots::ops(),
             chatwoot::ops(),
+            cloud::ops(),
             people::ops(),
             calls::ops(),
             whatsapp::ops(),

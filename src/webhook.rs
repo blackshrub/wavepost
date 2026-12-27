@@ -251,7 +251,7 @@ impl Webhooks {
         })
     }
 
-    fn http(&self, any_certificate: bool) -> &reqwest::Client {
+    pub(crate) fn http(&self, any_certificate: bool) -> &reqwest::Client {
         self.clients[usize::from(any_certificate)].get_or_init(|| client(any_certificate))
     }
 
@@ -471,7 +471,7 @@ struct Parcel {
     attempts: i64,
 }
 
-fn sign(secret: &str, parts: &[&[u8]]) -> String {
+pub(crate) fn sign(secret: &str, parts: &[&[u8]]) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("HMAC takes a key of any length");
     parts.iter().for_each(|p| mac.update(p));
     format!("sha256={}", hex::encode(mac.finalize().into_bytes()))

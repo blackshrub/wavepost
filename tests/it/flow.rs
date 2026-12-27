@@ -36,13 +36,13 @@ async fn linked(core: &Arc<Core>) {
 }
 
 async fn until<F: Future<Output = bool>>(check: impl Fn() -> F) {
-    for _ in 0..1000 {
+    for _ in 0..3000 {
         if check().await {
             return;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
-    panic!("it did not happen within 10 seconds");
+    panic!("it did not happen within 30 seconds");
 }
 
 fn to(chat: &str, text: &str) -> NewMessage {

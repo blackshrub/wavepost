@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::content::{Content, Extras, KINDS};
-use crate::core::{ApiError, Core, NewMessage, now};
+use crate::core::{ApiError, Core, NewMessage, Settings, now};
 use crate::engine::Inbound;
 use crate::ops::types::{Address, Key};
 use crate::ops::whatsapp::{LabelAdd, MarkRead, React};
@@ -170,6 +170,23 @@ pub fn daily_limit(chosen: Option<i64>, linked_at: Option<i64>, at: i64) -> Opti
         14..30 => Some(400),
         _ => None,
     }
+}
+
+/// How many new chats a device may start in a minute and in a day, as it was chosen. On the official API Meta counts them,
+/// and only templates it approved reach people first, so there only a limit of the device itself holds.
+pub(crate) fn chosen_limits(
+    c: &Connection,
+    device: &str,
+    own: &DeviceSettings,
+    all: &Settings,
+) -> rusqlite::Result<(Option<i64>, Option<i64>)> {
+    let (minute, day) = if crate::cloud::is_official(c, device)? {
+        (own.new_chats_per_minute.unwrap_or(0), Some(own.new_chats_per_day.unwrap_or(0)))
+    } else {
+        let day = own.new_chats_per_day.or(all.new_chats_per_day);
+        (own.new_chats_per_minute.unwrap_or(all.new_chats_per_minute), day)
+    };
+    Ok((Some(minute).filter(|n| *n > 0), day))
 }
 
 pub(crate) fn settings(c: &Connection, device: &str) -> rusqlite::Result<DeviceSettings> {

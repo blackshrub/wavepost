@@ -220,7 +220,7 @@ impl Chatwoot {
     }
 
     /// What people wrote or read there, in order, without the changes of a status.
-    fn said(&self) -> Vec<Value> {
+    pub fn said(&self) -> Vec<Value> {
         self.has.lock().messages.iter().filter(|m| m["patched"] != true).cloned().collect()
     }
 
@@ -229,7 +229,7 @@ impl Chatwoot {
         has.messages.iter().filter(|m| m["patched"] == true && m["id"] == message).cloned().collect()
     }
 
-    async fn wait(&self, what: &str, fits: impl Fn(&Self) -> bool) {
+    pub async fn wait(&self, what: &str, fits: impl Fn(&Self) -> bool) {
         for _ in 0..1000 {
             if fits(self) {
                 return;

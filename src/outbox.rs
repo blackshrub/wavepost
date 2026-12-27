@@ -365,6 +365,7 @@ impl Core {
         let named = self.person_behind(&new.device, &asked_for).await?;
         let chat = self.true_number(&new.device, named.clone()).await;
         new.content.check()?;
+        self.fits_way(&new.device, &chat, &new.content)?;
         let group = chat.ends_with("@g.us");
         if new.extras.mention_all && !group {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "mention_all: only a group has everyone to mention."));
@@ -906,16 +907,27 @@ impl Core {
     }
 
     pub(crate) async fn fail(&self, device: &str, id: &str, code: &str, reason: &str) -> Result<()> {
+        self.fail_from(device, id, code, reason, false).await
+    }
+
+    /// The official API takes a message first and says later that it did not go out. That is the only way back from
+    /// "accepted".
+    pub(crate) async fn fail_late(&self, device: &str, id: &str, code: &str, reason: &str) -> Result<()> {
+        self.fail_from(device, id, code, reason, true).await
+    }
+
+    async fn fail_from(&self, device: &str, id: &str, code: &str, reason: &str, late: bool) -> Result<()> {
+        let from = if late { "state IN (0, 1, 2)" } else { "state IN (0, 1)" };
         let (row, wanted, hooks) = (device.to_owned(), id.to_owned(), self.webhooks.clone());
         let (code_, reason_) = (code.to_owned(), reason.to_owned());
         let changed = self
             .store
             .write(move |c| {
-                let changed = c.execute(
+                let sql = format!(
                     "UPDATE messages SET state = -1, error_code = ?3, error = ?4, updated_at = ?5
-                     WHERE device_id = ?1 AND id = ?2 AND from_me = 1 AND state IN (0, 1)",
-                    params![row, wanted, code_, reason_, now()],
-                )?;
+                     WHERE device_id = ?1 AND id = ?2 AND from_me = 1 AND {from}"
+                );
+                let changed = c.prepare_cached(&sql)?.execute(params![row, wanted, code_, reason_, now()])?;
                 if changed > 0 {
                     let payload = json!({ "id": wanted, "error_code": code_, "error": reason_ });
                     webhook::enqueue(c, &hooks, &row, "message.failed", &payload)?;
@@ -949,9 +961,9 @@ impl Core {
     /// Whom a number wrote to first, day by day.
     pub(crate) async fn new_chats(&self, device: &str, days: u32) -> Result<NewChats, ApiError> {
         let own = self.device_settings(device)?;
-        let minute = Some(own.new_chats_per_minute.unwrap_or(self.settings.new_chats_per_minute)).filter(|n| *n > 0);
-        let (row, per_day) = (device.to_owned(), own.new_chats_per_day.or(self.settings.new_chats_per_day));
+        let (row, settings) = (device.to_owned(), self.settings.clone());
         let read = move |c: &Connection| {
+            let (minute, per_day) = rules::chosen_limits(c, &row, &own, &settings)?;
             let at = now();
             let linked: Option<i64> =
                 c.query_row("SELECT linked_at FROM devices WHERE id = ?1", [&row], |r| r.get(0))?;
@@ -1031,8 +1043,8 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str) -> rusql
         .query_row(params![device, at], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let own = rules::settings(c, device)?;
     let opens = own.opens(at);
-    let per_minute = Some(own.new_chats_per_minute.unwrap_or(settings.new_chats_per_minute)).filter(|n| *n > 0);
-    let per_day = rules::daily_limit(own.new_chats_per_day.or(settings.new_chats_per_day), linked_at, at);
+    let (per_minute, per_day) = rules::chosen_limits(c, device, &own, settings)?;
+    let per_day = rules::daily_limit(per_day, linked_at, at);
     let (mut new_chats, mut today): (i64, i64) = c
         .prepare_cached(
             "SELECT count(*) FILTER (WHERE first_out_at > ?2), count(*) FROM chats

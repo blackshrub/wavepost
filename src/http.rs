@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use axum::body::Bytes;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{Message, WebSocketUpgrade};
-use axum::extract::{Extension, MatchedPath, Path, Query, Request, State};
+use axum::extract::{DefaultBodyLimit, Extension, MatchedPath, Path, Query, Request, State};
 use axum::http::{Extensions, HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::middleware::{self, Next};
 use axum::response::sse::{Event, KeepAlive, Sse};
@@ -159,6 +159,12 @@ fn routes(core: Arc<Core>) -> Router {
         .route("/v1/guests", post(welcome))
         .route("/chatwoot/webhook", post(crate::chatwoot::knock))
         .route("/chatwoot/webhook/{device}", post(crate::chatwoot::knock))
+        .route(
+            "/cloud/webhook",
+            // Meta sends up to 3 MB at once.
+            get(crate::cloud::knock::greet).post(crate::cloud::knock::knock).layer(DefaultBodyLimit::max(8 << 20)),
+        )
+        .route("/cloud/flow/{device}", post(crate::cloud::flow::ask))
         .route("/v1/session", post(crate::session::enter))
         .route("/link/now", post(crate::link_page::look))
         .route("/link/begin", post(crate::link_page::begin))

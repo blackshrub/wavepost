@@ -327,6 +327,9 @@ pub const STATUS: &str = "status@broadcast";
 pub fn address(phone: &str) -> Result<String, ApiError> {
     let phone = phone.trim();
     let bad = || ApiError::new(400, "INVALID_JID", format!("\"{phone}\" is not a phone number or a WhatsApp address."));
+    if let Some(id) = business_scoped(phone) {
+        return Ok(format!("{id}@lid"));
+    }
     if let Some((user, server)) = phone.split_once('@') {
         // Other gateways write `c.us` for a person, and an id can name one device of theirs, as in `62812:7@…`.
         let server = if server == "c.us" { "s.whatsapp.net" } else { server };
@@ -354,6 +357,19 @@ pub fn address(phone: &str) -> Result<String, ApiError> {
         ));
     }
     Ok(format!("{digits}@{}", if digits.len() <= 15 { "s.whatsapp.net" } else { "g.us" }))
+}
+
+/// The id under which Meta shows somebody to one business who keeps the number to themselves, such as `US.13491208655302741918`
+/// or `ID.ENT.11815799212886844830`.
+fn business_scoped(text: &str) -> Option<&str> {
+    let id = text.strip_suffix("@lid").unwrap_or(text);
+    let (country, rest) = id.split_once('.')?;
+    let rest = rest.strip_prefix("ENT.").unwrap_or(rest);
+    let fits = country.len() == 2
+        && country.bytes().all(|b| b.is_ascii_uppercase())
+        && (1..=128).contains(&rest.len())
+        && rest.bytes().all(|b| b.is_ascii_alphanumeric());
+    fits.then_some(id)
 }
 
 /// The same for a message, which can also go to a username. WhatsApp says later who that is.
@@ -725,6 +741,10 @@ impl Core {
             let turn = line.turn.fetch_add(1, Ordering::Relaxed) + 1;
             let ear = Ear { core: self.arc(), line: Arc::downgrade(line), turn };
             let proxy = self.proxy(id)?;
+            if let Some(account) = self.cloud_account(id)? {
+                *link = Some(crate::cloud::open(self.store.clone(), &account, proxy.as_ref(), Arc::new(ear))?);
+                return Ok(());
+            }
             let settings = self.device_settings(id)?;
             let name = settings.name_on_phone.unwrap_or_else(|| self.name_on_phone.clone());
             let shown = Shown { name, icon: settings.icon_on_phone, history_days: settings.history_days };
@@ -1072,6 +1092,7 @@ impl Core {
     pub async fn logout(&self, id: &str) -> Result<bool, ApiError> {
         let line = self.line(id)?;
         let (linked, listed) = self.unlink(id, &line).await?;
+        self.forget_cloud(id).await?;
         self.allow(id, &line).await?;
         if linked {
             self.new_keys(id, &line).await?;
@@ -1090,7 +1111,9 @@ impl Core {
             self.close(id, &line, "removed", false).await?;
             self.is_linked(id)?
         } else {
-            self.unlink(id, &line).await?.1
+            let listed = self.unlink(id, &line).await?.1;
+            self.forget_cloud(id).await?;
+            listed
         };
         self.lines.write().remove(id);
         let row = id.to_owned();
@@ -1564,5 +1587,12 @@ mod tests {
         }
         assert!(read("081234567890").unwrap_err().contains("country code"));
         assert_eq!(recipient(" @Demo.Shop ").unwrap(), "@demo.shop");
+        for scoped in ["US.13491208655302741918", "ID.ENT.11815799212886844830", "BR.1349abC"] {
+            assert_eq!(read(scoped).unwrap(), format!("{scoped}@lid"));
+            assert_eq!(read(&format!("{scoped}@lid")).unwrap(), format!("{scoped}@lid"));
+        }
+        for wrong in ["us.1349", "USA.1349", "US.", "US.13 49", "US.1349@s.whatsapp.net"] {
+            assert!(read(wrong).is_err(), "{wrong}");
+        }
     }
 }

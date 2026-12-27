@@ -35,7 +35,7 @@ do `WIGWAG_NEW_CHATS_PER_MINUTE` and `WIGWAG_NEW_CHATS_PER_DAY` for all of them.
 ## When to use the official Cloud API
 
 When you write to people who never wrote to you, when a ban would stop your business, or when you need WhatsApp's own templates and its promise. It costs per
-message and asks for a verified business. Wigwag is for conversations, for groups and channels, and for the number you already have.
+message and asks for a verified business. A linked phone is for conversations, for groups and channels, and for the number you already have. [Wigwag runs both](official-api.md).
 
 **Bots with AI there.** Since January 2026 the [terms for the Cloud API](https://www.whatsapp.com/legal/business-solution-terms) allow AI that serves the
 customers of your business, such as answers about orders and appointments. They forbid an assistant people can ask anything when that assistant is
