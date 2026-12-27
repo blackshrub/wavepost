@@ -104,7 +104,7 @@ docker logs wigwag            # shows a link that opens the dashboard
 <details>
 <summary>Without Docker</summary>
 
-The [release page](https://github.com/blackshrub/wigwag/releases/latest) has the program for Linux on Intel, AMD and ARM, from 1.2.0 on also for 32-bit ARM such as an older Raspberry Pi. Unpack it and
+The [release page](https://github.com/blackshrub/wigwag/releases/latest) has the program for Linux on Intel, AMD and ARM, also for 32-bit ARM such as an older Raspberry Pi. Unpack it and
 start `./wigwag --demo`. Voice notes and video need `ffmpeg`.
 
 </details>

@@ -30,7 +30,7 @@ You hear about a new version by itself: in the log, in the dashboard, from `wigw
 a day and tells nothing about your server or your numbers. `WIGWAG_UPDATE_CHECK=no` turns that off.
 
 Your own programs go on working. Within 1.x no address, field or event goes away, and no request needs a field it did not need
-before. A test compares every version with the release before it. New things come with 1.2, 1.3 and so on, repairs with 1.1.1. A 2.0 may
+before. A test compares every version with the release before it. New things come with 1.3, 1.4 and so on, repairs with 1.2.1. A 2.0 may
 change something, and its notes then say what and how to follow.
 
 ## On a hosting panel
@@ -143,7 +143,7 @@ ssh-keygen -Y verify -f release-signers -I wigwag -n file -s SHA256SUMS.sig < SH
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
-`wigwag-1.1.0-parts.json` lists every part of others inside, with its version, in the CycloneDX format that scanners read. No release goes out
+`wigwag-1.2.0-parts.json` lists every part of others inside, with its version, in the CycloneDX format that scanners read. No release goes out
 while one of them has a known hole with a repair.
 
 ## When it does not start

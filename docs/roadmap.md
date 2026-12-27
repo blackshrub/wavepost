@@ -70,7 +70,7 @@ how Wigwag stands beside the other gateways is in [comparison.md](comparison.md)
 - [x] Dashboard: link, inbox, send, blast, schedules, webhooks, keys, calls, settings
 - [ ] `setup`
 - [x] `wigwag doctor` looks at an installation and says what to repair
-- [x] Docker image and program files for Linux on Intel, AMD and ARM
+- [x] Docker image and program files for Linux on Intel, AMD and ARM, also 32-bit
 - [ ] Program files for Windows and macOS
 
 ## Speed
