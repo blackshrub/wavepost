@@ -1,0 +1,24 @@
+---
+import { pages } from '../scripts/links.mjs';
+interface Props { from: string }
+const html = pages(await Astro.slots.render('default'), Astro.props.from);
+---
+<div class="words" set:html={html} />
+<style is:global>
+  .words { min-width: 0; overflow-wrap: anywhere; }
+  .words h1 { font-size: clamp(2.125rem, 1.6rem + 1.8vw, 3rem); }
+  .words h2 { margin-top: 2.4em; padding-top: 0.2em; font-size: 1.75rem; }
+  .words h3 { margin-top: 2em; font-size: 1.25rem; }
+  .words :is(p, ul, ol, pre, .table, blockquote) { margin-top: 1em; }
+  .words :is(p, li, blockquote) { max-width: 72ch; text-wrap: pretty; }
+  .words ul { list-style: disc; } .words ol { list-style: decimal; } .words :is(ul, ol) { padding-left: 1.4em; } .words li { margin-top: 0.4em; } .words li > :is(ul, p) { margin-top: 0.4em; }
+  .words :not(pre) > code { padding: 0.12em 0.36em; border-radius: 6px; background: var(--wp-code); }
+  .words a:has(> code) { text-decoration-color: currentColor; }
+  .words pre { padding: 16px 20px; border: 1px solid var(--wp-line); border-radius: var(--wp-radius); background: var(--wp-code) !important; overflow-wrap: normal; }
+  @media (prefers-color-scheme: dark) { .words .astro-code, .words .astro-code span { color: var(--shiki-dark) !important; } }
+  .words .table { overflow-x: auto; }
+  .words table { min-width: 100%; border-collapse: collapse; font-size: 0.9375rem; line-height: 1.45; overflow-wrap: normal; }
+  .words :is(th, td) { padding: 9px 16px 9px 0; border-bottom: 1px solid var(--wp-line); text-align: left; vertical-align: top; } .words th { font-weight: 600; }
+  .words img { max-width: 100%; height: auto; }
+  .words blockquote { margin-inline: 0; padding-left: 18px; border-left: 4px solid var(--wp-field); color: var(--wp-text-2); }
+</style>

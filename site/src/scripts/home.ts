@@ -1,10 +1,11 @@
 import { copy, curl, openDashboard, paint, reason, visitor, type Told } from './sandbox';
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const form = get<HTMLFormElement>('send');
+const form = get<HTMLFormElement>('send-form');
 const button = form.querySelector('button')!;
 const [text, said, phone, talk, events] = [get<HTMLInputElement>('text'), get('said'), get('phone'), get('talk'), get('events')];
 const stations = [...document.querySelectorAll<HTMLElement>('.stations li')];
+const way = document.querySelector<HTMLElement>('.way')!;
 const ORDER = ['queued', 'sending', 'accepted', 'delivered', 'read'];
 const path = '/v1/devices/{device}/messages/text';
 
@@ -17,7 +18,7 @@ function bubble(words: string, mine: boolean) {
   const item = document.createElement('li');
   item.textContent = words;
   item.style.cssText = `max-width:84%;padding:8px 12px;border-radius:14px;font-size:.9375rem;line-height:1.35;overflow-wrap:anywhere;animation:pop .3s cubic-bezier(.2,.9,.3,1.2);${
-    mine ? 'align-self:flex-end;background:#cfe9d6' : 'align-self:flex-start;background:#fff'
+    mine ? 'align-self:flex-end;background:#ffd3b8' : 'align-self:flex-start;background:#fff'
   }`;
   talk.append(item);
 }
@@ -38,6 +39,8 @@ function raise(state: string, at: number) {
   if (!mark || mark.classList.contains('up')) return;
   mark.classList.add('up');
   mark.querySelector('time')!.textContent = span(at);
+  way.dataset.at = '';
+  way.style.setProperty('--at', String(ORDER.indexOf(state) + 1));
 }
 
 function say(words: string, bad = false, again?: ReturnType<typeof visitor>) {
@@ -62,6 +65,7 @@ function clear() {
     s.querySelector('time')!.textContent = '';
     if (s.dataset.state === 'accepted') s.querySelector('b')!.textContent = 'Accepted';
   }
+  delete way.dataset.at;
   phone.dataset.face = 'idle';
   talk.replaceChildren();
   events.replaceChildren();
@@ -153,8 +157,7 @@ async function send() {
   const wire = body();
   get('note').textContent = words;
   button.disabled = true;
-  const hills = document.querySelector('.stations')!;
-  if (hills.getBoundingClientRect().bottom > innerHeight + 40) hills.scrollIntoView({ block: 'end', behavior: 'smooth' });
+  if (way.getBoundingClientRect().bottom > innerHeight + 40) way.scrollIntoView({ block: 'end', behavior: 'smooth' });
   say('Asking the gateway…');
   let mine: Last | undefined;
   const early: Told[] = [];

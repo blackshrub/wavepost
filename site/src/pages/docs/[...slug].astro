@@ -1,0 +1,61 @@
+---
+import { getCollection, render } from 'astro:content';
+import Page from '../../layouts/Page.astro';
+import Words from '../../parts/Words.astro';
+import { shelf, slug, title } from '../../scripts/shelf';
+
+export async function getStaticPaths() {
+  const docs = await getCollection('docs');
+  const rows = shelf(docs);
+  const pages = docs.filter((doc) => doc.id !== 'comparison').map((doc) => ({ params: { slug: slug(doc.id) as string | undefined }, props: { doc, rows } }));
+  return [...pages, { params: { slug: undefined }, props: { doc: undefined, rows } }];
+}
+const { doc, rows } = Astro.props;
+const { Content, headings } = doc ? await render(doc) : { Content: undefined, headings: [] };
+const at = doc ? `/docs/${slug(doc.id)}` : '/docs';
+const parts = headings.filter((one) => one.depth === 2);
+const name = doc ? title(doc) : 'Documentation';
+---
+<Page title={`${name} · WavePost`} about={doc ? `${name}. From the documentation of WavePost, the WhatsApp gateway you run yourself.` : 'How to install WavePost, link a number, send, receive events and run it for years.'} at={at}>
+  <div class:list={['wrap', 'docs', { list: !doc }]}>
+    <nav class="shelf" aria-label="Documentation">
+      <details open={!doc}><summary>All pages</summary>
+        {rows.map((row) => <section><h2>{row.name}</h2><ul>{row.list.map((one) => <li><a href={one.to} aria-current={one.to === at ? 'page' : undefined}>{one.name}</a></li>)}</ul></section>)}
+      </details>
+    </nav>
+    {Content ? <Words from={`docs/${doc!.id}.md`}><Content /></Words> : (
+      <div class="door">
+        <h1>Documentation</h1>
+        <p class="lead">Begin with <a href="/docs/install">installing it</a> or <a href="/docs/first-steps">the first steps</a>. Every request, with its fields, is in <a href="/console">the console</a>, where you can run it.</p>
+      </div>
+    )}
+    {parts.length > 2 && <nav class="parts" aria-label="On this page"><h2>On this page</h2><ul>{parts.map((one) => <li><a href={`#${one.slug}`}>{one.text}</a></li>)}</ul></nav>}
+  </div>
+</Page>
+<script>
+  // On a wide screen the list stands beside the page and is always open.
+  const box = document.querySelector<HTMLDetailsElement>('.shelf details')!;
+  const wide = matchMedia('(min-width: 961px)');
+  const set = () => wide.matches && (box.open = true);
+  wide.addEventListener('change', set);
+  set();
+</script>
+<style>
+  .docs { display: grid; grid-template-columns: 220px minmax(0, 1fr) 190px; gap: 56px; align-items: start; padding-top: 44px; }
+  .shelf, .parts { position: sticky; top: 24px; max-height: calc(100vh - 48px); overflow-y: auto; font-size: 0.9375rem; }
+  summary { display: none; }
+  h2 { font-size: 0.9375rem; font-weight: 600; letter-spacing: 0; }
+  .shelf section + section { margin-top: 20px; }
+  .shelf ul, .parts ul { margin-top: 4px; }
+  li a { display: block; padding: 5px 10px; margin-left: -10px; border-radius: 8px; color: var(--wp-text-2); line-height: 1.35; text-decoration: none; }
+  li a:hover { background: var(--wp-hover); color: var(--wp-text); }
+  li a[aria-current] { background: var(--wp-chosen); color: var(--wp-text); font-weight: 600; }
+  .door h1 { font-size: clamp(2.125rem, 1.6rem + 1.8vw, 3rem); }
+  @media (min-width: 961px) { .shelf details::details-content { content-visibility: visible; } }
+  @media (max-width: 1180px) { .docs { grid-template-columns: 220px minmax(0, 1fr); } .parts { display: none; } }
+  @media (max-width: 960px) {
+    .docs { grid-template-columns: minmax(0, 1fr); gap: 24px; padding-top: 20px; } .shelf { position: static; max-height: none; }
+    summary { display: list-item; padding: 11px 14px; border: 1.5px solid var(--wp-edge); border-radius: var(--wp-radius); font-weight: 600; cursor: pointer; }
+    details[open] > summary { margin-bottom: 16px; } li a { padding-block: 8px; } .list .door { order: -1; }
+  }
+</style>

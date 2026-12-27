@@ -1,207 +1,41 @@
 ---
 import Page from '../layouts/Page.astro';
-import pigeon from '../art/pigeon.svg?raw';
+import Trip from '../parts/Trip.astro';
+import Send from '../parts/Send.astro';
 import Cases from '../parts/Cases.astro';
+import Capable from '../parts/Capable.astro';
 import Broken from '../parts/Broken.astro';
-import Only from '../parts/Only.astro';
-import Compare from '../parts/Compare.astro';
 import Start from '../parts/Start.astro';
-import field from '../parts/field.json';
-import shot from '../../../docs/images/dashboard.webp';
+import { total } from '../scripts/facts';
 
-const people = [
-  ['6281200000001', 'Ana', 'writes back'],
-  ['6281200000002', 'Ben', 'reads, stays silent'],
-  ['6281200000100', 'Citra', 'leaves it unread'],
-  ['6281200000200', 'Dimas', 'phone is off'],
-  ['6281200000463', 'Eka', 'refused by WhatsApp'],
-  ['6281200000404', 'Dewi', 'has no WhatsApp'],
-];
-const stations = [
-  ['queued', 'Queued', 'on disk', 62],
-  ['sending', 'Sending', 'handed over', 108],
-  ['accepted', 'Accepted', 'WhatsApp answered', 74],
-  ['delivered', 'Delivered', 'on their phone', 116],
-  ['read', 'Read', 'they opened it', 58],
-] as const;
-const about = '10,000 messages, 100 crashes, 0 lost. The only one of nine self-hosted WhatsApp gateways that finishes a send after a crash. The lightest, the first to answer after a start, and it follows every message until it is read. Try it on this page.';
+const about = `Unofficial, free and on your own server. ${total} operations, and every message is followed from the queue to read, also when the server dies on the way. Try it on this page.`;
 ---
-<Page title="WavePost: the most reliable WhatsApp gateway you can run yourself" about={about} at="/">
-  <section class="scene" id="scene">
-    <div class="wrap stage">
-      <div class="say">
-        <h1>10,000 messages.<br />100 crashes. 0&nbsp;lost.</h1>
-        <p class="lead">
-          WavePost is the most reliable WhatsApp gateway you can run yourself. Of nine, it is the only one that finishes a send after a crash, the
-          lightest, and the first to answer after a start. Numbers from GOWA, WuzAPI and Evolution Go move in without a new QR code.
-        </p>
-        <form id="send" autocomplete="off">
-          <fieldset>
-            <legend>Write to <small>practice phones only, not WhatsApp</small></legend>
-            {people.map(([phone, name, habit], i) => (
-              <label><input type="radio" name="to" value={phone} data-name={name} checked={i === 0} /><span><b>{name}</b><small>{habit}</small></span></label>
-            ))}
-          </fieldset>
-          <div class="line">
-            <label class="hidden" for="text">Message</label>
-            <input id="text" name="text" value="Your order is ready." maxlength="200" required />
-            <button class="go" disabled data-loading>Send</button>
-          </div>
-          <p class="said" id="said" role="status">Press Send and watch the flags.</p>
-        </form>
-      </div>
-      <div class="phone" id="phone" data-face="idle" aria-hidden="true">
-        <div class="screen">
-          <div class="lock"><b id="clock">09:41</b><div class="note"><i></i><span><b>Your shop</b><small id="note"></small></span></div></div>
-          <div class="chat"><div class="who"><i></i><b>Your shop</b></div><ol id="talk"></ol></div>
-          <div class="none"><p id="none"></p></div>
-        </div>
-        <p id="owner">Ana's phone</p>
-      </div>
+<Page title="WavePost: the most capable WhatsApp gateway" about={about} at="/" field>
+  <section class="first">
+    <div class="wrap say">
+      <h1>The most capable WhatsApp gateway</h1>
+      <p>
+        Unofficial, free and on your own server. Your app sends one request, and you see every message go from the queue to read. If the
+        server dies on the way, the rest goes out when it is back.
+      </p>
+      <p class="acts"><a class="go" href="#send">Send a message here</a> <a href="#run">or run your own</a></p>
     </div>
-    <div class="hills">
-      <svg class="far" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 60Q120 10 260 58T520 40T760 70T1000 24V200H0z" /></svg>
-      <svg class="near" viewBox="0 0 1000 240" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M0 84Q50 62 100 62C170 62 220 108 300 108C380 108 430 74 500 74C580 74 620 116 700 116C790 116 830 58 900 58Q950 58 1000 76V240H0z" />
-      </svg>
-      <ol class="stations">
-        {stations.map(([id, name, what, y], i) => (
-          <li data-state={id} style={`--y:${y}`} class:list={{ first: i === 0 }}>
-            {i === 0 ? <div class="bird" set:html={pigeon} /> : (
-              <svg class="mast" viewBox="-20 -150 150 160" aria-hidden="true"><g class="arm"><rect x="-3" y="-140" width="6" height="150" rx="3" fill="#C98B4B" /><circle cy="-143" r="6" fill="#F7C65B" /><use href="#flag" transform="translate(3 -136) scale(.8)" /></g></svg>
-            )}
-            <div class="tag"><b>{name}</b><small>{what}</small><time></time></div>
-          </li>
-        ))}
-      </ol>
-    </div>
+    <Trip />
   </section>
-
-  <section class="wire" aria-label="What went over the wire">
-    <div class="wrap sheets">
-      <figure><figcaption>Your request <button type="button" id="copy">Copy</button></figcaption><pre id="asked"></pre></figure>
-      <figure><figcaption>The answer <span id="took"></span></figcaption><pre id="answered"><span class="quiet">Press Send to see it.</span></pre></figure>
-      <figure><figcaption>What happened next</figcaption><ol id="events"><li class="quiet">Live events appear here, the same ones your server gets as webhooks.</li></ol></figure>
-    </div>
-    <div class="wrap desk">
-      <div>
-        <h2>The same message, in the dashboard</h2>
-        <p id="dashboard-said" role="status">Chats, broadcasts, webhooks and keys, on a computer or a phone. It comes with the program. Here you are signed in for an hour.</p>
-        <button type="button" class="go" id="dashboard">Open the dashboard</button>
-      </div>
-      <img src={shot.src} width="1440" height="900" loading="lazy" alt="The dashboard: a list of chats, and one chat with a flag at every message that shows how far it came" />
-    </div>
-  </section>
-
-  <Broken />
-  <Only />
+  <Send />
   <Cases />
-  {/* Only the middle of several starts is a result. */}
-  {field.rounds > 1 && <Compare />}
+  <Capable />
+  <Broken />
   <Start />
 </Page>
-
-<script src="../scripts/home.ts"></script>
 <style>
-  .desk { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr); align-items: center; gap: 28px clamp(28px, 5vw, 72px); padding-top: 88px; }
-  .desk p { margin: 16px 0 24px; max-width: 44ch; }
-  .desk img { width: 100%; height: auto; border: 1px solid var(--line); border-radius: 14px; }
-  .scene { position: relative; overflow: hidden; background:
-      radial-gradient(60% 46% at 62% 78%, #ffb98066, transparent 70%),
-      linear-gradient(#0e1a30, #1c2f5c 48%, #6f466c 74%, #e98a62 92%); }
-  .scene::before { content: ''; position: absolute; inset: 0 0 45%; opacity: 0.75; background-image:
-      radial-gradient(1.3px 1.3px at 40px 60px, #fff, transparent), radial-gradient(1px 1px at 180px 130px, #ffffffb0, transparent),
-      radial-gradient(1.6px 1.6px at 290px 40px, #fff, transparent), radial-gradient(1px 1px at 350px 210px, #ffffff90, transparent),
-      radial-gradient(1.2px 1.2px at 110px 260px, #ffffffc0, transparent); background-size: 410px 300px; }
-  .stage { position: relative; z-index: 1; display: grid; grid-template-columns: minmax(0, 1fr) 270px; gap: 40px clamp(32px, 6vw, 96px); padding-top: clamp(14px, 2.4vh, 44px); }
-  h1 { font-size: clamp(2.5rem, 1.5rem + 3.6vw, 4.2rem); font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
-  .lead { max-width: 56ch; margin: 16px 0 22px; font-size: 1.125rem; color: #dfe7f8; }
-  form { max-width: 620px; padding: 18px; border-radius: 18px; background: var(--cream); color: var(--ink); box-shadow: 0 24px 60px -24px #050b18; }
-  fieldset { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 0; border: 0; }
-  legend { padding: 0 0 8px; font-weight: 650; }
-  fieldset legend small { display: inline; margin-left: 6px; opacity: 1; font-weight: 400; color: #4a5571; }
-  form :focus-visible { outline-color: var(--red-deep); }
-  fieldset label { position: relative; cursor: pointer; }
-  fieldset input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
-  fieldset span { display: block; padding: 8px 12px; border-radius: 10px; background: #f3e4c6; transition: background 0.15s, color 0.15s; }
-  fieldset label:hover span { background: #ecd9b4; }
-  fieldset input:checked + span { background: var(--ink); color: var(--cream); }
-  fieldset input:focus-visible + span { outline: 3px solid var(--red); outline-offset: 2px; }
-  fieldset b { display: block; font-weight: 700; line-height: 1.25; }
-  small { font-size: 0.8125rem; line-height: 1.3; }
-  fieldset small { display: block; opacity: 0.82; }
-  .line { display: flex; gap: 8px; margin-top: 12px; }
-  #text { flex: 1; min-width: 0; min-height: 48px; padding: 0 14px; border: 1.5px solid #d8c39a; border-radius: 12px; background: #fffaf0; }
-  .go[data-loading] { opacity: 1; cursor: pointer; }
-  .said { margin-top: 12px; min-height: calc(3.1em + 12px); font-size: 0.9375rem; color: #4a5571; }
-  .said :global(button) { padding: 6px 0; border: 0; background: none; color: var(--red-deep); font-weight: 700; text-decoration: underline; }
-  .said:global(.no) { color: #a32413; }
-
-  .phone { align-self: end; margin-bottom: 22px; text-align: center; }
-  .phone > p { display: none; }
-  .screen { position: relative; height: 440px; border: 9px solid #0a1222; border-radius: 38px; background: #0a1222; overflow: hidden; color: #1b2436; text-align: left; box-shadow: 0 30px 70px -20px #050b18; }
-  .screen > div { position: absolute; inset: 0; opacity: 0; transition: opacity 0.28s, transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .lock { padding: 60px 12px 0; text-align: center; color: #fff; background: linear-gradient(#31518c, #7c5277 70%, #d98564); }
-  .lock > b { font-size: 3.2rem; font-weight: 600; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
-  .note { display: flex; gap: 10px; align-items: center; margin-top: 26px; padding: 12px; border-radius: 16px; background: #ffffffe8; color: #1b2436; text-align: left; opacity: 0; transform: translateY(-14px) scale(0.96); transition: 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
-  .note span { min-width: 0; } .note b { display: block; line-height: 1.2; } .note small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .phone i { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--red) url(/icon.svg) center / 34px; }
-  .chat { display: flex; flex-direction: column; transform: translateY(16px); background: #eee6d8; }
-  .who { display: flex; align-items: center; gap: 10px; padding: 30px 14px 10px; background: #fff; }
-  #talk { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 14px 12px 22px; overflow: hidden; }
-  .none { display: grid; place-content: center; padding: 28px; text-align: center; background: #0a1222; color: #8fa0c4; }
-  .phone[data-face='idle'] .lock, .phone[data-face='note'] .lock, .phone[data-face='chat'] .chat, .phone[data-face='none'] .none { opacity: 1; transform: none; }
-  .phone[data-face='note'] .note { opacity: 1; transform: none; }
-
-  .hills { position: relative; height: 330px; margin-top: -20px; pointer-events: none; }
-  .hills > svg { position: absolute; inset: auto 0 0; width: 100%; }
-  .far { height: 250px; fill: #4a3d6b; } .near { height: 240px; fill: var(--ink); }
-  .stations { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: repeat(5, 1fr); height: 240px; }
-  .stations li { position: relative; }
-  .mast { position: absolute; left: calc(50% - 14px); bottom: calc(240px - var(--y) * 1px - 6px); width: 105px; height: 112px; overflow: visible; }
-  .bird { position: absolute; left: calc(50% - 42px); bottom: calc(240px - var(--y) * 1px - 5px); width: 142px; }
-  .stations :global(.arm) { transform: rotate(58deg); opacity: 0.55; transition: transform 0.55s cubic-bezier(0.3, 1.5, 0.5, 1), opacity 0.3s; }
-  .bird :global(svg) { display: block; overflow: visible; }
-  .bird :global(.arm) { transform: rotate(24deg); opacity: 1; }
-  .stations li:global(.up) :global(.arm) { transform: none; opacity: 1; }
-  .stations li:global(.no) :global(.arm) { transform: rotate(66deg); opacity: 0.9; }
-  .tag { position: absolute; inset: calc(var(--y) * 1px + 18px) 0 auto; text-align: center; }
-  .tag b { display: block; font-size: 1.125rem; }
-  .tag small { display: block; color: var(--mist); }
-  .tag time { display: block; min-height: 1.5em; margin-top: 2px; font: 500 0.875rem/1.5 var(--mono); color: var(--yellow); }
-  li:global(.no) .tag time { color: #ff9c8a; }
-
-  .wire { background: var(--ink); padding: 6px 0 0; }
-  .wire .sheets { display: grid; grid-template-columns: 1.15fr 1fr 1fr; gap: 1px; border: 1px solid var(--line); border-radius: 16px; background: var(--line); overflow: hidden; }
-  figure { min-width: 0; padding: 14px 18px 18px; background: #111f3a; }
-  figcaption { display: flex; justify-content: space-between; align-items: center; min-height: 30px; margin-bottom: 8px; font-weight: 650; }
-  figcaption span { font: 500 0.875rem var(--mono); color: var(--yellow); }
-  figcaption button { min-height: 30px; padding: 0 10px; border: 1px solid var(--line); border-radius: 8px; background: none; font-size: 0.875rem; }
-  figcaption button:hover { background: var(--night); }
-  figure pre, #events { height: 210px; overflow: auto; font: 500 0.8125rem/1.6 var(--mono); }
-  #events :global(li) { display: grid; grid-template-columns: 62px 1fr; gap: 10px; }
-  #events :global(li.quiet) { display: block; font-family: var(--sans); font-size: 1rem; }
-  #events :global(time) { color: var(--yellow); text-align: right; }
-
-  @media (max-width: 860px) {
-    .stage { grid-template-columns: minmax(0, 1fr); gap: 0; }
-    .phone { position: absolute; right: 0; bottom: -196px; z-index: 0; display: none; }
-    fieldset { grid-template-columns: 1fr 1fr; }
-    .said { min-height: calc(4.65em + 12px); }
-    .hills { height: 250px; margin-top: 4px; }
-    .near, .stations { height: 200px; } .far { height: 215px; }
-    .mast { left: calc(50% - 9px); width: 62px; height: 66px; bottom: calc(200px - var(--y) * 0.833px - 4px); }
-    .bird { left: calc(50% - 26px); width: 92px; bottom: calc(200px - var(--y) * 0.833px - 4px); }
-    .tag { inset: calc(var(--y) * 0.833px + 10px) 0 auto; }
-    .tag b { font-size: 0.875rem; } .tag small { display: none; } .tag time { font-size: 0.75rem; }
-    .wire .sheets, .desk { grid-template-columns: minmax(0, 1fr); }
-    figure pre, #events { height: auto; min-height: 96px; max-height: 260px; }
-  }
-  /* Text made twice as large on a phone: the stations become a list. */
-  @media (max-width: 18em) {
-    fieldset { grid-template-columns: minmax(0, 1fr); } .line { flex-wrap: wrap; } #text { flex-basis: 100%; }
-    .hills { height: auto; margin: 0; padding: 20px; background: var(--ink); } .hills > svg, .mast, .bird { display: none; }
-    .stations { position: static; display: block; height: auto; } .tag { position: static; display: flex; gap: 12px; justify-content: space-between; }
-    .tag b, .tag time { font-size: 1rem; }
-  }
+  .first { position: relative; height: clamp(620px, 100svh - 64px, 800px); overflow: hidden; background: var(--wp-field); color: var(--wp-on-field); }
+  .say { position: relative; z-index: 1; padding-top: clamp(20px, 4vh, 48px); pointer-events: none; }
+  .say a { pointer-events: auto; }
+  h1 { max-width: 11.5em; font: var(--wp-display); letter-spacing: var(--wp-tight); }
+  p { max-width: 34em; margin-top: 18px; font-size: 1.1875rem; line-height: 1.5; text-wrap: pretty; }
+  .acts { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; margin-top: 24px; }
+  .acts a:not(.go) { color: inherit; font-weight: 700; }
+  .first :focus-visible, .first :global(:focus-visible) { outline: var(--wp-focus-field); }
+  @media (max-width: 860px) { .first { height: auto; } .say { padding: 16px 0 0; } h1 { font-size: 2.625rem; } p { font-size: 1.0625rem; } }
 </style>

@@ -1,0 +1,14 @@
+---
+import { getEntry, render } from 'astro:content';
+import Page from '../layouts/Page.astro';
+import Words from '../parts/Words.astro';
+import Compare from '../parts/Compare.astro';
+import field from '../parts/field.json';
+const doc = (await getEntry('docs', 'comparison'))!;
+const { Content } = await render(doc);
+---
+<Page title="WavePost against eight other WhatsApp gateways" about="What each gateway does and does not do, with versions, dates and the test behind every line." at="/comparison">
+  <div class="wrap page"><Words from="docs/comparison.md"><Content /></Words></div>
+  {field.rounds > 1 && <Compare />}
+</Page>
+<style>.page { padding-top: 48px; }</style>

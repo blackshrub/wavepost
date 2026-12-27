@@ -143,8 +143,16 @@ const cases: Record<string, (tape: Tape) => Promise<string>> = {
   },
 };
 
-for (const item of document.querySelectorAll<HTMLElement>('[data-case]')) {
-  const button = item.querySelector('button')!;
+const items = [...document.querySelectorAll<HTMLElement>('[data-case]')];
+for (const item of items) {
+  const pick = item.querySelector<HTMLButtonElement>('.pick')!;
+  const button = item.querySelector<HTMLButtonElement>('.run')!;
+  pick.onclick = () => {
+    for (const other of items) {
+      other.classList.toggle('on', other === item);
+      other.querySelector('.pick')!.setAttribute('aria-expanded', String(other === item));
+    }
+  };
   button.onclick = async () => {
     const tape = new Tape(item.querySelector('.tape')!);
     button.disabled = true;

@@ -1,97 +1,115 @@
 ---
+import { getEntry } from 'astro:content';
+const files = 'https://github.com/blackshrub/wavepost/releases/latest';
+const ways = [
+  ['docker', 'Docker', `curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
+docker compose up -d
+docker compose logs wavepost`, 'For Intel, AMD and ARM, also 32-bit.', '/docs/install#with-docker'],
+  ['linux', 'Linux', `tar -xzf wavepost-*-linux-*.tar.gz
+cd wavepost-*/
+./wavepost`, 'One file that needs no library of your system. The guide shows it as a service.', '/docs/install#without-docker'],
+  ['windows', 'Windows', `$env:WAVEPOST_DATA = "C:\\wavepost-data"
+.\\wavepost.exe`, 'For Windows 10, Server 2016 and later. Unpack the zip and run this in PowerShell.', '/docs/install#windows'],
+  ['macos', 'macOS', `mkdir -m 700 ~/wavepost
+mv ~/Downloads/wavepost-*-macos-universal/wavepost ~/wavepost/
+cd ~/wavepost && ./wavepost`, 'One program for Apple silicon and Intel, macOS 13 and later.', '/docs/install#macos'],
+  ['kubernetes', 'Kubernetes', `kubectl apply -f wavepost.yaml
+kubectl exec wavepost-0 "--" cat /data/wavepost/api-key
+kubectl port-forward wavepost-0 3000:3000`, 'The guide has the file: one gateway with its volume, or several that watch over each other.', '/docs/several-machines#kubernetes'],
+] as const;
 const moves = [
-  ['GOWA', 'Today', 'Change the address. All 146 of its paths answer here with the same fields.'],
-  ['WuzAPI', 'Today', 'Numbers, chats, contacts, webhooks and users come along, from SQLite or PostgreSQL.'],
-  ['Evolution Go', 'Today', 'Tokens, webhook addresses and proxies come along. It keeps no messages, so the history starts here.'],
-  ['Evolution API, OpenWA, WAHA', 'After that', 'Depends on the engine you use. A browser profile needs one new QR code per number.'],
+  ['GOWA', 'Change the address. All 146 of its paths answer here with the same fields.'],
+  ['WuzAPI', 'Numbers, chats, contacts, webhooks and users come along, from SQLite or PostgreSQL.'],
+  ['Evolution Go', 'Tokens, webhook addresses and proxies come along. It keeps no messages, so the history starts here.'],
+  ['Evolution API, OpenWA, WAHA', 'Their routes are listed beside ours. The numbers need one new QR code each.'],
 ];
-const repo = 'https://github.com/blackshrub/wavepost';
-const beside = [
-  ['n8n', `${repo}/tree/main/integrations/n8n`, 'Install n8n-nodes-wavepost under Community nodes: one node for all 410 operations, one that starts a workflow when a message comes in, and a step that waits for the answer.'],
-  ['Bots', `${repo}#bots`, 'Typebot, Dify, Flowise, Langflow, OpenAI, Dialogflow, Rasa and six more answer your customers, and stop when a person writes.'],
-  ['Chatwoot', `${repo}#chatwoot`, 'Your team answers there and sees the ticks of WhatsApp, or why an answer was refused.'],
-  ['PostgreSQL', `${repo}#a-copy-in-postgresql`, 'A live copy of messages, chats and contacts for your reports, about a second behind.'],
-  ['S3', `${repo}#files-in-a-bucket`, 'Pictures and files go to your bucket. If it does not answer, messages go on and the files wait.'],
-  ['AI agents', `${repo}#ai-agents`, 'They get the operations as tools over MCP. A person can approve each message before it goes out.'],
-];
-const missing = ['Numbers of Evolution API, OpenWA and WAHA moved in'];
+const news = await getEntry('releases', '1.3.0');
+/** The bold names of the groups in the notes: what the release is about. */
+const about = [...(news?.body ?? '').matchAll(/^\*\*(.+?)\*\*$/gm)].map(([, name]) => name);
 ---
-<section class="wrap move" id="switch">
-  <h2>Switch without asking anyone to scan again</h2>
-  <p>
-    Your old gateway holds the keys of your numbers. <code>wavepost move</code> reads a copy, checks that it understands every key, and lists
-    what would come along: conversations, contacts, history, webhooks with their secrets, and logins. Then it asks once.
-  </p>
-  <dl>
-    {moves.map(([from, when, what]) => <div><dt>{from}</dt><dd class="when">{when}</dd><dd>{what}</dd></div>)}
-  </dl>
-</section>
-
-<section class="wrap move beside" id="beside">
-  <h2>It works with what you run already</h2>
-  <dl>
-    {beside.map(([name, at, what]) => <div><dt><a href={at}>{name}</a></dt><dd>{what}</dd></div>)}
-  </dl>
-</section>
-
 <section class="run" id="run">
   <div class="wrap">
-    <div>
-      <h2>Run your own</h2>
-      <p>One program, one folder. No database server, no Redis, no browser to look after. The image runs on Intel, AMD and ARM, also 32-bit.</p>
-      <p>
-        <code>--demo</code> gives you the practice phones from this page. The log shows a link that opens the
-        dashboard. Leave <code>--demo</code> out and scan the code you see there to link your number.
-      </p>
-      <p class="links"><a class="go" href="https://github.com/blackshrub/wavepost">Get it on GitHub</a> <a href="https://github.com/blackshrub/wavepost/releases/latest">Programs for Linux, Windows and macOS</a> <a href="/api">Read the API</a></p>
+    <h2>Run your own</h2>
+    <p class="lead">One program and one folder. No database server, no Redis, no browser to look after.</p>
+    <div class="ways" role="tablist" aria-label="Where it runs">
+      {ways.map(([id, name], i) => <button type="button" role="tab" id={`tab-${id}`} aria-controls={`way-${id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>{name}</button>)}
     </div>
-    <div class="start"><button type="button" id="copy-start">Copy</button><pre id="start"><code>{`docker run -d --name wavepost \\
-  -p 127.0.0.1:3000:3000 \\
-  -v wavepost:/data \\
-  ghcr.io/blackshrub/wavepost --demo
-
-docker logs wavepost`}</code></pre></div>
-    <div class="later">
-      <h3>Coming next</h3>
-      <ul>{missing.map((m) => <li>{m}</li>)}</ul>
-      <p><a href="https://github.com/blackshrub/wavepost/blob/main/docs/roadmap.md">The roadmap</a> has the order.</p>
+    <div class="sheet">
+      {ways.map(([id, , command, note, more], i) => (
+        <div role="tabpanel" id={`way-${id}`} aria-labelledby={`tab-${id}`} class:list={{ on: i === 0 }}>
+          <div class="command"><pre><code>{command}</code></pre><button type="button" class="small copy">Copy</button></div>
+          <p>{!['docker', 'kubernetes'].includes(id) && <><a href={files}>Download it</a>. </>}{note} <a href={more}>The guide</a></p>
+        </div>
+      ))}
     </div>
-    <div class="later">
-      <h3>Can a number be banned?</h3>
-      <p>
-        Yes. That can happen with every program that links as a device, and it breaks WhatsApp's terms. Write to people who expect it.
-        WavePost paces new chats and stops them when WhatsApp restricts a number. It has no tricks for hiding automation and will not get any.
-      </p>
-    </div>
+    <ol class="next">
+      <li><b>Open the link in the log</b><p>It signs you in to the dashboard. It works once, within an hour.</p></li>
+      <li><b>Link a number</b><p>Scan the code with the phone, or type eight letters there. Add <code>--demo</code> to begin with practice phones.</p></li>
+      <li><b>Send the first message</b><p>From the dashboard, or with the request you saw above. <a href="/docs/first-steps">First steps</a></p></li>
+    </ol>
   </div>
+</section>
+<section class="wrap move" id="switch">
+  <div>
+    <h2>Bring your numbers along</h2>
+    <p class="lead"><code>wavepost move</code> reads a copy of your old gateway, checks that it understands every key and shows what would come along. Then it asks once.</p>
+    <dl>{moves.map(([from, what]) => <div><dt>{from}</dt><dd>{what}</dd></div>)}</dl>
+  </div>
+  <aside>
+    <h3>Can a number be banned?</h3>
+    <p>Yes. That can happen with every program that links as a device, and it breaks WhatsApp's terms. Write to people who expect it. WavePost paces new chats and stops them when WhatsApp restricts a number. It has no tricks for hiding automation and will not get any.</p>
+    {news && <><h3 class="new">New in 1.3.0</h3><ul>{about.map((name) => <li>{name}</li>)}</ul><p><a href="/releases">All releases</a></p></>}
+  </aside>
 </section>
 <script>
   import { copy } from '../scripts/sandbox';
-  const button = document.getElementById('copy-start')!;
-  button.onclick = () => copy(document.getElementById('start')!.textContent!, button);
+  const tabs = [...document.querySelectorAll<HTMLElement>('[role=tab]')];
+  const choose = (tab: HTMLElement) => {
+    for (const one of tabs) {
+      const on = one === tab;
+      one.setAttribute('aria-selected', String(on));
+      one.tabIndex = on ? 0 : -1;
+      document.getElementById(one.getAttribute('aria-controls')!)!.classList.toggle('on', on);
+    }
+  };
+  tabs.forEach((tab, i) => {
+    tab.onclick = () => choose(tab);
+    tab.onkeydown = (e) => {
+      const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+      if (!step) return;
+      const next = tabs[(i + step + tabs.length) % tabs.length];
+      choose(next);
+      next.focus();
+    };
+  });
+  const system = /Windows/.test(navigator.userAgent) ? 'windows' : /Mac OS X/.test(navigator.userAgent) && !/iPhone|iPad/.test(navigator.userAgent) ? 'macos' : '';
+  if (system) document.getElementById(`tab-${system}`)!.classList.add('yours');
+  for (const button of document.querySelectorAll<HTMLButtonElement>('.copy')) button.onclick = () => copy(button.parentElement!.querySelector('pre')!.textContent!, button);
 </script>
 <style>
-  .start { position: relative; }
-  .start button { position: absolute; top: 12px; right: 12px; min-height: 32px; padding: 0 12px; border: 1px solid #47609a; border-radius: 8px; background: var(--ink); font-size: 0.875rem; }
-  .start button:hover { background: var(--night); }
-  .move { padding-top: 104px; }
-  .move > p { max-width: 68ch; margin-top: 16px; color: #dfe7f8; }
-  dl { margin-top: 32px; border-top: 1px solid var(--line); }
-  dl > div { display: grid; grid-template-columns: 1.1fr 0.5fr 2fr; gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--line); }
-  dt { font-weight: 700; } .when { color: var(--yellow); font-weight: 650; }
-  .beside dl > div { grid-template-columns: 1.1fr 2.5fr; }
-  .run { margin-top: 104px; padding: 72px 0; background: var(--night); }
-  .run .wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 40px 64px; align-items: start; }
-  .run .wrap > * { min-width: 0; }
-  .run p { max-width: 58ch; margin-top: 14px; color: #dfe7f8; }
-  .run pre { padding: 22px 24px; border-radius: 16px; background: var(--ink); }
-  .links { display: flex; flex-wrap: wrap; gap: 20px; align-items: center; }
-  .later { padding-top: 24px; border-top: 1px solid #38508a; }
-  .later ul { margin-top: 12px; } .later li { padding: 4px 0; color: #dfe7f8; }
-  @media (max-width: 720px) {
-    .move, .run { margin-top: 0; } .move { padding: 72px 0; }
-    .beside { padding-top: 0; } .beside dl > div { grid-template-columns: 1fr; }
-    dl > div { grid-template-columns: 1fr auto; gap: 4px 16px; } dl dd:last-child { grid-column: 1 / -1; color: var(--mist); }
-    .run .wrap { grid-template-columns: minmax(0, 1fr); }
+  .run { margin-top: 128px; padding: 80px 0; background: var(--wp-sunk); }
+  .ways { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 32px; }
+  [role='tab'] { min-height: 44px; padding: 0 18px; border: 1.5px solid transparent; border-radius: var(--wp-radius); background: none; font-weight: 600; }
+  [role='tab']:hover { background: var(--wp-hover); }
+  [role='tab'][aria-selected='true'] { border-color: var(--wp-text); background: var(--wp-chosen); }
+  .sheet { display: grid; margin-top: 14px; }
+  [role='tabpanel'] { grid-area: 1 / 1; min-width: 0; visibility: hidden; }
+  [role='tabpanel'].on { visibility: visible; }
+  .command { position: relative; border: 1px solid var(--wp-line); border-radius: var(--wp-radius-surface); background: var(--wp-surface); }
+  .command pre { padding: 22px 96px 22px 24px; font-size: 1rem; }
+  .command .copy { position: absolute; top: 14px; right: 14px; }
+  .sheet p { margin-top: 12px; color: var(--wp-text-2); }
+  .next { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; margin-top: 44px; counter-reset: step; }
+  .next li { counter-increment: step; } .next b::before { content: counter(step) '. '; } .next b { font: 600 1.25rem/1.3 var(--wp-head); } .next p { margin-top: 6px; color: var(--wp-text-2); }
+  .move { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 48px 88px; padding-top: 112px; }
+  dl { margin-top: 28px; border-top: 1px solid var(--wp-line); }
+  dl > div { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 24px; padding: 14px 0; border-bottom: 1px solid var(--wp-line); }
+  dt { font-weight: 600; } dd, aside p { color: var(--wp-text-2); }
+  aside p { margin-top: 8px; } aside .new { margin-top: 36px; }
+  aside li { padding: 6px 0; border-bottom: 1px solid var(--wp-line); }
+  @media (max-width: 860px) {
+    .run { margin-top: 88px; padding: 56px 0; } .next { grid-template-columns: 1fr; gap: 18px; }
+    .move { grid-template-columns: minmax(0, 1fr); padding-top: 72px; } dl > div { grid-template-columns: 1fr; gap: 2px; }
+    .command pre { padding: 60px 18px 18px; font-size: 0.875rem; } [role='tab'] { padding: 0 13px; }
   }
 </style>

@@ -1,12 +1,24 @@
 ---
 import '../styles/global.css';
-import flag from '../art/flag.svg?raw';
-import field from '../parts/field.json';
+import gabarito from '../../../brand/fonts/gabarito.woff2?url';
+import reddit from '../../../brand/fonts/reddit-sans.woff2?url';
+import square from '../../../brand/logo/mark-light.svg?raw';
+import free from '../../../brand/logo/mark-on-orange.svg?raw';
 
-interface Props { title: string; about: string; at: string; early?: string }
-const { title, about, at, early } = Astro.props;
+interface Props { title: string; about: string; at: string; early?: string; field?: boolean; wide?: boolean }
+const { title, about, at, early, field, wide } = Astro.props;
+// The name stands beside the mark, so the mark itself says nothing.
+const mute = (svg: string, name: string) => svg.replace('role="img" aria-label="WavePost"', `class="${name}" aria-hidden="true"`);
+const mark = mute(square, 'square');
 const url = new URL(at, Astro.site).href;
 const code = 'https://github.com/blackshrub/wavepost';
+const ways = [['Features', '/#features'], ['Docs', '/docs'], ['Console', '/console'], ['Comparison', '/comparison'], ['Releases', '/releases']] as const;
+const here = (to: string) => (at === to || at.startsWith(`${to}/`) ? 'page' : undefined);
+const foot = [
+  ['Product', [['Features', '/#features'], ['Console', '/console'], ['Comparison', '/comparison'], ['Releases', '/releases']]],
+  ['Docs', [['Install', '/docs/install'], ['First steps', '/docs/first-steps'], ['Events', '/docs/events'], ['Move from another gateway', '/docs/switch']]],
+  ['Project', [['Source on GitHub', code], ['Roadmap', '/docs/roadmap'], ['Report a problem', `${code}/issues`], ['Report a security hole', `${code}/security`]]],
+] as const;
 ---
 <!doctype html>
 <html lang="en">
@@ -17,9 +29,11 @@ const code = 'https://github.com/blackshrub/wavepost';
     <meta name="description" content={about} />
     <link rel="canonical" href={url} />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/fonts/bricolage.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={gabarito} as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href={reddit} as="font" type="font/woff2" crossorigin />
     {early && <script is:inline src={early} />}
-    <meta name="theme-color" content="#0e1a30" />
+    <meta name="theme-color" content={field ? '#ff8a4c' : '#fbf7f3'} media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content={field ? '#3b1748' : '#1a111f'} media="(prefers-color-scheme: dark)" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={about} />
     <meta property="og:url" content={url} />
@@ -29,60 +43,81 @@ const code = 'https://github.com/blackshrub/wavepost';
   </head>
   <body>
     <a class="hidden skip" href="#main">Skip to the page</a>
-    <div class="art" set:html={flag} />
-    <header>
-      <nav class="wrap" aria-label="Main">
-        <a class="name" href="/"><img src="/icon.svg" width="32" height="32" alt="" />WavePost</a>
-        <a href="/#cases">Hard cases</a>
-        {field.rounds > 1 && <a href="/#compare">Compare</a>}
-        <a href="/#run">Install</a>
-        <a href="/api" aria-current={at === '/api' ? 'page' : undefined}>API</a>
-        <a class="code" href={code}>GitHub</a>
-        <a class="try" href="/dashboard/">Dashboard</a>
-      </nav>
+    <header class:list={{ field }}>
+      <div class:list={['bar', wide ? 'wide' : 'wrap']}>
+        <a class="name" href="/"><Fragment set:html={field ? mute(free, 'free') + mark : mark} />WavePost</a>
+        <nav class="ways" aria-label="Main">{ways.map(([name, to]) => <a href={to} aria-current={here(to)}>{name}</a>)}</nav>
+        <button type="button" class="seek" id="seek"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="9" cy="9" r="5.5" /><path d="m13.2 13.2 4 4" /></svg>Search <kbd>/</kbd></button>
+        <a class="hub" href={code}>GitHub</a>
+        <button type="button" class="menu" popovertarget="menu" aria-label="Menu"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 7h14M3 13h14" /></svg></button>
+      </div>
     </header>
+    <nav id="menu" popover aria-label="Menu">{[...ways, ['GitHub', code] as const].map(([name, to]) => <a href={to} aria-current={here(to)}>{name}</a>)}</nav>
+    <dialog id="find-all" aria-label="Search">
+      <form method="dialog"><input type="search" id="find-word" placeholder="Search the docs and operations" autocomplete="off" aria-label="Search the docs and operations" aria-controls="find-list" /><button class="small">Close</button></form>
+      <ul id="find-list"></ul>
+      <p id="find-none" class="quiet">Type a word, such as webhook, poll or backup.</p>
+    </dialog>
     <main id="main"><slot /></main>
     <footer>
       <div class="wrap">
-        <p>
-          <b>Why the name?</b> A wigwag is a message sent by waving one flag. The US Army Signal Corps used it in the 1860s, and flags on
-          hilltops passed the words on.
-        </p>
-        <p class="quiet">
-          <a href={code}>Source</a>, MIT licence. Not made or approved by WhatsApp or Meta. WhatsApp is their trademark. This site sets no
-          cookies. Your sandbox is kept in this browser and deleted after an hour.
-        </p>
+        <div class="about">
+          <a class="name" href="/"><Fragment set:html={mark} />WavePost</a>
+          <p>Unofficial, free and open source under the MIT licence. Not affiliated with WhatsApp or Meta. WhatsApp is their trademark.</p>
+          <p>This site sets no cookies. Your sandbox is kept in this browser and deleted after an hour.</p>
+        </div>
+        {foot.map(([title, list]) => <nav aria-label={title}><h2>{title}</h2><ul>{list.map(([name, to]) => <li><a href={to}>{name}</a></li>)}</ul></nav>)}
       </div>
     </footer>
   </body>
 </html>
-<script>
-  import { openDashboard, visitor } from '../scripts/sandbox';
-  // Straight in. Without a sandbox, or without this script, the dashboard asks at its own door.
-  const way = document.querySelector<HTMLAnchorElement>('a.try')!;
-  way.addEventListener('click', (e) => {
-    if (e.metaKey || e.ctrlKey || e.shiftKey) return;
-    e.preventDefault();
-    openDashboard(visitor().sandbox()).catch(() => (location.href = way.href));
-  });
-</script>
+<script src="../scripts/search.ts"></script>
 <style>
-  .art { position: absolute; width: 0; height: 0; overflow: hidden; }
-  header { position: sticky; top: 0; z-index: 5; background: color-mix(in srgb, var(--ink) 88%, transparent); backdrop-filter: blur(10px); }
-  nav { display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; min-height: 60px; }
-  nav a { padding: 8px 12px; border-radius: 9px; font-weight: 550; font-size: 1rem; text-decoration: none; white-space: nowrap; }
-  nav a:hover, nav a[aria-current] { background: var(--night); }
-  nav a.name { display: flex; align-items: center; gap: 10px; margin-right: auto; padding-left: 0; font-weight: 800; font-size: 1.25rem; letter-spacing: -0.02em; }
-  nav a.name:hover { background: none; }
-  .name img { border-radius: 8px; }
-  nav a.try { margin-left: 8px; background: var(--cream); color: var(--ink); font-weight: 700; }
-  nav a.try:hover { background: #fff; }
-  footer { margin-top: 96px; padding: 40px 0 56px; border-top: 1px solid var(--line); }
-  footer .wrap { display: grid; gap: 28px; grid-template-columns: 1fr 1fr; font-size: 0.9375rem; }
-  @media (max-width: 720px) {
-    nav a { padding: 8px 9px; font-size: 0.9375rem; }
-    nav a.try { margin-left: 4px; padding: 8px 12px; }
-    nav a:is([href='/#cases'], [href='/#compare'], [href='/#run']) { display: none; }
-    footer .wrap { grid-template-columns: 1fr; }
+  header.field { background: var(--wp-field); color: var(--wp-on-field); }
+  header:not(.field) { border-bottom: 1px solid var(--wp-line); }
+  .bar { display: flex; align-items: center; gap: 4px; min-height: 64px; }
+  .wide { padding-inline: 20px; }
+  .bar a, .bar button { color: inherit; }
+  .ways { display: flex; gap: 2px; margin-inline: 20px auto; }
+  .ways a, .hub { padding: 8px 12px; border-radius: 9px; font-size: 1rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+  .bar a:not(.name):hover, .menu:hover, .ways a[aria-current] { background: color-mix(in srgb, currentColor 11%, transparent); }
+  .name { display: inline-flex; align-items: center; gap: 10px; color: inherit; font: 700 1.375rem/1 var(--wp-head); letter-spacing: -0.01em; text-decoration: none; }
+  .name :global(svg) { display: block; width: auto; height: 34px; }
+  /* On orange the wave stands free. In the dark the field is plum, and there it needs its square. */
+  .field .name :global(.free) { height: 30px; } .field .name :global(.square) { display: none; }
+  @media (prefers-color-scheme: dark) { .field .name :global(.free) { display: none; } .field .name :global(.square) { display: block; } }
+  .seek { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 10px 0 12px; border: 1.5px solid color-mix(in srgb, currentColor 45%, transparent); border-radius: var(--wp-radius); background: none; font-size: 0.9375rem; font-weight: 500; }
+  .seek:hover { background: color-mix(in srgb, currentColor 8%, transparent); }
+  .seek kbd { padding: 1px 6px; border-radius: 5px; background: color-mix(in srgb, currentColor 14%, transparent); }
+  .bar svg { flex: none; }
+  .seek svg, .menu svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  .menu { display: none; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--wp-radius); background: none; }
+  .menu svg { width: 24px; }
+  .field :focus-visible { outline: var(--wp-focus-field); }
+  #menu { inset: 68px 12px auto auto; width: min(280px, calc(100% - 24px)); margin: 0; padding: 8px; border: 1px solid var(--wp-line); border-radius: var(--wp-radius-surface); background: var(--wp-surface); color: var(--wp-text); box-shadow: var(--wp-shadow); }
+  #menu a { display: block; padding: 11px 14px; border-radius: 9px; color: inherit; font-weight: 600; text-decoration: none; }
+  #menu a:hover, #menu a[aria-current] { background: var(--wp-hover); }
+  dialog { width: min(640px, 100% - 24px); max-height: min(640px, 100% - 48px); margin: 10vh auto auto; padding: 0; border: 1px solid var(--wp-line); border-radius: var(--wp-radius-surface); background: var(--wp-surface); color: var(--wp-text); box-shadow: var(--wp-shadow); }
+  dialog::backdrop { background: rgb(26 10 32 / 0.45); }
+  dialog form { position: sticky; top: 0; display: flex; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--wp-line); background: var(--wp-surface); }
+  dialog input { flex: 1; min-width: 0; min-height: 44px; padding: 0 12px; border: 1.5px solid var(--wp-edge); border-radius: var(--wp-radius); background: var(--wp-ground); }
+  dialog input:focus-visible { outline-offset: 0; }
+  dialog p { padding: 16px 20px 20px; }
+  #find-list { padding: 8px; }
+  #find-list:empty { display: none; }
+  #find-list :global(a) { display: block; padding: 10px 12px; border-radius: 9px; color: inherit; text-decoration: none; }
+  #find-list :global(a:hover), #find-list :global(a.on) { background: var(--wp-chosen); }
+  #find-list :global(b) { display: block; font-weight: 600; }
+  #find-list :global(small) { display: block; overflow: hidden; color: var(--wp-text-2); font-size: 0.875rem; text-overflow: ellipsis; white-space: nowrap; }
+  footer { margin-top: 112px; padding: 48px 0 64px; border-top: 1px solid var(--wp-line); font-size: 0.9375rem; }
+  footer .wrap { display: grid; grid-template-columns: minmax(0, 1.9fr) repeat(3, minmax(0, 1fr)); gap: 32px 40px; }
+  footer .about p { max-width: 44ch; margin-top: 14px; color: var(--wp-text-2); }
+  footer h2 { font-size: 1rem; font-weight: 600; letter-spacing: 0; }
+  footer li a { display: inline-block; padding: 5px 0; color: var(--wp-text-2); text-decoration: none; }
+  footer ul { margin-top: 6px; } footer li a:hover { color: var(--wp-text); text-decoration: underline; }
+  @media (max-width: 960px) {
+    .ways, .hub { display: none; } .seek { margin-left: auto; } .menu { display: grid; }
+    footer .wrap { grid-template-columns: repeat(3, minmax(0, 1fr)); } footer .about { grid-column: 1 / -1; }
   }
+  @media (max-width: 560px) { .seek kbd { display: none; } .seek { padding-right: 12px; } footer .wrap { grid-template-columns: 1fr 1fr; } footer { margin-top: 80px; } }
 </style>

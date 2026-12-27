@@ -1,0 +1,20 @@
+---
+import { getCollection, render } from 'astro:content';
+import Page from '../layouts/Page.astro';
+import Words from '../parts/Words.astro';
+const all = (await getCollection('releases')).sort((a, b) => b.id.localeCompare(a.id, 'en', { numeric: true }));
+const list = await Promise.all(all.map(async (one) => ({ id: one.id, Content: (await render(one)).Content })));
+---
+<Page title="Releases of WavePost" about="What is new in each version of WavePost." at="/releases">
+  <div class="wrap page">
+    <h1>Releases</h1>
+    <p class="lead">Within 1.x no address, field or event goes away, so an update asks nothing of your own programs. The files are <a href="https://github.com/blackshrub/wavepost/releases">on GitHub</a>.</p>
+    {list.map(({ id, Content }) => <section id={`v${id}`}><h2><a href={`#v${id}`}>{id}</a></h2><Words from={`docs/releases/${id}.md`}><Content /></Words></section>)}
+  </div>
+</Page>
+<style>
+  .page { padding-top: 48px; } h1 { font-size: clamp(2.125rem, 1.6rem + 1.8vw, 3rem); }
+  section { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 32px; margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--wp-line); }
+  h2 { font-size: 1.75rem; } h2 a { color: inherit; text-decoration: none; }
+  @media (max-width: 860px) { section { grid-template-columns: minmax(0, 1fr); gap: 4px; } }
+</style>

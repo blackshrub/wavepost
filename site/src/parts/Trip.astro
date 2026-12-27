@@ -1,0 +1,47 @@
+---
+import run from './trip.json';
+import { STATES, height, line, place } from '../scripts/wave';
+const wave = line(1000, 100);
+const end = Math.max(...run.rows.map((row) => row[4]));
+const waited = 40 - run.rows.filter((row) => row[4] <= run.down).length;
+const day = new Date(run.recorded).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
+---
+<figure class="run">
+  <div class="trip" id="trip" role="img" aria-label={`40 messages climb a wave with five stops: ${STATES.join(', ')}. After ${(run.down / 1000).toFixed(1)} seconds the server is killed while ${waited} of them are on their way. It is back ${((run.up - run.down) / 1000).toFixed(1)} seconds later, and after ${(end / 1000).toFixed(1)} seconds all 40 were read.`}>
+    <svg viewBox="0 0 1000 100" preserveAspectRatio="none"><path class="sea" d={`${wave}L1000 100L0 100Z`} /><path class="line" d={wave} /></svg>
+    <canvas></canvas>
+    {STATES.map((name, i) => <span class="state" style={`left:${place(i) * 100}%;top:${height(place(i)) * 100}%`}>{name}</span>)}
+  </div>
+  <figcaption class="wrap">
+    <p class="now" aria-hidden="true"><b id="trip-clock">{(end / 1000).toFixed(1)} s</b> <span id="trip-said">All 40 were read. None got lost, none went out twice.</span></p>
+    <button type="button" id="trip-play" hidden>Play it again</button>
+    <p class="how">A real run at its real speed, recorded on {day} with the practice phones that come with WavePost.</p>
+  </figcaption>
+</figure>
+<script src="../scripts/trip.ts"></script>
+<style>
+  .run { --trip-ink: var(--wp-field-edge); --trip-paper: light-dark(#ffffff, #fff1e8); --trip-sea: var(--wp-field-stop); position: absolute; inset: 0; color: var(--wp-on-field); }
+  .trip { position: absolute; inset: 0; }
+  .trip svg, .trip canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .trip canvas { color: var(--trip-paper); }
+  .trip:global(.drawn) svg { visibility: hidden; }
+  .sea { fill: var(--trip-sea); }
+  .line { fill: none; stroke: var(--trip-ink); stroke-width: 7; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+  .state { position: absolute; transform: translate(-50%, 20px); font-weight: 700; white-space: nowrap; }
+  figcaption { position: absolute; inset: auto 0 18px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 24px; align-items: center; }
+  .now { min-height: 1.5em; font-weight: 700; font-size: 1.125rem; }
+  .now b { display: inline-block; min-width: 2.9em; font-variant-numeric: tabular-nums; }
+  .how { grid-column: 2; font-size: 0.9375rem; }
+  button { grid-row: 1 / span 2; grid-column: 1; min-width: 9.5em; min-height: 44px; padding: 0 16px; border: 2px solid currentColor; border-radius: var(--wp-radius); background: none; font-weight: 700; }
+  button:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+  @media (max-width: 860px) {
+    .run { position: relative; inset: auto; }
+    .trip { position: relative; height: 300px; }
+    .state { font-size: 0.8125rem; transform: translate(-50%, 14px); }
+    .line { stroke-width: 5; }
+    figcaption { position: static; grid-template-columns: minmax(0, 1fr); padding: 14px 0 22px; background: var(--trip-sea); box-shadow: 0 0 0 100vmax var(--trip-sea); clip-path: inset(0 -100vmax); }
+    .now { min-height: 3em; }
+    .how { grid-column: 1; }
+    button { grid-row: auto; justify-self: start; margin-top: 10px; }
+  }
+</style>

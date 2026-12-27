@@ -1,0 +1,86 @@
+---
+import { complaints, field, many, routes, total, wishes } from '../scripts/facts';
+const only = [
+  ['The server dies during a send', 'The message goes out by itself after the restart, under the same id.', 'Seven lose it. One marks it as failed.'],
+  ['You leave your old gateway', 'Your numbers move in with their chats and keys. Nobody scans again.', 'A new QR code for every number.'],
+  ['You build without a phone', 'Practice people read, answer, stay silent or refuse, like the six on this page.', 'You need a real phone and a real number.'],
+  ['Your app was offline', 'The live stream goes on after the last event you saw.', 'The stream starts at now, or there is none.'],
+  ['A new number writes to many strangers', 'New chats are paced from the first start, and the rest waits in line.', 'Five have no limit. Three have one that is off until you find it.'],
+];
+const ROW = 24;
+const GAP = 9;
+/** Dots in rows of 24: whole rows as one rectangle, the last one as another. */
+const cut = (n: number) => [Math.floor(n / ROW), n % ROW] as const;
+---
+<section class="wrap" id="capable">
+  <h2>Why we say the most capable</h2>
+  <p class="lead">
+    We took the route lists of the eight other gateways and answered every line. One dot is one address you can call over there. A full dot is
+    something WavePost does too. The rings are about the insides of that program and mean nothing outside it.
+  </p>
+  <ul class="field">
+    {field.map(({ name, here, inside }) => {
+      const all = here + inside;
+      const [rows, rest] = cut(here);
+      const high = Math.ceil(all / ROW) * GAP;
+      return (
+        <li>
+          <svg viewBox={`0 0 ${ROW * GAP} ${high}`} width={ROW * GAP} height={high} role="img" aria-label={`${name}: ${here} of ${all} addresses are things WavePost does too`}>
+            <defs>
+              <pattern id="full" width={GAP} height={GAP} patternUnits="userSpaceOnUse"><circle cx="4.5" cy="4.5" r="3.2" class="full" /></pattern>
+              <pattern id="ring" width={GAP} height={GAP} patternUnits="userSpaceOnUse"><circle cx="4.5" cy="4.5" r="2.6" class="ring" /></pattern>
+            </defs>
+            <rect width={ROW * GAP} height={rows * GAP} fill="url(#full)" />
+            <rect y={rows * GAP} width={rest * GAP} height={GAP} fill="url(#full)" />
+            {Array.from({ length: inside }, (_, i) => here + i).map((n) => <circle cx={(n % ROW) * GAP + 4.5} cy={Math.floor(n / ROW) * GAP + 4.5} r="2.6" class="ring" />)}
+          </svg>
+          <b>{name}</b><span>{here} of {here + inside}</span>
+        </li>
+      );
+    })}
+  </ul>
+  <dl>
+    <div><dt>{many(routes)}</dt><dd>addresses of the others that have their answer here, each with a test</dd></div>
+    <div><dt>{wishes}</dt><dd>features from their documentation, each with a test</dd></div>
+    {complaints > 0 && <div><dt>{many(complaints)}</dt><dd>problems and wishes their users wrote on GitHub, each read and <a href="/docs/complaints">answered</a></dd></div>}
+    <div><dt>{total}</dt><dd>operations in WavePost, <a href="/console">all to try in the console</a></dd></div>
+  </dl>
+  <h3>And what none of the eight does</h3>
+  <table>
+    <thead><tr><th scope="col">When this happens</th><th scope="col" class="own">WavePost</th><th scope="col">The other eight</th></tr></thead>
+    <tbody>
+      {only.map(([when, own, others]) => <tr><th scope="row">{when}</th><td class="own">{own}</td><td class="others"><i>The other eight:</i> {others}</td></tr>)}
+    </tbody>
+  </table>
+  <p class="more"><a href="/comparison">The whole comparison, with versions and dates</a></p>
+</section>
+<style>
+  section { padding-top: 128px; }
+  .field { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 32px 40px; align-items: end; margin-top: 40px; }
+  svg { display: block; width: 100%; max-width: 240px; height: auto; margin-bottom: 10px; }
+  .full { fill: light-dark(#ff7230, #ff8a4c); } .ring { fill: none; stroke: var(--wp-text-3); stroke-width: 1.2; }
+  .field b { font-weight: 600; margin-right: 8px; } .field span { color: var(--wp-text-2); font-variant-numeric: tabular-nums; }
+  dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 24px 40px; margin-top: 52px; padding-top: 28px; border-top: 1px solid var(--wp-line); }
+  dt { font: 700 2.5rem/1.1 var(--wp-head); font-variant-numeric: tabular-nums; } dd { margin-top: 4px; color: var(--wp-text-2); }
+  h3 { margin-top: 72px; font-size: 1.5rem; }
+  table { width: 100%; margin-top: 20px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+  th { text-align: left; font-weight: 600; }
+  thead th { padding: 12px 24px; }
+  thead th:first-child { width: 29%; padding-left: 0; } thead th:last-child { width: 30%; color: var(--wp-text-2); }
+  tbody th, td { padding: 16px 24px; border-top: 1px solid var(--wp-line); vertical-align: top; }
+  tbody th { padding-left: 0; }
+  .own { background: var(--wp-chosen); } td.own { font-weight: 600; }
+  thead .own { border-radius: 14px 14px 0 0; font: 700 1.1875rem var(--wp-head); } tbody tr:last-child .own { border-radius: 0 0 14px 14px; }
+  .others { color: var(--wp-text-2); } .others i { display: none; font-style: normal; }
+  .more { margin-top: 24px; font-weight: 600; }
+  @media (max-width: 860px) {
+    section { padding-top: 88px; }
+    .field { grid-template-columns: 1fr 1fr; gap: 24px 20px; } .field span { display: block; }
+    dl { grid-template-columns: 1fr 1fr; gap: 20px; } dt { font-size: 2rem; }
+    table, tbody, tr, tbody th, td { display: block; }
+    thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    tbody tr { padding: 18px 0; border-top: 1px solid var(--wp-line); }
+    tbody th, td.own, td.others { width: auto; border: 0; } tbody th { padding: 0 0 8px; }
+    td.own, tbody tr:last-child .own { padding: 12px 16px; border-radius: 12px; } td.others { padding: 8px 16px 0; } .others i { display: inline; }
+  }
+</style>
