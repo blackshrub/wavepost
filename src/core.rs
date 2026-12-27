@@ -133,6 +133,9 @@ pub struct Device {
     pub restricted_reason: Option<String>,
     pub waiting: i64,
     pub created_at: i64,
+    /// When its link with the phone ended, for a number that had one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logged_out_at: Option<i64>,
     /// What people read below the name of this number.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub about: Option<String>,
@@ -309,6 +312,8 @@ pub struct Core {
     /// What was done and is not written down yet.
     pub(crate) audit: Mutex<Vec<crate::audit::Entry>>,
     pub(crate) audit_waits: Arc<Notify>,
+    /// Programs that somebody let in and that have not picked up their key yet, see `oauth.rs`.
+    pub(crate) let_in: Mutex<HashMap<crate::access::Hash, crate::oauth::Waiting>>,
     /// Held while lines of the log are on their way to the database.
     pub(crate) audit_writing: tokio::sync::Mutex<()>,
     pub(crate) bots: crate::bot::Desk,
@@ -422,6 +427,7 @@ impl Core {
             update: Default::default(),
             audit: Mutex::default(),
             audit_waits: Arc::default(),
+            let_in: Mutex::default(),
             audit_writing: tokio::sync::Mutex::default(),
             bots: crate::bot::Desk::default(),
             proxies,
@@ -937,7 +943,9 @@ impl Core {
                         (SELECT url FROM pictures p WHERE p.device_id = d.id AND p.id = d.jid AND p.until > unixepoch()),
                         d.settings ->> 'tags',
                         EXISTS (SELECT 1 FROM cloud_accounts a WHERE a.device_id = d.id),
-                        EXISTS (SELECT 1 FROM relays r WHERE r.device_id = d.id)
+                        EXISTS (SELECT 1 FROM relays r WHERE r.device_id = d.id),
+                        iif(d.jid IS NULL, (SELECT max(at) FROM events e WHERE e.device_id = d.id
+                            AND e.event GLOB 'device.*' AND e.event = 'device.logged_out'), NULL)
                      FROM devices d ORDER BY created_at, id",
             )?
             .query_map([], |r| {
@@ -957,6 +965,7 @@ impl Core {
                         _ => "phone",
                     },
                     lid: r.get(8)?,
+                    logged_out_at: r.get(14)?,
                     about: r.get(9)?,
                     picture_url: r.get(10)?,
                     tags: r

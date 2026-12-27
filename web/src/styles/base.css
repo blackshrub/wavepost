@@ -821,8 +821,7 @@ dialog::backdrop {
 }
 @keyframes slide {
   from {
-    transform: translateX(40px);
-    opacity: 0;
+    transform: translateX(100%);
   }
 }
 @keyframes rise {

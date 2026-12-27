@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use parking_lot::{Mutex, RwLock};
+use rusqlite::params;
 use schemars::JsonSchema;
 use serde::Serialize;
 
@@ -368,6 +369,33 @@ impl Core {
             );
             let next = Some("Look into the log of that moment, then try it again, or wait for the version after it.");
             all.push(Fact { about: "update", state: Mood::Attention, text, next, at: Some(failed.at) });
+        }
+        let sql = "SELECT count(*) FILTER (WHERE state >= 2),
+                count(*) FILTER (WHERE state = -1 AND error_code NOT IN ('CANCELLED', 'REFUSED'))
+             FROM messages NOT INDEXED WHERE seq > (SELECT coalesce(max(seq), 0) FROM messages) - ?2 AND from_me = 1
+                AND updated_at > ?1";
+        let (since, most) = (now() - 86_400, crate::condition::MOST);
+        let count =
+            move |c: &rusqlite::Connection| c.query_row(sql, params![since, most], |r| Ok((r.get(0)?, r.get(1)?)));
+        let (sent, failed): (i64, i64) = self.store.read(count).await?;
+        if failed > 0 {
+            let state = if failed * 10 >= sent + failed { Mood::Attention } else { Mood::Good };
+            let text = format!("{failed} of {} messages of the last day failed.", sent + failed);
+            let next = Some("Open the outbox of the number. Each one has its reason and what to do.");
+            all.push(Fact { about: "messages", state, text, next, at: None });
+        }
+        let hooks = self.list_webhooks(None).await?;
+        let deaf =
+            hooks.iter().filter(|h| !h.wish.paused && h.last.as_ref().is_some_and(|l| l.error.is_some())).count();
+        if deaf > 0 {
+            let text = match deaf {
+                1 => "One webhook does not take its events.".to_owned(),
+                n => format!("{n} webhooks do not take their events."),
+            };
+            let next = Some(
+                "Open the webhooks. Each call shows what your program answered, and Wigwag tries again for a day.",
+            );
+            all.push(Fact { about: "webhooks", state: Mood::Attention, text, next, at: None });
         }
         Ok(Condition::of(all))
     }

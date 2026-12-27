@@ -35,6 +35,7 @@ mod link_page;
 mod lists;
 mod mcp;
 mod moves;
+mod oauth;
 mod ops;
 mod orders;
 mod payloads;

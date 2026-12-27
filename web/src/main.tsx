@@ -24,6 +24,7 @@ const Bots = lazy(() => import('./screens/bots').then((m) => ({ default: m.Bots 
 const Calls = lazy(() => import('./screens/calls').then((m) => ({ default: m.Calls })));
 const CallBar = lazy(() => import('./screens/calls').then((m) => ({ default: m.CallBar })));
 const Webhooks = lazy(() => import('./screens/webhooks').then((m) => ({ default: m.Webhooks })));
+const Allow = lazy(() => import('./screens/allow').then((m) => ({ default: m.Allow })));
 const Keys = lazy(() => import('./screens/keys').then((m) => ({ default: m.Keys })));
 const Server = lazy(() => import('./screens/server').then((m) => ({ default: m.Server })));
 const Api = lazy(() => (book(), import('./screens/api')).then((m) => ({ default: m.Api })));
@@ -54,6 +55,11 @@ const App = () => {
         </Match>
         <Match when={me() === null || signedOut()}>
           <SignIn why={why()} />
+        </Match>
+        <Match when={me() && parts()[0] === 'allow'}>
+          <Suspense>
+            <Allow />
+          </Suspense>
         </Match>
         <Match when={me()}>
           <Shell

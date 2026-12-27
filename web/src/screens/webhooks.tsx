@@ -387,9 +387,16 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
                         icon="again"
                         run={async () => {
                           await ask('POST /deliveries/{id}/resend', { id: d.id });
-                          tell('On its way again.');
-                          await list.read();
-                          setTimeout(list.read, 1200);
+                          // It begins to count again, so the first try that ended is this one.
+                          let now: Delivery | undefined;
+                          for (let i = 0; i < 20 && !now?.attempts; i += 1) {
+                            await new Promise((later) => setTimeout(later, 300));
+                            await list.read();
+                            now = list.all.find((x) => x.id === d.id);
+                          }
+                          if (!now?.attempts) tell('On its way again.');
+                          else if (now.state === 'delivered') tell(`It answered with ${now.status} in ${now.took_ms} ms.`);
+                          else tell(now.error ?? 'It did not work this time either.', { bad: true });
                         }}
                       >
                         Send this again

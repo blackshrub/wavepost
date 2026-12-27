@@ -143,6 +143,7 @@ async fn every_filter_of_the_chats_leaves_out_the_rest() {
     assert_eq!(list(json!({ "kind": "channel" })).await, [NEWS]);
     assert_eq!(list(json!({ "kind": "person" })).await, [p(0), p(4), p(3), p(2), p(1)]);
     assert_eq!(list(json!({ "kind": "person", "unread": true })).await, [p(0)]);
+    assert_eq!(list(json!({ "unanswered": true })).await, [p(0), p(4), p(3), p(2), p(1)]);
     assert_eq!(list(json!({ "query": "0000003" })).await, [p(2)]);
     assert_eq!(list(json!({ "query": "0000003", "pinned": true })).await, Vec::<String>::new());
 

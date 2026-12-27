@@ -119,6 +119,7 @@ fn routes(core: Arc<Core>) -> Router {
         .route("/statics/media/{device}/{file}", get(message_file))
         .route("/call/audio", get(gowa_sound))
         .route("/call/video", get(gowa_pictures))
+        .merge(crate::oauth::private(registry.clone()))
         .with_state(core.clone())
         .nest("/v1", crate::ops::rest::router(registry.clone(), core.clone()))
         .merge(crate::mcp::router(registry.clone(), core.clone()))
@@ -152,6 +153,10 @@ fn routes(core: Arc<Core>) -> Router {
                     return (open, core.access.refusal(request.headers())).into_response();
                 }
                 let refusal = core.access.refusal(request.headers());
+                if request.uri().path() == "/mcp" {
+                    let place = crate::oauth::pointer(&core, request.headers());
+                    return ([(header::WWW_AUTHENTICATE, place)], refusal).into_response();
+                }
                 ([(header::WWW_AUTHENTICATE, "Basic realm=\"Wigwag\"")], refusal).into_response()
             }
         }));
@@ -171,6 +176,7 @@ fn routes(core: Arc<Core>) -> Router {
         .route("/v1/session", post(crate::session::enter))
         .route("/link/now", post(crate::link_page::look))
         .route("/link/begin", post(crate::link_page::begin))
+        .merge(crate::oauth::open())
         .route("/v1/devices/{device}/calls/{call}/audio", get(call_sound))
         .route("/v1/devices/{device}/calls/{call}/video", get(call_pictures))
         .route("/v1/devices/{device}/bridge", get(crate::bridge::open))

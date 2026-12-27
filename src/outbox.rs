@@ -840,12 +840,17 @@ impl Core {
                         )?
                         .execute(params![row, id, to, now()])?;
                     if to == ACCEPTED {
+                        // A mailing answers nobody, so it leaves a chat where it stands in the list.
+                        let sql = "SELECT metadata ->> '$.blast' IS NOT NULL FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1";
+                        let blast = c.prepare_cached(sql)?.query_row([&row, id], |r| r.get::<_, bool>(0)).optional()?;
+                        let blast = blast.unwrap_or_default();
                         c.prepare_cached(
                             "INSERT INTO chats (device_id, chat, first_out_at, last_out_at, last_at)
                              SELECT device_id, chat, ?3, ?3, ?3 FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1
-                             ON CONFLICT DO UPDATE SET last_out_at = ?3, last_at = ?3, first_out_at = coalesce(first_out_at, ?3)",
+                             ON CONFLICT DO UPDATE SET first_out_at = coalesce(first_out_at, ?3),
+                                last_out_at = iif(?4 AND last_at IS NOT NULL, last_out_at, ?3), last_at = iif(?4, coalesce(last_at, ?3), ?3)",
                         )?
-                        .execute(params![row, id, now()])?;
+                        .execute(params![row, id, now(), blast])?;
                     }
                 }
                 if to == ACCEPTED && changed > 0 {

@@ -174,6 +174,11 @@ async fn the_dashboard_works_from_another_server() {
 }
 
 #[tokio::test]
+async fn a_program_is_let_in_from_the_browser() {
+    look(&gateway().await, "flows", "allow").await;
+}
+
+#[tokio::test]
 async fn a_key_is_changed_in_the_browser() {
     look(&gateway().await, "flows", "key").await;
 }

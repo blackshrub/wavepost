@@ -15,9 +15,9 @@ export const doing = (d: Device): { text: string; kind: 'good' | 'ask' | 'bad' |
   if (d.restricted_until && d.restricted_until > Date.now() / 1000)
     return { text: `No new chats until ${clock(d.restricted_until)}`, kind: 'ask' };
   if (d.state === 'logged_in') return { text: 'Connected', kind: 'good' };
-  if (!d.jid) return { text: 'Not linked yet', kind: 'ask' };
+  if (!d.jid) return d.logged_out_at ? { text: 'Logged out', kind: 'bad' } : { text: 'Not linked yet', kind: 'ask' };
   if (d.state === 'stopped') return { text: 'Stopped', kind: '' };
-  return { text: d.state === 'logged_out' ? 'Logged out' : 'Connecting', kind: d.state === 'logged_out' ? 'bad' : 'ask' };
+  return { text: 'Connecting', kind: 'ask' };
 };
 export const nameOf = (d: Device) => d.name || d.id;
 /** Two numbers may have the same name. Then the last four digits say which one it is. */
@@ -199,9 +199,11 @@ const Numbers = () => (
                   <span class="which-one num"> …{d().jid?.split(/[:@]/)[0].slice(-4)}</span>
                 </Show>
               </b>
-              <small class={`cut ${doing(d()).kind}`}>
-                {doing(d()).kind === 'ask' && d().restricted_until ? 'No new chats now' : doing(d()).text}
-              </small>
+              <Show when={connected()} fallback={<small class="cut quiet">Not known right now</small>}>
+                <small class={`cut ${doing(d()).kind}`}>
+                  {doing(d()).kind === 'ask' && d().restricted_until ? 'No new chats now' : doing(d()).text}
+                </small>
+              </Show>
             </span>
             <Icon name="down" size={16} />
           </>
@@ -215,7 +217,10 @@ const Numbers = () => (
           <Face id={d.id} name={nameOf(d)} />
           <span class="names">
             <b class="cut">{nameOf(d)}</b>
-            <small class="cut quiet">{d.jid ? phone(d.jid) : 'Not linked yet'}</small>
+            <small class="cut quiet">
+              {d.jid ? phone(d.jid) : doing(d).text}
+              {d.name && d.name !== d.id ? ` · ${d.id}` : ''}
+            </small>
           </span>
         </a>
       )}
@@ -324,7 +329,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
             <p class="lost" role="status">
               {d().jid ? 'WhatsApp logged this number out.' : 'This number is not linked yet.'} Nothing goes out or comes in.{' '}
               <Show when={may('manage')}>
-                <a href={href('link', d().id)}>{d().jid ? 'Link it again' : 'Link it now'}</a>
+                <a href={href('link', d().id)}>{d().jid || d().logged_out_at ? 'Link it again' : 'Link it now'}</a>
               </Show>
             </p>
           )}

@@ -16,12 +16,19 @@ import { Thread } from './thread';
 
 const PAGE = 50;
 const MOST = 500;
-type View = 'all' | 'unread' | 'archived';
+type View = 'all' | 'unread' | 'unanswered' | 'archived';
 const VIEWS: [View, string][] = [
   ['all', 'All'],
   ['unread', 'Unread'],
-  ['archived', 'Archived'],
+  ['unanswered', 'Not answered'],
 ];
+/** What stands there instead of a list. */
+const NONE: Record<View, [string, string]> = {
+  all: ['No chats yet', 'A chat appears here when somebody writes to this number, or when you write first.'],
+  unread: ['Nothing unread', 'You have answered or read everything.'],
+  unanswered: ['Nobody waits', 'People who wrote last stand here until somebody answers. Archive a chat that needs no answer.'],
+  archived: ['Nothing archived', 'A chat you archive moves here until somebody writes again.'],
+};
 
 type Kind = 'person' | 'group' | 'channel';
 type Only = Kind | 'pinned' | 'muted';
@@ -41,7 +48,8 @@ export const Inbox = () => {
   const [view, setView] = createSignal<View>(kept.view ?? 'all');
   const [only, setOnly] = createSignal(kept.only);
   createEffect(() => sessionStorage.setItem('wigwag.chats', JSON.stringify({ view: view(), only: only() })));
-  const filter = () => ONLY.find(([name]) => name === only())?.[1];
+  const archive = () => view() === 'archived';
+  const filter = () => ONLY.find(([name]) => name === only())?.[1] ?? (archive() ? 'Archived' : undefined);
   /** Back to the whole list, with the cursor in the search, because the button that was pressed goes away. */
   const everything = () => {
     search.value = '';
@@ -74,6 +82,7 @@ export const Inbox = () => {
       device,
       query: query() || undefined,
       unread: view() === 'unread' || undefined,
+      unanswered: view() === 'unanswered' || undefined,
       archived: view() === 'archived' ? true : query() ? undefined : false,
       kind: only() === 'pinned' || only() === 'muted' ? undefined : (only() as Kind | undefined),
       pinned: only() === 'pinned' || undefined,
@@ -149,6 +158,8 @@ export const Inbox = () => {
   onCleanup(() => watch.disconnect());
 
   const chosen = () => chats[places().get(open() ?? '') ?? -1] as Chat | undefined;
+  /** A chat that was just opened and has no message yet stands in the list too. */
+  const begun = () => !query() && !only() && view() === 'all' && !chosen() && open();
   return (
     <div class="inbox" data-open={open() ? '' : undefined}>
       <section class="list" aria-label="Chats">
@@ -185,8 +196,8 @@ export const Inbox = () => {
               )}
             </For>
             <Menu
-              label={only() ? `Filter: ${filter()}` : 'Filter'}
-              class={only() ? 'only on' : 'only'}
+              label={filter() ? `Filter: ${filter()}` : 'Filter'}
+              class={filter() ? 'only on' : 'only'}
               button={() => (
                 <>
                   <Icon name="filter" size={16} />
@@ -202,9 +213,17 @@ export const Inbox = () => {
                   </button>
                 )}
               </For>
-              <Show when={only()}>
+              <button
+                type="button"
+                aria-current={archive() ? 'true' : undefined}
+                onClick={() => (setPages(1), setOnly(), setView('archived'))}
+              >
+                <Icon name="archive" />
+                Archived
+              </button>
+              <Show when={filter()}>
                 <hr />
-                <button type="button" onClick={() => setOnly()}>
+                <button type="button" onClick={() => (setOnly(), archive() && setView('all'))}>
                   <Icon name="x" />
                   No filter
                 </button>
@@ -221,7 +240,7 @@ export const Inbox = () => {
         </Show>
         <Show when={total() !== undefined} fallback={<Waiting rows={8} high={64} />}>
           <ul class="chats">
-            <Show when={!query() && !only() && view() === 'all' && !chosen() && open()}>
+            <Show when={begun()}>
               {(chat) => (
                 <li>
                   <a href={href('n', id(), 'inbox', chat())} aria-current="true">
@@ -309,23 +328,12 @@ export const Inbox = () => {
               </For>
             </ul>
           </Show>
-          <Show when={!chats.length && !words().length}>
+          <Show when={!chats.length && !words().length && !begun()}>
             <Show
               when={query() || only()}
               fallback={
-                <Empty icon="inbox" title={view() === 'all' ? 'No chats yet' : view() === 'unread' ? 'Nothing unread' : 'Nothing archived'}>
-                  <Show
-                    when={view() === 'all'}
-                    fallback={
-                      <p>
-                        {view() === 'unread'
-                          ? 'You have answered or read everything.'
-                          : 'A chat you archive moves here until somebody writes again.'}
-                      </p>
-                    }
-                  >
-                    <p>A chat appears here when somebody writes to this number, or when you write first.</p>
-                  </Show>
+                <Empty icon="inbox" title={NONE[view()][0]}>
+                  <p>{NONE[view()][1]}</p>
                 </Empty>
               }
             >

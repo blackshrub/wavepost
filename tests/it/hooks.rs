@@ -61,6 +61,29 @@ async fn a_webhook_holds_the_file_when_asked() {
 }
 
 #[tokio::test]
+async fn the_server_does_not_call_itself_well_while_calls_and_messages_fail() {
+    let mut api = Api::linked().await;
+    let fact = async |api: &mut Api, about: &str| {
+        let facts = api.call("server.health", json!({})).await["facts"].clone();
+        facts.as_array().unwrap().iter().find(|f| f["about"] == about).cloned().unwrap_or_default()
+    };
+    assert!(fact(&mut api, "webhooks").await.is_null() && fact(&mut api, "messages").await.is_null());
+    let hook = api.call("webhooks.create", json!({ "url": "http://127.0.0.1:1/", "events": ["message"] })).await;
+    api.call("webhooks.test", json!({ "id": hook["id"] })).await;
+    api.whatsapp.deliver("shop", received("Q1", words("Are you open?"), None)).await.unwrap();
+    until("the call that failed", async || fact(&mut api, "webhooks").await["state"] == "attention").await;
+    api.call("messages.send_text", json!({ "to": "6281200000463", "text": "Hello", "wait_seconds": 10 })).await;
+    let seen = fact(&mut api, "messages").await;
+    assert_eq!(
+        (&seen["state"], &seen["text"]),
+        (&json!("attention"), &json!("1 of 1 messages of the last day failed."))
+    );
+    // One that rests on purpose is no fault.
+    api.call("webhooks.update", json!({ "id": hook["id"], "paused": true })).await;
+    assert!(fact(&mut api, "webhooks").await.is_null());
+}
+
+#[tokio::test]
 async fn a_webhook_takes_only_the_chats_and_kinds_it_wants() {
     let mut api = Api::linked().await;
     let ((groups, a), (people, b), (texts, c)) = (receiver().await, receiver().await, receiver().await);

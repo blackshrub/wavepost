@@ -48,7 +48,9 @@ export const BotHere = (p: { device: string; chat: string }) => {
           >
             <span>
               {asked() ? <b>A person is asked for. </b> : null}
-              {t().paused_until ? `The bot goes on ${inText(t().paused_until!)}.` : 'The bot is quiet here until you give the chat back.'}
+              {t().paused_until
+                ? `The bot is quiet here until ${inText(t().paused_until!)}.`
+                : 'The bot is quiet here until you give the chat back.'}
             </span>
             <Act run={() => turn('resume')}>Give back to the bot</Act>
           </Show>

@@ -1122,7 +1122,7 @@ const One = (p: { id: string }) => {
                   Connect your own bot
                 </a>
               </div>
-              <Door title="Settings">
+              <Door title="More settings">
                 {often(b)}
                 {seldom(b)}
               </Door>

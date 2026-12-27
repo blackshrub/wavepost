@@ -81,6 +81,9 @@ pub struct Schedule {
     pub id: String,
     #[serde(flatten)]
     pub plan: Plan,
+    /// The person or group it writes to, when their name is known. Only in the list.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub to_name: Option<String>,
     /// `active`, `paused`, `completed`, `failed` or `cancelled`.
     pub status: String,
     pub next_run_at: Option<i64>,
@@ -198,6 +201,7 @@ fn schedule(r: &Row) -> rusqlite::Result<Schedule> {
     Ok(Schedule {
         id: r.get(0)?,
         plan,
+        to_name: None,
         status: r.get(2)?,
         next_run_at: r.get(3)?,
         runs: r.get(4)?,
@@ -260,12 +264,19 @@ impl Core {
     pub async fn schedules(&self, device: &str, status: Option<String>) -> Result<Vec<Schedule>, ApiError> {
         let device = device.to_owned();
         let found = self.store.read(move |c| {
-            c.prepare_cached(&format!(
-                "{SELECT} WHERE device_id = ?1 AND (?2 IS NULL OR status = ?2)
-                 ORDER BY next_run_at IS NULL, next_run_at, created_at DESC LIMIT 1000"
-            ))?
-            .query_map(params![device, status], schedule)?
-            .collect()
+            let mut found: Vec<Schedule> = c
+                .prepare_cached(&format!(
+                    "{SELECT} WHERE device_id = ?1 AND (?2 IS NULL OR status = ?2)
+                     ORDER BY next_run_at IS NULL, next_run_at, created_at DESC LIMIT 1000"
+                ))?
+                .query_map(params![device, status], schedule)?
+                .collect::<rusqlite::Result<_>>()?;
+            let to: Vec<&str> = found.iter().map(|s| s.plan.to.0.as_str()).collect();
+            let names = crate::outbox::names_of(c, &device, &serde_json::json!(to).to_string())?;
+            for one in &mut found {
+                one.to_name = names.get(&one.plan.to.0).cloned();
+            }
+            Ok(found)
         });
         Ok(found.await?)
     }

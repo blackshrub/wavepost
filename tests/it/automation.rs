@@ -176,6 +176,36 @@ async fn blasts_and_schedules_send_each_message_once() {
 }
 
 #[tokio::test]
+async fn a_blast_leaves_a_question_where_it_stands() {
+    let mut api = Api::linked().await;
+    let ask = |id: &str, n: u8, at: i64| {
+        let who = format!("628120000000{n}@s.whatsapp.net");
+        Inbound { chat: who.clone(), sender: who, at, ..received(id, words("How much is it?"), None) }
+    };
+    for (id, n, ago) in [("Q1", 1, 60), ("Q2", 2, 30)] {
+        api.whatsapp.deliver("shop", ask(id, n, now() - ago)).await.unwrap();
+    }
+    let news = json!({
+        "name": "Sunday", "content": { "type": "text", "text": "Open on Sunday" }, "interval_seconds": 1,
+        "csv": "phone\n6281200000001\n6281200000003",
+    });
+    let id = api.call("blasts.create", news).await["id"].clone();
+    until("the end of the blast", async || api.call("blasts.get", json!({ "id": id })).await["counts"]["sent"] == 2)
+        .await;
+    let seen = async |api: &mut Api, wish: Value| {
+        let found = api.call("chats.list", wish).await;
+        let row = |c: &Value| format!("{} {}", &c["id"].as_str().unwrap()[12..13], c["last_text"].as_str().unwrap());
+        found["chats"].as_array().unwrap().iter().map(row).collect::<Vec<_>>()
+    };
+    let (one, two) = ("1 How much is it?", "2 How much is it?");
+    assert_eq!(seen(&mut api, json!({})).await, ["3 Open on Sunday", two, one], "only a new chat shows the blast");
+    assert_eq!(seen(&mut api, json!({ "unanswered": true })).await, [two, one]);
+    api.call("messages.send_text", json!({ "to": "6281200000001", "text": "Rp 20.000", "wait_seconds": 10 })).await;
+    assert_eq!(seen(&mut api, json!({ "unanswered": true })).await, [two]);
+    assert_eq!(seen(&mut api, json!({ "limit": 1 })).await, ["1 Rp 20.000"]);
+}
+
+#[tokio::test]
 async fn the_event_stream_continues_where_it_stopped() {
     let api = Api::linked().await;
     let get =

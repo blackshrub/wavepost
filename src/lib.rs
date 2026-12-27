@@ -45,6 +45,7 @@ pub mod media;
 pub mod mirror;
 pub mod moves;
 pub mod numbers;
+pub mod oauth;
 pub mod ops;
 pub mod outbox;
 pub mod own_bucket;

@@ -344,8 +344,9 @@ const One = (p: { blast: Blast; changed: () => void }) => {
   return (
     <div class="page">
       <div>
-        <a class="small" href={href('n', id(), 'blasts')}>
-          All blasts
+        <a class="up" href={href('n', id(), 'blasts')}>
+          <Icon name="left" size={18} />
+          Blasts
         </a>
       </div>
       <Head

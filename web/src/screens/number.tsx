@@ -5,7 +5,7 @@ import { go, href } from '../route';
 import { device, may, readDevices } from '../state';
 import { Icon } from '../ui/icons';
 import { Act, copy, Empty, Head, Menu, sure, tell, wrong } from '../ui/parts';
-import { nameOf } from '../ui/shell';
+import { doing, nameOf } from '../ui/shell';
 import { phone } from '../words';
 import { Chatwoot } from './chatwoot';
 import { Health } from './health';
@@ -75,7 +75,7 @@ export const NumberScreen = () => (
             title={nameOf(d)}
             about={
               <>
-                {d.jid ? phone(d.jid) : 'Not linked yet'}. In the API it is{' '}
+                {d.jid ? phone(d.jid) : doing(d).text}. In the API it is{' '}
                 <button type="button" class="mono link" onClick={() => copy(d.id)} title="Copy">
                   {d.id}
                 </button>
@@ -85,7 +85,7 @@ export const NumberScreen = () => (
             <Show when={may('session')}>
               <Show when={!d.jid}>
                 <a class="btn go" href={href('link', d.id)}>
-                  Show the code
+                  {d.logged_out_at ? 'Link it again' : 'Link it now'}
                 </a>
               </Show>
               <Show when={d.jid && d.state === 'stopped'}>

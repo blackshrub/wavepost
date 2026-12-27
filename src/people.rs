@@ -71,7 +71,7 @@ pub struct Chat {
     /// -1 for always.
     pub muted_until: Option<i64>,
     pub disappearing_seconds: i64,
-    /// The start of the newest message.
+    /// The start of the newest message. A blast does not take the place of what was said before it.
     pub last_text: Option<String>,
     pub last_kind: Option<String>,
     pub last_from_me: Option<bool>,
@@ -100,6 +100,7 @@ pub struct Wanted {
     /// Only these chats.
     pub among: Option<Vec<String>>,
     pub unread: bool,
+    pub unanswered: bool,
     pub with_files: bool,
     pub limit: i64,
     pub offset: i64,
@@ -176,7 +177,7 @@ const CHAT: &str = "c.chat, coalesce(p.saved_name, c.name, p.own_name), c.last_a
         t.device_id = c.device_id AND t.chat = c.chat AND t.why IN ('word', 'bot') AND t.quiet_until > unixepoch())
     FROM chats c LEFT JOIN people p ON p.device_id = c.device_id AND p.id = c.chat
     LEFT JOIN messages m ON m.seq = (SELECT seq FROM messages WHERE device_id = c.device_id AND chat = c.chat
-        ORDER BY created_at DESC, seq DESC LIMIT 1)";
+        AND (created_at <= c.last_at OR metadata ->> '$.blast' IS NULL) ORDER BY created_at DESC, seq DESC LIMIT 1)";
 
 pub(crate) fn learn(c: &Connection, device: &str, known: &Known) -> rusqlite::Result<()> {
     c.prepare_cached(
@@ -524,6 +525,10 @@ impl Core {
         }
         if wanted.unread {
             fits.push_str(" AND c.unread > 0");
+        }
+        if wanted.unanswered {
+            fits.push_str(" AND c.last_in_at > coalesce(c.last_out_at, 0)");
+            fits.push_str(" AND (c.chat LIKE '%@s.whatsapp.net' OR c.chat LIKE '%@lid')");
         }
         if let Some(pinned) = wanted.pinned {
             fits.push_str(if pinned { " AND c.pinned_at IS NOT NULL" } else { " AND c.pinned_at IS NULL" });

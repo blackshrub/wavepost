@@ -6,7 +6,7 @@ import type { Bot, Chat, Repeat, Schedule } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, Empty, Field, Fold, Head, Note, Sheet, sure, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
-import { inText, isGroup, kind, many, phone } from '../words';
+import { inText, isGroup, kind, many, phone, titleOf } from '../words';
 import { local } from './extras';
 
 export const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -200,8 +200,8 @@ export const Schedules = () => {
                   </b>
                   <span class={`tag ${STATUS[s.status]?.[1] ?? ''}`}>{STATUS[s.status]?.[0] ?? s.status}</span>
                   <span class="quiet small">
-                    {rule(s)}, to <span class="num">{phone(s.to)}</span>. {s.next_run_at ? `Next: ${inText(s.next_run_at)}.` : ''}{' '}
-                    {s.runs ? `Sent ${many(s.runs, 'time')}.` : ''}
+                    {rule(s)}, to <span class="num">{s.to_name ?? titleOf({ id: s.to })}</span>.{' '}
+                    {s.next_run_at ? `Next: ${inText(s.next_run_at)}.` : ''} {s.runs ? `Sent ${many(s.runs, 'time')}.` : ''}
                   </span>
                   <Show when={may('send') && s.next_run_at !== undefined && !['done', 'completed', 'cancelled'].includes(s.status)}>
                     <span class="row">

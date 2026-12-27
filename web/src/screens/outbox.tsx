@@ -8,7 +8,7 @@ import type { Message, Waiting } from '../types';
 import { Inside, Line } from '../ui/content';
 import { Act, Empty, Head, Mast, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
-import { count, inText, kind, many, moment, phone } from '../words';
+import { count, inText, isGroup, kind, many, moment, phone } from '../words';
 import { StoryPanel } from './story';
 
 const VIEWS = [
@@ -127,7 +127,9 @@ export const Outbox = () => {
                           </b>
                         )}
                       </Show>
-                      <span class={names()[m.chat] ? 'num quiet small' : 'num strong'}>{phone(m.chat)}</span>
+                      <span class={names()[m.chat] ? 'num quiet small also' : 'num strong'}>
+                        {isGroup(m.chat) ? 'Group' : phone(m.chat)}
+                      </span>
                     </span>
                     <span class="cut" dir="auto">
                       <Line text={m.text || kind(m.kind)} />

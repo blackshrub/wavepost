@@ -50,7 +50,7 @@ pub async fn open(
 
 impl Core {
     /// Made once and kept with the data, so links survive a restart.
-    async fn link_secret(&self) -> Result<String, ApiError> {
+    pub(crate) async fn link_secret(&self) -> Result<String, ApiError> {
         let sql = "SELECT value FROM secrets WHERE name = 'links'";
         let known: Option<String> = self.store.read_now(|c| c.query_row(sql, [], |r| r.get(0)).optional())?;
         if let Some(known) = known {

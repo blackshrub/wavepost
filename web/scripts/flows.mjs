@@ -2,6 +2,7 @@
 //   node scripts/flows.mjs http://127.0.0.1:3000 KEY [word of a flow]
 // Meant for a practice gateway, `wigwag --demo`. The tests run it too, tests/it/browser.rs.
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
 import { find, launch, wait } from './chrome.mjs';
@@ -389,6 +390,46 @@ const FLOWS = {
       (await ask('GET', 'keys')).find((k) => k.id === made.id && k.limits?.messages_per_day === 80),
     );
     assert.deepEqual([now.name, now.permissions], ['Web shop', ['read', 'send']]);
+  },
+
+  /** A program that knows only the address asks to be let in, and somebody says yes, with less than it asked for. */
+  async allow(browser) {
+    const program = await pretend(() => [200, {}]);
+    const back = `${program.at}/callback`;
+    const post = async (path, type, body) =>
+      (await fetch(`${at}/oauth/${path}`, { method: 'POST', headers: { 'content-type': type }, body })).json();
+    const about = { client_name: 'Helper', redirect_uris: ['http://127.0.0.1/callback'] };
+    const { client_id } = await post('register', 'application/json', JSON.stringify(about));
+    const secret = 'a-long-secret-that-only-the-program-knows-0123456789';
+    const challenge = createHash('sha256').update(secret).digest('base64url');
+    const asks = { client_id, redirect_uri: back, response_type: 'code', code_challenge: challenge, code_challenge_method: 'S256' };
+    const question = `allow?${new URLSearchParams({ ...asks, state: 'one', scope: 'read send' })}`;
+    const page = await browser.page(PHONE);
+    await page.open(`${at}/dashboard/${question}`);
+    await page.write('API key', key);
+    await page.press('Sign in');
+    await until('it says who asks', () => page.run(() => /Helper wants to use/.test(document.querySelector('h1')?.textContent ?? '')));
+    // The answer that nobody is signed in yet belongs to this page.
+    assert.deepEqual(
+      page.faults.filter((f) => !/^401 from .*\/v1\/session$/.test(f)),
+      [],
+    );
+    await page.press('What it may do', false);
+    await page.press('Messages, schedules, blasts and calls.', false);
+    await page.press('Allow');
+    const came = await until('the program has its code', async () => program.got.find((one) => one.path.startsWith('/callback')));
+    const said = new URL(came.path, program.at).searchParams;
+    assert.equal(said.get('state'), 'one');
+    const form = { grant_type: 'authorization_code', code: said.get('code'), client_id, redirect_uri: back, code_verifier: secret };
+    const got = await post('token', 'application/x-www-form-urlencoded', new URLSearchParams(form).toString());
+    assert.equal(got.scope, 'read');
+    // Who says no sends the program away without a key.
+    const before = (await ask('GET', 'keys')).length;
+    await page.open(`${at}/dashboard/${question}`);
+    await page.press('Refuse');
+    await until('the program is told', async () => program.got.some((one) => one.path.includes('error=access_denied')));
+    assert.equal((await ask('GET', 'keys')).length, before);
+    program.end();
   },
 
   /** What a number did, the way it goes out, and a proxy that does not work. A password is never shown. */

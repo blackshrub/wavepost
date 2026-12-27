@@ -7,6 +7,7 @@ import { Icon } from '../ui/icons';
 import { Act, copy, Empty, Field, Fold, Head, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { when as at, many } from '../words';
+import { textOf } from './saved';
 import { Days, here } from './schedules';
 
 const HOW: [Match, string][] = [
@@ -24,8 +25,6 @@ const KINDS: [string, string[], string][] = [
   ['document', ['document'], 'a document'],
   ['location', ['location', 'live_location'], 'a location'],
 ];
-const textOf = (r: { reply?: Rule['reply'] }) =>
-  (r.reply && 'text' in r.reply && r.reply.text) || (r.reply && 'caption' in r.reply && r.reply.caption) || '';
 
 const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) => {
   const r = p.rule;
@@ -191,7 +190,7 @@ const TemplateSheet = (p: { of?: Template; onClose: () => void; done: () => void
   };
   return (
     <Sheet
-      title={p.of ? 'Change the template' : 'New template'}
+      title={p.of ? 'Change the text' : 'New text'}
       onClose={p.onClose}
       foot={
         <Act class="go" run={save}>
@@ -200,14 +199,14 @@ const TemplateSheet = (p: { of?: Template; onClose: () => void; done: () => void
       }
     >
       <div class="form">
-        <Field label="Name" hint="Your programs send it by this name.">
+        <Field label="Name" hint="You find it by this name, and your programs send it by this name.">
           <input class="in" name="name" ref={name} value={p.of?.id ?? ''} readOnly={!!p.of} placeholder="order-ready" />
         </Field>
         <Field
           label="Text"
           hint={
             <>
-              A place such as <code>{'{{name}}'}</code> is filled in when it is sent.
+              A place such as <code>{'{{price}}'}</code> is filled in when it is sent.
             </>
           }
         >
@@ -332,7 +331,7 @@ export const Replies = () => {
                 <li class="cells rule">
                   <div>
                     <b>{r.name}</b>
-                    <p class="quiet small">
+                    <p class="quiet small rule-of">
                       {r.words?.length
                         ? `${HOW.find(([m]) => m === (r.match ?? 'contains'))?.[1]}: ${r.words.join(', ')}`
                         : 'every message'}
@@ -343,7 +342,7 @@ export const Replies = () => {
                           : `, from ${r.hours.from} to ${r.hours.until}`
                         : ''}
                     </p>
-                    <p class="cut" dir="auto">
+                    <p class="two" dir="auto">
                       {textOf(r) || (r.react ? `Reacts with ${r.react}` : 'Passes it on')}
                     </p>
                     <p class="quiet small num">
@@ -385,17 +384,17 @@ export const Replies = () => {
         <section class="form">
           <header class="head">
             <div>
-              <h2>Templates</h2>
-              <p class="quiet">Texts your programs send by name, with places to fill in.</p>
+              <h2>Saved texts</h2>
+              <p class="quiet">What you write often. In a chat they are behind the plus sign, and your programs send them by name.</p>
             </div>
             <Show when={may('manage')}>
               <button type="button" class="btn" onClick={() => setWriting(true)}>
                 <Icon name="plus" size={18} />
-                New template
+                New text
               </button>
             </Show>
           </header>
-          <Listing of={templates} empty={<p class="quiet">No templates yet.</p>}>
+          <Listing of={templates} empty={<p class="quiet">No saved texts yet.</p>}>
             <ul class="rows">
               <For each={templates.all}>
                 {(t) => (

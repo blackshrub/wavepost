@@ -6,6 +6,7 @@ import type { Key, NewKey, Scope } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, copy, Empty, Field, Fold, Head, Note, Sheet, sure, Tick, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
+import { doing } from '../ui/shell';
 import { count, inText, many, phone } from '../words';
 import { Days, here } from './schedules';
 
@@ -22,11 +23,10 @@ const MAY: [Scope, string, string][] = [
 /** The day of a moment as a date field wants it, in the time of this browser. */
 const dateOf = (at: number) => new Date((at - new Date(at * 1000).getTimezoneOffset() * 60) * 1000).toISOString().slice(0, 10);
 
-/** Makes a key, or changes `of`. A change counts at once, and the program that uses the key notices nothing else. */
-const KeySheet = (p: { of?: Key; onClose: () => void; made?: (key: NewKey) => void; changed?: () => void }) => {
-  const was = p.of;
+/** The fields of a key: of `was`, or of a new one that begins with what is in `first`. `wish` is what they say. */
+export const keyForm = (was?: Key, first: { name?: string; permissions?: Scope[] } = {}) => {
   const had = was?.limits;
-  const [may, setMay] = createSignal<Scope[]>(was?.permissions ?? ['read', 'send']);
+  const [may, setMay] = createSignal<Scope[]>(was?.permissions ?? first.permissions ?? ['read', 'send']);
   const [all, setAll] = createSignal(!was?.devices.length);
   const [only, setOnly] = createSignal<string[]>(was?.devices ?? []);
   const [asks, setAsks] = createSignal(!!had?.approval);
@@ -52,7 +52,7 @@ const KeySheet = (p: { of?: Key; onClose: () => void; made?: (key: NewKey) => vo
       .join(', ');
   let form!: HTMLDivElement;
   const value = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value.trim() ?? '';
-  const save = async () => {
+  const wish = () => {
     if (!value('name')) throw miss('name', 'Give it the name of the person or program that uses it.');
     if (!may().length) throw new Refusal(400, 'EMPTY', 'Choose what it may do.');
     if (!all() && !only().length) throw new Refusal(400, 'EMPTY', 'Choose a number, or all of them.');
@@ -66,7 +66,7 @@ const KeySheet = (p: { of?: Key; onClose: () => void; made?: (key: NewKey) => vo
       only_to: to.length ? to : undefined,
       hours: hours() ? { days: days(), from: value('from'), until: value('until'), timezone: zone } : undefined,
     };
-    const wish = {
+    return {
       name: value('name'),
       permissions: may(),
       devices: all() ? [] : only(),
@@ -74,13 +74,108 @@ const KeySheet = (p: { of?: Key; onClose: () => void; made?: (key: NewKey) => vo
       expires_at: value('ends') ? Math.floor(new Date(`${value('ends')}T23:59`).getTime() / 1000) : was?.expires_at ? 0 : undefined,
       limits: was || Object.values(limits).some((x) => x !== undefined) ? limits : undefined,
     };
+  };
+  const Fields = () => (
+    <div class="form" ref={form}>
+      <Field label="Who uses it" hint="A person or a program, so you know which key to end later.">
+        <input class="in" name="name" maxlength="60" placeholder="Web shop" value={was?.name ?? first.name ?? ''} />
+      </Field>
+      <div class="folds">
+        <Fold
+          title="What it may do"
+          now={
+            may().length
+              ? MAY.filter(([name]) => may().includes(name))
+                  .map(([, word]) => word)
+                  .join(', ')
+              : 'Nothing yet'
+          }
+        >
+          <div class="ticks">
+            <For each={MAY}>
+              {([name, word, hint]) => (
+                <Tick
+                  on={may().includes(name)}
+                  set={(on) => setMay(on ? [...may(), name] : may().filter((x) => x !== name))}
+                  label={word}
+                  hint={hint}
+                />
+              )}
+            </For>
+          </div>
+        </Fold>
+        <Fold
+          title="Which numbers"
+          open={!was && devices.length > 1}
+          now={all() ? 'All, also those that come later' : many(only().length, 'number')}
+        >
+          <div class="ticks">
+            <Tick on={all()} set={setAll} label="All numbers, also those that come later" />
+            <Show when={!all()}>
+              <For each={devices}>
+                {(d) => (
+                  <Tick
+                    on={only().includes(d.id)}
+                    set={(on) => setOnly(on ? [...only(), d.id] : only().filter((x) => x !== d.id))}
+                    label={d.name ?? d.id}
+                    hint={d.jid ? phone(d.jid) : doing(d).text}
+                  />
+                )}
+              </For>
+            </Show>
+          </div>
+        </Fold>
+        <Show when={may().includes('send')}>
+          <Fold title="Limits" now={limited() || 'None'}>
+            <Tick
+              on={asks()}
+              set={setAsks}
+              label="A person says yes to each message first"
+              hint="Good for a robot. The messages wait in the Outbox."
+            />
+            <div class="two">
+              <Field label="Messages each day" hint="Empty means no limit.">
+                <input class="in num" name="most" type="number" min="1" value={typed().most} onInput={type} />
+              </Field>
+              <Field label="Ends on" hint="Empty means never.">
+                <input class="in num" name="ends" type="date" value={typed().ends} onInput={type} />
+              </Field>
+            </div>
+            <Field label="Only to" hint="Numbers or groups, one on each line. Empty means anyone.">
+              <textarea class="in num" name="to" rows="2" value={typed().to} onInput={type} />
+            </Field>
+            <Tick on={hours()} set={setHours} label="Only at certain hours" />
+            <Show when={hours()}>
+              <div class="two">
+                <Field label="From">
+                  <input class="in num" name="from" type="time" value={had?.hours?.from ?? '08:00'} />
+                </Field>
+                <Field label="Until" hint={zone}>
+                  <input class="in num" name="until" type="time" value={had?.hours?.until ?? '20:00'} />
+                </Field>
+              </div>
+              <Days on={days()} set={setDays} />
+            </Show>
+          </Fold>
+        </Show>
+      </div>
+    </div>
+  );
+  return { wish, Fields };
+};
+
+/** Makes a key, or changes `of`. A change counts at once, and the program that uses the key notices nothing else. */
+const KeySheet = (p: { of?: Key; onClose: () => void; made?: (key: NewKey) => void; changed?: () => void }) => {
+  const was = p.of;
+  const { wish, Fields } = keyForm(was);
+  const save = async () => {
     if (was) {
-      await ask('PATCH /keys/{id}', { id: was.id, ...wish });
+      await ask('PATCH /keys/{id}', { id: was.id, ...wish() });
       p.onClose();
       p.changed?.();
       return tell('Saved. The key itself stays the same.');
     }
-    const key = await ask('POST /keys', wish);
+    const key = await ask('POST /keys', wish());
     p.onClose();
     p.made?.(key);
   };
@@ -94,86 +189,7 @@ const KeySheet = (p: { of?: Key; onClose: () => void; made?: (key: NewKey) => vo
         </Act>
       }
     >
-      <div class="form" ref={form}>
-        <Field label="Who uses it" hint="A person or a program, so you know which key to end later.">
-          <input class="in" name="name" maxlength="60" placeholder="Web shop" value={was?.name ?? ''} />
-        </Field>
-        <div class="folds">
-          <Fold
-            title="What it may do"
-            now={
-              may().length
-                ? MAY.filter(([name]) => may().includes(name))
-                    .map(([, word]) => word)
-                    .join(', ')
-                : 'Nothing yet'
-            }
-          >
-            <div class="ticks">
-              <For each={MAY}>
-                {([name, word, hint]) => (
-                  <Tick
-                    on={may().includes(name)}
-                    set={(on) => setMay(on ? [...may(), name] : may().filter((x) => x !== name))}
-                    label={word}
-                    hint={hint}
-                  />
-                )}
-              </For>
-            </div>
-          </Fold>
-          <Fold title="Which numbers" now={all() ? 'All, also those that come later' : many(only().length, 'number')}>
-            <div class="ticks">
-              <Tick on={all()} set={setAll} label="All numbers, also those that come later" />
-              <Show when={!all()}>
-                <For each={devices}>
-                  {(d) => (
-                    <Tick
-                      on={only().includes(d.id)}
-                      set={(on) => setOnly(on ? [...only(), d.id] : only().filter((x) => x !== d.id))}
-                      label={d.name ?? d.id}
-                      hint={d.jid ? phone(d.jid) : 'Not linked yet'}
-                    />
-                  )}
-                </For>
-              </Show>
-            </div>
-          </Fold>
-          <Show when={may().includes('send')}>
-            <Fold title="Limits" now={limited() || 'None'}>
-              <Tick
-                on={asks()}
-                set={setAsks}
-                label="A person says yes to each message first"
-                hint="Good for a robot. The messages wait in the Outbox."
-              />
-              <div class="two">
-                <Field label="Messages each day" hint="Empty means no limit.">
-                  <input class="in num" name="most" type="number" min="1" value={typed().most} onInput={type} />
-                </Field>
-                <Field label="Ends on" hint="Empty means never.">
-                  <input class="in num" name="ends" type="date" value={typed().ends} onInput={type} />
-                </Field>
-              </div>
-              <Field label="Only to" hint="Numbers or groups, one on each line. Empty means anyone.">
-                <textarea class="in num" name="to" rows="2" value={typed().to} onInput={type} />
-              </Field>
-              <Tick on={hours()} set={setHours} label="Only at certain hours" />
-              <Show when={hours()}>
-                <div class="two">
-                  <Field label="From">
-                    <input class="in num" name="from" type="time" value={had?.hours?.from ?? '08:00'} />
-                  </Field>
-                  <Field label="Until" hint={zone}>
-                    <input class="in num" name="until" type="time" value={had?.hours?.until ?? '20:00'} />
-                  </Field>
-                </div>
-                <Days on={days()} set={setDays} />
-              </Show>
-            </Fold>
-          </Show>
-        </div>
-      </div>
+      <Fields />
     </Sheet>
   );
 };

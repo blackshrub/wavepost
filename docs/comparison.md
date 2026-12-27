@@ -103,7 +103,7 @@ Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every 
 | Signed webhooks | yes | yes | JWT in a header | yes | yes | yes | no | no | yes |
 | Events into a queue | RabbitMQ, NATS, Kafka, SQS, Pusher, each confirmed | no | RabbitMQ, NATS, Kafka, SQS, Pusher | no | no | RabbitMQ | no | RabbitMQ, NATS | NATS |
 | Live events | WebSocket and HTTP, continue after any event | WebSocket | WebSocket | WebSocket | WebSocket | no | WebSocket | WebSocket | HTTP |
-| Tools for AI agents (MCP) | 288 | yes | no | yes | yes, with OAuth | no | no | no | no |
+| Tools for AI agents (MCP) | 387, with OAuth | yes | no | yes | yes, with OAuth | no | no | no | no |
 | API keys limited to devices | yes, also by kind of work and time | yes, also by chat, address and time | one per device | yes | for MCP | one per device | one per device | one per device | one per device |
 | Voice and video calls | yes | no | rings only | no | yes | no | no | no | yes |
 | Blasts with a result for each person | yes | bulk send | no | no | yes | no | no | no | yes |

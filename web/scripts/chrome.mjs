@@ -37,6 +37,8 @@ export async function launch(program) {
     '--no-first-run',
     '--disable-gpu',
     '--hide-scrollbars',
+    // A server has no mouse, and a page would take the large window for a tablet. A phone is told apart below.
+    '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
   ];
   // Several windows are open at once, and Chrome slows down those that nobody looks at.
   own.push('--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows');
@@ -82,7 +84,7 @@ export async function launch(program) {
       to.write(`${JSON.stringify({ id: next, method: what, params, sessionId })}\0`);
     });
   return {
-    /** A window with a memory of its own. `look`: { width, height, phone, dark }. */
+    /** A window with a memory of its own. `look`: { width, height, phone, dark, scale }. */
     async page(look) {
       const { browserContextId } = await ask('Target.createBrowserContext');
       const { targetId } = await ask('Target.createTarget', { url: 'about:blank', browserContextId });
@@ -113,10 +115,10 @@ class Page {
   }
 
   async start() {
-    const { width, height, phone, dark } = this.look;
+    const { width, height, phone, dark, scale = phone ? 2 : 1 } = this.look;
     await Promise.all([
       ...['Page', 'Runtime', 'Network', 'Log', 'Accessibility'].map((part) => this.#ask(`${part}.enable`)),
-      this.#ask('Emulation.setDeviceMetricsOverride', { width, height, mobile: !!phone, deviceScaleFactor: phone ? 2 : 1 }),
+      this.#ask('Emulation.setDeviceMetricsOverride', { width, height, mobile: !!phone, deviceScaleFactor: scale }),
       this.#ask('Emulation.setFocusEmulationEnabled', { enabled: true }),
       this.#ask('Emulation.setTouchEmulationEnabled', { enabled: !!phone }),
       // Nothing is halfway between two states when it is looked at.
@@ -221,15 +223,21 @@ class Page {
         const box = found.getBoundingClientRect();
         const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
         const top = document.elementFromPoint(x, y);
-        const free = !!top && (found.contains(top) || top.contains(found) || top.closest('label')?.control === found);
+        // Some controls let a finger through to what they belong to, and that does the same.
+        const through = getComputedStyle(found).pointerEvents === 'none' && !found.disabled && found.parentElement;
+        const free =
+          !!top && (found.contains(top) || top.contains(found) || top.closest('label')?.control === found || !!through?.contains?.(top));
         return { x, y, free, over: top?.outerHTML.slice(0, 80) };
       },
       name,
       exact,
     );
 
-  /** Presses what a person would press, with the mouse, so something that lies over it is found out. */
-  async press(name, exact = true, most) {
+  #mouse = (type, { x, y }) =>
+    this.#ask('Input.dispatchMouseEvent', { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', clickCount: 1 });
+
+  /** Brings the mouse to the control with this name, so something that lies over it is found out. */
+  async point(name, exact = true) {
     let at = null;
     for (let i = 0; i < 100 && !at?.free; i += 1) {
       at = await this.#place(name, exact);
@@ -237,14 +245,14 @@ class Page {
     }
     if (!at) throw new Error(`there is no "${name}" to press`);
     if (!at.free) throw new Error(`"${name}" lies under ${at.over}`);
-    for (const type of ['mouseMoved', 'mousePressed', 'mouseReleased'])
-      await this.#ask('Input.dispatchMouseEvent', {
-        type,
-        x: at.x,
-        y: at.y,
-        button: type === 'mouseMoved' ? 'none' : 'left',
-        clickCount: 1,
-      });
+    await this.#mouse('mouseMoved', at);
+    return at;
+  }
+
+  /** Presses what a person would press, with the mouse. */
+  async press(name, exact = true, most) {
+    const at = await this.point(name, exact);
+    for (const type of ['mousePressed', 'mouseReleased']) await this.#mouse(type, at);
     await this.rest(most);
   }
 

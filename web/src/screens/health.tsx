@@ -1,6 +1,7 @@
 // How one number is doing, fact by fact, and a test that sends a message to the number itself.
 import { For, type JSX, type ParentProps, Show } from 'solid-js';
 import { ask } from '../api';
+import { href } from '../route';
 import { may } from '../state';
 import type { Fact } from '../types';
 import { Icon } from '../ui/icons';
@@ -38,17 +39,32 @@ const says = (f: Seen) => {
   return f.about === 'whatsapp_limit' ? `${f.text} They renew ${inText(f.at)}.` : f.text;
 };
 
+/** The page where a fact is put right. */
+const Way = (p: { of: Seen; device?: string }) => (
+  <Show
+    when={p.of.about === 'webhooks'}
+    fallback={
+      <Show when={p.device && p.of.next && ['messages', 'queue'].includes(p.of.about)}>
+        <a href={href('n', p.device, 'outbox')}>Open the outbox</a>
+      </Show>
+    }
+  >
+    <a href={href('webhooks')}>Open the webhooks</a>
+  </Show>
+);
+
 /** The fact that decides, in words somebody can act on, and behind a door everything else that was looked at. */
 export const Checked = (
   // `old` says why all of this is not from now.
-  p: ParentProps<{ facts: Seen[]; good: string; after?: JSX.Element; old?: JSX.Element }>,
+  p: ParentProps<{ facts: Seen[]; good: string; device?: string; after?: JSX.Element; old?: JSX.Element }>,
 ) => {
   const worst = () => p.facts.find((f) => f.state === 'stopped') ?? p.facts.find((f) => f.state === 'attention');
   return (
     <div class="checked">
       <Show when={!p.old} fallback={<Note kind="bad">{p.old}</Note>}>
         <Note kind={worst() ? LOOK[worst()!.state] : 'good'} icon={worst()?.about === 'version' ? 'info' : undefined}>
-          <b>{worst() ? says(worst()!) : 'Everything works.'}</b> {worst() ? worst()!.next : p.good}
+          <b>{worst() ? says(worst()!) : 'Everything works.'}</b> {worst() ? worst()!.next : p.good}{' '}
+          <Show when={worst()}>{(f) => <Way of={f()} device={p.device} />}</Show>
           {p.children}
         </Note>
       </Show>
@@ -68,7 +84,9 @@ export const Checked = (
                 <div>
                   <p>{says(f)}</p>
                   <Show when={f.next}>
-                    <p class="quiet small">{f.next}</p>
+                    <p class="quiet small">
+                      {f.next} <Way of={f} device={p.device} />
+                    </p>
                   </Show>
                 </div>
               </li>
@@ -103,6 +121,7 @@ export const Health = (p: { device: string; linked: boolean; way: string }) => {
     <Show when={list.all.length}>
       <Checked
         facts={list.all}
+        device={p.device}
         good="Messages go out and come in."
         after={
           <Show when={p.linked && may('session')}>

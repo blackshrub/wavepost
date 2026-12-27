@@ -3,7 +3,7 @@ import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import { type Asked, asked, book } from '../api';
 import { choose, chosen, id } from '../state';
 import { Icon } from '../ui/icons';
-import { copy, Head } from '../ui/parts';
+import { copy, Head, Waiting } from '../ui/parts';
 
 /** @as-is */
 const LANGUAGES = ['curl', 'TypeScript', 'Python', 'PHP', 'Go'] as const;
@@ -85,17 +85,18 @@ type Described = {
 };
 
 /** Something that fits the description, with only what is needed. */
-const sample = (s: Schema | undefined, all: Record<string, Schema>, depth = 0): unknown => {
+const SAMPLES: Record<string, string> = { text: 'Your order is ready', name: 'Web shop', url: 'https://shop.example/hook', emoji: '👍' };
+const sample = (s: Schema | undefined, all: Record<string, Schema>, depth = 0, name = ''): unknown => {
   if (!s || depth > 5) return undefined;
   if (s.example !== undefined) return s.example;
-  if (s.$ref) return s.$ref.endsWith('/Address') ? '6281200000001' : sample(all[s.$ref.split('/').at(-1)!], all, depth + 1);
+  if (s.$ref) return s.$ref.endsWith('/Address') ? '6281200000001' : sample(all[s.$ref.split('/').at(-1)!], all, depth + 1, name);
   if (s.enum) return s.enum[0];
   if (s.allOf) return Object.assign({}, ...s.allOf.map((x) => sample(x, all, depth + 1)));
-  if (s.oneOf ?? s.anyOf) return sample((s.oneOf ?? s.anyOf)![0], all, depth + 1);
+  if (s.oneOf ?? s.anyOf) return sample((s.oneOf ?? s.anyOf)![0], all, depth + 1, name);
   const type = Array.isArray(s.type) ? s.type[0] : s.type;
-  if (s.properties) return Object.fromEntries((s.required ?? []).map((name) => [name, sample(s.properties![name], all, depth + 1)]));
+  if (s.properties) return Object.fromEntries((s.required ?? []).map((one) => [one, sample(s.properties![one], all, depth + 1, one)]));
   return type === 'string'
-    ? 'text'
+    ? (SAMPLES[name] ?? 'text')
     : type === 'integer' || type === 'number'
       ? 1
       : type === 'boolean'
@@ -105,13 +106,17 @@ const sample = (s: Schema | undefined, all: Record<string, Schema>, depth = 0): 
           : {};
 };
 
+type Operation = { path: string; verb: string; op: Described['paths'][string][string]; find: string };
+/** @as-is */
+const FIRST = ['messages', 'chats', 'contacts', 'groups', 'devices', 'webhooks'];
+
 export const Api = () => {
   const [language, setLanguage] = createSignal<Language>(LANGUAGES.find((l) => l === chosen().code) ?? 'curl');
   const [query, setQuery] = createSignal('');
   const [open, setOpen] = createSignal<string>();
   const [told] = createResource(async () => (await book()) as Described);
   const [all, setAll] = createSignal(false);
-  const shown = () => (all() || query() ? found() : found().slice(0, 25));
+  const shown = () => (all() ? found() : found().slice(0, 25));
   const every = createMemo(() =>
     Object.entries(told()?.paths ?? {}).flatMap(([path, verbs]) =>
       Object.entries(verbs)
@@ -124,6 +129,19 @@ export const Api = () => {
         })),
     ),
   );
+  /** By what they are about. What most programs begin with stands first. */
+  const groups = createMemo(() => {
+    const by = new Map<string, Operation[]>();
+    for (const o of every()) {
+      const name = o.op.tags?.[0] ?? 'other';
+      by.set(name, [...(by.get(name) ?? []), o]);
+    }
+    const place = (name: string, list: string[]) => (list.indexOf(name) + list.length + 1) % (list.length + 1);
+    const text = (o: Operation) => (o.op.operationId === 'messages.send_text' ? 0 : 1);
+    return [...by]
+      .sort(([a], [b]) => place(a, FIRST) - place(b, FIRST) || a.localeCompare(b))
+      .map(([name, of]) => ({ name, of: of.sort((a, b) => text(a) - text(b)) }));
+  });
   /** Every word has to be there. The closest match is the operation with the fewest other words in its summary and address. */
   const found = createMemo(() => {
     const words = query().toLowerCase().split(/\s+/).filter(Boolean);
@@ -142,6 +160,35 @@ export const Api = () => {
       </button>
       <pre>{code(language(), p.of)}</pre>
     </div>
+  );
+  const Operations = (p: { of: Operation[] }) => (
+    <ul class="rows">
+      <For each={p.of} fallback={<li class="quiet">{told.loading ? 'Loading' : 'No operation has these words.'}</li>}>
+        {(o) => {
+          const key = `${o.verb} ${o.path}`;
+          const body = () => sample(o.op.requestBody?.content['application/json']?.schema, told()!.components.schemas);
+          return (
+            <li>
+              <button
+                type="button"
+                class="cells req"
+                aria-expanded={open() === key}
+                onClick={() => setOpen(open() === key ? undefined : key)}
+              >
+                <code class={`verb ${o.verb}`}>{o.verb}</code>
+                <span class="what">
+                  <span>{o.op.summary.replaceAll('`', '')}</span>
+                  <code class="cut quiet">{o.path}</code>
+                </span>
+              </button>
+              <Show when={open() === key}>
+                <Code of={{ verb: o.verb, path: o.path.replace('{device}', id() || 'shop'), body: body() }} />
+              </Show>
+            </li>
+          );
+        }}
+      </For>
+    </ul>
   );
   return (
     <div class="page">
@@ -202,37 +249,38 @@ export const Api = () => {
             onInput={(e) => setQuery(e.currentTarget.value.trim())}
           />
         </label>
-        <ul class="rows">
-          <For each={shown()} fallback={<li class="quiet">{told.loading ? 'Loading' : 'No operation has these words.'}</li>}>
-            {(o) => {
-              const key = `${o.verb} ${o.path}`;
-              const body = () => sample(o.op.requestBody?.content['application/json']?.schema, told()!.components.schemas);
-              return (
-                <li>
-                  <button
-                    type="button"
-                    class="cells req"
-                    aria-expanded={open() === key}
-                    onClick={() => setOpen(open() === key ? undefined : key)}
-                  >
-                    <code class={`verb ${o.verb}`}>{o.verb}</code>
-                    <span class="what">
-                      <span>{o.op.summary}</span>
-                      <code class="cut quiet">{o.path}</code>
-                    </span>
-                  </button>
-                  <Show when={open() === key}>
-                    <Code of={{ verb: o.verb, path: o.path.replace('{device}', id() || 'shop'), body: body() }} />
-                  </Show>
-                </li>
-              );
-            }}
-          </For>
-        </ul>
-        <Show when={shown().length < found().length}>
-          <button type="button" class="btn" onClick={() => setAll(true)}>
-            Show all {found().length}
-          </button>
+        <Show
+          when={query()}
+          fallback={
+            <Show when={!told.loading} fallback={<Waiting rows={8} />}>
+              <div class="areas">
+                <For each={groups()}>
+                  {(group, n) => {
+                    const [seen, setSeen] = createSignal(n() === 0);
+                    return (
+                      <details class="door" open={n() === 0} onToggle={(e) => e.currentTarget.open && setSeen(true)}>
+                        <summary>
+                          <Icon name="right" size={18} />
+                          <b class="mono">{group.name}</b>
+                          <span class="quiet small num">{group.of.length}</span>
+                        </summary>
+                        <Show when={seen()}>
+                          <Operations of={group.of} />
+                        </Show>
+                      </details>
+                    );
+                  }}
+                </For>
+              </div>
+            </Show>
+          }
+        >
+          <Operations of={shown()} />
+          <Show when={shown().length < found().length}>
+            <button type="button" class="btn" onClick={() => setAll(true)}>
+              Show all {found().length}
+            </button>
+          </Show>
         </Show>
       </section>
     </div>

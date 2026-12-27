@@ -99,6 +99,9 @@ struct ListChats {
     /// Only chats with unread messages.
     #[serde(default)]
     unread: bool,
+    /// Only chats with a person who wrote last. An answer from the phone, a bot or your program counts, a blast does not.
+    #[serde(default)]
+    unanswered: bool,
     /// Only chats with pictures, videos, sounds, documents or stickers.
     #[serde(default)]
     with_files: bool,
@@ -110,7 +113,7 @@ struct ListChats {
 
 #[derive(Debug, Serialize, JsonSchema)]
 struct Chats {
-    /// Pinned chats first, then by the time of the newest message.
+    /// Pinned chats first, then by the time of the newest message. A blast does not move a chat.
     chats: Vec<Chat>,
     total: i64,
 }
@@ -433,6 +436,7 @@ pub fn ops() -> Vec<Op> {
                         None => None,
                     },
                     unread: i.unread,
+                    unanswered: i.unanswered,
                     with_files: i.with_files,
                     limit: i.limit.unwrap_or(50),
                     offset: i.offset,

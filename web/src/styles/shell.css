@@ -228,6 +228,9 @@ main.door {
 main.door .form {
   width: min(360px, 100%);
 }
+main.door.allow .form {
+  width: min(480px, 100%);
+}
 main.door .wrong:empty {
   display: none;
 }

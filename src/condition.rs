@@ -43,7 +43,7 @@ const LOOK: Duration = Duration::from_secs(30);
 /// A new connection did not help. The next one waits this long, so a number never connects in a circle.
 const AGAIN: i64 = 900;
 /// Messages looked at for the last day. A busy server has more, and the newest ones tell enough.
-const MOST: i64 = 50_000;
+pub(crate) const MOST: i64 = 50_000;
 /// So many people have to be written to before their silence says something.
 const ENOUGH: i64 = 10;
 
@@ -72,7 +72,8 @@ pub enum Mood {
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Fact {
     /// Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test`
-    /// or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults` or `version`.
+    /// or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`,
+    /// `faults`, `version`, `update`, `messages` or `webhooks`.
     pub about: &'static str,
     pub state: Mood,
     pub text: String,

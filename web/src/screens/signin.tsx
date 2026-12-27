@@ -1,11 +1,11 @@
 // The door. One field, because most people have one key.
 import { createSignal, Show } from 'solid-js';
-import { playground } from '../api';
+import { kept, playground } from '../api';
 import { practise, signIn } from '../state';
 import { Field } from '../ui/parts';
 
 export const SignIn = (p: { why?: string }) => {
-  const [login, setLogin] = createSignal(false);
+  const [login, setLogin] = createSignal(localStorage.getItem(kept('login')) === 'name');
   const [wrong, setWrong] = createSignal(p.why ?? '');
   const [busy, setBusy] = createSignal(false);
   const [own, setOwn] = createSignal(false);
@@ -22,6 +22,8 @@ export const SignIn = (p: { why?: string }) => {
     setBusy(true);
     try {
       await signIn({ key: login() ? `${user?.value.trim()}:${secret.value}` : secret.value.trim() });
+      // The next time the same way in stands there first.
+      localStorage.setItem(kept('login'), login() ? 'name' : 'key');
     } catch (error) {
       setWrong(login() ? 'This user name and password do not fit.' : (error as Error).message);
       setBusy(false);

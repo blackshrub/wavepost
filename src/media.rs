@@ -427,6 +427,25 @@ impl MediaStore {
         Ok((at, text))
     }
 
+    /// The page with which a program describes itself, see `oauth.rs`.
+    pub(crate) async fn document(&self, url: &str) -> Result<Vec<u8>, ApiError> {
+        let no =
+            |why: String| ApiError::new(400, "NOT_LET_IN", format!("The program does not describe itself: {why}."));
+        let unread = |e: reqwest::Error| no(e.without_url().to_string());
+        let address = reqwest::Url::parse(url).map_err(|e| no(e.to_string()))?;
+        allowed(&address, &self.trusted).map_err(no)?;
+        let ask = self.http().get(address).header("accept", "application/json").timeout(Duration::from_secs(10));
+        let mut body = ask.send().await.and_then(|r| r.error_for_status()).map_err(unread)?.bytes_stream();
+        let mut whole = Vec::new();
+        while let Some(piece) = body.next().await {
+            whole.extend_from_slice(&piece.map_err(unread)?);
+            if whole.len() > 64 << 10 {
+                return Err(no("it is longer than 64 KB".into()));
+            }
+        }
+        Ok(whole)
+    }
+
     /// Brings the file of a request here and fills in its id, place and type.
     pub async fn fill(&self, media: &mut Media) -> Result<(), ApiError> {
         media.facts = None;

@@ -27,7 +27,7 @@ const SHEETS = [
   ['n/_/blasts', 'New blast'],
   ['n/_/schedules', 'New schedule'],
   ['n/_/replies', 'New reply'],
-  ['n/_/replies', 'New template'],
+  ['n/_/replies', 'New text'],
   ['n/_/replies', 'See the answer'],
   ['n/_/calls', 'Call somebody'],
   ['webhooks', 'New webhook'],

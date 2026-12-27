@@ -10,16 +10,19 @@ import type { Chat, Message } from '../types';
 import { Inside, Line } from '../ui/content';
 import { Icon } from '../ui/icons';
 import { copy, Empty, Face, Mast, Menu, sure, tell, Waiting, wrong } from '../ui/parts';
-import { clock, dayInText, dayOf, isGroup, kind, phone, titleOf } from '../words';
+import { clock, dayInText, dayOf, isGroup, kind, phone, said, titleOf } from '../words';
 import { BotHere } from './bothere';
 import { type Extra, ExtraSheet } from './extras';
 import { Forward } from './forward';
 import { Person } from './person';
+import { Saved } from './saved';
 import { StoryPanel } from './story';
 import { Closed, SendTemplate } from './templates';
 
 const PAGE = 50;
 const FACES = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
+/** A place to fill in, as in `Hi {{name}}`. */
+const GAP = /\{\{\s*([^{}]+?)\s*\}\}/;
 
 export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed: () => void }) => {
   const device = id();
@@ -44,7 +47,7 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
   let box!: HTMLDivElement;
   let top!: HTMLDivElement;
   let lines!: HTMLDivElement;
-  const about = createMemo(() => p.known ?? chat() ?? ({ id: p.chat } as Chat));
+  const about = createMemo((was?: Chat) => p.known ?? chat() ?? (was?.id === p.chat ? was : ({ id: p.chat } as Chat)));
 
   const merge = (fresh: Message[]) => {
     // Older pages stay, the newest page is taken as the gateway has it now.
@@ -81,11 +84,25 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
     ask('DELETE /devices/{device}/chats/{chat}/unread', { device, chat: p.chat }, { quiet: true }).then(p.changed, () => {});
   };
   const refresh = soon(read, 120);
+  /** The last one that was written here. Its state stands there in words too. */
+  const mine = createMemo(() => messages.findLast((m) => m.from_me && !m.deleted_at));
+  /** On a phone a touch on a message opens what can be done with it, so no button takes room beside it. */
+  const touched = (e: MouseEvent & { currentTarget: HTMLElement }) => {
+    if (!matchMedia('(hover: none)').matches || getSelection()?.toString()) return;
+    if ((e.target as Element).closest('a, button, video, audio, img, input')) return;
+    e.currentTarget.parentElement?.querySelector<HTMLElement>('.act')?.click();
+  };
+  /** Somebody may be known by name before the first message arrives there. */
+  const nobodyYet = () =>
+    ask('GET /devices/{device}/contacts/{contact}', { device, contact: p.chat }, { quiet: true }).then(
+      ({ name }) => setChat({ id: p.chat, name } as Chat),
+      () => {},
+    );
   onMount(() => {
     read()
       .catch(wrong)
       .finally(() => setReady(true));
-    if (!p.known) ask('GET /devices/{device}/chats/{chat}', { device, chat: p.chat }, { quiet: true }).then(setChat, () => {});
+    if (!p.known) ask('GET /devices/{device}/chats/{chat}', { device, chat: p.chat }, { quiet: true }).then(setChat, nobodyYet);
     if (field) field.value = draft(device, p.chat);
     if (matchMedia('(pointer: fine)').matches) field?.focus({ preventScroll: true });
     // A message that is added pushes the others up. They slide there instead of jumping.
@@ -157,9 +174,16 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
     const chosen = files();
     const answer = reply()?.id;
     if (!text && !chosen.length) return;
+    const gap = gaps && GAP.exec(field.value);
+    if (gap) {
+      field.focus();
+      field.setSelectionRange(gap.index, gap.index + gap[0].length);
+      return tell(`Fill in ${gap[1]} first.`, { bad: true });
+    }
+    gaps = false;
     const key = crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`;
     field.value = '';
-    keep(device, p.chat, '');
+    // It stays kept until the gateway has it, so a page that is closed on the way loses nothing.
     setFiles([]);
     setReply();
     setSending((all) => [
@@ -186,16 +210,28 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
         else if (type === 'audio') await ask('POST /devices/{device}/messages/audio', { ...to, file: kept }, one);
         else await ask('POST /devices/{device}/messages/document', { ...to, file: kept, caption }, one);
       }
+      keep(device, p.chat, field.value);
       await read();
       p.changed();
     } catch (e) {
-      // Nothing that was written is lost.
-      if (!field.value) write(text);
+      // Nothing that was written is lost, also not what came after it.
+      write([text, field.value].filter(Boolean).join('\n'));
       if (chosen.length) setFiles(chosen);
       wrong(e);
     } finally {
       setSending((all) => all.filter((s) => s.key !== key));
     }
+  };
+  const [saved, setSaved] = createSignal(false);
+  /** A gap of a saved text that nobody filled in must not reach a customer. */
+  let gaps = false;
+  const put = (text: string) => {
+    const before = field.value.trim();
+    write(before ? `${before}\n${text}` : text);
+    gaps = true;
+    field.focus();
+    const gap = GAP.exec(field.value);
+    if (gap) field.setSelectionRange(gap.index, gap.index + gap[0].length);
   };
   let told = 0;
   const typing = () => {
@@ -328,9 +364,13 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                           </li>
                         </Show>
                         <li class="line" classList={{ mine: m.from_me, follows: follows(), chosen: p.focus === m.id }}>
+                          {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the button beside it does the same. */}
                           <div
                             class="bubble"
-                            classList={{ short: m.kind === 'text' && !m.edited_at && !m.deleted_at && m.state !== 'queued' }}
+                            classList={{
+                              short: m.kind === 'text' && !m.edited_at && !m.deleted_at && m.state !== 'queued' && m.id !== mine()?.id,
+                            }}
+                            onClick={touched}
                           >
                             <Show when={isGroup(p.chat) && !m.from_me && !follows()}>
                               <b class="small from">{names()[m.sender ?? ''] ?? phone(m.sender)}</b>
@@ -354,6 +394,9 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                                 </span>
                               </Show>
                               <time>{clock(m.send_at && m.state === 'queued' ? m.send_at : m.created_at)}</time>
+                              <Show when={m.id === mine()?.id}>
+                                <span>{said(m.state)}</span>
+                              </Show>
                               <Show when={m.from_me}>
                                 <button type="button" onClick={() => story(m)} aria-label="What happened to this message">
                                   <Mast state={m.state} />
@@ -506,15 +549,21 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
             <Show when={files().length}>
               <ul class="over files">
                 <For each={files()}>
-                  {(f) => (
-                    <li class="tag">
-                      <Icon name="file" size={16} />
-                      <span class="cut">{f.name}</span>
-                      <button type="button" aria-label={`Take away ${f.name}`} onClick={() => setFiles(files().filter((x) => x !== f))}>
-                        <Icon name="x" size={14} />
-                      </button>
-                    </li>
-                  )}
+                  {(f) => {
+                    const shot = f.type.startsWith('image/') ? URL.createObjectURL(f) : '';
+                    onCleanup(() => shot && URL.revokeObjectURL(shot));
+                    return (
+                      <li class="tag" classList={{ shot: !!shot }}>
+                        <Show when={shot} fallback={<Icon name="file" size={16} />}>
+                          <img src={shot} alt="" />
+                        </Show>
+                        <span class="cut">{f.name}</span>
+                        <button type="button" aria-label={`Take away ${f.name}`} onClick={() => setFiles(files().filter((x) => x !== f))}>
+                          <Icon name="x" size={14} />
+                        </button>
+                      </li>
+                    );
+                  }}
                 </For>
               </ul>
             </Show>
@@ -522,6 +571,10 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
               <button type="button" onClick={() => pick.click()}>
                 <Icon name="clip" />
                 Picture, video or file
+              </button>
+              <button type="button" onClick={() => setSaved(true)}>
+                <Icon name="reply" />
+                Saved text
               </button>
               <button type="button" onClick={() => setExtra('poll')}>
                 <Icon name="poll" />
@@ -586,6 +639,9 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
       </Show>
       <Show when={forward()} keyed>
         {(m) => <Forward message={m} onClose={() => setForward()} />}
+      </Show>
+      <Show when={saved()}>
+        <Saved onClose={() => setSaved(false)} put={put} />
       </Show>
       <Show when={template()}>
         <SendTemplate chat={p.chat} onClose={() => setTemplate(false)} sent={() => (refresh(), p.changed())} />

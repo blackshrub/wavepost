@@ -89,6 +89,26 @@ button.cells:hover {
   grid-template-columns: 190px minmax(0, 1fr) auto;
 }
 .cells.plan,
+.saved {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 0;
+  text-align: start;
+}
+.rule-of::first-letter {
+  text-transform: uppercase;
+}
+.two {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.areas .door summary .num {
+  margin-left: 2px;
+}
 .cells.rule {
   grid-template-columns: minmax(0, 1fr) auto;
 }
@@ -362,13 +382,16 @@ pre {
   tab-size: 2;
 }
 .code {
-  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   padding: 2px 0 14px;
 }
+.code pre {
+  grid-area: 1 / 1;
+}
 .code .icon {
-  position: absolute;
-  top: 8px;
-  right: 6px;
+  grid-area: 1 / 2;
+  margin: 6px 6px 0 0;
   color: var(--night-quiet);
 }
 .code .icon:hover {
@@ -416,6 +439,16 @@ pre {
   font-weight: 500;
 }
 @media (max-width: 760px) {
+  .page > .views {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    margin: -6px 0;
+    padding: 6px 0;
+  }
+  .page > .views > button {
+    flex: none;
+  }
   .health li {
     grid-template-columns: 18px minmax(0, 1fr);
   }
@@ -424,6 +457,9 @@ pre {
   }
   .cells.out {
     grid-template-columns: 16px minmax(0, 1fr) auto;
+  }
+  .cells.out .also {
+    display: none;
   }
   .cells.out > .cut {
     grid-column: 2 / -1;
@@ -450,7 +486,8 @@ pre {
     grid-template-columns: minmax(0, 1fr) auto;
   }
   .cells.who > .cut {
-    display: none;
+    grid-column: 1 / -1;
+    grid-row: 2;
   }
   .cells.plan > .row {
     grid-column: 1 / -1;

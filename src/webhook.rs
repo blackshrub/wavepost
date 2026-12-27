@@ -500,12 +500,28 @@ async fn post(
     match request.body(parcel.body.clone()).send().await {
         Ok(answer) => {
             let status = answer.status();
-            let error = (!status.is_success()).then(|| format!("The receiver answered {status}."));
-            (Some(status.as_u16()), error)
+            if status.is_success() {
+                return (Some(status.as_u16()), None);
+            }
+            let said = words(answer).await.map(|said| format!(" It said: {said}")).unwrap_or_default();
+            (Some(status.as_u16()), Some(format!("The receiver answered {status}.{said}")))
         }
         Err(e) if e.is_timeout() => (None, Some("The receiver did not answer in 15 seconds.".into())),
         Err(e) => (None, Some(cause(&e))),
     }
+}
+
+/// The beginning of what a receiver says about its fault. A web page is made for eyes, so it is left out.
+async fn words(mut answer: reqwest::Response) -> Option<String> {
+    let mut said = Vec::new();
+    while said.len() < 4096 {
+        let Ok(Some(piece)) = answer.chunk().await else { break };
+        said.extend_from_slice(&piece);
+    }
+    let said = String::from_utf8_lossy(&said);
+    let said = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    let short: String = said.chars().filter(|c| !c.is_control()).take(300).collect();
+    (!short.is_empty() && !short.starts_with('<')).then_some(short)
 }
 
 /// The innermost reason, such as "connection refused". The address stays out of the log.

@@ -467,6 +467,11 @@ Wigwag is an MCP server. Point any MCP client at it:
 }
 ```
 
+A program that asks for a sign-in, as most chat programs with connectors do, needs only the address `https://wa.example.com/mcp`. It sends
+you to the dashboard of your gateway. There you see who asks, choose the numbers and what it may do, and press Allow. It gets a key of its
+own, which stands with the others under API keys and stops working the moment you take it away. This is OAuth 2.1 with PKCE, and the gateway
+does all of it by itself.
+
 A program that only starts others on the same computer gets the tools with a command. It takes the address and the key of
 this installation, or `WIGWAG_KEY` and the address of another one:
 
@@ -657,7 +662,9 @@ We would rather tell you here than let you find out later.
 
 - **No program for Windows or macOS.** Docker runs it there.
 - **PostgreSQL holds a copy only.** The data itself stays in the folder of the gateway, so two servers cannot share it.
-- **No OAuth for agents.** They use a key.
+- **Meta's Cloud API and the relay met pretend servers only.** Our tests use a stand-in for Meta and programs of our own. Nobody has tried
+  them with Meta itself yet.
+- **The clients for TypeScript and Python are not on npm or PyPI.** You build them from [the repository](clients).
 
 Every line of the comparison with the other gateways is in [docs/comparison.md](docs/comparison.md), also the ones where another one is ahead.
 
@@ -677,6 +684,8 @@ links, messages, calls and crashes on a laptop with no number at all. [CONTRIBUT
 start.
 
 Questions and ideas are welcome in the [issues](https://github.com/blackshrub/wigwag/issues). If you maintain another gateway, the protocol tables, the benchmarks and the storage engine are here to take. They are MIT.
+
+Who keeps Wigwag going, what is checked before a release, and what stays yours if the work ever stops: [docs/upkeep.md](docs/upkeep.md).
 
 ## Common questions
 
