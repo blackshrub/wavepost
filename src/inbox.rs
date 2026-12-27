@@ -15,8 +15,10 @@ use crate::engine::{Change, Inbound, Link, Sealed};
 use crate::gowa;
 use crate::guard;
 use crate::health::Counts;
+use crate::late_votes;
 use crate::outbox;
 use crate::people::number;
+use crate::person;
 use crate::rules::{self, DeviceSettings};
 use crate::webhook::{self, Webhooks};
 
@@ -129,7 +131,7 @@ fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Op
         payload.insert("reason".into(), json!(reason));
         return Ok(Some(("message.unreadable", m.id.clone(), payload.into())));
     }
-    let own = if m.mentions.is_empty() { Vec::new() } else { crate::person::own_ids(c, device)? };
+    let own = if m.mentions.is_empty() { Vec::new() } else { person::own_ids(c, device)? };
     let hidden: Vec<&str> = m.mentions.iter().map(|a| a.0.as_str()).filter(|a| a.ends_with("@lid")).collect();
     let mut payload = about(c, device, m)?;
     let more = json!({
@@ -233,6 +235,7 @@ fn changed(
             let known = author(target)?;
             let mut more = json!({ "original_message_id": target, "body": content.text(), "content": light(content) });
             if known.is_none() {
+                late_votes::wait(c, device, m)?;
                 // Written before this number was linked, or not kept. Whoever knows the message still hears of it.
                 more["known"] = false.into();
                 return Ok(tell("message.edited", target, more));
@@ -258,6 +261,9 @@ fn changed(
         }
         Change::Revoke { target, by_admin } => {
             let found = author(target)?;
+            if found.is_none() {
+                late_votes::wait(c, device, m)?;
+            }
             if !wrote(&found) && !(found.is_some() && *by_admin && m.chat.ends_with("@g.us")) {
                 return Ok(None);
             }
@@ -328,14 +334,18 @@ pub(crate) fn remember(c: &Connection, device: &str, m: &Inbound) -> rusqlite::R
     if let Some(change) = &m.change {
         // Votes are left out: opening them needs the poll, which may come later. The chat itself says its timer.
         if !matches!(change, Change::Vote { .. } | Change::Answer { .. } | Change::Timer { .. }) {
-            changed(c, device, m, change, &[])?;
+            let own = if m.from_me && m.sender.is_empty() { person::own_ids(c, device)? } else { Vec::new() };
+            match own.into_iter().next() {
+                Some(sender) => changed(c, device, &Inbound { sender, ..m.clone() }, change, &[])?,
+                None => changed(c, device, m, change, &[])?,
+            };
         }
         return Ok(());
     }
     let extras = Extras { mentions: m.mentions.clone(), origin: m.origin.clone(), ..Extras::default() };
     let sender = Some(&m.sender).filter(|s| !s.is_empty());
     let state = if m.from_me { 3 } else { 2 };
-    c.prepare_cached(
+    let stored = c.prepare_cached(
         "INSERT OR IGNORE INTO messages (seq, id, device_id, chat, sender, from_me, kind, body, content, extras, reply_to,
             raw, state, created_at, updated_at)
          VALUES ((SELECT min(0, coalesce(min(seq), 0)) - 1 FROM messages), ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11,
@@ -356,6 +366,11 @@ pub(crate) fn remember(c: &Connection, device: &str, m: &Inbound) -> rusqlite::R
         state,
         m.at
     ])?;
+    if stored > 0 {
+        for later in late_votes::waited(c, device, m)? {
+            later.change.iter().try_for_each(|change| changed(c, device, &later, change, &[]).map(drop))?;
+        }
+    }
     Ok(())
 }
 
@@ -600,7 +615,7 @@ impl Core {
                     if sealed && votes.is_none() {
                         match closed.contains(&index) {
                             true => stored.extend(unopened(c, &hooks, &row, m)?),
-                            false => crate::late_votes::keep(c, &row, m)?,
+                            false => late_votes::keep(c, &row, m)?,
                         }
                         continue;
                     }

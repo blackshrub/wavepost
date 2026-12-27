@@ -550,7 +550,7 @@ impl Core {
             let sql = "SELECT unread FROM chats WHERE device_id = ?1 AND chat = ?2";
             let unread: Option<i64> = c.prepare_cached(sql)?.query_row([&row, &wanted], |r| r.get(0)).optional()?;
             let sql = "SELECT id, coalesce(sender, '') FROM messages WHERE device_id = ?1 AND chat = ?2 AND from_me = 0
-                ORDER BY seq DESC LIMIT ?3";
+                ORDER BY created_at DESC, seq DESC LIMIT ?3";
             c.prepare_cached(sql)?
                 .query_map(params![row, wanted, unread.unwrap_or_default().clamp(0, 100)], |r| {
                     Ok((r.get(0)?, r.get(1)?))

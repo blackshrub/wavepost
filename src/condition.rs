@@ -166,13 +166,13 @@ fn read(c: &Connection, device: &str) -> rusqlite::Result<Numbers> {
     (n.sent, n.failed) = c
         .prepare_cached(
             "SELECT count(*) FILTER (WHERE state >= 2), count(*) FILTER (WHERE state = -1 AND error_code NOT IN ('CANCELLED', 'REFUSED'))
-             FROM messages WHERE seq > (SELECT coalesce(max(seq), 0) FROM messages) - ?3 AND device_id = ?1 AND from_me = 1
+             FROM messages NOT INDEXED WHERE seq > (SELECT coalesce(max(seq), 0) FROM messages) - ?3 AND device_id = ?1 AND from_me = 1
                 AND updated_at > ?2",
         )?
         .query_row(params![device, at - DAY, MOST], |r| Ok((r.get(0)?, r.get(1)?)))?;
     n.reason = c
         .prepare_cached(
-            "SELECT error FROM messages INDEXED BY messages_failed WHERE device_id = ?1 AND state = -1 AND updated_at > ?2
+            "SELECT error FROM messages INDEXED BY messages_refused WHERE device_id = ?1 AND state = -1 AND updated_at > ?2
                 AND error_code NOT IN ('CANCELLED', 'REFUSED') GROUP BY error_code ORDER BY count(*) DESC LIMIT 1",
         )?
         .query_row(params![device, at - DAY], |r| r.get(0))

@@ -285,7 +285,7 @@ impl Core {
         let contact = self.known_as(device, contact)?;
         let sql = format!(
             "SELECT {MESSAGE} FROM messages WHERE device_id = ?1 AND chat = ?2 AND from_me = 0 AND raw IS NOT NULL
-             ORDER BY seq DESC LIMIT 1"
+             ORDER BY created_at DESC, seq DESC LIMIT 1"
         );
         let newest =
             self.store.read_now(|c| c.prepare_cached(&sql)?.query_row([device, &contact], message).optional())?;

@@ -10,7 +10,8 @@ use whatsapp_rust::wacore_binary::Node;
 use whatsapp_rust::waproto::whatsapp as wa;
 
 use super::linked::person;
-use super::{CallNews, ChatChange, Inbound, Known, LinkEvent, Passkey, Past, PastChat};
+use super::{CallNews, Change, ChatChange, Inbound, Known, LinkEvent, Passkey, Past, PastChat};
+use crate::content::Content;
 
 fn plain(jid: &Jid) -> String {
     person(jid, None)
@@ -286,6 +287,30 @@ fn earlier(chat: &str, info: &wa::WebMessageInfo) -> Option<Inbound> {
     })
 }
 
+/// The phone keeps the reactions with their message.
+fn reacted(chat: &str, to: &wa::WebMessageInfo, r: &wa::Reaction) -> Option<Inbound> {
+    let (key, target) = (r.key.as_option()?, to.key.as_option()?.id.clone()?);
+    let from_me = key.from_me.unwrap_or(false);
+    let sender = key.participant.as_deref().filter(|p| !p.is_empty()).and_then(|p| p.parse::<Jid>().ok());
+    let at = r.sender_timestamp_ms.and_then(|t| seconds(u64::try_from(t).ok()));
+    Some(Inbound {
+        id: key.id.clone().unwrap_or_else(|| target.clone()),
+        chat: chat.to_owned(),
+        sender: if from_me { String::new() } else { sender.map_or_else(|| chat.to_owned(), |j| plain(&j)) },
+        from_me,
+        name: String::new(),
+        content: Content::Other { kind: "reaction".into(), text: None },
+        change: Some(Change::Reaction { target, emoji: r.text.clone().filter(|t| !t.is_empty())? }),
+        reply_to: None,
+        mentions: Vec::new(),
+        sender_lid: None,
+        username: None,
+        origin: None,
+        raw: None,
+        at: at.or_else(|| i64::try_from(to.message_timestamp?).ok())?,
+    })
+}
+
 fn seconds(time: Option<u64>) -> Option<i64> {
     // Some fields come in milliseconds.
     let time = i64::try_from(time?).ok().filter(|t| *t > 0)?;
@@ -303,7 +328,10 @@ fn past(h: &LazyHistorySync) -> Option<Past> {
             continue;
         };
         let id = person(&jid, phone.as_ref());
-        out.messages.extend(c.messages.iter().filter_map(|m| earlier(&id, m.message.as_option()?)));
+        for m in c.messages.iter().filter_map(|m| m.message.as_option()) {
+            out.messages.extend(earlier(&id, m));
+            out.messages.extend(m.reactions.iter().filter_map(|r| reacted(&id, m, r)));
+        }
         if let Some(lid) = c.lid_jid.clone().filter(|_| id.ends_with("@s.whatsapp.net")) {
             out.people.push(Known { id: id.clone(), lid: Some(lid), username: c.username.clone(), ..Known::default() });
         }
@@ -363,6 +391,78 @@ mod tests {
             }
         };
         news.actions.iter().filter_map(one).collect()
+    }
+
+    #[test]
+    fn the_history_brings_reactions_edits_and_deletions() {
+        use whatsapp_rust::waproto::protobuf::{Message as _, MessageField};
+        use whatsapp_rust::waproto::whatsapp::message::{ProtocolMessage, protocol_message::Type};
+
+        macro_rules! made {
+            ($kind:ty { $($field:ident: $value:expr),* }) => {{
+                let mut made = <$kind>::default();
+                $(made.$field = $value;)*
+                made
+            }};
+        }
+        let key = |id: &str, from_me: bool, who: Option<&str>| {
+            made!(wa::MessageKey { id: Some(id.into()), from_me: Some(from_me), participant: who.map(str::to_owned) })
+        };
+        let text = |t: &str| made!(wa::Message { conversation: Some(t.into()) });
+        let info = |id: &str, message: wa::Message, reactions: Vec<wa::Reaction>| {
+            let whole = made!(wa::WebMessageInfo {
+                key: MessageField::some(key(id, false, Some("6281200000001@s.whatsapp.net"))),
+                message: MessageField::some(message),
+                message_timestamp: Some(1_700_000_000),
+                reactions: reactions
+            });
+            made!(wa::HistorySyncMsg { message: MessageField::some(whole) })
+        };
+        let reaction = |key: wa::MessageKey, emoji: &str, at: Option<i64>| {
+            made!(wa::Reaction { key: MessageField::some(key), text: Some(emoji.into()), sender_timestamp_ms: at })
+        };
+        let change = |kind: Type, new: Option<wa::Message>| {
+            let mut inner =
+                made!(ProtocolMessage { key: MessageField::some(key("M1", false, None)), r#type: Some(kind) });
+            if let Some(new) = new {
+                inner.edited_message = MessageField::some(new);
+            }
+            made!(wa::Message { protocol_message: MessageField::some(inner) })
+        };
+        let reactions = vec![
+            reaction(key("R1", false, Some("6281200000002@s.whatsapp.net")), "👍", Some(1_700_000_050_000)),
+            reaction(key("R2", true, None), "🙏", None),
+            reaction(key("R3", false, Some("6281200000003@s.whatsapp.net")), "", None),
+        ];
+        let group = made!(wa::Conversation {
+            id: "120363000000000001@g.us".into(),
+            messages: vec![
+                info("E1", change(Type::MESSAGE_EDIT, Some(text("Ten"))), Vec::new()),
+                info("D1", change(Type::REVOKE, None), Vec::new()),
+                info("M1", text("Nine"), reactions),
+            ]
+        });
+        let all = made!(wa::HistorySync { conversations: vec![group] });
+        let raw = all.encode_to_vec();
+        let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+        std::io::Write::write_all(&mut packed, &raw).unwrap();
+        let sync = LazyHistorySync::new(packed.finish().unwrap().into(), raw.len(), 0, None, Some(100));
+        let told = past(&sync).unwrap().messages;
+        let short: Vec<_> = told.iter().map(|m| (m.id.as_str(), m.sender.as_str(), m.from_me, m.at)).collect();
+        let (ana, start) = ("6281200000001@s.whatsapp.net", 1_700_000_000);
+        assert_eq!(
+            short,
+            [
+                ("E1", ana, false, start),
+                ("D1", ana, false, start),
+                ("M1", ana, false, start),
+                ("R1", "6281200000002@s.whatsapp.net", false, start + 50),
+                ("R2", "", true, start),
+            ]
+        );
+        let edit = |m: &Inbound| matches!(&m.change, Some(Change::Edit { target, content }) if target == "M1" && content.text() == Some("Ten"));
+        assert!(edit(&told[0]) && matches!(&told[1].change, Some(Change::Revoke { target, .. }) if target == "M1"));
+        assert!(matches!(&told[3].change, Some(Change::Reaction { target, emoji }) if target == "M1" && emoji == "👍"));
     }
 
     #[test]

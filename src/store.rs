@@ -74,10 +74,15 @@ CREATE TABLE IF NOT EXISTS messages (
     UNIQUE (device_id, id, chat)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS messages_queue ON messages (device_id, not_before, seq) WHERE from_me = 1 AND state IN (0, 1);
-CREATE INDEX IF NOT EXISTS messages_failed ON messages (device_id, seq) WHERE state = -1;
-CREATE INDEX IF NOT EXISTS messages_chat ON messages (device_id, chat, seq DESC);
+-- Lists follow the time of a message. What the phone remembers comes late and still belongs between the others.
+CREATE INDEX IF NOT EXISTS messages_refused ON messages (device_id, created_at, seq) WHERE state = -1;
+CREATE INDEX IF NOT EXISTS messages_of_chat ON messages (device_id, chat, created_at, seq);
 -- For the lists of one number. It holds what they filter by, so that a rare kind is found without reading the messages.
-CREATE INDEX IF NOT EXISTS messages_device ON messages (device_id, seq, created_at, from_me, kind);
+CREATE INDEX IF NOT EXISTS messages_of_device ON messages (device_id, created_at, seq, from_me, kind);
+-- Those of the versions before 1.3 followed the order of arrival.
+DROP INDEX IF EXISTS messages_failed;
+DROP INDEX IF EXISTS messages_chat;
+DROP INDEX IF EXISTS messages_device;
 CREATE UNIQUE INDEX IF NOT EXISTS messages_key ON messages (device_id, idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE TABLE IF NOT EXISTS chats (
     device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,

@@ -174,7 +174,7 @@ const CHAT: &str = "c.chat, coalesce(p.saved_name, c.name, p.own_name), c.last_a
         t.device_id = c.device_id AND t.chat = c.chat AND t.why IN ('word', 'bot') AND t.quiet_until > unixepoch())
     FROM chats c LEFT JOIN people p ON p.device_id = c.device_id AND p.id = c.chat
     LEFT JOIN messages m ON m.seq = (SELECT seq FROM messages WHERE device_id = c.device_id AND chat = c.chat
-        ORDER BY seq DESC LIMIT 1)";
+        ORDER BY created_at DESC, seq DESC LIMIT 1)";
 
 pub(crate) fn learn(c: &Connection, device: &str, known: &Known) -> rusqlite::Result<()> {
     c.prepare_cached(
@@ -374,7 +374,8 @@ impl Core {
     pub(crate) async fn remember(&self, device: &str, mut past: Past) -> Result<()> {
         // Newest first, because each one is filed below the one before.
         past.messages.sort_by_key(|m| std::cmp::Reverse(m.at));
-        let (chats, messages, past_progress) = (past.chats.len(), past.messages.len(), past.progress);
+        let messages = past.messages.iter().filter(|m| m.change.is_none()).count();
+        let (chats, past_progress) = (past.chats.len(), past.progress);
         let row = device.to_owned();
         let (left_out, polls) = self
             .store
@@ -584,7 +585,7 @@ impl Core {
     /// The oldest message known of a chat, from where the phone continues backwards.
     pub fn oldest(&self, device: &str, chat: &str) -> Result<Option<(String, bool, i64)>, ApiError> {
         let sql = "SELECT id, from_me, created_at FROM messages WHERE device_id = ?1 AND chat = ?2 AND state >= 2
-            ORDER BY seq LIMIT 1";
+            ORDER BY created_at, seq LIMIT 1";
         let read = |r: &Row| Ok((r.get(0)?, r.get(1)?, r.get(2)?));
         Ok(self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device, chat], read).optional())?)
     }

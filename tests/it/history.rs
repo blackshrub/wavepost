@@ -49,6 +49,86 @@ async fn only_as_many_days_as_you_want_come_from_the_phone() {
     assert_eq!((status, &answer["error"]["code"]), (400, &json!("VALIDATION_ERROR")));
 }
 
+/// A number was away for a while, or was linked again. The phone hands over what happened in between.
+#[tokio::test]
+async fn messages_from_days_without_a_link_stand_where_they_belong() {
+    let mut api = Api::linked().await;
+    for (id, chat, days) in [("A1", ANA, 10), ("B1", BUDI, 9), ("A4", ANA, 1)] {
+        api.whatsapp.deliver("shop", past(id, chat, days)).await.unwrap();
+    }
+    let messages = vec![past("A3", ANA, 4), past("A2", ANA, 6), past("A0", ANA, 20), past("B2", BUDI, 5)];
+    let chats = vec![chat(ANA, 1), chat(BUDI, 5)];
+    api.whatsapp.tell("shop", LinkEvent::Past(Past { messages, chats, ..Past::default() })).await;
+    let all = ["A4", "A3", "B2", "A2", "B1", "A1", "A0"];
+    assert_eq!(ids(&mut api).await, all);
+
+    // Page by page nothing is left out and nothing comes twice, also when the message a page ended with goes away.
+    for (ask, wanted) in
+        [(json!({ "limit": 2 }), &all[..]), (json!({ "limit": 1, "chat": ANA }), &["A4", "A3", "A2", "A1", "A0"])]
+    {
+        let (mut seen, mut ask) = (Vec::new(), ask);
+        loop {
+            let page = api.call("messages.list", ask.clone()).await;
+            seen.extend(page["messages"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap().to_owned()));
+            if page["next_before"].is_null() {
+                break;
+            }
+            ask["before"] = page["next_before"].clone();
+        }
+        assert_eq!(seen, wanted);
+    }
+    let page = api.call("messages.list", json!({ "chat": ANA, "limit": 2 })).await;
+    api.core.store.write(|c| c.execute("DELETE FROM messages WHERE id = 'A3'", [])).await.unwrap();
+    let rest = api.call("messages.list", json!({ "chat": ANA, "before": page["next_before"] })).await;
+    let rest: Vec<&str> = rest["messages"].as_array().unwrap().iter().map(|m| m["id"].as_str().unwrap()).collect();
+    assert!(!rest.contains(&"A4") && rest.contains(&"A1") && rest.contains(&"A0"), "{rest:?}");
+
+    // The list of chats shows the newest one, not the one that came last.
+    for (who, text) in [(ANA, "A4"), (BUDI, "B2")] {
+        let chat = api.call("chats.get", json!({ "chat": who })).await;
+        assert_eq!(chat["last_text"], text, "{chat}");
+    }
+}
+
+/// The phone hands over its newest messages first, so a change comes before what it changes.
+#[tokio::test]
+async fn old_reactions_edits_and_deletions_find_their_message() {
+    let mut api = Api::linked().await;
+    let change = |id: &str, days: i64, change: Change| Inbound { change: Some(change), ..past(id, ANA, days) };
+    let react = |target: &str| Change::Reaction { target: target.into(), emoji: "👍".into() };
+    let edit = |target: &str, text: &str| Change::Edit { target: target.into(), content: Box::new(words(text)) };
+    let revoke = |target: &str| Change::Revoke { target: target.into(), by_admin: false };
+    let stranger = Inbound { sender: BUDI.into(), ..change("X1", 1, revoke("M1")) };
+    let own = Inbound { from_me: true, sender: String::new(), ..change("R2", 1, react("M1")) };
+    let newer = vec![
+        change("E2", 2, edit("M1", "Eleven")),
+        change("E1", 3, edit("M1", "Ten")),
+        change("D1", 2, revoke("M2")),
+        change("R1", 2, react("M1")),
+        own,
+        stranger,
+    ];
+    let part = |messages, progress| LinkEvent::Past(Past { messages, progress: Some(progress), ..Past::default() });
+    api.whatsapp.tell("shop", part(newer, 50)).await;
+    api.whatsapp.tell("shop", part(vec![past("M1", ANA, 5), past("M2", ANA, 5), past("M3", ANA, 5)], 100)).await;
+    // The same part once more changes nothing.
+    api.whatsapp.tell("shop", part(vec![past("M1", ANA, 5), past("M2", ANA, 5)], 100)).await;
+
+    let first = api.call("messages.get", json!({ "id": "M1" })).await;
+    assert_eq!((&first["text"], &first["deleted_at"]), (&json!("Eleven"), &Value::Null), "{first}");
+    assert_eq!(first["created_at"], past("M1", ANA, 5).at, "an edit keeps the time of the message");
+    assert!(first["edited_at"].is_i64());
+    let by: Vec<&str> = first["reactions"].as_array().unwrap().iter().map(|r| r["sender"].as_str().unwrap()).collect();
+    let own = api.call("devices.get", json!({})).await["jid"].as_str().unwrap().to_owned();
+    assert_eq!(by.len(), 2, "{first}");
+    assert!(by.contains(&ANA) && by.contains(&own.as_str()), "{by:?} {own}");
+    let second = api.call("messages.get", json!({ "id": "M2" })).await;
+    assert!(second["deleted_at"].is_i64() && second["text"].is_null(), "{second}");
+    assert_eq!(api.call("messages.get", json!({ "id": "M3" })).await["text"], "M3");
+    let left = "SELECT count(*) FROM late_changes";
+    assert_eq!(api.core.store.read_now(|c| c.query_row(left, [], |r| r.get::<_, i64>(0))).unwrap(), 0);
+}
+
 #[tokio::test]
 async fn one_broken_row_does_not_cost_the_whole_history() {
     let mut api = Api::linked().await;

@@ -1147,7 +1147,7 @@ impl Core {
     /// Whether our side wrote first in the last 24 hours, by hand.
     fn we_wrote_first(&self, device: &str, chat: &str) -> Result<bool, ApiError> {
         let sql = "SELECT from_me AND metadata ->> '$.bot' IS NULL AND metadata ->> '$.rule' IS NULL FROM messages
-            WHERE device_id = ?1 AND chat = ?2 AND created_at > ?3 ORDER BY seq LIMIT 1";
+            WHERE device_id = ?1 AND chat = ?2 AND created_at > ?3 ORDER BY created_at, seq LIMIT 1";
         let first: Option<bool> = self
             .store
             .read_now(|c| c.query_row(sql, params![device, chat, now() - 86_400], |r| r.get(0)).optional())?;
@@ -1522,7 +1522,8 @@ impl Core {
         now: &[Heard],
     ) -> Result<Vec<(bool, String)>, ApiError> {
         let sql = "SELECT id, from_me, content, metadata ->> '$.transcript', sender FROM messages
-            WHERE device_id = ?1 AND chat = ?2 AND created_at >= ?3 AND deleted_at IS NULL ORDER BY seq DESC LIMIT ?4";
+            WHERE device_id = ?1 AND chat = ?2 AND created_at >= ?3 AND deleted_at IS NULL
+            ORDER BY created_at DESC, seq DESC LIMIT ?4";
         type Found = (String, bool, Option<String>, Option<String>, Option<String>);
         let found: Vec<Found> = self.store.read_now(|c| {
             let more = i64::from(count) + now.len() as i64;

@@ -90,7 +90,7 @@ async fn no_list_reads_a_whole_table() {
         let large = |step: &str| {
             let all = ["messages", "events", "deliveries", "steps"];
             // These hold only what waits, what failed and what became of the connection.
-            let small = ["messages_queue", "messages_failed", "events_device"].iter().any(|i| step.contains(i));
+            let small = ["messages_queue", "messages_refused", "events_device"].iter().any(|i| step.contains(i));
             let whole = |t: &&str| {
                 step == format!("SCAN {t}")
                     || step.starts_with(&format!("SEARCH {t} USING INDEX {t}_")) && step.ends_with("(device_id=?)")

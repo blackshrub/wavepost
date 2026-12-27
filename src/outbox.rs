@@ -185,6 +185,11 @@ fn reused() -> ApiError {
 }
 
 /// The messages that wait or are on their way. Without the name SQLite may take an index with all messages of the number.
+/// The time of a new message. The clock here may be a little behind the one of WhatsApp, and an answer still stands below
+/// its question.
+const BELOW: &str = "max(?13, coalesce((SELECT max(created_at) FROM messages
+    WHERE device_id = ?2 AND chat = ?3 AND created_at <= ?13 + 60), 0))";
+
 pub(crate) const WAITING: &str = "messages INDEXED BY messages_queue";
 
 /// The kinds of messages that carry a file.
@@ -407,7 +412,7 @@ impl Core {
                     "INSERT INTO messages (id, device_id, chat, from_me, kind, body, content, extras, reply_to, state,
                         idempotency_key, request_hash, metadata, send_at, not_before, created_at, updated_at,
                         error_code, error)
-                     VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12, ?14, ?13, ?13, ?15, ?16)
+                     VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12, ?14, {BELOW}, ?13, ?15, ?16)
                      RETURNING {MESSAGE}"
                 );
                 let mut saved = None;
@@ -497,13 +502,16 @@ impl Core {
         // Only the conditions that were asked for, so that each question can use the index that fits it.
         let mut values: Vec<rusqlite::types::Value> = vec![device.to_owned().into()];
         let mut fits = String::from("device_id = ?1");
-        let (mut from, mut row) = ("messages", "seq");
+        let (mut from, mut row, mut order) = ("messages", "seq", "created_at DESC, seq DESC");
+        // The time of the last message on the page before. When that one is gone, its neighbour stands in for it.
+        let mut below = "(created_at, seq) < (coalesce((SELECT created_at FROM messages WHERE seq = ?),
+            (SELECT created_at FROM messages WHERE device_id = :own AND seq < ? ORDER BY seq DESC LIMIT 1), 0), ?)";
         if let Some(state) = which.state {
             // The small indexes of waiting and of failed messages are only allowed for a question with their own words.
             let mut waits = "";
             match state {
                 State::Queued | State::Sending => (from, waits) = (WAITING, " AND state IN (0, 1)"),
-                State::Failed => from = "messages INDEXED BY messages_failed",
+                State::Failed => from = "messages INDEXED BY messages_refused",
                 _ => {}
             }
             fits.push_str(&format!(" AND from_me = 1{waits} AND state = {}", state.code()));
@@ -529,8 +537,9 @@ impl Core {
             and("kind IN (SELECT value FROM json_each(?))", json!(WITH_FILES).to_string().into());
         }
         if let Some(query) = which.query.filter(|q| !q.trim().is_empty()) {
-            // The search index gives its rows newest first, so a common word stops at the end of the page.
+            // The search index gives its rows in the order of arrival, so a common word stops at the end of the page.
             (from, row) = ("words CROSS JOIN messages ON seq = words.rowid", "words.rowid");
+            (order, below) = ("words.rowid DESC", "words.rowid < ?");
             and("words MATCH ? AND deleted_at IS NULL", people::words(&query).into());
         }
         let count = which.count.then(|| (format!("SELECT count(*) FROM {from} WHERE {fits}"), values.clone()));
@@ -539,13 +548,15 @@ impl Core {
             fits.push_str(&condition.replace('?', &format!("?{}", values.len())));
         };
         if let Some(before) = which.before {
-            and(&format!(" AND {row} < ?"), before);
+            and(&format!(" AND {below}"), before);
         }
-        and(&format!(" ORDER BY {row} DESC LIMIT ?"), limit);
+        and(&format!(" ORDER BY {order} LIMIT ?"), limit);
         and(" OFFSET ?", which.offset.max(0));
+        let fits = fits.replace(":own", "?1");
         // The page is found by numbers alone. Only its own messages are read in full.
         let sql = format!(
-            "SELECT {MESSAGE} FROM messages WHERE seq IN (SELECT {row} FROM {from} WHERE {fits}) ORDER BY seq DESC"
+            "SELECT {MESSAGE} FROM messages WHERE seq IN (SELECT {row} FROM {from} WHERE {fits}) ORDER BY {}",
+            order.replace("words.rowid", "seq")
         );
         let read = move |c: &Connection| {
             let mut found = c.prepare_cached(&sql)?;
