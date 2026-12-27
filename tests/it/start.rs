@@ -79,7 +79,8 @@ fn told(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).into_owned()
 }
 
-/// A number is linked, used and logged out. None of that is a fault, so the log says nothing about it.
+/// A number is linked, used and logged out. None of that is a fault, so the log says nothing about it, and it never holds the
+/// code that links, a phone number or the words of a message.
 #[tokio::test]
 async fn a_good_day_leaves_a_quiet_log() {
     use reqwest::Method as M;
@@ -106,7 +107,7 @@ async fn a_good_day_leaves_a_quiet_log() {
             answer.json::<Value>().await.unwrap_or_default()
         };
         ask(M::POST, "", json!({ "id": "quiet" })).await;
-        ask(M::GET, "/quiet/qr", Value::Null).await;
+        let code = ask(M::GET, "/quiet/qr", Value::Null).await["code"].as_str().unwrap().to_owned();
         while ask(M::GET, "/quiet", Value::Null).await["state"] != "logged_in" {
             assert!(from.elapsed() < Duration::from_secs(40), "it was not linked");
             tokio::time::sleep(Duration::from_millis(50)).await;
@@ -114,9 +115,19 @@ async fn a_good_day_leaves_a_quiet_log() {
         for _ in 0..20 {
             ask(M::GET, "/quiet/chats", Value::Null).await;
         }
+        let words = json!({ "to": "6281200000001", "text": "The door code is 4711" });
+        let sent = ask(M::POST, "/quiet/messages/text", words).await["id"].as_str().unwrap().to_owned();
+        while ask(M::GET, &format!("/quiet/messages/{sent}"), Value::Null).await["state"] != "read" {
+            assert!(from.elapsed() < Duration::from_secs(60), "it was not read");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
         ask(M::POST, "/quiet/logout", json!({})).await;
         stop(child);
-        logs.push(std::fs::read_to_string(&log).unwrap());
+        let log = std::fs::read_to_string(&log).unwrap();
+        for private in [code.as_str(), "6281200000001", "door code", key.trim()] {
+            assert!(!log.contains(private), "{private} is in the log: {log}");
+        }
+        logs.push(log);
     }
     assert_eq!(logs[1], "", "only faults were asked for");
     for line in logs[0].lines() {
@@ -125,6 +136,93 @@ async fn a_good_day_leaves_a_quiet_log() {
         assert!(!line.contains("/chats"), "a line for every request: {line}");
     }
     assert!(logs[0].contains(concat!("WavePost ", env!("CARGO_PKG_VERSION"), " is ready")), "{}", logs[0]);
+}
+
+/// Memory that grows for days begins with something small that is not given back. Listeners come and go, numbers are made and
+/// taken away and messages are sent and read, round after round, and then it holds as many files and threads as before and
+/// about as much memory. `bench/steady.mjs` does the same with the traffic of days.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn what_comes_and_goes_leaves_nothing_behind() {
+    use reqwest::Method as M;
+    use serde_json::{Value, json};
+    let dir = tempfile::tempdir().unwrap();
+    let (data, port) = (dir.path().join("data"), free_port());
+    let (at, to) = (data.clone(), port.clone());
+    let (child, _) = tokio::task::spawn_blocking(move || started(&at, &[("PORT", &to)])).await.unwrap();
+    let key = std::fs::read_to_string(data.join("api-key")).unwrap();
+    // Every request has a connection of its own, so none that waits for the next one is counted.
+    let http = reqwest::Client::builder().pool_max_idle_per_host(0).build().unwrap();
+    let ask = async |method: M, path: &str, body: Value| {
+        let to = format!("http://127.0.0.1:{port}/v1/{path}");
+        let answer = http.request(method, to).bearer_auth(key.trim()).json(&body).send().await.unwrap();
+        assert!(answer.status().is_success(), "{path}: {}", answer.status());
+        answer
+    };
+    let state =
+        async |path: String| ask(M::GET, &path, Value::Null).await.json::<Value>().await.unwrap()["state"].clone();
+    ask(M::POST, "devices", json!({ "id": "shop" })).await;
+    ask(M::GET, "devices/shop/qr", Value::Null).await;
+    let from = Instant::now();
+    while state("devices/shop".into()).await != "logged_in" {
+        assert!(from.elapsed() < Duration::from_secs(40), "it was not linked");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    let round = async |n: usize| {
+        let live = futures_util::future::join_all((0..40).map(|_| ask(M::GET, "events", Value::Null))).await;
+        let mut last = String::new();
+        for i in 0..40 {
+            let words = json!({ "to": "6281200000001", "text": format!("Message {i} of round {n}") });
+            let sent = ask(M::POST, "devices/shop/messages/text", words).await.json::<Value>().await.unwrap();
+            last = sent["id"].as_str().unwrap().to_owned();
+            ask(M::GET, "devices/shop/chats", Value::Null).await;
+        }
+        for i in 0..5 {
+            let id = format!("guest-{n}-{i}");
+            ask(M::POST, "devices", json!({ "id": id })).await;
+            ask(M::GET, &format!("devices/{id}/qr"), Value::Null).await;
+            ask(M::DELETE, &format!("devices/{id}"), Value::Null).await;
+        }
+        let from = Instant::now();
+        while state(format!("devices/shop/messages/{last}")).await == "queued" {
+            assert!(from.elapsed() < Duration::from_secs(60), "the queue did not empty");
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        drop(live);
+    };
+    let about = format!("/proc/{}", child.0.id());
+    let holds = || {
+        let status = std::fs::read_to_string(format!("{about}/status")).unwrap();
+        let value = |name: &str| -> usize {
+            let line = status.lines().find_map(|l| l.strip_prefix(name)).unwrap();
+            line.trim().trim_end_matches(" kB").parse().unwrap()
+        };
+        let files = std::fs::read_dir(format!("{about}/fd")).unwrap().count();
+        (files, value("Threads:"), value("VmRSS:") / 1024)
+    };
+    // The first rounds fill what it keeps on purpose: connections to the database, pages, threads.
+    for n in 0..3 {
+        round(n).await;
+    }
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let before = holds();
+    for n in 3..9 {
+        round(n).await;
+    }
+    let from = Instant::now();
+    loop {
+        let now = holds();
+        if now.0 <= before.0 + 3 && now.1 <= before.1 + 3 && now.2 <= before.2 + 16 {
+            println!("files, threads and MB: {before:?} before, {now:?} after six more rounds");
+            break;
+        }
+        assert!(
+            from.elapsed() < Duration::from_secs(25),
+            "files, threads and MB: {before:?} before, {now:?} after six more rounds"
+        );
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
+    stop(child);
 }
 
 fn health(data: &Path, settings: &[(&str, &str)]) -> bool {

@@ -23,7 +23,7 @@ const PRELUDE: &str = r#"
 set -eu -o pipefail
 curl() {
   case " $* " in
-    *" -O "*) local file="${!#}"; test -f "$REPO/${file#*/main/}" ;;
+    *" -O "*|*" -fO "*) local file="${!#}"; test -f "$REPO/${file#*/main/}" ;;
     *" -N "*) command curl -sS --fail-with-body --max-time 4 "$@" || [ $? = 28 ] ;;
     *) command curl -sS --fail-with-body "$@"; echo ;;
   esac
@@ -482,6 +482,9 @@ fn a_release_is_tried_before_it_goes_out() {
         "scripts/try-release.sh programs",
         "wait $source",
         "docker push",
+        "$name:latest is not $version in the registry",
+        "Strangers cannot pull $name:$version",
+        "git push origin HEAD:main",
         "ssh-keygen -q -Y sign",
         "gh release create",
         "scripts/try-release.sh published",

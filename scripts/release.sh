@@ -24,104 +24,104 @@ for file in "$windows.zip" "$windows.sha256" "$macos.zip" "$macos.sha256"; do
   [ -f "$file" ] || { echo "$file is missing. Make it first, with scripts/release-windows.ps1 on Windows or scripts/release-macos.sh on a Mac." >&2; exit 1; }
 done
 key=${KEY:-$HOME/.config/wigwag/release-key}    # former-name
-# What comes after the images: main on GitHub, the signature and the release.
-finish() {
-  # A new package starts private, and then nobody but us could follow the README.
-  for name in "$image" "$former"; do
-    path=${name#ghcr.io/}
-    pass=$(curl -s "https://ghcr.io/token?scope=repository:$path:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
-    curl -sf -o /dev/null -H "Authorization: Bearer $pass" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$path/manifests/$version" || {
-      echo "Strangers cannot pull $name:$version. Make the package public on GitHub, then run: scripts/release.sh finish" >&2; exit 1; }
-  done
-  git push origin HEAD:main
-  rm -f "$out/SHA256SUMS.sig" && ssh-keygen -q -Y sign -f "$key" -n file "$out/SHA256SUMS"
-  # On the page of the release a link has to be whole.
-  sed 's#](\.\./#](https://github.com/blackshrub/wavepost/blob/main/docs/#g' "docs/releases/$version.md" >"$out/notes.md"
-  # shellcheck disable=SC2046
-  (cd "$out" && gh release create "v$version" $(awk '$2 !~ "/" { print $2 }' SHA256SUMS) SHA256SUMS SHA256SUMS.sig --repo blackshrub/wavepost --target "$(git -C "$root" rev-parse HEAD)" \
-    --title "WavePost $version" --notes-file notes.md)
-  scripts/try-release.sh published "$version"
-  echo "Now set the version in Cargo.toml to the next one with -dev, so a build from the code is not taken for this release."
-}
-if [ "${1:-}" = finish ]; then finish; exit; fi
-if [ "${1:-}" = publish ]; then
-  [ -z "$(git status --porcelain)" ] || { echo "Commit first, a release is made from a commit." >&2; exit 1; }
-  [ -f "$key" ] || { echo "The key that signs is not at $key." >&2; exit 1; }
-  # The certificates stand in the program as readable text. Other Macs refuse one that was signed without.
-  unzip -p "$macos.zip" "$mac/wavepost" | grep -aq "Developer ID Certification Authority" || {
-    echo "$macos.zip works only on the Mac that made it. Make it with MAC_SIGNER and MAC_NOTARY_PROFILE." >&2; exit 1; }
-fi
-# These take seconds, so they come before the long part.
-node scripts/libraries.mjs
-scripts/try-release.sh parts
-# Real PostgreSQL, MySQL, MariaDB and S3 servers. TESTS is a test program that is there already, or one is built.
-scripts/try-servers.sh "${TESTS:-}"
+build() {
+  if [ "${1:-}" = publish ]; then
+    [ -z "$(git status --porcelain)" ] || { echo "Commit first, a release is made from a commit." >&2; exit 1; }
+    [ -f "$key" ] || { echo "The key that signs is not at $key." >&2; exit 1; }
+    # The certificates stand in the program as readable text. Other Macs refuse one that was signed without.
+    unzip -p "$macos.zip" "$mac/wavepost" | grep -aq "Developer ID Certification Authority" || {
+      echo "$macos.zip works only on the Mac that made it. Make it with MAC_SIGNER and MAC_NOTARY_PROFILE." >&2; exit 1; }
+  fi
+  # These take seconds, so they come before the long part.
+  node scripts/libraries.mjs
+  scripts/try-release.sh parts
+  # Real PostgreSQL, MySQL, MariaDB and S3 servers. TESTS is a test program that is there already, or one is built.
+  scripts/try-servers.sh "${TESTS:-}"
 
-# Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. One after the other, because the last
-# step of each takes about 10 GB of memory. The full link-time optimisation of Cargo.toml takes minutes longer than "thin" and makes the program 18 MB smaller.
-if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.html web/package.json -newer web/dist/index.html)" ]; then
-  (cd web && npx --yes pnpm@12.23.0 install --frozen-lockfile --silent && npx pnpm@12.23.0 run --silent build)
-fi
-make() {
-  CARGO_TARGET_DIR="$target/$2" cargo zigbuild --release --quiet --target "$1.2.28" || return 1
-  mkdir -p "$out/$2/etc/ssl/certs" "$out/$2/programs" && cp "$target/$2/$1/release/wavepost" "$out/$2/wavepost"
-  # What the Dockerfile takes from the stage that compiles.
-  cp "$out/$2/wavepost" "$out/$2/programs/" && ln -sf wavepost "$out/$2/programs/wigwag" # former-name
-  cp /etc/ssl/certs/ca-certificates.crt "$out/$2/etc/ssl/certs/"
-}
-make x86_64-unknown-linux-gnu amd64
-make aarch64-unknown-linux-gnu arm64
-make armv7-unknown-linux-gnueabihf armv7
-# While these are tried, Docker builds the commit from nothing, as somebody does who has only the code.
-scripts/try-release.sh source & source=$!
+  # Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. One after the other, because the last
+  # step of each takes about 10 GB of memory. The full link-time optimisation of Cargo.toml takes minutes longer than "thin" and makes the program 18 MB smaller.
+  if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.html web/package.json -newer web/dist/index.html)" ]; then
+    (cd web && npx --yes pnpm@12.23.0 install --frozen-lockfile --silent && npx pnpm@12.23.0 run --silent build)
+  fi
+  make() {
+    CARGO_TARGET_DIR="$target/$2" cargo zigbuild --release --quiet --target "$1.2.28" || return 1
+    mkdir -p "$out/$2/etc/ssl/certs" "$out/$2/programs" && cp "$target/$2/$1/release/wavepost" "$out/$2/wavepost"
+    # What the Dockerfile takes from the stage that compiles.
+    cp "$out/$2/wavepost" "$out/$2/programs/" && ln -sf wavepost "$out/$2/programs/wigwag" # former-name
+    cp /etc/ssl/certs/ca-certificates.crt "$out/$2/etc/ssl/certs/"
+  }
+  make x86_64-unknown-linux-gnu amd64
+  make aarch64-unknown-linux-gnu arm64
+  make armv7-unknown-linux-gnueabihf armv7
+  # While these are tried, Docker builds the commit from nothing, as somebody does who has only the code.
+  scripts/try-release.sh source & source=$!
 
-# The name Docker has for it.
-platform() { if [ "$1" = armv7 ]; then echo linux/arm/v7; else echo "linux/$1"; fi; }
-files=""
-for kind in amd64 arm64 armv7; do
-  name="wavepost-$version-linux-$kind"
-  rm -rf "${out:?}/$name" && mkdir "$out/$name" && cp "$out/$kind/wavepost" LICENSE README.md "$out/$name/"
-  tar -C "$out" --owner=0 --group=0 --sort=name -czf "$out/$name.tar.gz" "$name"
-  files="$files $name.tar.gz"
-  # The folder takes the place of the stage that compiles, so the image holds the very same program.
-  docker buildx build --quiet --provenance=false --platform "$(platform "$kind")" --build-context "build=$out/$kind" --load -t "wavepost-try:$kind" . >/dev/null
-done
-# Every part of others inside, with its version, in the CycloneDX format.
-trivy fs --quiet --format cyclonedx --output "$out/wavepost-$version-parts.json" Cargo.lock
-files="$files wavepost-$version-parts.json"
-# The lists from Windows and from the Mac have the sums of the zip and of the program inside.
-for file in "$windows" "$macos"; do
-  other=${file##*/}
-  cp "$file.zip" "$out/" && rm -rf "${out:?}/$other" && unzip -q "$out/$other.zip" -d "$out"
-  (cd "$out" && tr -d '\r' <"$file.sha256" | sha256sum --check --quiet)
-  files="$files $other.zip"
-done
-# The programs inside stand in the list too: a WavePost that updated itself looks at its own at every start.
-# shellcheck disable=SC2086
-(cd "$out" && sha256sum $files wavepost-"$version"-linux-*/wavepost "$win/wavepost.exe" "$mac/wavepost" >SHA256SUMS && cat SHA256SUMS)
-
-# The image has to start as a stranger would start it, and answer.
-if [ "$(uname -m)" = x86_64 ]; then own=amd64; else own=arm64; fi
-box=$(docker run --detach --rm --publish 127.0.0.1::3000 "wavepost-try:$own" --demo)
-trap 'docker rm --force "$box" >/dev/null 2>&1 || true' EXIT
-at=$(docker port "$box" 3000)
-for _ in 1 2 3 4 5 6 7 8 9 10; do curl -sf -o /dev/null "http://$at/health" && break; sleep 0.5; done
-curl -sf "http://$at/health" >/dev/null && echo "The image answers on http://$at"
-docker exec "$box" sh -c 'test -s /data/api-key && ffmpeg -version | head -1'
-scripts/try-release.sh image
-scripts/try-release.sh programs "$out"
-wait $source
-
-[ "${1:-}" = publish ] || exit 0
-gh auth token | docker login ghcr.io --username blackshrub --password-stdin >/dev/null
-digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
-for name in "$image" "$former"; do
+  # The name Docker has for it.
+  platform() { if [ "$1" = armv7 ]; then echo linux/arm/v7; else echo "linux/$1"; fi; }
+  files=""
   for kind in amd64 arm64 armv7; do
-    docker tag "wavepost-try:$kind" "$name:$version-$kind" && docker push --quiet "$name:$version-$kind"
+    name="wavepost-$version-linux-$kind"
+    rm -rf "${out:?}/$name" && mkdir "$out/$name" && cp "$out/$kind/wavepost" LICENSE README.md "$out/$name/"
+    tar -C "$out" --owner=0 --group=0 --sort=name -czf "$out/$name.tar.gz" "$name"
+    files="$files $name.tar.gz"
+    # The folder takes the place of the stage that compiles, so the image holds the very same program.
+    docker buildx build --quiet --provenance=false --platform "$(platform "$kind")" --build-context "build=$out/$kind" --load -t "wavepost-try:$kind" . >/dev/null
   done
-  docker buildx imagetools create --tag "$name:$version" --tag "$name:latest" "$name:$version-amd64" "$name:$version-arm64" "$name:$version-armv7"
-  # Who pulls without a version must get this one.
-  [ "$(digest "$name:latest")" = "$(digest "$name:$version")" ] || { echo "$name:latest is not $version in the registry" >&2; exit 1; }
+  # Every part of others inside, with its version, in the CycloneDX format.
+  trivy fs --quiet --format cyclonedx --output "$out/wavepost-$version-parts.json" Cargo.lock
+  files="$files wavepost-$version-parts.json"
+  # The lists from Windows and from the Mac have the sums of the zip and of the program inside.
+  for file in "$windows" "$macos"; do
+    other=${file##*/}
+    cp "$file.zip" "$out/" && rm -rf "${out:?}/$other" && unzip -q "$out/$other.zip" -d "$out"
+    (cd "$out" && tr -d '\r' <"$file.sha256" | sha256sum --check --quiet)
+    files="$files $other.zip"
+  done
+  # The programs inside stand in the list too: a WavePost that updated itself looks at its own at every start.
+  # shellcheck disable=SC2086
+  (cd "$out" && sha256sum $files wavepost-"$version"-linux-*/wavepost "$win/wavepost.exe" "$mac/wavepost" >SHA256SUMS && cat SHA256SUMS)
+
+  # The image has to start as a stranger would start it, and answer.
+  if [ "$(uname -m)" = x86_64 ]; then own=amd64; else own=arm64; fi
+  box=$(docker run --detach --rm --publish 127.0.0.1::3000 "wavepost-try:$own" --demo)
+  trap 'docker rm --force "$box" >/dev/null 2>&1 || true' EXIT
+  at=$(docker port "$box" 3000)
+  for _ in 1 2 3 4 5 6 7 8 9 10; do curl -sf -o /dev/null "http://$at/health" && break; sleep 0.5; done
+  curl -sf "http://$at/health" >/dev/null && echo "The image answers on http://$at"
+  docker exec "$box" sh -c 'test -s /data/api-key && ffmpeg -version | head -1'
+  scripts/try-release.sh image
+  scripts/try-release.sh programs "$out"
+  wait $source
+
+  [ "${1:-}" = publish ] || exit 0
+  gh auth token | docker login ghcr.io --username blackshrub --password-stdin >/dev/null
+  digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
+  for name in "$image" "$former"; do
+    for kind in amd64 arm64 armv7; do
+      docker tag "wavepost-try:$kind" "$name:$version-$kind" && docker push --quiet "$name:$version-$kind"
+    done
+    docker buildx imagetools create --tag "$name:$version" --tag "$name:latest" "$name:$version-amd64" "$name:$version-arm64" "$name:$version-armv7"
+    # Who pulls without a version must get this one.
+    [ "$(digest "$name:latest")" = "$(digest "$name:$version")" ] || { echo "$name:latest is not $version in the registry" >&2; exit 1; }
+  done
+  docker logout ghcr.io >/dev/null
+}
+if [ "${1:-}" != finish ]; then build "$@"; fi
+
+# What comes after the images: main on GitHub, the signature and the release.
+# A new package starts private, and then nobody but us could follow the README.
+for name in "$image" "$former"; do
+  path=${name#ghcr.io/}
+  pass=$(curl -s "https://ghcr.io/token?scope=repository:$path:pull" | sed -n 's/.*"token":"\([^"]*\)".*/\1/p')
+  curl -sf -o /dev/null -H "Authorization: Bearer $pass" -H "Accept: application/vnd.oci.image.index.v1+json" "https://ghcr.io/v2/$path/manifests/$version" || {
+    echo "Strangers cannot pull $name:$version. Make the package public on GitHub, then run: scripts/release.sh finish" >&2; exit 1; }
 done
-docker logout ghcr.io >/dev/null
-finish
+git push origin HEAD:main
+rm -f "$out/SHA256SUMS.sig" && ssh-keygen -q -Y sign -f "$key" -n file "$out/SHA256SUMS"
+# On the page of the release a link has to be whole.
+sed 's#](\.\./#](https://github.com/blackshrub/wavepost/blob/main/docs/#g' "docs/releases/$version.md" >"$out/notes.md"
+# shellcheck disable=SC2046
+(cd "$out" && gh release create "v$version" $(awk '$2 !~ "/" { print $2 }' SHA256SUMS) SHA256SUMS SHA256SUMS.sig --repo blackshrub/wavepost --target "$(git -C "$root" rev-parse HEAD)" \
+  --title "WavePost $version" --notes-file notes.md)
+scripts/try-release.sh published "$version"
+echo "Now set the version in Cargo.toml to the next one with -dev, so a build from the code is not taken for this release."

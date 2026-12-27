@@ -6455,7 +6455,9 @@
    "trouble": "The readme should show a short animation of the first steps",
    "state": "done",
    "answer": "The README shows a film of 22 seconds, light and dark: the start command, the link from the log, the dashboard, a practice number and a first message that is read. `web/scripts/film.mjs` makes it from the running program, so it never shows something that is no longer there.",
-   "tests": [],
+   "tests": [
+    "the_links_in_the_docs_lead_somewhere"
+   ],
    "issues": {
     "waha": [
      1
@@ -9575,27 +9577,12 @@
    "trouble": "The QR code is printed in the logs",
    "state": "done",
    "answer": "Codes, phone numbers and texts are never logged.",
-   "tests": [],
+   "tests": [
+    "a_good_day_leaves_a_quiet_log"
+   ],
    "issues": {
     "waha": [
      351
-    ]
-   }
-  },
-  {
-   "id": "link-page",
-   "area": "linking",
-   "trouble": "A page that a customer can open to link their own number, without access to the panel",
-   "state": "done",
-   "answer": "`POST /v1/devices/{device}/link-page` or \"Make a link\" on the linking screen gives a link to send. The page needs no key, shows a QR code on a computer and a code to type on a phone, and says at once when the number is linked. It works once, for a day and five tries unless you choose otherwise.",
-   "tests": [
-    "somebody_links_their_own_number_with_a_link",
-    "a_link_has_so_many_tries_and_an_end",
-    "the_page_says_why_no_link_came_of_it"
-   ],
-   "issues": {
-    "evo": [
-     1227
     ]
    }
   },
@@ -11205,7 +11192,9 @@
    "trouble": "Memory or CPU grows over hours or days until the server stops",
    "state": "done",
    "answer": "bench/steady.mjs sends the traffic of days through 40 numbers with webhooks and listeners that go away. Over 60,000 messages memory stayed between 73 and 81 MB, with 13 or 14 threads, 73 open files and under 1% of one processor at rest. Disk use is about 4 KB for each message, and a time limit for messages ends that growth.",
-   "tests": [],
+   "tests": [
+    "what_comes_and_goes_leaves_nothing_behind"
+   ],
    "issues": {
     "evo": [
      892
@@ -11732,8 +11721,7 @@
    "answer": "`messages.send_poll` takes a question, 2 to 12 answers and how many of them one person may pick. `messages.send_quiz` sends a poll with one right answer. An incoming poll of the usual kinds has all its answers in `options`.",
    "tests": [
     "every_other_kind_arrives",
-    "what_is_sent_reads_the_same_on_the_other_side",
-    "sending"
+    "what_is_sent_reads_the_same_on_the_other_side"
    ],
    "issues": {
     "gowa": [
@@ -11863,8 +11851,7 @@
    "state": "done",
    "answer": "`messages.vote` and `messages.answer_event` do it. An answer that is not in the poll, or too many answers, is refused, and an empty list takes the vote back.",
    "tests": [
-    "every_operation_answers",
-    "sending"
+    "every_operation_answers"
    ],
    "issues": {
     "evo": [
@@ -12867,7 +12854,8 @@
    "issues": {
     "evo": [
      2473,
-     1971
+     1971,
+     185
     ],
     "waha": [
      468,
@@ -14438,22 +14426,6 @@
    }
   },
   {
-   "id": "broadcast-lists",
-   "area": "sending",
-   "trouble": "Manage WhatsApp's own broadcast lists",
-   "state": "done",
-   "answer": "`chats.list` with `kind: list` shows the broadcast lists of the phone, as they came with the history. WhatsApp gives a linked device no way to change them. A blast does the same job for any number of people, each in their own chat, shows who got it, and goes once more to those it failed for.",
-   "tests": [
-    "the_broadcast_lists_of_the_phone_come_with_its_history",
-    "a_blast_goes_once_more_to_those_it_failed_for"
-   ],
-   "issues": {
-    "evo": [
-     185
-    ]
-   }
-  },
-  {
    "id": "meta-same-number",
    "area": "sending",
    "trouble": "A number that also runs on Meta's Cloud API: messages do not show, or look odd",
@@ -14928,8 +14900,14 @@
    "area": "sessions",
    "trouble": "Several servers that share the numbers and the load",
    "state": "done",
-   "answer": "",
-   "tests": [],
+   "answer": "Numbers are spread over several gateways, each with its own numbers, and a number moves from one to another without a new QR code. The gateways do not know each other: your program keeps the list of who holds what. With `WAVEPOST_STANDBY=yes` a second server waits and takes over the numbers of one that is lost, never both at once.",
+   "tests": [
+    "two_at_once_take_turns",
+    "after_a_crash_the_other_one_goes_on_with_the_same_numbers",
+    "without_the_bucket_it_stops_before_its_time_ends",
+    "it_refuses_what_cannot_keep_two_apart",
+    "one_number_moves_to_another_gateway_in_one_file"
+   ],
    "issues": {
     "evo": [
      2456,
@@ -15654,8 +15632,11 @@
    "area": "sessions",
    "trouble": "Numbers that also run on the official Business Platform cannot be linked or lose their session",
    "state": "done",
-   "answer": "",
-   "tests": [],
+   "answer": "When a number joins the official API while its owner keeps the WhatsApp Business app, Meta ends every linked device once and allows them again afterwards. WavePost tells you with `device.logged_out`, and after a new scan it goes on with the same chats. You can also connect that number as an official one: what is written in the app then stands in the same chat. docs/official-api.md describes both. We have no number of our own that is on both.",
+   "tests": [
+    "a_number_can_be_linked_again_after_every_kind_of_goodbye",
+    "an_official_number_is_a_device_like_any_other"
+   ],
    "issues": {
     "waha": [
      1448,
@@ -15677,6 +15658,7 @@
    ],
    "issues": {
     "evo": [
+     1227,
      688
     ],
     "gowa": [
@@ -16451,7 +16433,9 @@
    "trouble": "The latest image is older than the newest release",
    "state": "done",
    "answer": "The release sets latest and the version number in one step and then compares the two in the registry. It stops with an error when they differ.",
-   "tests": [],
+   "tests": [
+    "a_release_is_tried_before_it_goes_out"
+   ],
    "issues": {
     "evo": [
      1998
@@ -17711,8 +17695,12 @@
    "area": "webhooks",
    "trouble": "Events of numbers on the official Cloud API",
    "state": "done",
-   "answer": "",
-   "tests": [],
+   "answer": "Meta calls one address, `/cloud/webhook`, for all numbers, and WavePost finds the number each call belongs to. Messages and the states delivered, read and failed become the same events as those of a linked phone. A call that holds several people, a kind of message nobody knows or the state of a foreign message is taken like any other.",
+   "tests": [
+    "one_knock_with_many_people_keeps_each_apart",
+    "a_message_goes_through_the_official_api_until_it_is_read",
+    "a_number_that_meta_cannot_reach_says_so_until_a_message_comes_in"
+   ],
    "issues": {
     "evo": [
      2710,
