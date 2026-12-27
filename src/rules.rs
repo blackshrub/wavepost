@@ -5,6 +5,7 @@ use jiff::{Timestamp, tz::TimeZone};
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::content::{Content, Extras, KINDS};
 use crate::core::{ApiError, Core, NewMessage, now};
@@ -33,6 +34,8 @@ pub struct DeviceSettings {
     pub opt_out_reply: Option<String>,
     /// Send read receipts for every message that arrives.
     pub mark_read: bool,
+    /// Mark a chat as read when this number writes in it, the way a phone does. People see then that you read them.
+    pub read_on_answer: bool,
     /// Do not store messages of groups, and send no webhooks for them.
     pub ignore_groups: bool,
     pub ignore_channels: bool,
@@ -56,6 +59,9 @@ pub struct DeviceSettings {
     pub tell_offline_after: u32,
     /// The name your phone shows for Wigwag under Linked devices. It counts the next time the number is linked.
     pub name_on_phone: Option<String>,
+    /// The picture beside that name. It counts the next time the number is linked. With `history_days` above 90 it is always
+    /// the one of Windows.
+    pub icon_on_phone: Icon,
     /// Let another number take over this device with its chats and history. Without it, Wigwag unlinks the other number again,
     /// so the chats of two numbers never mix.
     pub allow_other_number: bool,
@@ -71,6 +77,24 @@ pub struct DeviceSettings {
     /// How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left
     /// out WhatsApp chooses. It counts the next time the number is linked.
     pub history_days: Option<u32>,
+    /// Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
+    pub fields: Map<String, Value>,
+}
+
+/// What a phone shows beside a linked device.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Icon {
+    #[default]
+    Chrome,
+    Firefox,
+    Safari,
+    Edge,
+    Opera,
+    /// WhatsApp's program for Mac.
+    Mac,
+    /// WhatsApp's program for Windows.
+    Windows,
 }
 
 impl Default for DeviceSettings {
@@ -80,6 +104,7 @@ impl Default for DeviceSettings {
             opt_in_words: words(&["start"]),
             opt_out_reply: None,
             mark_read: false,
+            read_on_answer: false,
             ignore_groups: false,
             ignore_channels: false,
             ignore_statuses: false,
@@ -91,11 +116,13 @@ impl Default for DeviceSettings {
             show_online: false,
             tell_offline_after: 0,
             name_on_phone: None,
+            icon_on_phone: Icon::default(),
             allow_other_number: false,
             send_hours: None,
             only_send: false,
             fetch_files_mb: 0,
             history_days: None,
+            fields: Map::new(),
         }
     }
 }
@@ -431,8 +458,10 @@ impl Core {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "fetch_files_mb: 0 to 2048."));
         }
         new.send_hours.as_ref().map_or(Ok(()), Hours::check)?;
+        crate::person::check_fields(&new.fields)?;
         let old = self.device_settings(device)?;
-        let renamed = (&old.name_on_phone, old.history_days) != (&new.name_on_phone, new.history_days);
+        let shown = |s: &DeviceSettings| (s.name_on_phone.clone(), s.icon_on_phone, s.history_days);
+        let renamed = shown(&old) != shown(&new);
         self.keep_settings(device, &new).await?;
         if old.send_hours != new.send_hours {
             let row = device.to_owned();
@@ -443,7 +472,7 @@ impl Core {
         if old.show_online != new.show_online && self.is_online(device) {
             self.appear(device, new.show_online).await?;
         }
-        // A code that waits for its scan carries the old name and the old number of days.
+        // A code that waits for its scan carries what was set before.
         if renamed && line.qr.lock().is_some() {
             self.reconnect(device).await?;
         }

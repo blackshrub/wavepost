@@ -277,3 +277,57 @@ pub async fn every_operation(api: &mut Api) {
     api.call("calls.hang_up", json!({ "call": call })).await;
     until(api, &call, "ended").await;
 }
+
+/// Whoever holds a socket open can also ask over it.
+#[tokio::test]
+async fn every_operation_works_over_the_socket_of_the_events() {
+    let mut api = Api::linked().await;
+    let mut line = socket(&api, "/v1/events?events=message.sent", Some("owner")).await;
+    let ask = async |line: &mut Socket, question: Value| {
+        line.send(Message::text(question.to_string())).await.unwrap();
+    };
+    let answers = async |line: &mut Socket, wanted: usize| {
+        let (mut answers, mut events) = (Vec::new(), 0);
+        while answers.len() < wanted {
+            let Some(Message::Text(text)) = next(line).await else { panic!("the socket closed") };
+            let said: Value = serde_json::from_str(&text).unwrap();
+            if said.get("answer").is_some() { answers.push(said) } else { events += 1 }
+        }
+        answers.sort_by_key(|a| a["answer"].as_i64());
+        (answers, events)
+    };
+    let send = |id: u32, key: &str| {
+        let input = json!({ "device": "shop", "to": FRIEND, "text": "Over the socket", "wait_seconds": 5 });
+        json!({ "id": id, "call": "messages.send_text", "input": input, "idempotency_key": key })
+    };
+    ask(&mut line, send(1, "one")).await;
+    ask(&mut line, send(2, "one")).await;
+    ask(&mut line, json!({ "id": 3, "call": "devices_list" })).await;
+    let (told, _) = answers(&mut line, 3).await;
+    assert_eq!((&told[0]["ok"], &told[0]["result"]["state"]), (&json!(true), &json!("accepted")), "{}", told[0]);
+    assert_eq!(told[0]["result"]["id"], told[1]["result"]["id"], "the same key sends once");
+    assert_eq!(told[2]["result"][0]["id"], "shop");
+
+    // What is wrong comes back with its number, and the line stays open.
+    ask(&mut line, json!({ "id": 4, "call": "messages.send_text", "input": { "device": "shop" } })).await;
+    ask(&mut line, json!({ "id": 5, "call": "messages.fly" })).await;
+    ask(&mut line, json!({ "id": 6, "tell": "messages.send_text" })).await;
+    let (told, _) = answers(&mut line, 3).await;
+    let codes: Vec<&str> = told.iter().map(|a| a["error"]["code"].as_str().unwrap()).collect();
+    assert_eq!(codes, ["VALIDATION_ERROR", "ROUTE_NOT_FOUND", "VALIDATION_ERROR"]);
+    line.send(Message::text("no JSON")).await.unwrap();
+    assert_eq!(answers(&mut line, 1).await.0[0]["ok"], false);
+    // Forty at once, more than are worked on at the same time.
+    for id in 10..50 {
+        ask(&mut line, json!({ "id": id, "call": "chats.list", "input": { "device": "shop" } })).await;
+    }
+    let (told, _) = answers(&mut line, 40).await;
+    assert!(told.iter().enumerate().all(|(i, a)| a["answer"] == 10 + i && a["ok"] == true));
+
+    // A key that may only read may only read here too.
+    let secret = api.call("keys.create", json!({ "name": "watcher", "permissions": ["read"] })).await["secret"].clone();
+    let mut line = socket(&api, "/v1/events", secret.as_str()).await;
+    ask(&mut line, send(7, "two")).await;
+    let refused = answers(&mut line, 1).await.0[0].clone();
+    assert_eq!((&refused["ok"], &refused["answer"]), (&json!(false), &json!(7)), "{refused}");
+}

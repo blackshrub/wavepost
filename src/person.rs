@@ -43,6 +43,27 @@ pub(crate) fn fields(c: &Connection, device: &str, id: &str) -> rusqlite::Result
     Ok(text.flatten().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
 }
 
+fn each_field<'a>(all: impl IntoIterator<Item = (&'a String, &'a Value)>) -> Result<(), ApiError> {
+    for (name, value) in all {
+        if name.trim().is_empty() || name.chars().count() > 60 || name.contains('=') {
+            return Err(wrong("fields: a name has 1 to 60 characters and no \"=\"."));
+        }
+        if value.is_array() || value.is_object() {
+            return Err(wrong(format!("fields.{name}: give a text, a number, true, false or null.")));
+        }
+    }
+    Ok(())
+}
+
+/// Your own fields, given all at once.
+pub(crate) fn check_fields(all: &Map<String, Value>) -> Result<(), ApiError> {
+    each_field(all)?;
+    if all.len() > MOST_FIELDS || Value::from(all.clone()).to_string().len() > LONGEST_FIELDS {
+        return Err(wrong(format!("fields: at most {MOST_FIELDS} fields and {} KB.", LONGEST_FIELDS / 1024)));
+    }
+    Ok(())
+}
+
 /// The phone number and the hidden id of the device itself.
 pub(crate) fn own_ids(c: &Connection, device: &str) -> rusqlite::Result<Vec<String>> {
     let sql =
@@ -156,14 +177,7 @@ impl Core {
         id: String,
         new: BTreeMap<String, Value>,
     ) -> Result<Map<String, Value>, ApiError> {
-        for (name, value) in &new {
-            if name.trim().is_empty() || name.chars().count() > 60 || name.contains('=') {
-                return Err(wrong("fields: a name has 1 to 60 characters and no \"=\"."));
-            }
-            if value.is_array() || value.is_object() {
-                return Err(wrong(format!("fields.{name}: give a text, a number, true, false or null.")));
-            }
-        }
+        each_field(&new)?;
         let (row, id) = (device.to_owned(), self.known_as(device, id)?);
         let saved = self.store.write(move |c| {
             let mut all = fields(c, &row, &id)?;

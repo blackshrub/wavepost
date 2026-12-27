@@ -573,6 +573,9 @@ pub(super) fn origin(whole: &wa::Message) -> Option<Origin> {
             expected_video_count: a.expected_video_count.unwrap_or_default(),
         });
     }
+    out.group_status = whole.group_status_message.as_option().is_some()
+        || whole.group_status_message_v2.as_option().is_some()
+        || whole.context_info().is_some_and(|c| c.is_group_status == Some(true));
     (out != Origin::default()).then_some(out)
 }
 

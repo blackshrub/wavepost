@@ -7,7 +7,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use crate::core::{ApiError, Core, now};
-use crate::engine::CallNews;
+use crate::engine::{CallNews, PastCall};
 use crate::ops::whatsapp::Decline;
 use crate::{outbox, rules, webhook};
 
@@ -157,6 +157,45 @@ impl Core {
         self.hooks_due.notify_one();
         if let Ok(line) = self.line(device) {
             line.wake.notify_one();
+        }
+        Ok(())
+    }
+
+    /// A call from the list of the phone. What Wigwag saw of it itself stays.
+    pub(crate) async fn past_call(&self, device: &str, call: PastCall) -> Result<()> {
+        let own = self.store.read_now(|c| crate::person::own_ids(c, device))?;
+        let known = |id: String| self.known_as(device, id.clone()).unwrap_or(id);
+        let mut others = call.others.into_iter().map(known);
+        let other = others.find(|id| !own.contains(id)).or_else(|| call.group.clone());
+        let Some(other) = other else { return Ok(()) };
+        let direction = if call.from_me { "outgoing" } else { "incoming" };
+        let payload = json!({
+            "call_id": call.id, "from": other, "sender_display_name": self.shown(device, &other), "direction": direction,
+            "timestamp": webhook::rfc3339(call.at), "state": call.state, "video": call.video, "seconds": call.seconds,
+            "group_jid": call.group,
+        });
+        let row = device.to_owned();
+        let new = self
+            .store
+            .write(move |c| {
+                let known = "SELECT EXISTS (SELECT 1 FROM calls WHERE device_id = ?1 AND id = ?2)";
+                let known: bool = c.prepare_cached(known)?.query_row([&row, &call.id], |r| r.get(0))?;
+                c.prepare_cached(
+                    "INSERT INTO calls (device_id, id, caller, creator, group_id, video, state, auto_rejected, started_at,
+                        answered_at, ended_at, direction)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, 0, ?8, iif(?7 = 'ended', ?8, NULL), ?8 + ?9, ?10)
+                     ON CONFLICT DO UPDATE SET ended_at = coalesce(ended_at, excluded.ended_at),
+                        answered_at = coalesce(answered_at, excluded.answered_at),
+                        state = iif(state IN ('ringing', 'calling', 'answered'), excluded.state, state)",
+                )?
+                .execute(params![
+                    row, call.id, other, call.creator, call.group, call.video, call.state, call.at, call.seconds, direction
+                ])?;
+                Ok(!known)
+            })
+            .await?;
+        if new && call.news {
+            self.device_event(device, "call.logged", payload).await?;
         }
         Ok(())
     }

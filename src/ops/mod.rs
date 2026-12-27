@@ -324,6 +324,11 @@ impl Registry {
         self.names.get(name).map(|index| &self.ops[*index])
     }
 
+    /// The same, also for a name the way the OpenAPI description writes it, such as `messages_send_text`.
+    pub fn find_either(&self, name: &str) -> Option<&Op> {
+        self.find(name).or_else(|| self.ops.iter().find(|op| !name.contains('.') && op.name.replace('.', "_") == name))
+    }
+
     /// The one door to every operation: permission, device, input, then the handler.
     pub async fn call(
         &self,

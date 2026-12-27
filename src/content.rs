@@ -158,6 +158,9 @@ pub struct Extras {
     /// Who can see a status update.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub audience: Vec<Address>,
+    /// It goes into the status of the group, not into its chat.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub group_status: bool,
     /// Let the people who see a status update share it further.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub reshare: bool,

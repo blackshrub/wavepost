@@ -340,7 +340,10 @@ impl Core {
             let text = format!("typing_seconds: at most {MOST_TYPING}.");
             return Err(ApiError::new(400, "VALIDATION_ERROR", text));
         }
-        if chat == STATUS && !new.content.fits_status() {
+        if new.extras.group_status && !group {
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "group: the address of a group ends in @g.us."));
+        }
+        if (chat == STATUS || new.extras.group_status) && !new.content.fits_status() {
             let text = "A status update is a text, a link, an image, a video or a voice note.";
             return Err(ApiError::new(422, "NOT_FOR_STATUS", text));
         }
@@ -370,7 +373,9 @@ impl Core {
         }
         convert::prepare(&self.media, &mut new.content).await?;
         preview::fill(&self.media, &mut new.content).await?;
-        if matches!(new.content, Content::Poll { .. } | Content::Quiz { .. } | Content::Event { .. }) {
+        if new.extras.group_status
+            || matches!(new.content, Content::Poll { .. } | Content::Quiz { .. } | Content::Event { .. })
+        {
             let random = [uuid::Uuid::new_v4(), uuid::Uuid::new_v4()];
             new.extras.secret = Some(random.map(|r| r.simple().to_string()).concat());
         }
@@ -756,11 +761,35 @@ impl Core {
                 && let Ok(line) = self.line(device)
             {
                 Counts::add(&line.counts.sent, changed);
+                self.answered(device, &ids);
             }
             self.tell("message.state", device, ids, json!({ "state": state_name(to) }));
             self.hooks_due.notify_one();
         }
         Ok(())
+    }
+
+    /// Whoever writes in a chat has read it, when the device is set to say so.
+    fn answered(&self, device: &str, ids: &[String]) {
+        if !self.device_settings(device).is_ok_and(|s| s.read_on_answer) {
+            return;
+        }
+        let chat = "SELECT m.chat FROM messages m JOIN chats c ON c.device_id = m.device_id AND c.chat = m.chat
+            WHERE m.device_id = ?1 AND m.id = ?2 AND m.from_me = 1 AND c.unread > 0";
+        let chats = ids.iter().filter_map(|id| {
+            let found =
+                self.store.read_now(|c| c.prepare_cached(chat)?.query_row([device, id], |r| r.get(0)).optional());
+            found.ok().flatten()
+        });
+        let chats: std::collections::BTreeSet<String> = chats.collect();
+        for chat in chats {
+            let (core, device) = (self.arc(), device.to_owned());
+            tokio::spawn(async move {
+                if let Err(e) = core.has_read(&device, &chat).await {
+                    tracing::info!(device, error = e.message, "a chat could not be marked as read");
+                }
+            });
+        }
     }
 
     pub(crate) async fn fail(&self, device: &str, id: &str, code: &str, reason: &str) -> Result<()> {

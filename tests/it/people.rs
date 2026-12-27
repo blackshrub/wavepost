@@ -5,9 +5,10 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use wigwag::content::Content;
 use wigwag::core::now;
-use wigwag::engine::{CallNews, Change, ChatChange, Known, LinkEvent, Passkey, Past, PastChat};
+use wigwag::engine::{CallNews, Change, ChatChange, Inbound, Known, LinkEvent, Passkey, Past, PastChat};
 
 use wigwag::ops::types::Origin;
+use wigwag::ops::whatsapp::Action;
 
 use crate::common::Api;
 use crate::content::{received, words};
@@ -391,6 +392,44 @@ async fn a_status_goes_to_its_audience() {
 }
 
 #[tokio::test]
+async fn a_status_can_go_to_a_group() {
+    let mut api = Api::linked().await;
+    let made = json!({ "name": "Team", "participants": [FRIEND] });
+    let group = api.call("groups.create", made).await["id"].as_str().unwrap().to_owned();
+    let text = json!({ "text": "Closed on Monday", "group": group, "wait_seconds": 5 });
+    let sent = api.call("status.post_text", text).await;
+    assert_eq!((&sent["chat"], &sent["state"]), (&json!(group), &json!("accepted")), "{sent}");
+    let picture = json!({ "file": { "base64": PNG }, "group": group, "wait_seconds": 5 });
+    api.call("status.post_image", picture).await;
+    assert!(api.whatsapp.sent.lock().iter().all(|m| m.extras.group_status && m.extras.secret.is_some()));
+
+    let post = "/v1/devices/shop/status/text";
+    for wrong in
+        [json!({ "text": "Hi", "group": group, "audience": [FRIEND] }), json!({ "text": "Hi", "group": FRIEND })]
+    {
+        let (status, refused) = api.ask("owner", "POST", post, wrong).await;
+        assert_eq!((status, &refused["error"]["code"]), (400, &json!("VALIDATION_ERROR")), "{refused}");
+    }
+    // One that a member posts says what it is, and a device can leave them out.
+    let posted = |id: &str| Inbound {
+        chat: group.clone(),
+        sender: FRIEND_JID.into(),
+        origin: Some(Origin { group_status: true, ..Origin::default() }),
+        ..received(id, words("New stock"), None)
+    };
+    api.whatsapp.deliver("shop", posted("G1")).await.unwrap();
+    let told = told(&mut api, "message").await;
+    assert_eq!(told.last().unwrap()["group_status"], true, "{told:?}");
+    api.call("devices.change_settings", json!({ "ignore_statuses": true })).await;
+    api.whatsapp.deliver("shop", posted("G2")).await.unwrap();
+    assert_eq!(told_count(&mut api).await, told.len());
+}
+
+async fn told_count(api: &mut Api) -> usize {
+    told(api, "message").await.len()
+}
+
+#[tokio::test]
 async fn a_channel_takes_files() {
     let mut api = Api::linked().await;
     let file = json!({ "to": "120363111@newsletter", "file": { "base64": PNG }, "wait_seconds": 5 });
@@ -437,4 +476,106 @@ async fn what_goes_out_follows_the_timer_of_the_chat() {
     assert_eq!(sent(&mut api, &group, json!({})).await, Some(86_400));
     api.call("groups.settings", json!({ "group": group, "disappearing_seconds": 0 })).await;
     assert_eq!(sent(&mut api, &group, json!({})).await, None);
+}
+
+/// The phone keeps a list of its calls. Those that Wigwag had no part in stand there too.
+#[tokio::test]
+async fn calls_made_on_the_phone_are_listed() {
+    use wigwag::engine::PastCall;
+    let mut api = Api::linked().await;
+    let own = api.call("devices.get", json!({})).await["jid"].as_str().unwrap().to_owned();
+    let at = now() - 600;
+    let made = PastCall {
+        id: "MADE".into(),
+        creator: own.clone(),
+        others: vec![own.clone(), FRIEND_JID.into()],
+        from_me: true,
+        group: None,
+        video: true,
+        state: "ended",
+        at,
+        seconds: 95,
+        news: true,
+    };
+    let taken = PastCall {
+        id: "OLD".into(),
+        creator: FRIEND_JID.into(),
+        others: vec![FRIEND_JID.into()],
+        from_me: false,
+        state: "missed",
+        at: at - 86_400,
+        seconds: 0,
+        news: false,
+        ..made.clone()
+    };
+    // The phone tells some of them twice, and also one that rang here.
+    api.whatsapp.tell("shop", LinkEvent::Call(CallNews { missed: true, ..ring("RANG", "offer") })).await;
+    let rang = PastCall { id: "RANG".into(), state: "ended", news: true, ..taken.clone() };
+    for call in [&made, &taken, &made, &rang] {
+        api.whatsapp.tell("shop", LinkEvent::PastCall(call.clone())).await;
+    }
+    let list = api.call("calls.list", json!({ "chat": FRIEND })).await["calls"].clone();
+    let ids: Vec<&str> = list.as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["RANG", "MADE", "OLD"]);
+    let (mine, old) = (&list[1], &list[2]);
+    assert_eq!((&mine["from"], &mine["direction"]), (&json!(FRIEND_JID), &json!("outgoing")));
+    assert_eq!((&mine["state"], &mine["video"]), (&json!("ended"), &json!(true)));
+    assert_eq!((&mine["answered_at"], &mine["ended_at"]), (&json!(at), &json!(at + 95)));
+    assert_eq!((&old["state"], &old["direction"]), (&json!("missed"), &json!("incoming")));
+    assert_eq!(list[0]["state"], "missed", "what was seen here stays");
+    let news = told(&mut api, "call.logged").await;
+    assert_eq!((news.len(), &news[0]["call_id"], &news[0]["seconds"]), (1, &json!("MADE"), &json!(95)));
+}
+
+/// On a phone nobody writes in a chat without reading it.
+#[tokio::test]
+async fn an_answer_marks_the_chat_as_read_when_asked() {
+    let mut api = Api::linked().await;
+    let unread = async |api: &mut Api| {
+        let list = api.call("chats.list", json!({})).await;
+        let chats = list["chats"].as_array().unwrap().clone();
+        chats.iter().find(|c| c["id"] == FRIEND_JID).unwrap()["unread"].as_i64().unwrap()
+    };
+    let read = |api: &Api| -> Vec<String> {
+        let asked = api.whatsapp.asked.lock();
+        asked
+            .iter()
+            .filter_map(|a| if let Action::MarkRead(m) = a { Some(m.ids.clone()) } else { None })
+            .flatten()
+            .collect()
+    };
+    for id in ["A1", "A2"] {
+        api.whatsapp.deliver("shop", received(id, words("Hello?"), None)).await.unwrap();
+    }
+    let hello = json!({ "to": FRIEND, "text": "Here I am", "wait_seconds": 5 });
+    api.call("messages.send_text", hello.clone()).await;
+    assert_eq!((unread(&mut api).await, read(&api).len()), (2, 0), "nobody asked for it");
+
+    api.call("devices.change_settings", json!({ "read_on_answer": true })).await;
+    api.call("messages.send_text", hello).await;
+    for _ in 0..200 {
+        if unread(&mut api).await == 0 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+    let mut seen = read(&api);
+    seen.sort();
+    assert_eq!((unread(&mut api).await, seen), (0, vec!["A1".to_owned(), "A2".into()]));
+}
+
+#[tokio::test]
+async fn a_device_carries_your_own_notes_and_its_picture() {
+    let mut api = Api::linked().await;
+    let notes = json!({ "branch": "Bandung", "customer": 4711 });
+    let new = api.call("devices.change_settings", json!({ "fields": notes, "icon_on_phone": "safari" })).await;
+    assert_eq!((&new["fields"], &new["icon_on_phone"]), (&notes, &json!("safari")));
+    api.call("devices.change_settings", json!({ "mark_read": true })).await;
+    assert_eq!(api.call("devices.settings", json!({})).await["fields"], notes);
+    for wrong in
+        [json!({ "fields": { "a": [1] } }), json!({ "icon_on_phone": "phone" }), json!({ "fields": { "": 1 } })]
+    {
+        let (status, answer) = api.ask("owner", "PATCH", "/v1/devices/shop/settings", wrong).await;
+        assert_eq!((status, &answer["error"]["code"]), (400, &json!("VALIDATION_ERROR")), "{answer}");
+    }
 }

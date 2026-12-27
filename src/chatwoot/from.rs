@@ -541,7 +541,7 @@ impl Core {
     }
 
     /// Whoever answers has read what was written before. The person sees that, and so does the phone of this number.
-    async fn has_read(&self, device: &str, chat: &str) -> Result<(), ApiError> {
+    pub(crate) async fn has_read(&self, device: &str, chat: &str) -> Result<(), ApiError> {
         if !self.is_online(device) {
             return Ok(());
         }

@@ -19,7 +19,7 @@ use whatsapp_rust::waproto::protobuf::MessageField;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::waproto::whatsapp::message as part;
 
-use crate::content::{Button, Content, Font};
+use crate::content::{Button, Content, Font, Style};
 use crate::ops::types::{Address, Facts, Media};
 
 use super::{Outgoing, SendFailure};
@@ -363,6 +363,9 @@ fn context(message: &Outgoing) -> wa::ContextInfo {
     if message.extras.forwarded {
         (out.is_forwarded, out.forwarding_score) = (Some(true), Some(1));
     }
+    if message.extras.group_status {
+        out.is_group_status = Some(true);
+    }
     if message.extras.reshare {
         // Without this WhatsApp shows no share button, whatever the privacy settings say.
         let mut can = wa::context_info::FeatureEligibilities::default();
@@ -406,6 +409,24 @@ pub(super) fn edited(raw: Option<&[u8]>, text: &str, mentions: &[Address], every
     out
 }
 
+/// The colours and the letters of a text status.
+fn coloured(body: &mut part::ExtendedTextMessage, style: Option<&Style>) {
+    if let Some(style) = style {
+        (body.background_argb, body.text_argb) = (Some(style.background), Some(style.color));
+        body.font = Some(font(style.font));
+    }
+}
+
+/// The secret stands inside and outside, because phones look for it at both places.
+fn group_status(inner: wa::Message) -> wa::Message {
+    let mut out = wa::Message::default();
+    out.message_context_info = inner.message_context_info.clone();
+    let mut wrapper = part::FutureProofMessage::default();
+    wrapper.message = MessageField::some(inner);
+    out.group_status_message_v2 = MessageField::some(wrapper);
+    out
+}
+
 fn view_once(inner: wa::Message) -> wa::Message {
     let mut wrapper = part::FutureProofMessage::default();
     wrapper.message = MessageField::some(inner);
@@ -431,10 +452,7 @@ pub(super) async fn compose(
         Content::Text { text, .. } => {
             let mut body = part::ExtendedTextMessage::default();
             body.text = Some(text.clone());
-            if let Some(style) = style {
-                (body.background_argb, body.text_argb) = (Some(style.background), Some(style.color));
-                body.font = Some(font(style.font));
-            }
+            coloured(&mut body, style);
             body.context_info = with.context();
             out.extended_text_message = MessageField::some(body);
         }
@@ -457,6 +475,7 @@ pub(super) async fn compose(
                 body.media_key_timestamp = Some(up.media_key_timestamp).filter(|t| *t > 0);
                 (body.thumbnail_width, body.thumbnail_height) = (facts(picture).width, facts(picture).height);
             }
+            coloured(&mut body, style);
             body.context_info = with.context();
             out.extended_text_message = MessageField::some(body);
         }
@@ -710,6 +729,9 @@ pub(super) async fn compose(
     if about != wa::MessageContextInfo::default() {
         out.message_context_info = MessageField::some(about);
     }
+    if message.extras.group_status {
+        out = group_status(out);
+    }
     Ok(out)
 }
 
@@ -883,6 +905,36 @@ mod tests {
         message.extras.mention_all = false;
         let whole = compose(&client, &Uploaded::default(), &message).await.unwrap();
         assert!(whole.context_info().is_none_or(|c| c.non_jid_mentions.is_none()));
+    }
+
+    /// A status of a group travels in its own wrapper, and the reader of this program knows it by that.
+    #[tokio::test]
+    async fn a_group_status_is_wrapped_and_known_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let client = client(dir.path()).await;
+        let link = Content::Link {
+            url: "https://example.com".into(),
+            text: Some("Open https://example.com".into()),
+            title: Some("Example".into()),
+            description: None,
+            picture: None,
+        };
+        let mut message = outgoing(link);
+        message.extras.style = Some(Style { background: 0xFF11_2233, color: 0xFFFF_FFFF, font: Font::Heavy });
+        let alone = compose(&client, &Uploaded::default(), &message).await.unwrap();
+        assert!(!super::super::read::origin(&alone).is_some_and(|o| o.group_status));
+        message.chat = "120363000000000001@g.us".into();
+        message.extras.group_status = true;
+        let whole = compose(&client, &Uploaded::default(), &message).await.unwrap();
+        assert!(whole.extended_text_message.as_option().is_none());
+        let inner = whole.group_status_message_v2.as_option().unwrap().message.as_option().unwrap();
+        let body = inner.extended_text_message.as_option().unwrap();
+        assert_eq!((body.background_argb, body.title.as_deref()), (Some(0xFF11_2233), Some("Example")));
+        assert_eq!(body.context_info.as_option().unwrap().is_group_status, Some(true));
+        let secret = |m: &wa::Message| m.message_context_info.as_option().unwrap().message_secret.clone();
+        assert_eq!((secret(&whole), secret(inner)), (Some(vec![0xab; 32]), Some(vec![0xab; 32])));
+        assert!(super::super::read::origin(&whole).unwrap().group_status);
+        assert!(matches!(super::super::read::content(&whole), Content::Link { .. }));
     }
 
     /// What WhatsApp's servers for files say when they do not take one.

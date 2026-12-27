@@ -2,10 +2,20 @@
 import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { ask } from '../api';
-import type { DeviceSettings, ServerInfo } from '../types';
+import type { DeviceSettings, Icon, ServerInfo } from '../types';
 import { Amount, Field, Fold, Switch, tell, wrong } from '../ui/parts';
 import { many } from '../words';
 import { Days, here } from './schedules';
+
+const ICONS: [Icon, string][] = [
+  ['chrome', 'Chrome'],
+  ['firefox', 'Firefox'],
+  ['safari', 'Safari'],
+  ['edge', 'Edge'],
+  ['opera', 'Opera'],
+  ['mac', 'Mac'],
+  ['windows', 'Windows'],
+];
 
 export const Settings = (p: { device: string; may: boolean }) => {
   const [s, set] = createStore({} as DeviceSettings);
@@ -41,6 +51,7 @@ export const Settings = (p: { device: string; may: boolean }) => {
       [
         [s.reject_calls, 'Refuses calls'],
         [s.mark_read, 'Marks messages as read'],
+        [!s.mark_read && s.read_on_answer, 'Marks a chat as read when you answer'],
         [s.show_online, 'Always online'],
       ],
       'Does nothing by itself',
@@ -98,6 +109,14 @@ export const Settings = (p: { device: string; may: boolean }) => {
             on={!!s.mark_read}
             set={(on) => save({ mark_read: on })}
           />
+          <Show when={!s.mark_read}>
+            <Switch
+              label="Mark a chat as read when you answer it"
+              hint="As on a phone: whoever writes back has read what stood there."
+              on={!!s.read_on_answer}
+              set={(on) => save({ read_on_answer: on })}
+            />
+          </Show>
           <Switch
             label="Show this number as online all the time"
             hint="Its phone stays silent for new messages then."
@@ -203,7 +222,15 @@ export const Settings = (p: { device: string; may: boolean }) => {
         </Fold>
         <Fold
           title="Connection"
-          now={s.self_test_hours || s.tell_offline_after || s.allow_other_number || s.name_on_phone ? 'Changed by you' : 'As usual'}
+          now={
+            s.self_test_hours ||
+            s.tell_offline_after ||
+            s.allow_other_number ||
+            s.name_on_phone ||
+            (s.icon_on_phone ?? 'chrome') !== 'chrome'
+              ? 'Changed by you'
+              : 'As usual'
+          }
         >
           <Field label="Name on the phone" hint="What WhatsApp shows under Linked devices. It counts the next time you link the number.">
             <input
@@ -213,6 +240,28 @@ export const Settings = (p: { device: string; may: boolean }) => {
               value={s.name_on_phone ?? ''}
               onChange={(e) => save({ name_on_phone: e.currentTarget.value.trim() || null })}
             />
+          </Field>
+          <Field
+            label="Picture beside that name"
+            hint={
+              (s.history_days ?? 0) > 90
+                ? 'It is the one of Windows, because only that gets more than 90 days of old messages.'
+                : 'It counts the next time you link the number.'
+            }
+          >
+            <select
+              class="in"
+              disabled={(s.history_days ?? 0) > 90}
+              onChange={(e) => save({ icon_on_phone: e.currentTarget.value as Icon })}
+            >
+              <For each={ICONS}>
+                {([name, word]) => (
+                  <option value={name} selected={(s.icon_on_phone ?? 'chrome') === name}>
+                    {word}
+                  </option>
+                )}
+              </For>
+            </select>
           </Field>
           <Switch
             label="Let another number take over this device"

@@ -25,6 +25,17 @@ const live = new WebSocket("ws://localhost:3000/v1/events?events=message", ["wig
 live.onmessage = ({ data }) => console.log(JSON.parse(data));
 ```
 
+Your program can also ask over the same WebSocket. Every operation of the API works there under its `operationId`
+from the [description](http://localhost:3000/v1/openapi.json), with a dot or with an underscore, and the answer carries your `id`:
+
+```js
+live.send(JSON.stringify({ id: 7, call: "messages.send_text", input: { device: "shop", to: "+6281234567890", text: "Hello" } }));
+// { "answer": 7, "ok": true, "result": { "id": "3EB0...", "state": "queued" } }
+// { "answer": 7, "ok": false, "error": { "code": "DEVICE_OFFLINE", "message": "..." } }
+```
+
+An `idempotency_key` next to `call` keeps a repeated question from sending twice. Up to 16 questions are worked on at the same time.
+
 Both give one object for each event:
 
 ```json
@@ -110,6 +121,7 @@ A message came in, or somebody wrote one on the phone of this number. With the f
 | `referral` | object, not always | The ad that led here, with `ctwa_clid` |
 | `conversion` | object, not always | The way into the chat |
 | `server_id` | number, not always | The number of a post in a channel |
+| `group_status` | yes or no, not always | Yes when it stands in the status of the group, not in its chat |
 
 ### `message.sent`
 
@@ -355,6 +367,22 @@ A call is over.
 | `reason` | text, not always | Why it ended |
 | `remote_platform` | text, not always | The kind of phone on the other side |
 | `remote_version` | text, not always | Its version of WhatsApp |
+
+### `call.logged`
+
+A call was made or taken on the phone itself, and is over. `GET /v1/devices/{device}/calls` lists them all, also those from before the link.
+
+| Field | Kind | What it says |
+| --- | --- | --- |
+| `call_id` | text | The id of the call |
+| `from` | text | The person on the other side |
+| `sender_display_name` | text | Their name |
+| `direction` | text | `incoming` or `outgoing` |
+| `group_jid` | text, null | The group, for a call in one |
+| `video` | yes or no | Whether it had a picture |
+| `state` | text | How it ended: `ended`, `declined`, `missed` or `unanswered` |
+| `seconds` | number | How long it was |
+| `timestamp` | time | When it began |
 
 ### `call.connected`
 

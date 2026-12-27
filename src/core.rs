@@ -676,7 +676,7 @@ impl Core {
             let proxy = self.proxy(id)?;
             let settings = self.device_settings(id)?;
             let name = settings.name_on_phone.unwrap_or_else(|| self.name_on_phone.clone());
-            let shown = Shown { name, history_days: settings.history_days };
+            let shown = Shown { name, icon: settings.icon_on_phone, history_days: settings.history_days };
             *link = Some(
                 self.engine
                     .open(id, line.session.load(Ordering::Relaxed), proxy.as_ref(), &shown, Arc::new(ear))
@@ -1392,6 +1392,7 @@ impl Core {
                 self.device_event(device, "device.passkey", data).await?;
             }
             LinkEvent::Call(news) => self.call_news(device, news).await?,
+            LinkEvent::PastCall(call) => self.past_call(device, call).await?,
             LinkEvent::People(people) => self.learn_people(device, people).await?,
             LinkEvent::Chat { chat, change, old: true } => self.apply_old(device, chat, change).await?,
             LinkEvent::Chat { chat, change, old: false } => self.apply_echo(device, Echo::Chat(chat, change)).await?,

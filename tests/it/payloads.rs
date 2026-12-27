@@ -136,6 +136,7 @@ fn from_an_ad() -> Origin {
             "entry_point_conversion_app": "instagram", "entry_point_conversion_delay_seconds": 3,
         })),
         forwarded: true,
+        group_status: true,
         forwarding_score: Some(2),
         expiration: Some(86_400),
         album_id: text("ALBUM"),

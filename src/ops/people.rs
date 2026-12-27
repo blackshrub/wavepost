@@ -186,6 +186,11 @@ struct OneCall {
 #[serde(deny_unknown_fields)]
 struct StatusText {
     text: String,
+    /// Post it in the status of this group. Its members see it, and `audience` stays empty.
+    group: Option<Address>,
+    /// Show the page behind the first link in the text, with its picture.
+    #[serde(default)]
+    link_preview: bool,
     /// The colour behind the text, such as `#1F7A5C`.
     background: Option<String>,
     /// The colour of the text. White when left out.
@@ -210,6 +215,8 @@ struct StatusText {
 struct StatusFile {
     file: Media,
     caption: Option<String>,
+    /// Post it in the status of this group. Its members see it, and `audience` stays empty.
+    group: Option<Address>,
     /// Who can see it. Everyone in the address book when left out.
     #[serde(default)]
     audience: Vec<Address>,
@@ -227,6 +234,8 @@ struct StatusFile {
 #[serde(deny_unknown_fields)]
 struct StatusVoice {
     file: Media,
+    /// Post it in the status of this group. Its members see it, and `audience` stays empty.
+    group: Option<Address>,
     /// Who can hear it. Everyone in the address book when left out.
     #[serde(default)]
     audience: Vec<Address>,
@@ -264,14 +273,20 @@ fn color(field: &str, text: Option<&str>, otherwise: u32) -> Result<u32, ApiErro
 
 async fn post(
     cx: Context,
+    group: Option<Address>,
     content: Content,
-    extras: Extras,
+    mut extras: Extras,
     send_at: Option<i64>,
     wait: u64,
 ) -> Result<Message, ApiError> {
+    extras.group_status = group.is_some();
+    if extras.group_status && !(extras.audience.is_empty() && !extras.reshare) {
+        let text = "group: the members of the group see it. Leave out audience and reshare.";
+        return Err(ApiError::new(400, "VALIDATION_ERROR", text));
+    }
     let new = NewMessage {
         device: cx.device.clone(),
-        chat: STATUS.into(),
+        chat: group.map_or_else(|| STATUS.into(), |g| g.0),
         content,
         extras,
         reply_to: None,
@@ -513,10 +528,10 @@ pub fn ops() -> Vec<Op> {
                     color: color("color", i.color.as_deref(), 0xFFFF_FFFF)?,
                     font: i.font,
                 };
-                let content = Content::Text { text: i.text, link_preview: false };
+                let content = Content::Text { text: i.text, link_preview: i.link_preview };
                 let extras =
                     Extras { audience: i.audience, reshare: i.reshare, style: Some(style), ..Extras::default() };
-                post(cx, content, extras, i.send_at, i.wait_seconds).await
+                post(cx, i.group, content, extras, i.send_at, i.wait_seconds).await
             },
         )
         .keeps_limits()
@@ -530,7 +545,7 @@ pub fn ops() -> Vec<Op> {
             |cx, i: StatusFile| async move {
                 let content = Content::Image { file: i.file, caption: i.caption, view_once: false, compress: true };
                 let extras = Extras { audience: i.audience, reshare: i.reshare, ..Extras::default() };
-                post(cx, content, extras, i.send_at, i.wait_seconds).await
+                post(cx, i.group, content, extras, i.send_at, i.wait_seconds).await
             },
         )
         .keeps_limits()
@@ -544,7 +559,7 @@ pub fn ops() -> Vec<Op> {
             |cx, i: StatusFile| async move {
                 let content = Content::Video { file: i.file, caption: i.caption, view_once: false, compress: true };
                 let extras = Extras { audience: i.audience, reshare: i.reshare, ..Extras::default() };
-                post(cx, content, extras, i.send_at, i.wait_seconds).await
+                post(cx, i.group, content, extras, i.send_at, i.wait_seconds).await
             },
         )
         .keeps_limits()
@@ -558,7 +573,7 @@ pub fn ops() -> Vec<Op> {
             |cx, i: StatusVoice| async move {
                 let content = Content::Voice { file: i.file, view_once: false };
                 let extras = Extras { audience: i.audience, reshare: i.reshare, ..Extras::default() };
-                post(cx, content, extras, i.send_at, i.wait_seconds).await
+                post(cx, i.group, content, extras, i.send_at, i.wait_seconds).await
             },
         )
         .keeps_limits()

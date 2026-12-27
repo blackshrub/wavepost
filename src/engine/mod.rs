@@ -33,6 +33,7 @@ use crate::content::{Content, Extras};
 use crate::core::ApiError;
 use crate::ops::types::{Address, Key, Origin};
 use crate::ops::whatsapp::Action;
+use crate::rules::Icon;
 
 pub use proxy::{Proxy, Reach};
 
@@ -133,6 +134,7 @@ pub enum LinkEvent {
         data: Value,
     },
     Call(CallNews),
+    PastCall(PastCall),
     People(Vec<Known>),
     Chat {
         chat: String,
@@ -202,6 +204,24 @@ pub struct CallNews {
     pub missed: bool,
 }
 
+/// A call from the list that the phone keeps: one it made or took itself, or one from before the link.
+#[derive(Debug, Clone)]
+pub struct PastCall {
+    pub id: String,
+    pub creator: String,
+    /// Everybody the phone names. This number itself can be among them.
+    pub others: Vec<String>,
+    pub from_me: bool,
+    pub group: Option<String>,
+    pub video: bool,
+    /// The state it ended in, as `calls.list` names them.
+    pub state: &'static str,
+    pub at: i64,
+    pub seconds: i64,
+    /// It happened just now. False for a list that came with the link.
+    pub news: bool,
+}
+
 /// What WhatsApp knows about the name of a person.
 #[derive(Debug, Clone, Default)]
 pub struct Known {
@@ -233,6 +253,8 @@ pub enum ChatChange {
 pub struct Shown {
     /// The name under Linked devices.
     pub name: String,
+    /// The picture beside it.
+    pub icon: Icon,
     /// How far back the phone hands over messages. WhatsApp chooses when it is left out.
     pub history_days: Option<u32>,
 }

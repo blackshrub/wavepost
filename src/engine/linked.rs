@@ -33,6 +33,7 @@ use crate::core::ApiError;
 use crate::guard;
 use crate::ops::types::{Key, Origin};
 use crate::ops::whatsapp::Action;
+use crate::rules::Icon;
 
 use super::careful::Careful;
 use super::compose::{Uploaded, compose};
@@ -42,7 +43,7 @@ use super::{
     Change, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Proxy, Sealed, SendFailure, Shown, Sink, Talk, Wires,
 };
 
-const WATCHED: [EventKind; 45] = [
+const WATCHED: [EventKind; 47] = [
     EventKind::NoteEditUpdate,
     EventKind::FavoritesUpdate,
     EventKind::StreamReplaced,
@@ -69,6 +70,8 @@ const WATCHED: [EventKind; 45] = [
     EventKind::IncomingCall,
     EventKind::MissedCall,
     EventKind::CallEndedElsewhere,
+    EventKind::CallLogSync,
+    EventKind::CallLogHistory,
     EventKind::ContactUpdate,
     EventKind::ContactRemoved,
     EventKind::HistorySync,
@@ -197,7 +200,7 @@ pub async fn check(folder: &Path, wait: Duration) -> Result<Check> {
     }
     let started = Instant::now();
     let (tx, mut events) = mpsc::unbounded_channel();
-    let shown = Shown { name: "Wigwag".into(), history_days: None };
+    let shown = Shown { name: "Wigwag".into(), icon: Icon::default(), history_days: None };
     let link = engine.open("check", engine.create().await?, None, &shown, Arc::new(Probe(tx))).await?;
     let answer = tokio::time::timeout(wait, events.recv()).await;
     link.stop().await;
@@ -297,6 +300,14 @@ fn with_number(origin: Option<Origin>, number: Option<u64>) -> Option<Origin> {
     }
 }
 
+/// The envelope can say that a message belongs to the status of its group.
+fn in_status(origin: Option<Origin>, info: &MessageInfo) -> Option<Origin> {
+    if info.meta_info.as_ref().is_none_or(|meta| !meta.is_group_status) {
+        return origin;
+    }
+    Some(Origin { group_status: true, ..origin.unwrap_or_default() })
+}
+
 fn inbound(m: &InboundMessage) -> Inbound {
     let source = &m.info.source;
     let (reply_to, mentions) = super::read::reply_to(&m.message);
@@ -327,7 +338,7 @@ fn inbound(m: &InboundMessage) -> Inbound {
         mentions,
         sender_lid: hidden(source),
         username: m.info.sender_username().map(str::to_owned),
-        origin: with_number(super::read::origin(&m.message), m.info.newsletter_server_id),
+        origin: in_status(with_number(super::read::origin(&m.message), m.info.newsletter_server_id), &m.info),
         raw: Some(m.message.encode_to_vec()),
         at: m.info.timestamp.as_secs(),
     }
@@ -480,7 +491,16 @@ impl Engine for Linked {
 /// How this device presents itself, and how far back it asks the phone to go.
 fn introduced(shown: &Shown) -> DevicePropsOverride {
     // WhatsApp Web speaks as a browser, and an iPhone files a kind it does not know under "other devices".
-    let props = DevicePropsOverride::new().with_os(shown.name.as_str()).with_platform_type(PlatformType::CHROME);
+    let icon = match shown.icon {
+        Icon::Chrome => PlatformType::CHROME,
+        Icon::Firefox => PlatformType::FIREFOX,
+        Icon::Safari => PlatformType::SAFARI,
+        Icon::Edge => PlatformType::EDGE,
+        Icon::Opera => PlatformType::OPERA,
+        Icon::Mac => PlatformType::DESKTOP,
+        Icon::Windows => PlatformType::UWP,
+    };
+    let props = DevicePropsOverride::new().with_os(shown.name.as_str()).with_platform_type(icon);
     let Some(days) = shown.history_days else { return props };
     let mut wish = default_history_sync_config();
     // A browser asks for the last months at most. For more, WhatsApp's program for Windows asks in its own way.
@@ -676,7 +696,7 @@ mod tests {
     use super::*;
 
     fn shown() -> Shown {
-        Shown { name: "Wigwag".into(), history_days: None }
+        Shown { name: "Wigwag".into(), icon: Icon::default(), history_days: None }
     }
 
     /// Proxies and routers forget a connection that says nothing, many of them after a minute.
@@ -798,7 +818,7 @@ mod tests {
 
     #[test]
     fn the_phone_hands_over_as_many_days_as_you_want() {
-        let asked = |history_days| introduced(&Shown { name: "Shop".into(), history_days });
+        let asked = |history_days| introduced(&Shown { name: "Shop".into(), icon: Icon::Firefox, history_days });
         let limits = |days| {
             let wish = asked(days).history_sync_config.unwrap();
             (wish.recent_sync_days_limit, wish.full_sync_days_limit)
@@ -806,5 +826,7 @@ mod tests {
         assert!(asked(None).history_sync_config.is_none(), "WhatsApp chooses");
         assert_eq!((limits(Some(0)), limits(Some(30))), ((Some(1), None), (Some(30), None)));
         assert_eq!((limits(Some(365)), asked(Some(365)).require_full_sync), ((None, Some(365)), Some(true)));
+        assert_eq!(asked(Some(30)).platform_type, Some(PlatformType::FIREFOX));
+        assert_eq!(asked(Some(365)).platform_type, Some(PlatformType::UWP), "a browser gets no whole year");
     }
 }

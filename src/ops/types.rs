@@ -113,6 +113,9 @@ pub struct Origin {
     pub quoted_body: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replied_to_sender: Option<String>,
+    /// It was posted in the status of the group, not written in its chat.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub group_status: bool,
     /// The number of a post in a channel. Its file, its counts and the posts before it are asked for with it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub server_id: Option<u64>,

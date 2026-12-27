@@ -10,7 +10,7 @@ use whatsapp_rust::wacore_binary::Node;
 use whatsapp_rust::waproto::whatsapp as wa;
 
 use super::linked::person;
-use super::{CallNews, Change, ChatChange, Inbound, Known, LinkEvent, Passkey, Past, PastChat};
+use super::{CallNews, Change, ChatChange, Inbound, Known, LinkEvent, Passkey, Past, PastCall, PastChat};
 use crate::content::Content;
 
 fn plain(jid: &Jid) -> String {
@@ -100,6 +100,13 @@ pub(super) fn translate(event: &Event) -> Option<LinkEvent> {
             at: c.timestamp.as_secs(),
             missed: false,
         }),
+        Event::CallLogSync(c) => {
+            return past_call(&c.record, Some(&c.call_id), Some(&c.call_creator_jid), c.from_me, !c.from_full_sync);
+        }
+        // Without its creator nobody can say who called whom.
+        Event::CallLogHistory(c) => {
+            return past_call(&c.record, None, c.call_creator_jid.as_ref(), c.from_me?, false);
+        }
         Event::ContactUpdate(c) => {
             let phone = c.action.pn_jid.as_deref().and_then(|j| j.parse::<Jid>().ok());
             LinkEvent::People(vec![Known {
@@ -167,6 +174,39 @@ pub(super) fn translate(event: &Event) -> Option<LinkEvent> {
         Event::HistorySync(h) => return Some(past(h).map_or(LinkEvent::PastLost, LinkEvent::Past)),
         _ => return None,
     })
+}
+
+fn past_call(
+    record: &wa::CallLogRecord,
+    id: Option<&String>,
+    creator: Option<&Jid>,
+    from_me: bool,
+    news: bool,
+) -> Option<LinkEvent> {
+    use wa::call_log_record::CallResult as R;
+    let state = match (record.call_result?, from_me) {
+        // One that goes on, or was only planned, comes again when it is over.
+        (R::ONGOING | R::UPCOMING, _) => return None,
+        (R::CONNECTED | R::ACCEPTEDELSEWHERE, _) => "ended",
+        (R::REJECTED, _) => "declined",
+        (_, true) => "unanswered",
+        (_, false) => "missed",
+    };
+    let address = |text: &String| text.parse::<Jid>().ok().map(|jid| plain(&jid));
+    let others = record.participants.iter().filter_map(|p| p.user_jid.as_ref().and_then(address));
+    Some(LinkEvent::PastCall(PastCall {
+        id: id.or(record.call_id.as_ref()).filter(|id| !id.is_empty())?.clone(),
+        creator: creator?.to_string(),
+        others: creator.map(plain).into_iter().chain(others).collect(),
+        from_me,
+        group: record.group_jid.as_ref().filter(|g| !g.is_empty()).and_then(address),
+        video: record.is_video.unwrap_or(false),
+        state,
+        // Some apps write milliseconds.
+        at: record.start_time.filter(|t| *t > 0).map(|t| if t > 100_000_000_000 { t / 1000 } else { t })?,
+        seconds: record.duration.unwrap_or_default().max(0),
+        news,
+    }))
 }
 
 fn call(c: &IncomingCall) -> Option<LinkEvent> {
@@ -543,5 +583,39 @@ mod tests {
         let LinkEvent::Label { event: "label.association", data } = put(false) else { panic!("no news of the chat") };
         assert_eq!((&data["labeled"], &data["chat_id"]), (&json!(true), &json!("6281200000001@s.whatsapp.net")));
         assert!(matches!((edit(true), put(true)), (LinkEvent::LabelsRead, LinkEvent::LabelsRead)));
+    }
+
+    /// The list of the phone says who called whom, and how it ended.
+    #[test]
+    fn the_calls_of_the_phone_are_read() {
+        use wa::call_log_record::{CallResult, ParticipantInfo};
+        let (own, friend): (Jid, Jid) =
+            ("6281200000001@s.whatsapp.net".parse().unwrap(), "6281234567890@s.whatsapp.net".parse().unwrap());
+        let read = |result: CallResult, from_me: bool, start: i64| {
+            let mut other = ParticipantInfo::default();
+            other.user_jid = Some(friend.to_string());
+            let mut record = wa::CallLogRecord::default();
+            (record.call_result, record.start_time, record.duration) = (Some(result), Some(start), Some(95));
+            (record.is_video, record.participants) = (Some(true), vec![other]);
+            // This mark says the opposite in what a browser wrote, so it does not count.
+            record.is_incoming = Some(from_me);
+            past_call(&record, Some(&"C1".to_owned()), Some(if from_me { &own } else { &friend }), from_me, true)
+        };
+        let state = |result, from_me| match read(result, from_me, 1_700_000_000) {
+            Some(LinkEvent::PastCall(call)) => Some(call.state),
+            _ => None,
+        };
+        assert_eq!(state(CallResult::CONNECTED, true), Some("ended"));
+        assert_eq!(state(CallResult::ACCEPTEDELSEWHERE, false), Some("ended"));
+        assert_eq!(state(CallResult::REJECTED, false), Some("declined"));
+        assert_eq!(
+            (state(CallResult::MISSED, false), state(CallResult::CANCELLED, true)),
+            (Some("missed"), Some("unanswered"))
+        );
+        assert_eq!((state(CallResult::ONGOING, true), state(CallResult::UPCOMING, false)), (None, None));
+        let Some(LinkEvent::PastCall(call)) = read(CallResult::CONNECTED, true, 1_700_000_000_123) else { panic!() };
+        assert_eq!((call.at, call.seconds, call.video, call.from_me), (1_700_000_000, 95, true, true));
+        assert_eq!(call.others, ["6281200000001@s.whatsapp.net", "6281234567890@s.whatsapp.net"]);
+        assert!(read(CallResult::CONNECTED, true, 0).is_none(), "without a time there is no call to list");
     }
 }

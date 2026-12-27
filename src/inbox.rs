@@ -598,7 +598,8 @@ impl Core {
                 for (index, m) in batch.iter().enumerate() {
                     let ignored = (settings.ignore_groups && m.chat.ends_with("@g.us"))
                         || (settings.ignore_channels && m.chat.ends_with("@newsletter"))
-                        || (settings.ignore_statuses && m.chat == STATUS);
+                        || (settings.ignore_statuses
+                            && (m.chat == STATUS || m.origin.as_ref().is_some_and(|o| o.group_status)));
                     if ignored {
                         continue;
                     }

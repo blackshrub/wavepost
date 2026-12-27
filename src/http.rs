@@ -18,14 +18,14 @@ use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 use tower_http::cors::{AllowHeaders, AllowMethods, CorsLayer};
 use tracing::Instrument;
 
 use crate::core::{ApiError, Core};
 use crate::events::Filter;
 use crate::guard;
-use crate::ops::{Caller, Scope};
+use crate::ops::{Caller, Registry, Scope};
 use crate::talk::Kind;
 
 impl IntoResponse for ApiError {
@@ -111,7 +111,7 @@ fn routes(core: Arc<Core>) -> Router {
     }));
     let (guarded, site) = (core.clone(), core.settings.base_path.clone());
     let private = Router::new()
-        .route("/v1/events", get(events))
+        .route("/v1/events", get(events).layer(Extension(registry.clone())))
         .route("/v1/session", get(crate::session::look).delete(crate::session::leave))
         .route("/statics/media/{device}/{file}", get(message_file))
         .route("/call/audio", get(gowa_sound))
@@ -320,11 +320,53 @@ struct Follow {
 /// A page in a browser cannot send headers with a WebSocket. It names this protocol, and its key after it.
 pub(crate) const PROTOCOL: &str = "wigwag";
 
+/// Questions of one socket that are worked on at the same time.
+const AT_ONCE: usize = 16;
+
+/// An operation asked for over the socket of the events.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Asked {
+    /// Comes back with the answer, so a client knows which one it is.
+    #[serde(default)]
+    id: Value,
+    /// The name of the operation, such as `messages.send_text`.
+    call: String,
+    #[serde(default)]
+    input: serde_json::Map<String, Value>,
+    idempotency_key: Option<String>,
+}
+
+async fn answer(registry: Arc<Registry>, core: Arc<Core>, caller: Caller, text: String) -> String {
+    let wrong = |id: Value, e: &ApiError| {
+        json!({ "answer": id, "ok": false, "error": { "code": e.code, "message": e.message } }).to_string()
+    };
+    let asked: Asked = match serde_json::from_str(&text) {
+        Ok(asked) => asked,
+        Err(e) => {
+            let id = serde_json::from_str::<Value>(&text).map_or(Value::Null, |mut v| v["id"].take());
+            let text = format!("Send {{\"id\": 1, \"call\": \"messages.send_text\", \"input\": {{}}}}: {e}");
+            return wrong(id, &ApiError::new(400, "VALIDATION_ERROR", text));
+        }
+    };
+    let Some(op) = registry.find_either(&asked.call).filter(|op| !op.is_file) else {
+        let text = format!("There is no operation \"{}\" here. GET /v1/openapi.json lists them.", asked.call);
+        return wrong(asked.id, &ApiError::new(404, "ROUTE_NOT_FOUND", text));
+    };
+    let work = registry.call(op, core, caller, asked.idempotency_key, asked.input);
+    let done = guard::task(work).await;
+    match done.unwrap_or_else(|broken| Err(ApiError::new(500, "FAULT", broken.to_string()))) {
+        Ok(result) => json!({ "answer": asked.id, "ok": true, "result": result }).to_string(),
+        Err(e) => wrong(asked.id, &e),
+    }
+}
+
 /// Everything that happens, live. A WebSocket when the client asks for one, otherwise server-sent events. Both start
 /// after the last event the client names, so a lost connection loses nothing.
 async fn events(
     State(core): App,
     Extension(caller): Extension<Caller>,
+    Extension(registry): Extension<Arc<Registry>>,
     Query(q): Query<Follow>,
     headers: HeaderMap,
     socket: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
@@ -336,7 +378,7 @@ async fn events(
     }
     let last = headers.get("last-event-id").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
     let filter = Filter::of(q.events.as_deref(), q.device);
-    let stream = core.events(caller, filter, last.or(q.after));
+    let stream = core.events(caller.clone(), filter, last.or(q.after));
     let Ok(socket) = socket else {
         let stream = stream.map(|e| {
             let event = Event::default().event(&e.event);
@@ -353,6 +395,7 @@ async fn events(
         let (mut to, mut from) = socket.split();
         let mut stream = std::pin::pin!(stream);
         let mut beat = tokio::time::interval(Duration::from_secs(25));
+        let mut asked = tokio::task::JoinSet::new();
         loop {
             let message = tokio::select! {
                 event = stream.next() => match event.map(|e| serde_json::to_string(&e)) {
@@ -364,10 +407,15 @@ async fn events(
                     }
                 },
                 _ = beat.tick() => Message::Ping(Vec::new().into()),
-                // Read only to notice that the client is gone.
-                read = from.next() => match read {
+                Some(Ok(answer)) = asked.join_next() => Message::text(answer),
+                // While many answers are out, the next question waits in the line.
+                read = from.next(), if asked.len() < AT_ONCE => match read {
+                    Some(Ok(Message::Text(text))) => {
+                        asked.spawn(answer(registry.clone(), core.clone(), caller.clone(), text.to_string()));
+                        continue;
+                    }
+                    Some(Ok(Message::Close(_)) | Err(_)) | None => return,
                     Some(Ok(_)) => continue,
-                    _ => return,
                 },
             };
             if to.send(message).await.is_err() {
