@@ -9,6 +9,7 @@ import { nameOf } from '../ui/shell';
 import { phone } from '../words';
 import { Chatwoot } from './chatwoot';
 import { Health } from './health';
+import { Record } from './record';
 import { Settings } from './settings';
 import { Way } from './way';
 
@@ -122,6 +123,9 @@ export const NumberScreen = () => (
           <Way of={d} />
           <Show when={may('read')}>
             <Settings device={d.id} way={d.connection} may={may('manage')} />
+          </Show>
+          <Show when={may('read')}>
+            <Record of={d} />
           </Show>
           <Show when={d.jid && may('admin')}>
             <Chatwoot device={d.id} />

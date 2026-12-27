@@ -48,6 +48,8 @@
   --bad-soft: light-dark(#fce6e1, #42211f);
   --ask: light-dark(#7a5200, #f7c65b);
   --ask-soft: light-dark(#fdf0cf, #3b3014);
+  --sent: light-dark(#2f62c4, #5b8def);
+  --received: light-dark(#d0721c, #c98a12);
   --flag: #e23d28;
   --cloth: #fff4df;
   --sun: #f7c65b;

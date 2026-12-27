@@ -768,6 +768,11 @@ impl Core {
         Ok(self.store.read_now(|c| c.prepare_cached(sql)?.query_row([id], |r| r.get(0)))?)
     }
 
+    /// Whether somebody said that this device uses no proxy at all.
+    pub(crate) fn goes_directly(&self, id: &str) -> Result<bool, ApiError> {
+        Ok(self.set_way(id)?.is_some_and(|way| way == crate::pool::DIRECT))
+    }
+
     /// The proxy set for this device alone.
     pub(crate) fn own_proxy(&self, id: &str) -> Result<Option<Proxy>, ApiError> {
         self.set_way(id)?.filter(|way| way != crate::pool::DIRECT).as_deref().map(Proxy::parse).transpose()

@@ -322,6 +322,94 @@ const FLOWS = {
     assert.deepEqual([now.name, now.permissions], ['Web shop', ['read', 'send']]);
   },
 
+  /** What a number did, the way it goes out, and a proxy that does not work. A password is never shown. */
+  async record(browser) {
+    await ask('POST', 'devices/shop/messages/text', { to: '6281200000001', text: 'One for the count' });
+    const { sent } = await until('it is counted', async () => {
+      const stats = await ask('GET', 'devices/shop/stats');
+      return stats.sent > 0 && stats;
+    });
+    const page = await enter(browser, DESKTOP, 'n/shop/number');
+    const words = (of) => page.run((q) => document.querySelector(q)?.innerText ?? '', of);
+    await page.press('Messages', false);
+    await until('the columns are there', () => page.run(() => document.querySelectorAll('.columns > div').length === 30));
+    assert.match(await words('.count .total'), new RegExp(`The last 30 days[\\s\\S]*${sent} sent`));
+    await page.run(() => document.querySelector('.columns > div:last-child').dispatchEvent(new PointerEvent('pointerenter')));
+    assert.match(await words('.count .total'), new RegExp(`Today[\\s\\S]*${sent} sent`));
+    await page.press('The same as a table', false);
+    assert.match(await words('.days tbody tr'), new RegExp(`Today\\s+\\d+\\s+${sent}`));
+
+    await page.press('Proxy', false);
+    await page.press('Save');
+    assert.match(await words('[name=proxy] ~ *, .field:has([name=proxy])'), /Write the address/);
+    await page.write('A proxy only for this number', 'socks5://me:hush-hush@unreachable.example.com:1080');
+    await page.press('Test the connection');
+    await until('it says that nothing answers', async () => /cannot be reached this way/.test(await words('.page')));
+    await page.press('Save');
+    await until('it is kept', async () => /Its own, socks5:/.test(await words('.page')));
+    assert.ok(!(await page.run(() => document.documentElement.outerHTML)).includes('hush-hush'), 'the password is on the page');
+    await page.press('Never use a proxy for this number', false);
+    await until('it goes out directly', async () => (await ask('GET', 'devices/shop/proxy')).direct);
+    await page.press('Never use a proxy for this number', false);
+    await until('it may use the list again', async () => !(await ask('GET', 'devices/shop/proxy')).direct);
+  },
+
+  /** A setting is checked before it is kept, a proxy joins and leaves the list, and all of it stands under who did what. */
+  async server(browser) {
+    const page = await enter(browser, DESKTOP, 'server');
+    const words = () => page.run(() => document.body.innerText);
+    await page.press('Startup settings', false);
+    await page.press('Add a setting');
+    await page.write('Setting', 'WIGWAG_NOTHING');
+    await page.press('Only save');
+    await until('the name is refused', async () => /There is no setting WIGWAG_NOTHING/.test(await words()));
+    await page.write('Setting', 'WIGWAG_THREADS');
+    await page.write('Value', 'plenty');
+    await page.press('Only save');
+    await until('the value is refused', async () => /Nothing was changed/.test(await words()));
+    await page.write('Value', '4');
+    await page.press('Only save');
+    await until('it waits for the next start', async () => /A change waits\./.test(await words()));
+
+    await page.press('Shared proxies', false);
+    await page.press('Add a proxy');
+    await page.write('Address', 'socks5://me:hush-hush@unreachable.example.com:1080');
+    await page.press('Add');
+    const [one] = await until('it is on the list', async () =>
+      (await ask('GET', 'proxies')).filter((p) => p.address.includes('unreachable')),
+    );
+    await page.press(`More for ${one.address}`);
+    await page.press('Try it');
+    await until('it says that nothing answers', async () => /cannot be reached this way/.test(await words()));
+    assert.ok(!(await page.run(() => document.documentElement.outerHTML)).includes('hush-hush'), 'the password is on the page');
+    await page.press(`More for ${one.address}`);
+    await page.press('Remove');
+    await page.press('Remove');
+    await until('it left the list', async () => !(await ask('GET', 'proxies')).some((p) => p.id === one.id));
+
+    await page.press('Who did what', false);
+    await until('it is written down', async () => /proxies\.remove[\s\S]*proxies\.add/.test(await words()));
+    await page.press('Only what was refused', false);
+    await until('only the refused ones stay', async () => {
+      const said = await words();
+      return /server\.change_settings\. Refused/.test(said) && !/proxies\.add/.test(said);
+    });
+  },
+
+  /** Only for a program of its own, because it really ends and starts again. */
+  async restart(browser) {
+    const page = await enter(browser, DESKTOP, 'server');
+    await page.press('Disk space', false);
+    await page.press('Let them go after some days');
+    await page.press('Save and start again', false);
+    await until('it started again', () => page.run(() => /Wigwag started again/.test(document.body.innerText)));
+    const kept = await ask('GET', 'server/settings');
+    assert.deepEqual(kept.find((s) => s.name === 'WIGWAG_KEEP_FILES_DAYS')?.value, '30');
+    await until('the page knows it', () => page.run(() => /Files go after 30 days/.test(document.body.innerText)));
+    // While it was away the page asked in vain, and that is no fault.
+    page.faults.length = 0;
+  },
+
   /** Thousands of chats: the first ones come at once, the last ones can be reached, and a press still answers fast. */
   async many(browser) {
     const total = (await ask('GET', 'devices/many/chats?limit=1').catch(() => ({ total: 0 }))).total;

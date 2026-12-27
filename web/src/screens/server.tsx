@@ -9,8 +9,10 @@ import { save, table } from '../table';
 import type { Active, Condition, Device, Line, Metrics, ServerInfo } from '../types';
 import { Act, copy, Empty, Fold, Head, Waiting } from '../ui/parts';
 import { doing, nameOf } from '../ui/shell';
-import { count, inText, many, moment, phone } from '../words';
+import { count, inText, many, phone } from '../words';
 import { Checked, TITLES } from './health';
+import { Warnings } from './record';
+import { ChangeSetting, type Changing, Deeds, Proxies, StartSettings } from './run';
 
 type All = { info: ServerInfo; health: Condition; use: Metrics; log: Line[]; settings: Active[] };
 const GUIDE = 'https://github.com/blackshrub/wigwag/blob/main/docs/install.md#update';
@@ -82,6 +84,7 @@ export const Server = () => {
   const [all, setAll] = createStore<{ is?: All }>({});
   const [wrong, setWrong] = createSignal('');
   const [at, setAt] = createSignal(0);
+  const [changing, setChanging] = createSignal<Changing>();
   const silent = () => (wrong() ? `No answer from the server since ${inText(at())}.` : '');
   const quiet = { quiet: true };
   const read = async () => {
@@ -206,14 +209,12 @@ export const Server = () => {
                         fallback={
                           <div class="keep">
                             <p>
-                              <b>{what} stay until you say otherwise.</b> To let them go after 30 days, add this line to{' '}
-                              <code>settings.env</code> in the data folder and start Wigwag again.
+                              <b>{what} stay until you say otherwise.</b>
                             </p>
                             <div class="row">
-                              <code>{name}=30</code>
-                              <Act icon="copy" run={() => copy(`${name}=30`)}>
-                                Copy
-                              </Act>
+                              <button type="button" class="btn" onClick={() => setChanging({ name, value: '30' })}>
+                                Let them go after some days
+                              </button>
                             </div>
                           </div>
                         }
@@ -257,56 +258,16 @@ export const Server = () => {
                   now={a().log.length ? `${a().log.length} since the start, the newest ${inText(a().log[0].at)}` : 'None since the start'}
                 >
                   <Show when={a().log.length} fallback={<p class="hint">Problems are listed here until Wigwag restarts.</p>}>
-                    <ol class="log">
-                      <For each={a().log}>
-                        {(l) => (
-                          <li class={l.level === 'error' ? 'bad' : ''}>
-                            <span class="quiet small num">
-                              {moment(l.at)}
-                              {l.level === 'error' ? ' · error' : ''}
-                              {l.times > 1 ? ` · ${l.times} times` : ''}
-                            </span>
-                            <span>{l.text}</span>
-                          </li>
-                        )}
-                      </For>
-                    </ol>
+                    <Warnings of={a().log} />
                   </Show>
                 </Fold>
-                <Fold
-                  title="Startup settings"
-                  now={
-                    a().settings.length
-                      ? `Only to read here. ${a().settings.length} set by you`
-                      : 'Only to read here. All at their defaults'
-                  }
-                >
-                  <Show when={a().settings.length}>
-                    <dl class="facts set">
-                      <For each={a().settings}>
-                        {(s) => (
-                          <div>
-                            <dt class="mono">{s.name}</dt>
-                            <dd>
-                              {s.value ?? <span class="quiet">Set, and not shown</span>}
-                              <Show when={s.from === 'file'}>
-                                <span class="quiet small"> from a file</span>
-                              </Show>
-                            </dd>
-                          </div>
-                        )}
-                      </For>
-                    </dl>
-                  </Show>
-                  <p class="hint">
-                    They cannot be changed here, because Wigwag reads them when it starts. Change them where you start it, or in{' '}
-                    <code>settings.env</code> in the data folder.{' '}
-                    <a href="https://github.com/blackshrub/wigwag#settings" target="_blank" rel="noreferrer">
-                      Every setting there is
-                    </a>
-                  </p>
-                </Fold>
+                <StartSettings of={a().settings} change={setChanging} />
+                <Proxies />
+                <Deeds />
               </div>
+              <Show when={changing()}>
+                {(what) => <ChangeSetting of={what()} onClose={() => setChanging()} done={() => void read()} />}
+              </Show>
             </div>
           );
         }}

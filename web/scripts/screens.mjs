@@ -35,6 +35,8 @@ const SHEETS = [
   ['webhooks/_/_', 'More for this webhook'],
   ['keys', 'New key'],
   ['keys', 'Change'],
+  ['server', 'Add a setting'],
+  ['server', 'Add a proxy'],
 ];
 /** Only a phone has a menu with the other screens. */
 const ON_A_PHONE = [['n/_/inbox', 'More screens']];

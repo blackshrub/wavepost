@@ -32,12 +32,16 @@ async fn link(api: &mut Api, id: &str) {
 }
 
 async fn look(api: &Api, script: &str, only: &str) {
-    if api.http.get(format!("{}/dashboard/", api.base)).send().await.unwrap().status() == 404 {
+    look_at(&api.base, "owner", script, only).await;
+}
+
+async fn look_at(at: &str, key: &str, script: &str, only: &str) {
+    if reqwest::get(format!("{at}/dashboard/")).await.unwrap().status() == 404 {
         return println!("Left out: this build has no dashboard, see CONTRIBUTING.md.");
     }
     let script = format!("{}/web/scripts/{script}.mjs", env!("CARGO_MANIFEST_DIR"));
     let run = tokio::process::Command::new("node")
-        .args([&script, &api.base, "owner", only])
+        .args([&script, at, key, only])
         .stdin(Stdio::null())
         .kill_on_drop(true)
         .output();
@@ -113,6 +117,28 @@ async fn a_number_at_meta_is_connected_in_the_browser_and_sends_a_template() {
 #[tokio::test]
 async fn a_message_is_edited_and_forwarded_in_the_browser() {
     look(&gateway().await, "flows", "again").await;
+}
+
+#[tokio::test]
+async fn the_page_of_a_number_counts_its_messages_and_tries_its_proxy() {
+    look(&gateway().await, "flows", "record").await;
+}
+
+#[tokio::test]
+async fn the_server_is_set_up_in_the_browser_and_says_who_did_what() {
+    look(&gateway().await, "flows", "server").await;
+}
+
+/// The real program, because it ends and starts again.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_setting_changed_in_the_browser_counts_after_the_restart_there() {
+    let data = tempfile::tempdir().unwrap();
+    let listen = format!("127.0.0.1:{}", crate::start::free_port());
+    let settings = [("WIGWAG_LISTEN", listen.as_str()), ("WIGWAG_UPDATE_CHECK", "no")];
+    let (_program, _) = crate::start::started(data.path(), &settings);
+    let key = std::fs::read_to_string(data.path().join("api-key")).unwrap();
+    look_at(&format!("http://{listen}"), key.trim(), "flows", "restart").await;
 }
 
 #[tokio::test]

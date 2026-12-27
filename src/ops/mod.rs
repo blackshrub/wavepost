@@ -377,7 +377,9 @@ impl Registry {
             (op.run)(Context { core, caller, device, idempotency_key }, Value::Object(input)).await
         }
         .await;
-        if let Some(entry) = entry {
+        // Reading changes nothing. Somebody who may not read it and tried is worth a line.
+        let reads = matches!(op.verb, Verb::Get);
+        if let Some(entry) = entry.filter(|_| !reads || answer.is_err()) {
             core_too.note_done(entry.ended(&device, &answer, |e: &ApiError| e.code));
         }
         answer

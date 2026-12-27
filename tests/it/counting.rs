@@ -145,6 +145,16 @@ async fn the_log_says_which_key_did_what() {
     assert_eq!(entries[1]["about"], sent["id"]);
     assert!(!log.to_string().contains("order is ready"), "what was written stands in the messages alone");
 
+    // The page of the server reads all the time, and that would bury what somebody did.
+    api.call("server.metrics", json!({})).await;
+    api.call("proxies.list", json!({})).await;
+    let mine = api.call("server.audit", json!({ "key": "owner" })).await;
+    let names: Vec<_> = mine["entries"].as_array().unwrap().iter().map(|e| e["operation"].as_str().unwrap()).collect();
+    assert!(
+        names.contains(&"keys.create")
+            && !names.iter().any(|n| ["server.metrics", "proxies.list", "server.audit"].contains(n)),
+        "{names:?}"
+    );
     let failed = api.call("server.audit", json!({ "failed": true })).await;
     assert_eq!(failed["entries"].as_array().unwrap().len(), 1);
     let keys = api.call("server.audit", json!({ "operation": "keys", "key": "owner" })).await;

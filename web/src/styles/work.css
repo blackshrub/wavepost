@@ -527,3 +527,83 @@ pre {
 .empty code {
   overflow-wrap: anywhere;
 }
+
+/* Messages for each day: a column of two parts, and the numbers of the one under the finger above it. */
+.count {
+  display: grid;
+  gap: 8px;
+}
+.count .total {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+}
+.count .total span::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 6px;
+  border-radius: 3px;
+}
+.count .sent::before,
+.columns .sent {
+  background: var(--sent);
+}
+.count .received::before,
+.columns .received {
+  background: var(--received);
+}
+.columns {
+  display: flex;
+  height: 128px;
+  border-bottom: 1px solid var(--line);
+}
+.columns > div {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  align-items: center;
+  justify-content: end;
+  min-width: 0;
+}
+.columns i {
+  flex: 0 1 auto;
+  width: min(24px, 68%);
+}
+.columns i:first-child,
+.columns i:first-child[style*=" 0%"] + i {
+  border-radius: 4px 4px 0 0;
+}
+.columns > .on {
+  background: var(--hover);
+}
+.count .ends {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+}
+.days {
+  width: 100%;
+  border-collapse: collapse;
+}
+.days th,
+.days td {
+  padding: 7px 0;
+  border-bottom: 1px solid var(--line);
+  font-weight: 400;
+  text-align: right;
+}
+.days th:first-child {
+  text-align: left;
+}
+.facts .with span + span {
+  white-space: nowrap;
+}
+.facts .with {
+  display: flex;
+  gap: 12px;
+  align-items: start;
+  justify-content: space-between;
+}

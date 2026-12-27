@@ -100,7 +100,7 @@ async fn proxies_are_shared_through_the_api() {
 
     // A device that wants none of them, and then the list is empty again.
     let own = api.call("devices.set_proxy", json!({ "proxy": "direct" })).await;
-    assert_eq!((&own["proxy"], &own["in_use"]), (&Value::Null, &Value::Null));
+    assert_eq!((&own["proxy"], &own["in_use"], &own["direct"]), (&Value::Null, &Value::Null, &json!(true)));
     assert_eq!(api.call("proxies.list", json!({})).await[0]["devices"], json!([]));
     api.call("devices.set_proxy", json!({ "proxy": null })).await;
     assert_eq!(api.call("proxies.list", json!({})).await[0]["devices"], json!(["shop"]));

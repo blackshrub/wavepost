@@ -17,6 +17,8 @@ struct ProxyInfo {
     proxy: Option<String>,
     /// The proxy it goes through: its own, or the one for the whole server.
     in_use: Option<String>,
+    /// It goes without any proxy, whatever the shared list holds.
+    direct: bool,
     /// Whether the device was connected and now connects again.
     reconnected: bool,
 }
@@ -116,7 +118,8 @@ fn whole_server(cx: &Context) -> Result<(), ApiError> {
 fn proxy_info(cx: &Context, reconnected: bool) -> Result<ProxyInfo, ApiError> {
     let own = cx.core.own_proxy(&cx.device)?;
     let used = cx.core.proxy(&cx.device)?;
-    Ok(ProxyInfo { proxy: own.map(|p| p.shown()), in_use: used.map(|p| p.shown()), reconnected })
+    let direct = cx.core.goes_directly(&cx.device)?;
+    Ok(ProxyInfo { proxy: own.map(|p| p.shown()), in_use: used.map(|p| p.shown()), direct, reconnected })
 }
 
 /// The device's own webhook. An empty one when it has none.
