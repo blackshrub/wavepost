@@ -752,21 +752,10 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
         }),
 
         A::ProfileSetName(a) => Box::pin(async move {
-            let mut told = client.profile().set_push_name(&a.name).await.map_err(failed)?;
-            // Right after linking the keys for it may still be on their way.
-            for seconds in [2, 5, 10] {
-                if !matches!(told, PushNameOutcome::SyncPending { .. }) {
-                    break;
-                }
-                tokio::time::sleep(Duration::from_secs(seconds)).await;
-                if client.profile().sync_push_name(&a.name).await.is_ok() {
-                    told = PushNameOutcome::Synced;
-                }
-            }
+            let told = client.profile().set_push_name(&a.name).await.map_err(failed)?;
             if matches!(told, PushNameOutcome::SyncPending { .. }) {
-                let text = "New chats see the new name, but the phone has not taken it over yet. Try again in a minute, with \
-                    WhatsApp open on the phone.";
-                return Err(ApiError::new(503, "WA_SYNCING", text));
+                let again = || async { client.profile().sync_push_name(&a.name).await.is_ok() };
+                taken_over([2, 5, 10], again).await?;
             }
             answer(DONE)
         }),
@@ -1230,6 +1219,20 @@ fn verified(name: &VerifiedName) -> Option<String> {
     Some(level.as_str().to_owned())
 }
 
+/// Writes a new name to the account again, after so many seconds each time. Right after linking the keys for it may still be
+/// on their way. An answer of success means that the phone has the name too.
+async fn taken_over<F: Future<Output = bool>>(waits: [u64; 3], again: impl Fn() -> F) -> Result<(), ApiError> {
+    for seconds in waits {
+        tokio::time::sleep(Duration::from_secs(seconds)).await;
+        if again().await {
+            return Ok(());
+        }
+    }
+    let text = "New chats see the new name, but the phone has not taken it over yet. Try again in a minute, with WhatsApp \
+        open on the phone.";
+    Err(ApiError::new(503, "WA_SYNCING", text))
+}
+
 #[cfg(test)]
 mod tests {
     use whatsapp_rust::wacore::protocol::ProtocolNode;
@@ -1297,5 +1300,18 @@ mod tests {
     fn two_people_who_describe_a_group_at_once_get_a_clear_answer() {
         let error = failed(GroupError::DescriptionConflict);
         assert_eq!((error.status, error.code), (409, "WA_CONFLICT"));
+    }
+    #[tokio::test]
+    async fn a_name_the_phone_has_not_taken_over_is_no_success() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let asked = AtomicUsize::new(0);
+        let taken_at = |turn: usize| {
+            let asked = &asked;
+            move || std::future::ready(asked.fetch_add(1, Ordering::Relaxed) + 1 == turn)
+        };
+        assert!(taken_over([0; 3], taken_at(2)).await.is_ok());
+        assert_eq!(asked.swap(0, Ordering::Relaxed), 2, "it stops when the phone has it");
+        let error = taken_over([0; 3], taken_at(9)).await.unwrap_err();
+        assert_eq!((error.status, error.code, asked.into_inner()), (503, "WA_SYNCING", 3));
     }
 }
