@@ -54,7 +54,7 @@ how Wigwag stands beside the other gateways is in [comparison.md](comparison.md)
 
 - [x] A person approves what an agent wants to send
 - [x] Limits per key: chats, messages a day, hours
-- [ ] Events over MCP, small answers
+- [x] Events over MCP, small answers
 - [ ] Voice notes as text, made on your own server, so agents and search can use them
 - [ ] A mark on messages written by another robot, so two of them do not answer each other
 

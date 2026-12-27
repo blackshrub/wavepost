@@ -192,9 +192,37 @@ Business.timezone as string
 Business.websites always
 Business.websites as array
 Business.websites[] as string
+BusinessAddCollection as object
+BusinessAddCollection.name as string
+BusinessAddCollection.name needed
+BusinessAddCollection.products as array
+BusinessAddCollection.products needed
+BusinessAddCollection.products[] as string
+BusinessAddProduct as object
+BusinessAddProduct.code as null
+BusinessAddProduct.code as string
+BusinessAddProduct.currency as null
+BusinessAddProduct.currency as string
+BusinessAddProduct.description as null
+BusinessAddProduct.description as string
+BusinessAddProduct.hidden as boolean
+BusinessAddProduct.hidden as null
+BusinessAddProduct.name as string
+BusinessAddProduct.name needed
+BusinessAddProduct.pictures as array
+BusinessAddProduct.pictures needed
+BusinessAddProduct.pictures[] as Media
+BusinessAddProduct.price as null
+BusinessAddProduct.price as number
+BusinessAddProduct.sale_price as null
+BusinessAddProduct.sale_price as number
+BusinessAddProduct.url as null
+BusinessAddProduct.url as string
 BusinessChange as object
 BusinessChange.address as null
 BusinessChange.address as string
+BusinessChange.cart as boolean
+BusinessChange.cart as null
 BusinessChange.description as null
 BusinessChange.description as string
 BusinessChange.email as null
@@ -398,6 +426,8 @@ Chat.id always
 Chat.id as string
 Chat.kind always
 Chat.kind as string
+Chat.labels as array
+Chat.labels[] as OnChat
 Chat.last_at always
 Chat.last_at as integer
 Chat.last_at as null
@@ -420,6 +450,8 @@ Chat.muted_until as null
 Chat.name always
 Chat.name as null
 Chat.name as string
+Chat.picture_url as null
+Chat.picture_url as string
 Chat.pinned always
 Chat.pinned as boolean
 Chat.unread always
@@ -479,12 +511,20 @@ Collection as object
 Collection.id always
 Collection.id as null
 Collection.id as string
+Collection.more always
+Collection.more as boolean
 Collection.name always
 Collection.name as null
 Collection.name as string
 Collection.products always
 Collection.products as array
 Collection.products[] as Product
+CollectionState as object
+CollectionState.id always
+CollectionState.id as string
+CollectionState.review always
+CollectionState.review as null
+CollectionState.review as string
 Collections as object
 Collections.collections always
 Collections.collections as array
@@ -584,6 +624,8 @@ Contact.favorite as boolean
 Contact.fields as object
 Contact.id always
 Contact.id as string
+Contact.labels as array
+Contact.labels[] as OnChat
 Contact.lid always
 Contact.lid as null
 Contact.lid as string
@@ -873,6 +915,8 @@ Content<product>.price as null
 Content<product>.price as number
 Content<product>.product_id as string
 Content<product>.product_id needed
+Content<product>.sale_price as null
+Content<product>.sale_price as number
 Content<product>.text as null
 Content<product>.text as string
 Content<product>.title as string
@@ -1224,6 +1268,8 @@ ContentAnswer<product>.price as null
 ContentAnswer<product>.price as number
 ContentAnswer<product>.product_id always
 ContentAnswer<product>.product_id as string
+ContentAnswer<product>.sale_price as null
+ContentAnswer<product>.sale_price as number
 ContentAnswer<product>.text always
 ContentAnswer<product>.text as null
 ContentAnswer<product>.text as string
@@ -1356,6 +1402,18 @@ DELETE /v1/devices/{device}/bots/{id} takes.device as string
 DELETE /v1/devices/{device}/bots/{id} takes.device needed
 DELETE /v1/devices/{device}/bots/{id} takes.id as string
 DELETE /v1/devices/{device}/bots/{id} takes.id needed
+DELETE /v1/devices/{device}/business/collections/{collection}
+DELETE /v1/devices/{device}/business/collections/{collection} 200 gives as Done
+DELETE /v1/devices/{device}/business/collections/{collection} takes.collection as string
+DELETE /v1/devices/{device}/business/collections/{collection} takes.collection needed
+DELETE /v1/devices/{device}/business/collections/{collection} takes.device as string
+DELETE /v1/devices/{device}/business/collections/{collection} takes.device needed
+DELETE /v1/devices/{device}/business/products/{product}
+DELETE /v1/devices/{device}/business/products/{product} 200 gives as Done
+DELETE /v1/devices/{device}/business/products/{product} takes.device as string
+DELETE /v1/devices/{device}/business/products/{product} takes.device needed
+DELETE /v1/devices/{device}/business/products/{product} takes.product as string
+DELETE /v1/devices/{device}/business/products/{product} takes.product needed
 DELETE /v1/devices/{device}/calls/{call}/play
 DELETE /v1/devices/{device}/calls/{call}/play 200 gives as LiveCall
 DELETE /v1/devices/{device}/calls/{call}/play takes.call as string
@@ -1603,6 +1661,8 @@ Delivery.webhook always
 Delivery.webhook as string
 Destination as string
 Device as object
+Device.about as null
+Device.about as string
 Device.created_at always
 Device.created_at as integer
 Device.id always
@@ -1618,6 +1678,8 @@ Device.lid as string
 Device.name always
 Device.name as null
 Device.name as string
+Device.picture_url as null
+Device.picture_url as string
 Device.restricted_reason always
 Device.restricted_reason as null
 Device.restricted_reason as string
@@ -1643,6 +1705,8 @@ DeviceMetrics.restricted always
 DeviceMetrics.restricted as boolean
 DeviceMetrics.sent always
 DeviceMetrics.sent as integer
+DeviceMetrics.stopped always
+DeviceMetrics.stopped as boolean
 DeviceMetrics.unreadable always
 DeviceMetrics.unreadable as integer
 DeviceMetrics.waiting always
@@ -1652,6 +1716,9 @@ DeviceSettings.allow_other_number always
 DeviceSettings.allow_other_number as boolean
 DeviceSettings.fetch_files_mb always
 DeviceSettings.fetch_files_mb as integer
+DeviceSettings.history_days always
+DeviceSettings.history_days as integer
+DeviceSettings.history_days as null
 DeviceSettings.ignore_channels always
 DeviceSettings.ignore_channels as boolean
 DeviceSettings.ignore_groups always
@@ -1945,6 +2012,8 @@ GET /v1/devices/{device}/business/{business}/collections takes.device as string
 GET /v1/devices/{device}/business/{business}/collections takes.device needed
 GET /v1/devices/{device}/business/{business}/collections takes.limit as integer
 GET /v1/devices/{device}/business/{business}/collections takes.limit as null
+GET /v1/devices/{device}/business/{business}/collections takes.products_limit as integer
+GET /v1/devices/{device}/business/{business}/collections takes.products_limit as null
 GET /v1/devices/{device}/business/{business}/orders/{order}
 GET /v1/devices/{device}/business/{business}/orders/{order} 200 gives as Order
 GET /v1/devices/{device}/business/{business}/orders/{order} takes.business as string
@@ -1988,11 +2057,22 @@ GET /v1/devices/{device}/calls/{call} takes.call as string
 GET /v1/devices/{device}/calls/{call} takes.call needed
 GET /v1/devices/{device}/calls/{call} takes.device as string
 GET /v1/devices/{device}/calls/{call} takes.device needed
+GET /v1/devices/{device}/calls/{call}/audio
+GET /v1/devices/{device}/calls/{call}/audio takes.buffer_ms as integer
+GET /v1/devices/{device}/calls/{call}/audio takes.call as string
+GET /v1/devices/{device}/calls/{call}/audio takes.call needed
+GET /v1/devices/{device}/calls/{call}/audio takes.device as string
+GET /v1/devices/{device}/calls/{call}/audio takes.device needed
 GET /v1/devices/{device}/calls/{call}/recording
 GET /v1/devices/{device}/calls/{call}/recording takes.call as string
 GET /v1/devices/{device}/calls/{call}/recording takes.call needed
 GET /v1/devices/{device}/calls/{call}/recording takes.device as string
 GET /v1/devices/{device}/calls/{call}/recording takes.device needed
+GET /v1/devices/{device}/calls/{call}/video
+GET /v1/devices/{device}/calls/{call}/video takes.call as string
+GET /v1/devices/{device}/calls/{call}/video takes.call needed
+GET /v1/devices/{device}/calls/{call}/video takes.device as string
+GET /v1/devices/{device}/calls/{call}/video takes.device needed
 GET /v1/devices/{device}/channels
 GET /v1/devices/{device}/channels 200 gives as array
 GET /v1/devices/{device}/channels 200 gives[] as Channel
@@ -2088,11 +2168,14 @@ GET /v1/devices/{device}/chats takes.kind as "group"
 GET /v1/devices/{device}/chats takes.kind as "person"
 GET /v1/devices/{device}/chats takes.kind as null
 GET /v1/devices/{device}/chats takes.kind as string
+GET /v1/devices/{device}/chats takes.label as null
+GET /v1/devices/{device}/chats takes.label as string
 GET /v1/devices/{device}/chats takes.limit as integer
 GET /v1/devices/{device}/chats takes.limit as null
 GET /v1/devices/{device}/chats takes.muted as boolean
 GET /v1/devices/{device}/chats takes.muted as null
 GET /v1/devices/{device}/chats takes.offset as integer
+GET /v1/devices/{device}/chats takes.pictures as boolean
 GET /v1/devices/{device}/chats takes.pinned as boolean
 GET /v1/devices/{device}/chats takes.pinned as null
 GET /v1/devices/{device}/chats takes.query as null
@@ -2188,6 +2271,14 @@ GET /v1/devices/{device}/groups 200 gives[] as Group
 GET /v1/devices/{device}/groups takes.details as boolean
 GET /v1/devices/{device}/groups takes.device as string
 GET /v1/devices/{device}/groups takes.device needed
+GET /v1/devices/{device}/groups takes.limit as integer
+GET /v1/devices/{device}/groups takes.limit as null
+GET /v1/devices/{device}/groups takes.member as null
+GET /v1/devices/{device}/groups takes.member as string
+GET /v1/devices/{device}/groups takes.offset as integer
+GET /v1/devices/{device}/groups takes.offset as null
+GET /v1/devices/{device}/groups takes.search as null
+GET /v1/devices/{device}/groups takes.search as string
 GET /v1/devices/{device}/groups/preview
 GET /v1/devices/{device}/groups/preview 200 gives as Group
 GET /v1/devices/{device}/groups/preview takes.device as string
@@ -2298,6 +2389,12 @@ GET /v1/devices/{device}/messages/{id}/file takes.device as string
 GET /v1/devices/{device}/messages/{id}/file takes.device needed
 GET /v1/devices/{device}/messages/{id}/file takes.id as string
 GET /v1/devices/{device}/messages/{id}/file takes.id needed
+GET /v1/devices/{device}/messages/{id}/order
+GET /v1/devices/{device}/messages/{id}/order 200 gives as Order
+GET /v1/devices/{device}/messages/{id}/order takes.device as string
+GET /v1/devices/{device}/messages/{id}/order takes.device needed
+GET /v1/devices/{device}/messages/{id}/order takes.id as string
+GET /v1/devices/{device}/messages/{id}/order takes.id needed
 GET /v1/devices/{device}/messages/{id}/reactions
 GET /v1/devices/{device}/messages/{id}/reactions 200 gives as array
 GET /v1/devices/{device}/messages/{id}/reactions 200 gives[] as Reaction
@@ -2396,6 +2493,11 @@ GET /v1/devices/{device}/webhook
 GET /v1/devices/{device}/webhook 200 gives as Webhook
 GET /v1/devices/{device}/webhook takes.device as string
 GET /v1/devices/{device}/webhook takes.device needed
+GET /v1/events
+GET /v1/events takes.Last-Event-ID as integer
+GET /v1/events takes.after as integer
+GET /v1/events takes.device as string
+GET /v1/events takes.events as string
 GET /v1/events/log
 GET /v1/events/log 200 gives as array
 GET /v1/events/log 200 gives[] as Event
@@ -2410,6 +2512,8 @@ GET /v1/media/{id} takes.id as string
 GET /v1/media/{id} takes.id needed
 GET /v1/server
 GET /v1/server 200 gives as ServerInfo
+GET /v1/server/health
+GET /v1/server/health 200 gives as Condition
 GET /v1/server/log
 GET /v1/server/log 200 gives as array
 GET /v1/server/log 200 gives[] as Line
@@ -2446,6 +2550,8 @@ GET /v1/webhooks/{id}/deliveries takes.limit as null
 GET /v1/webhooks/{id}/deliveries takes.state as null
 GET /v1/webhooks/{id}/deliveries takes.state as string
 Group as object
+Group.can_write as boolean
+Group.can_write as null
 Group.community always
 Group.community as null
 Group.community as string
@@ -2462,6 +2568,7 @@ Group.description as string
 Group.hides_numbers as boolean
 Group.id always
 Group.id as string
+Group.incomplete as boolean
 Group.is_announcement_group as boolean
 Group.is_community always
 Group.is_community as boolean
@@ -2470,6 +2577,8 @@ Group.name as null
 Group.name as string
 Group.named_at as integer
 Group.named_at as null
+Group.not_added as array
+Group.not_added[] as Change
 Group.owner always
 Group.owner as null
 Group.owner as string
@@ -2478,9 +2587,15 @@ Group.participant_count as integer
 Group.participant_count as null
 Group.participants as array
 Group.participants[] as Participant
+Group.picture_url as null
+Group.picture_url as string
+Group.role as null
+Group.role as string
 Group.settings always
 Group.settings as GroupState
 Group.settings as null
+Group.settings_error as null
+Group.settings_error as string
 Group.suspended as boolean
 GroupCreate as object
 GroupCreate.community as Address
@@ -2493,6 +2608,7 @@ GroupCreate.name as string
 GroupCreate.name needed
 GroupCreate.participants as array
 GroupCreate.participants[] as Address
+GroupCreate.settings as GroupWishes
 GroupJoin as object
 GroupJoin.invite as string
 GroupJoin.invite needed
@@ -2514,10 +2630,25 @@ GroupState.disappearing_seconds as null
 GroupState.members_can_add always
 GroupState.members_can_add as boolean
 GroupState.members_can_add as null
+GroupState.members_can_share_link as boolean
+GroupState.members_can_share_link as null
 GroupState.only_admins_edit always
 GroupState.only_admins_edit as boolean
 GroupState.only_admins_send always
 GroupState.only_admins_send as boolean
+GroupWishes as object
+GroupWishes.approve_members as boolean
+GroupWishes.approve_members as null
+GroupWishes.members_can_add as boolean
+GroupWishes.members_can_add as null
+GroupWishes.members_can_share_link as boolean
+GroupWishes.members_can_share_link as null
+GroupWishes.only_admins_edit as boolean
+GroupWishes.only_admins_edit as null
+GroupWishes.only_admins_send as boolean
+GroupWishes.only_admins_send as null
+GroupWishes.share_history as boolean
+GroupWishes.share_history as null
 History as object
 History.days as integer
 History.days as null
@@ -2600,8 +2731,13 @@ Label.color as integer
 Label.color as null
 Label.id always
 Label.id as string
+Label.kind always
+Label.kind as string
 Label.name always
 Label.name as string
+Label.order always
+Label.order as integer
+Label.order as null
 Last as object
 Last.at always
 Last.at as integer
@@ -2979,6 +3115,14 @@ Offer.bot as null
 Offer.bot as string
 Offer.service as Service
 Offer.service needed
+OnChat as object
+OnChat.color always
+OnChat.color as integer
+OnChat.color as null
+OnChat.id always
+OnChat.id as string
+OnChat.name always
+OnChat.name as string
 OpenaiApi as "chat"
 OpenaiApi as "responses"
 OpenaiApi as string
@@ -3278,6 +3422,55 @@ PATCH /v1/devices/{device}/business 200 gives as Done
 PATCH /v1/devices/{device}/business takes as BusinessChange
 PATCH /v1/devices/{device}/business takes.device as string
 PATCH /v1/devices/{device}/business takes.device needed
+PATCH /v1/devices/{device}/business/collections/{collection}
+PATCH /v1/devices/{device}/business/collections/{collection} 200 gives as CollectionState
+PATCH /v1/devices/{device}/business/collections/{collection} takes as object
+PATCH /v1/devices/{device}/business/collections/{collection} takes.add as array
+PATCH /v1/devices/{device}/business/collections/{collection} takes.add[] as string
+PATCH /v1/devices/{device}/business/collections/{collection} takes.collection as string
+PATCH /v1/devices/{device}/business/collections/{collection} takes.collection needed
+PATCH /v1/devices/{device}/business/collections/{collection} takes.device as string
+PATCH /v1/devices/{device}/business/collections/{collection} takes.device needed
+PATCH /v1/devices/{device}/business/collections/{collection} takes.name as null
+PATCH /v1/devices/{device}/business/collections/{collection} takes.name as string
+PATCH /v1/devices/{device}/business/collections/{collection} takes.remove as array
+PATCH /v1/devices/{device}/business/collections/{collection} takes.remove[] as string
+PATCH /v1/devices/{device}/business/products/{product}
+PATCH /v1/devices/{device}/business/products/{product} 200 gives as Product
+PATCH /v1/devices/{device}/business/products/{product} takes as object
+PATCH /v1/devices/{device}/business/products/{product} takes.code as null
+PATCH /v1/devices/{device}/business/products/{product} takes.code as string
+PATCH /v1/devices/{device}/business/products/{product} takes.currency as null
+PATCH /v1/devices/{device}/business/products/{product} takes.currency as string
+PATCH /v1/devices/{device}/business/products/{product} takes.description as null
+PATCH /v1/devices/{device}/business/products/{product} takes.description as string
+PATCH /v1/devices/{device}/business/products/{product} takes.device as string
+PATCH /v1/devices/{device}/business/products/{product} takes.device needed
+PATCH /v1/devices/{device}/business/products/{product} takes.hidden as boolean
+PATCH /v1/devices/{device}/business/products/{product} takes.hidden as null
+PATCH /v1/devices/{device}/business/products/{product} takes.name as null
+PATCH /v1/devices/{device}/business/products/{product} takes.name as string
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures as array
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures as null
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[] as object
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].base64 as null
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].base64 as string
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].id as null
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].id as string
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].mime as null
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].mime as string
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].name as null
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].name as string
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].url as null
+PATCH /v1/devices/{device}/business/products/{product} takes.pictures[].url as string
+PATCH /v1/devices/{device}/business/products/{product} takes.price as null
+PATCH /v1/devices/{device}/business/products/{product} takes.price as number
+PATCH /v1/devices/{device}/business/products/{product} takes.product as string
+PATCH /v1/devices/{device}/business/products/{product} takes.product needed
+PATCH /v1/devices/{device}/business/products/{product} takes.sale_price as null
+PATCH /v1/devices/{device}/business/products/{product} takes.sale_price as number
+PATCH /v1/devices/{device}/business/products/{product} takes.url as null
+PATCH /v1/devices/{device}/business/products/{product} takes.url as string
 PATCH /v1/devices/{device}/channels/{channel}
 PATCH /v1/devices/{device}/channels/{channel} 200 gives as Channel
 PATCH /v1/devices/{device}/channels/{channel} takes as object
@@ -3863,6 +4056,8 @@ PATCH /v1/devices/{device}/rules/{id} takes.reply<product>.price as null
 PATCH /v1/devices/{device}/rules/{id} takes.reply<product>.price as number
 PATCH /v1/devices/{device}/rules/{id} takes.reply<product>.product_id as string
 PATCH /v1/devices/{device}/rules/{id} takes.reply<product>.product_id needed
+PATCH /v1/devices/{device}/rules/{id} takes.reply<product>.sale_price as null
+PATCH /v1/devices/{device}/rules/{id} takes.reply<product>.sale_price as number
 PATCH /v1/devices/{device}/rules/{id} takes.reply<product>.text as null
 PATCH /v1/devices/{device}/rules/{id} takes.reply<product>.text as string
 PATCH /v1/devices/{device}/rules/{id} takes.reply<product>.title as string
@@ -3975,6 +4170,8 @@ PATCH /v1/devices/{device}/settings takes.allow_other_number as boolean
 PATCH /v1/devices/{device}/settings takes.device as string
 PATCH /v1/devices/{device}/settings takes.device needed
 PATCH /v1/devices/{device}/settings takes.fetch_files_mb as integer
+PATCH /v1/devices/{device}/settings takes.history_days as integer
+PATCH /v1/devices/{device}/settings takes.history_days as null
 PATCH /v1/devices/{device}/settings takes.ignore_channels as boolean
 PATCH /v1/devices/{device}/settings takes.ignore_groups as boolean
 PATCH /v1/devices/{device}/settings takes.ignore_statuses as boolean
@@ -4372,6 +4569,16 @@ POST /v1/devices/{device}/bots/{id}/test takes.id needed
 POST /v1/devices/{device}/bots/{id}/test takes.text as string
 POST /v1/devices/{device}/bots/{id}/test takes.text needed
 POST /v1/devices/{device}/bots/{id}/test takes.variables as object
+POST /v1/devices/{device}/business/collections
+POST /v1/devices/{device}/business/collections 200 gives as CollectionState
+POST /v1/devices/{device}/business/collections takes as BusinessAddCollection
+POST /v1/devices/{device}/business/collections takes.device as string
+POST /v1/devices/{device}/business/collections takes.device needed
+POST /v1/devices/{device}/business/products
+POST /v1/devices/{device}/business/products 200 gives as Product
+POST /v1/devices/{device}/business/products takes as BusinessAddProduct
+POST /v1/devices/{device}/business/products takes.device as string
+POST /v1/devices/{device}/business/products takes.device needed
 POST /v1/devices/{device}/calls
 POST /v1/devices/{device}/calls 201 gives as LiveCall
 POST /v1/devices/{device}/calls takes as Start
@@ -5237,6 +5444,7 @@ PUT /v1/devices/{device}/labels/{label}
 PUT /v1/devices/{device}/labels/{label} 200 gives as Done
 PUT /v1/devices/{device}/labels/{label} takes as object
 PUT /v1/devices/{device}/labels/{label} takes.color as integer
+PUT /v1/devices/{device}/labels/{label} takes.color as null
 PUT /v1/devices/{device}/labels/{label} takes.device as string
 PUT /v1/devices/{device}/labels/{label} takes.device needed
 PUT /v1/devices/{device}/labels/{label} takes.label as string
@@ -5250,6 +5458,10 @@ PUT /v1/devices/{device}/messages/{id} takes.device as string
 PUT /v1/devices/{device}/messages/{id} takes.device needed
 PUT /v1/devices/{device}/messages/{id} takes.id as string
 PUT /v1/devices/{device}/messages/{id} takes.id needed
+PUT /v1/devices/{device}/messages/{id} takes.mention_all as boolean
+PUT /v1/devices/{device}/messages/{id} takes.mentions as array
+PUT /v1/devices/{device}/messages/{id} takes.mentions as null
+PUT /v1/devices/{device}/messages/{id} takes.mentions[] as string
 PUT /v1/devices/{device}/messages/{id} takes.text as string
 PUT /v1/devices/{device}/messages/{id} takes.text needed
 PUT /v1/devices/{device}/messages/{id}/answer
@@ -5823,6 +6035,8 @@ PUT /v1/templates/{id} takes.content<product>.price as null
 PUT /v1/templates/{id} takes.content<product>.price as number
 PUT /v1/templates/{id} takes.content<product>.product_id as string
 PUT /v1/templates/{id} takes.content<product>.product_id needed
+PUT /v1/templates/{id} takes.content<product>.sale_price as null
+PUT /v1/templates/{id} takes.content<product>.sale_price as number
 PUT /v1/templates/{id} takes.content<product>.text as null
 PUT /v1/templates/{id} takes.content<product>.text as string
 PUT /v1/templates/{id} takes.content<product>.title as string
@@ -5933,6 +6147,8 @@ PairCode.code as string
 Participant as object
 Participant.id always
 Participant.id as string
+Participant.label as null
+Participant.label as string
 Participant.lid always
 Participant.lid as null
 Participant.lid as string
@@ -6015,6 +6231,8 @@ Picture as object
 Picture.id always
 Picture.id as null
 Picture.id as string
+Picture.reason as null
+Picture.reason as string
 Picture.url always
 Picture.url as null
 Picture.url as string
@@ -6145,6 +6363,9 @@ Product.pictures[] as string
 Product.price always
 Product.price as Price
 Product.price as null
+Product.review always
+Product.review as null
+Product.review as string
 Product.sale_price always
 Product.sale_price as Price
 Product.sale_price as null
@@ -6261,6 +6482,11 @@ Recipient.to always
 Recipient.to as string
 Recipient.variables always
 Recipient.variables as object
+Release as object
+Release.page always
+Release.page as string
+Release.version always
+Release.version as string
 Repeat as "daily"
 Repeat as "hourly"
 Repeat as "monthly"
@@ -6970,6 +7196,8 @@ SendAny<product>.product_id as string
 SendAny<product>.product_id needed
 SendAny<product>.reply_to as null
 SendAny<product>.reply_to as string
+SendAny<product>.sale_price as null
+SendAny<product>.sale_price as number
 SendAny<product>.send_at as integer
 SendAny<product>.send_at as null
 SendAny<product>.text as null
@@ -7566,6 +7794,8 @@ SendProduct.product_id as string
 SendProduct.product_id needed
 SendProduct.reply_to as null
 SendProduct.reply_to as string
+SendProduct.sale_price as null
+SendProduct.sale_price as number
 SendProduct.send_at as integer
 SendProduct.send_at as null
 SendProduct.text as null
@@ -7714,6 +7944,8 @@ Sent as object
 Sent.id always
 Sent.id as string
 ServerInfo as object
+ServerInfo.arch always
+ServerInfo.arch as string
 ServerInfo.max_file_bytes always
 ServerInfo.max_file_bytes as integer
 ServerInfo.new_chats_per_day always
@@ -7723,6 +7955,12 @@ ServerInfo.new_chats_per_minute always
 ServerInfo.new_chats_per_minute as integer
 ServerInfo.os always
 ServerInfo.os as string
+ServerInfo.update always
+ServerInfo.update as Release
+ServerInfo.update as null
+ServerInfo.update_checked_at always
+ServerInfo.update_checked_at as integer
+ServerInfo.update_checked_at as null
 ServerInfo.version always
 ServerInfo.version as string
 ServerInfo.whatsapp_web_version always
