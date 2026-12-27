@@ -248,7 +248,7 @@ async fn run() -> Result<bool> {
     let (key, first) = kept_secret(&key_file, "wavepost_")?;
     let settings = wavepost::settings::server(demo, &key, &webhook_secret)?;
     // Side by side, because making both files one after the other is most of the first start.
-    let file = data.join("wavepost.db");
+    let file = wavepost::former::database(&data)?;
     let opened = (!moving).then(|| tokio::task::spawn_blocking(move || Store::open(&file)));
     let engine: Arc<dyn Engine> = if demo {
         Arc::new(Fake::lively())
@@ -277,6 +277,13 @@ async fn run() -> Result<bool> {
 
     for name in wavepost::settings::unknown() {
         tracing::warn!("There is no setting {name}. Compare its spelling with the README.");
+    }
+    let old = wavepost::settings::with_old_names(&data);
+    if !old.is_empty() {
+        tracing::info!(
+            "Settings with their names of before still count: {}. Now they begin with WAVEPOST_.",
+            old.join(", ")
+        );
     }
     if env(&["WAVEPOST_KEY"]).is_some() {
         let file = data.join("api-key");

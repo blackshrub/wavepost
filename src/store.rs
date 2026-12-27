@@ -9,6 +9,7 @@ use parking_lot::Mutex;
 use rusqlite::Connection;
 use tokio::sync::oneshot;
 
+use crate::former;
 use crate::guard;
 use crate::seal::{self, Seal};
 
@@ -372,8 +373,8 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
-/// Files that tell about a running gateway only: its lock, and the mark that it has not ended yet.
-pub(crate) const PASSING: [&str; 2] = ["wavepost.lock", "running"];
+/// Files that tell about a running gateway only: its locks, and the mark that it has not ended yet.
+pub(crate) const PASSING: [&str; 3] = ["wavepost.lock", "running", former::LOCK];
 
 /// The writer has set up the file. Doing it again here takes a lock, and the first readers would wait for each other.
 fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
@@ -386,9 +387,14 @@ fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
 }
 
 /// Two programs on one folder would both send what waits in it, and WhatsApp would throw one of them out again and again.
-/// The folder is free again when the returned file is closed, also after a crash.
-pub fn alone(folder: &Path) -> Result<std::fs::File> {
-    let path = folder.join(PASSING[0]);
+/// The folder is free again when the returned files are closed, also after a crash.
+pub fn alone(folder: &Path) -> Result<Vec<std::fs::File>> {
+    let names = std::iter::once(PASSING[0]).chain(former::lock(folder)?);
+    names.map(|name| locked(folder, name)).collect()
+}
+
+fn locked(folder: &Path, name: &str) -> Result<std::fs::File> {
+    let path = folder.join(name);
     let file = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path)?;
     match file.try_lock() {
         Err(std::fs::TryLockError::WouldBlock) => anyhow::bail!(

@@ -17,6 +17,7 @@ use uuid::Uuid;
 
 use crate::core::now;
 use crate::engine::moved;
+use crate::former;
 use crate::moves::counted;
 use crate::schedule::Plan;
 use crate::sealed::{Opened, Sealer, WORK};
@@ -100,11 +101,13 @@ fn others(folder: &Path, under: &str, found: &mut Vec<(String, PathBuf)>) -> Res
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
         let Ok(name) = entry.file_name().into_string() else { continue };
-        let own = name.starts_with('.') || name.starts_with(DATABASE) || name.starts_with(SESSIONS);
+        let own = name.starts_with('.') || former::is_database(&name) || name.starts_with(SESSIONS);
         // Windows lets nobody read the lock of a running gateway, and a copy of it says nothing.
         let passing = own || (under.is_empty() && PASSING.contains(&name.as_str()));
         // Earlier backups that somebody keeps in the same folder would make each one twice as large as the last.
-        if passing || [".part", ".new", ".age", ".tar.gz", ".wavepost"].iter().any(|end| name.ends_with(end)) {
+        if passing
+            || [".part", ".new", ".age", ".tar.gz", ".wavepost", former::ASIDE].iter().any(|end| name.ends_with(end))
+        {
             continue;
         }
         // A file can be gone again by now.
@@ -200,7 +203,7 @@ pub fn make<W: Write>(data: &Path, to: W, password: &str, work: u8, media: bool)
     add(&mut to, ABOUT, about.len() as u64, about.as_bytes())?;
     // The sessions first. A message that comes in between is then known, and WhatsApp may bring it again.
     for name in [SESSIONS, DATABASE] {
-        let (from, copied) = (data.join(name), scratch.0.join(name));
+        let (from, copied) = (former::place(data, name)?, scratch.0.join(name));
         if name == SESSIONS && !from.is_file() {
             continue;
         }
@@ -305,6 +308,7 @@ pub async fn restore(data: &Path, from: impl BufRead, password: &str, look: bool
 
 /// Checks an opened backup and makes its numbers ready to go on in another place.
 pub(crate) async fn ready(folder: &Path, look: bool) -> Result<Restored> {
+    former::unpacked(folder)?;
     let at = |name: &str| folder.join(name);
     let about = std::fs::read(at(ABOUT)).ok().and_then(|text| serde_json::from_slice::<Value>(&text).ok());
     let about = about.filter(|_| at(DATABASE).is_file()).context("This is not a backup of WavePost.")?;
@@ -411,7 +415,7 @@ fn rows(c: &Connection, table: &str, to: &mut impl Write) -> Result<usize> {
 pub fn export<W: Write>(data: &Path, to: W, media: bool) -> Result<(W, usize, usize)> {
     let scratch = Scratch::new(data)?;
     let copied = scratch.0.join(DATABASE);
-    copy(&data.join(DATABASE), &copied)?;
+    copy(&former::database(data)?, &copied)?;
     let c = Connection::open(copied)?;
     let sql = "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT GLOB 'sqlite_*' AND name NOT GLOB 'words*' ORDER BY name";
     let tables: Vec<String> = c.prepare(sql)?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
@@ -541,7 +545,7 @@ pub async fn run(command: &str, args: &[String], data: &Path) -> Result<()> {
         let file = *named.first().context("Name the backup: wavepost restore <file>")?;
         return put_back(data, file, flag).await;
     }
-    let is_there = data.join(DATABASE).is_file();
+    let is_there = former::database(data)?.is_file();
     ensure!(is_there, "There is no WavePost in {}. Name its folder with WAVEPOST_DATA.", data.display());
     let started = std::time::Instant::now();
     let made = |to: Target, what: String| -> Result<()> {
@@ -561,7 +565,7 @@ pub async fn run(command: &str, args: &[String], data: &Path) -> Result<()> {
 }
 
 async fn put_back(data: &Path, file: &str, look: bool) -> Result<()> {
-    let filled = data.join(DATABASE).exists() || data.join(SESSIONS).exists();
+    let filled = former::database(data)?.exists() || data.join(SESSIONS).exists();
     ensure!(look || !filled, "There is a WavePost in {} already. Choose an empty folder.", data.display());
     let password = if file == "-" {
         env(&["WAVEPOST_BACKUP_PASSWORD"]).context("Set WAVEPOST_BACKUP_PASSWORD, because the input is the backup.")?
@@ -614,7 +618,7 @@ mod tests {
     fn a_backup_leaves_out_what_only_tells_about_a_running_gateway() {
         let data = tempfile::tempdir().unwrap();
         std::fs::create_dir(data.path().join("media")).unwrap();
-        for name in ["wavepost.lock", "running", "api-key", "media/running"] {
+        for name in ["wavepost.lock", former::LOCK, "running", "api-key", "media/running"] {
             std::fs::write(data.path().join(name), "x").unwrap();
         }
         let mut found = Vec::new();

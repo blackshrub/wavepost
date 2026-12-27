@@ -23,6 +23,7 @@ mod faults;
 mod files;
 mod fleet;
 mod flow;
+mod former;
 mod gowa;
 mod groups;
 mod guests;

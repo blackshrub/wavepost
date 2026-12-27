@@ -11,6 +11,7 @@ use rusqlite::OptionalExtension;
 
 use crate::core::{Core, Settings};
 use crate::engine::Engine;
+use crate::former;
 use crate::moves::{self, Address, Old, Place, counted, phone};
 use crate::people::keep_past;
 use crate::settings;
@@ -215,7 +216,7 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
             return Ok(());
         }
     }
-    let core = Core::start(Store::open(&data.join("wavepost.db"))?, engine, settings).await?;
+    let core = Core::start(Store::open(&former::database(data)?)?, engine, settings).await?;
     println!();
     let mut failed = 0;
     for number in old.numbers {
@@ -283,7 +284,7 @@ pub async fn history(args: &[String], data: &Path) -> Result<()> {
     let [device, file] = named[..] else {
         bail!("Name the number and the backup: wavepost history <device> msgstore.db.crypt15");
     };
-    let database = data.join("wavepost.db");
+    let database = former::database(data)?;
     ensure!(database.is_file(), "There is no WavePost in {}. Name its folder with WAVEPOST_DATA.", data.display());
     crate::doctor::take_folder(data)?;
     let _alone = crate::store::alone(data)?;

@@ -8,6 +8,7 @@ use std::sync::OnceLock;
 use anyhow::{Context, Result};
 
 use crate::core::{ApiError, Settings};
+use crate::former;
 
 static KEPT: OnceLock<BTreeMap<String, String>> = OnceLock::new();
 
@@ -27,6 +28,11 @@ fn with<T>(settings: BTreeMap<String, String>, work: impl FnOnce() -> T) -> T {
 const FILE: &str = "settings.env";
 
 fn read(data: &Path) -> Result<BTreeMap<String, String>> {
+    written(data).map(former::renamed)
+}
+
+/// The file as it is, also with names of before.
+fn written(data: &Path) -> Result<BTreeMap<String, String>> {
     let file = data.join(FILE);
     let text = match std::fs::read_to_string(&file) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
@@ -149,7 +155,7 @@ pub fn active() -> Vec<Active> {
         _ => value,
     };
     let one = |name: &&'static str| {
-        let here = std::env::var(name).is_ok_and(|v| !v.trim().is_empty());
+        let here = former::var(name).is_some_and(|v| !v.trim().is_empty());
         let value = env(&[name])?;
         let value = (!hidden(name)).then(|| value.split(',').map(|v| shown(v.trim().to_owned())).collect::<Vec<_>>());
         let value = value.map(|parts| parts.join(", "));
@@ -178,11 +184,28 @@ pub fn turned_off(name: &str) -> bool {
 pub fn unknown() -> Vec<String> {
     let mut names: Vec<String> = std::env::vars_os().filter_map(|(name, _)| name.into_string().ok()).collect();
     names.extend(KEPT.get().into_iter().flat_map(|kept| kept.keys().cloned()));
-    let known = |n: &str| KNOWN.contains(&n) || n.strip_suffix("_FILE").is_some_and(|n| KNOWN.contains(&n));
-    names.retain(|n| n.starts_with("WAVEPOST_") && !known(n));
+    names.retain(|n| match former::today(n) {
+        Some(new) => !known(&new),
+        None => n.starts_with("WAVEPOST_") && !known(n),
+    });
     names.sort();
     names.dedup();
     names
+}
+
+fn known(name: &str) -> bool {
+    KNOWN.contains(&name) || name.strip_suffix("_FILE").is_some_and(|name| KNOWN.contains(&name))
+}
+
+/// Settings that count under the name they had up to 1.2.
+pub fn with_old_names(data: &Path) -> Vec<String> {
+    let mut names: Vec<String> = std::env::vars_os().filter_map(|(name, _)| name.into_string().ok()).collect();
+    names.extend(written(data).unwrap_or_default().into_keys());
+    let counts = |n: &&String| former::today(n).is_some_and(|new| known(&new) && !names.contains(&new));
+    let mut old: Vec<String> = names.iter().filter(counts).cloned().collect();
+    old.sort();
+    old.dedup();
+    old
 }
 
 /// Reads the file once, before anything asks for a setting. A secret can stand in a file of its own, the way Docker
@@ -191,7 +214,7 @@ pub fn load(data: &Path) -> Result<()> {
     let kept = read(data).inspect_err(|e| eprintln!("{e:#}. Its settings are not used."));
     let mut kept = kept.unwrap_or_default();
     for name in KNOWN {
-        let Ok(file) = std::env::var(format!("{name}_FILE")) else { continue };
+        let Some(file) = former::var(&format!("{name}_FILE")) else { continue };
         let value = std::fs::read_to_string(&file).with_context(|| format!("{name}_FILE names {file}"))?;
         kept.insert((*name).to_owned(), value.trim_end_matches(['\r', '\n']).to_owned());
     }
@@ -236,7 +259,7 @@ pub fn env(names: &[&str]) -> Option<String> {
     let kept = |name: &&str| {
         TRIED.with_borrow(|tried| tried.as_ref().or_else(|| KEPT.get()).and_then(|k| k.get(*name).cloned()))
     };
-    let found = names.iter().find_map(|n| std::env::var(n).ok()).filter(|v| !v.trim().is_empty());
+    let found = names.iter().find_map(|n| former::var(n)).filter(|v| !v.trim().is_empty());
     found.or_else(|| names.iter().find_map(kept)).filter(|v| !v.trim().is_empty())
 }
 
@@ -278,7 +301,7 @@ pub fn change(data: &Path, changes: BTreeMap<String, Option<String>>) -> Result<
                 "WAVEPOST_DATA says where this file is, so it cannot stand in it. Set it where the server is started.";
             return Err(ApiError::new(422, "SETTING_NOT_HERE", text));
         }
-        if [name.clone(), format!("{name}_FILE")].iter().any(|n| std::env::var(n).is_ok_and(|v| !v.trim().is_empty())) {
+        if [name.clone(), format!("{name}_FILE")].iter().any(|n| former::var(n).is_some_and(|v| !v.trim().is_empty())) {
             let text = format!(
                 "{name} is set where the server is started, such as its compose file, and counts more than what is set here. Change it there."
             );
@@ -292,7 +315,7 @@ pub fn change(data: &Path, changes: BTreeMap<String, Option<String>>) -> Result<
     }
     let kept = KEPT.get().cloned().unwrap_or_default();
     // What came from a file of its own is not in this one, and still counts at the next start.
-    let from_files = kept.into_iter().filter(|(name, _)| std::env::var(format!("{name}_FILE")).is_ok());
+    let from_files = kept.into_iter().filter(|(name, _)| former::var(&format!("{name}_FILE")).is_some());
     let next: BTreeMap<String, String> = all.clone().into_iter().chain(from_files).collect();
     let tried = with(next, || {
         let settings = server(false, "", "")?;

@@ -28,6 +28,7 @@ use uuid::Uuid;
 use crate::backup::{self, DATABASE, SESSIONS, Scratch};
 use crate::bucket::{Only, Remote, hash_of};
 use crate::core::now;
+use crate::former;
 use crate::sealed::{Opened, Sealer, WORK};
 use crate::settings::{self, env};
 use crate::store::PASSING;
@@ -152,7 +153,7 @@ fn small(data: &Path) -> Result<BTreeMap<String, String>> {
     let mut all = BTreeMap::new();
     for entry in std::fs::read_dir(data)?.flatten() {
         let (Ok(name), Ok(about)) = (entry.file_name().into_string(), entry.metadata()) else { continue };
-        let own = name.starts_with('.') || name.starts_with(DATABASE) || name.starts_with(SESSIONS);
+        let own = name.starts_with('.') || former::is_database(&name) || name.starts_with(SESSIONS);
         let passing = name == MARK || PASSING.contains(&name.as_str()) || name.ends_with(".new");
         if about.is_file() && about.len() < SMALL && !own && !passing {
             // It can be gone again by now.
@@ -234,8 +235,8 @@ fn put_in_place(data: &Path, from: &Path, term: u64) -> Result<()> {
         std::fs::read_dir(data)?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
     let brought: Vec<String> =
         std::fs::read_dir(from)?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
-    old.retain(|n| n.starts_with(DATABASE) || n.starts_with(SESSIONS) || n == MARK || brought.contains(n));
-    old.sort_by_key(|n| !n.starts_with(DATABASE));
+    old.retain(|n| former::is_database(n) || n.starts_with(SESSIONS) || n == MARK || brought.contains(n));
+    old.sort_by_key(|n| !former::is_database(n));
     if !old.is_empty() {
         let time = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S");
         // Backups pass by a name that ends like this.
@@ -478,7 +479,7 @@ impl Stand {
     /// Decides between the folder and the copy, and makes the copy this server's own before anything else happens.
     async fn bring(&self, term: u64) -> Result<bool> {
         let found = self.copy().await?;
-        let filled = self.data.join(DATABASE).is_file();
+        let filled = former::database(&self.data)?.is_file();
         let old = mark(&self.data);
         let take = match (&found, &old) {
             (None, _) => false,
@@ -486,7 +487,7 @@ impl Stand {
             (Some((copy, _)), Some(mark)) => copy.term > mark.term,
             // It never took part. An empty one is no loss, and with numbers nobody can say which of the two is meant.
             (Some(_), None) => {
-                let c = Connection::open_with_flags(self.data.join(DATABASE), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                let c = Connection::open_with_flags(former::database(&self.data)?, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
                 let numbers: i64 = c.query_row("SELECT count(*) FROM devices", [], |r| r.get(0)).unwrap_or(0);
                 if numbers > 0 {
                     self.let_go().await;
@@ -595,7 +596,7 @@ impl Stand {
     async fn round(&self, sender: &mut Sender, last: bool) -> Result<()> {
         let key = self.key().await?;
         for name in [SESSIONS, DATABASE] {
-            let file = self.data.join(name);
+            let file = former::place(&self.data, name)?;
             if !file.is_file() || (!last && sender.sent.get(name).is_some_and(|s| s.next > Instant::now())) {
                 continue;
             }

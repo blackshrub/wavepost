@@ -109,7 +109,7 @@ impl Seal {
             first = !c.prepare("SELECT 1 FROM secrets WHERE name = 'seal'")?.exists([])?;
             if first {
                 let salt = uuid::Uuid::new_v4().simple().to_string();
-                let proof = Self::new(password, &salt).close("wavepost".into());
+                let proof = Self::new(password, &salt).close(crate::former::PROOF.into());
                 c.execute("INSERT INTO secrets (name, value) VALUES ('seal', ?1)", [format!("{salt} {proof}")])?;
             }
         }

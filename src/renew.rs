@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::core::{ApiError, Core, now};
+use crate::former;
 use crate::update::{newer, running};
 
 const FOLDER: &str = "program";
@@ -197,11 +198,14 @@ fn go_back(data: &Path, state: &mut State) {
     let copy = data.join(FOLDER).join(COPY);
     // Nothing ran since the copy was made but the one that never got ready.
     if state.copies && copy.exists() {
-        for end in ["-wal", "-shm"] {
-            let _ = std::fs::remove_file(data.join(format!("{DATABASE}{end}")));
-        }
-        if let Err(e) = std::fs::rename(&copy, data.join(DATABASE)) {
-            eprintln!("The database of before the update could not be put back, it is {}: {e}", copy.display());
+        let put_back = former::database(data).and_then(|file| {
+            for end in ["-wal", "-shm"] {
+                let _ = std::fs::remove_file(file.with_extension(format!("db{end}")));
+            }
+            Ok(std::fs::rename(&copy, file)?)
+        });
+        if let Err(e) = put_back {
+            eprintln!("The database of before the update could not be put back, it is {}: {e:#}", copy.display());
         }
     }
     eprintln!("WavePost {version} did not start here. The version before goes on with everything it had.");
@@ -246,7 +250,7 @@ pub fn is_ready(data: &Path) {
 pub fn copy_first(data: &Path) -> Result<()> {
     let state = State::read(data);
     if state.trying && !state.started && state.copies {
-        copy(&data.join(DATABASE), &data.join(FOLDER).join(COPY))?;
+        copy(&former::database(data)?, &data.join(FOLDER).join(COPY))?;
     }
     Ok(())
 }
@@ -269,7 +273,7 @@ fn tables(database: &Path) -> Result<i64> {
 /// the settings.
 pub async fn opens(folder: &Path) -> Result<()> {
     crate::settings::server(false, "", "")?;
-    crate::store::Store::open(&folder.join(DATABASE))?;
+    crate::store::Store::open(&former::database(folder)?)?;
     crate::engine::linked::Linked::open(&folder.join(SESSIONS)).await?;
     Ok(())
 }
@@ -335,8 +339,9 @@ async fn prepare(data: &Path, release: &crate::update::Release) -> Result<()> {
             std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o700))?;
         }
         for name in [DATABASE, SESSIONS] {
-            if from.join(name).exists() {
-                copy(&from.join(name), &into.join(name))?;
+            let file = former::place(&from, name)?;
+            if file.exists() {
+                copy(&file, &into.join(name))?;
             }
         }
         anyhow::Ok(())
@@ -354,7 +359,7 @@ async fn prepare(data: &Path, release: &crate::update::Release) -> Result<()> {
     let said = String::from_utf8_lossy(&ended.stderr);
     let last = said.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("it ended without a word");
     ensure!(ended.status.success(), "it cannot work with a copy of your data: {last}");
-    let copies = tables(&trial.join(DATABASE))? != tables(&data.join(DATABASE))?;
+    let copies = tables(&trial.join(DATABASE))? != tables(&former::database(data)?)?;
     std::fs::remove_dir_all(&trial)?;
     let before = State::read(data).now.filter(|before| before == running());
     State { now: Some(version.clone()), before, trying: true, copies, ..State::default() }.write(data)
@@ -375,7 +380,10 @@ impl Core {
             return Err(ApiError::new(409, "UPDATE_NONE", "No newer version is known. This is the newest one."));
         };
         let data = &self.store.folder;
-        let size = |name: &str| std::fs::metadata(data.join(name)).map_or(0, |about| about.len());
+        let size = |name: &str| {
+            let about = former::place(data, name).ok().and_then(|file| std::fs::metadata(file).ok());
+            about.map_or(0, |about| about.len())
+        };
         // The copy to try with, the one to go back to, and the program.
         let wanted = 2 * size(DATABASE) + size(SESSIONS) + (200 << 20);
         let free = crate::system::disk(data).map_or(u64::MAX, |d| d.free);

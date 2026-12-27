@@ -8,6 +8,7 @@ use rusqlite::{Connection, OpenFlags};
 use crate::condition::Mood;
 use crate::core::now;
 use crate::engine::linked;
+use crate::former;
 use crate::mirror::Target;
 use crate::settings;
 
@@ -236,9 +237,9 @@ async fn live_copy(data: &Path) -> Option<Finding> {
         }
         Target::Mysql(_) => "Compare WAVEPOST_MYSQL with your server. Until then changes wait in the data folder.",
     };
-    let (name, at, file) = (place.name(), place.to_string(), data.join("wavepost.db"));
+    let (name, at, file) = (place.name(), place.to_string(), former::database(data).ok());
     let look = move || {
-        let known = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).ok();
+        let known = file.and_then(|file| Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).ok());
         let gateway = known.and_then(|c| crate::mirror::gateway(&c).ok().flatten());
         place.try_it(gateway.as_deref())
     };
@@ -278,8 +279,11 @@ pub async fn local(data: &Path, listen: &str) -> Vec<Finding> {
         return found;
     }
     found.extend(folder(data));
-    let file = data.join("wavepost.db");
-    if file.is_file() {
+    let file = former::database(data);
+    if let Err(e) = &file {
+        found.push(broken(e.to_string(), "Keep the one that has your numbers."));
+    }
+    if let Some(file) = file.ok().filter(|file| file.is_file()) {
         let looked = tokio::task::spawn_blocking(move || stored(&file)).await;
         match looked.map_err(|e| e.to_string()).and_then(|r| r.map_err(|e| e.to_string())) {
             Ok(more) => found.extend(more),

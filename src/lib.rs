@@ -25,6 +25,7 @@ pub mod engine;
 pub mod events;
 pub mod face;
 pub mod form;
+pub mod former;
 mod gowa;
 mod groups;
 pub mod guard;
