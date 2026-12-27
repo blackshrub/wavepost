@@ -219,13 +219,14 @@ fn an_empty_password_opens_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let (data, port) = (dir.path().join("data"), free_port());
     // A comma at the end is easily left behind.
-    let settings = [("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:secret, ")];
+    let settings = [("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:secret, budi:one,two, ")];
     let (child, _) = started(&data, &settings);
     let as_user = |login: &str| curl(&port, "/v1/devices", &["-u", login]);
     assert_eq!(
         (as_user("ana:secret").as_str(), as_user(":").as_str(), as_user("ana:").as_str()),
         ("200", "401", "401")
     );
+    assert_eq!((as_user("budi:one,two").as_str(), as_user("budi:one").as_str()), ("200", "401"));
     assert_eq!(curl(&port, "/v1/devices", &["-H", "Authorization: Bearer "]), "401");
     stop(child);
 

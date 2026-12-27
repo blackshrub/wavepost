@@ -104,7 +104,7 @@ fn show(old: &Old, out: &mut impl Write) -> Result<()> {
     let has = |name: &str| old.settings.iter().find(|(n, _)| *n == name);
     let mut along = Vec::new();
     if let Some((_, logins)) = has("WIGWAG_BASIC_AUTH") {
-        along.push(format!("{} for the API", counted(logins.split(',').count(), "login")));
+        along.push(format!("{} for the API", counted(settings::logins(logins).len(), "login")));
     }
     let tokens = old.numbers.iter().filter(|n| n.token.is_some()).count();
     if tokens > 0 {

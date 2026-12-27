@@ -16,8 +16,41 @@ fn read(data: &Path) -> Result<BTreeMap<String, String>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
         text => text.with_context(|| format!("cannot read {}", file.display()))?,
     };
-    let pair = |line: &str| line.split_once('=').map(|(name, value)| (name.trim().to_owned(), value.trim().to_owned()));
+    let pair =
+        |line: &str| line.split_once('=').map(|(name, value)| (name.trim().to_owned(), bare(value.trim()).to_owned()));
     Ok(text.lines().filter(|l| !l.trim_start().starts_with('#')).filter_map(pair).collect())
+}
+
+fn is_quoted(value: &str) -> bool {
+    value.len() > 1 && ['"', '\''].iter().any(|q| value.starts_with(*q) && value.ends_with(*q))
+}
+
+/// People put quotes around a value, as they do for a shell or for Docker.
+fn bare(value: &str) -> &str {
+    if is_quoted(value) { &value[1..value.len() - 1] } else { value }
+}
+
+/// The logins of `WIGWAG_BASIC_AUTH`. A part without a colon is no login, so that comma belongs to the password before it.
+pub fn logins(text: &str) -> Vec<String> {
+    let mut all: Vec<String> = Vec::new();
+    let mut commas = String::new();
+    for part in text.split(',') {
+        match all.last_mut().filter(|_| !part.contains(':')) {
+            Some(last) => {
+                commas.push(',');
+                if !part.trim().is_empty() {
+                    last.push_str(&std::mem::take(&mut commas));
+                    last.push_str(part.trim_end());
+                }
+            }
+            None if part.trim().is_empty() => {}
+            None => {
+                commas.clear();
+                all.push(part.trim().to_owned());
+            }
+        }
+    }
+    all
 }
 
 /// Every setting there is. A name that is not here does nothing, and `unknown` finds it.
@@ -174,7 +207,11 @@ pub fn keep(data: &Path, new: &[(&str, String)]) -> Result<()> {
     if all.len() == before {
         return Ok(());
     }
-    let lines: String = all.iter().map(|(name, value)| format!("{name}={value}\n")).collect();
+    // Reading takes one pair of quotes away.
+    let line = |(name, value): (&String, &String)| {
+        if is_quoted(value) { format!("{name}=\"{value}\"\n") } else { format!("{name}={value}\n") }
+    };
+    let lines: String = all.iter().map(line).collect();
     let (file, next) = (data.join(FILE), data.join("settings.env.new"));
     let mut options = std::fs::OpenOptions::new();
     options.write(true).create(true).truncate(true);
@@ -303,6 +340,29 @@ mod tests {
         {
             let about = std::fs::metadata(dir.path().join(FILE)).unwrap();
             assert_eq!(std::os::unix::fs::PermissionsExt::mode(&about.permissions()) & 0o777, 0o600);
+        }
+    }
+
+    #[test]
+    fn a_login_keeps_its_commas_and_a_value_loses_its_quotes() {
+        for (text, wanted) in [
+            ("ana:secret", &["ana:secret"][..]),
+            (" ana:secret , budi:other, ", &["ana:secret", "budi:other"]),
+            ("ana:a,b,,c,budi:x", &["ana:a,b,,c", "budi:x"]),
+            (",, ", &[]),
+            ("ana:", &["ana:"]),
+        ] {
+            assert_eq!(logins(text), wanted, "{text}");
+        }
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join(FILE), "A=\"ana:secret\"\nB='x y'\nC=\"\nD=it's\n").unwrap();
+        keep(dir.path(), &[("E", "\"as it is\"".into())]).unwrap();
+        // Written and read once more, each value is still the same.
+        for more in ["F", "G"] {
+            let kept = read(dir.path()).unwrap();
+            let values: Vec<&str> = kept.values().take(5).map(String::as_str).collect();
+            assert_eq!(values, ["ana:secret", "x y", "\"", "it's", "\"as it is\""]);
+            keep(dir.path(), &[(more, "1".into())]).unwrap();
         }
     }
 

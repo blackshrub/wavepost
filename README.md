@@ -480,7 +480,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_WEBHOOK` | none | Where events go: a web address or [a queue server](#into-a-queue), more than one with commas between them |
 | `WIGWAG_WEBHOOK_EVENTS` | all | Only these events. A name that is no event is reported in the log with the right one |
 | `WIGWAG_WEBHOOK_SECRET` | made at first start | Signs every webhook |
-| `WIGWAG_BASIC_AUTH` | none | `name:password` logins, for programs that cannot send a key |
+| `WIGWAG_BASIC_AUTH` | none | `name:password` logins, for programs that cannot send a key. Several with commas between them: `ana:secret,budi:other` |
 | `WIGWAG_NEW_CHATS_PER_MINUTE` | `6` | How fast a number may start new chats. 0 means no limit |
 | `WIGWAG_NEW_CHATS_PER_DAY` | by age of the link | A fixed limit instead. 0 means no limit |
 | `WIGWAG_MEDIA_HOSTS` | none | Hosts in your own network that files may come from |

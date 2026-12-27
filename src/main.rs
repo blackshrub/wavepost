@@ -145,8 +145,7 @@ async fn run() -> Result<()> {
     let key_file = data.join("api-key");
     let (key, first) = kept_secret(&key_file, "wigwag_")?;
     let logins = env(&["WIGWAG_BASIC_AUTH", "APP_BASIC_AUTH"]);
-    let logins = logins.iter().flat_map(|l| l.split(',')).map(|l| l.trim().to_owned());
-    let logins: Vec<String> = logins.filter(|l| !l.is_empty()).collect();
+    let logins = logins.map(|text| wigwag::settings::logins(&text)).unwrap_or_default();
     if logins.iter().any(|l| l.ends_with(':')) {
         anyhow::bail!("WIGWAG_BASIC_AUTH has a user without a password. Write user:password.");
     }
