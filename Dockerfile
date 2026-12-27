@@ -1,6 +1,7 @@
 # The base images are named with their digest. scripts/try-release.sh renew writes the newest ones here.
 # docker build -t wigwag . && docker run -p 127.0.0.1:3000:3000 -v wigwag:/data wigwag --demo
-FROM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS web
+# The dashboard is the same for every kind of processor, and there is no Node 24 for 32-bit ARM.
+FROM --platform=$BUILDPLATFORM node:24-slim@sha256:57701ab7c5e907b8a28c043c4ae5dad66156fc2016bc05602f07d688cf2c0202 AS web
 RUN npm install --global --silent pnpm@12.23.0
 WORKDIR /web
 COPY web/package.json web/pnpm-lock.yaml ./
