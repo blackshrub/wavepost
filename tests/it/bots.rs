@@ -607,7 +607,15 @@ async fn a_bot_is_quiet_while_a_person_handles_the_chat() {
     };
     api.whatsapp.deliver("shop", by_hand("P1", "I take this one")).await.unwrap();
     until("the pause", async || !told(&mut api, "bot.paused").await.is_empty()).await;
+    // On a full machine the bot hears of a message long after it is stored, so the test keeps note of what it heard.
+    let note = "CREATE TABLE heard (message TEXT);
+        CREATE TRIGGER hears AFTER INSERT ON bot_waiting BEGIN INSERT INTO heard VALUES (new.message); END";
+    api.core.store.write(|c| c.execute_batch(note)).await.unwrap();
     say(&api, "M2", "Two").await;
+    let heard = |c: &rusqlite::Connection| {
+        c.query_row("SELECT count(*) FROM heard WHERE message = 'M2'", [], |r| r.get::<_, i64>(0))
+    };
+    until("the bot hears of it", async || api.core.store.read_now(heard).unwrap() > 0).await;
     quiet(&api, 1).await;
     let talk = api.call("bots.conversation", json!({ "chat": FRIEND })).await;
     let left = talk["paused_until"].as_i64().unwrap() - now();

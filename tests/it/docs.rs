@@ -474,6 +474,7 @@ fn a_release_is_tried_before_it_goes_out() {
     let (release, tries, image) = (read("scripts/release.sh"), read("scripts/try-release.sh"), read("Dockerfile"));
     let at = |words: &str| release.find(words).unwrap_or_else(|| panic!("release.sh lacks {words}"));
     let steps = [
+        "node scripts/libraries.mjs",
         "scripts/try-release.sh parts",
         "cargo zigbuild",
         "scripts/try-release.sh source",

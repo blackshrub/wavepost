@@ -49,8 +49,9 @@ pub struct Chatwoot<'a> {
     pub wish: &'a Wish,
 }
 
-pub fn http() -> reqwest::Client {
-    crate::tls::client(crate::tls::trusting())
+pub fn http(guard: &crate::media::Guard) -> reqwest::Client {
+    guard
+        .put_on(crate::tls::client(crate::tls::trusting()))
         .timeout(Duration::from_secs(60))
         .connect_timeout(Duration::from_secs(10))
         // The token must not follow a redirect to another host.

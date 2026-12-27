@@ -213,9 +213,16 @@ async fn welcome(State(core): App) -> Result<Response, ApiError> {
 
 async fn qr_picture(State(core): App, Path(file): Path<String>) -> Result<Response, ApiError> {
     let gone = || ApiError::new(404, "QR_EXPIRED", "This code has expired. Ask for a new one.");
-    let qr = core.qr_by_token(file.trim_end_matches(".png")).ok_or_else(gone)?;
-    let png = drawn(&qr.code)?;
-    Ok(([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "no-store")], png).into_response())
+    let (token, lines) = file.strip_suffix(".svg").map_or((file.trim_end_matches(".png"), false), |t| (t, true));
+    let qr = core.qr_by_token(token).ok_or_else(gone)?;
+    let (kind, picture) = if lines { ("image/svg+xml", as_lines(&qr.code)?) } else { ("image/png", drawn(&qr.code)?) };
+    Ok(([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-store")], picture).into_response())
+}
+
+/// A QR code as an SVG, which stays sharp at every size.
+fn as_lines(code: &str) -> anyhow::Result<Vec<u8>> {
+    use qrcode::render::svg::Color;
+    Ok(qrcode::QrCode::new(code)?.render::<Color<'_>>().min_dimensions(512, 512).build().into_bytes())
 }
 
 /// A QR code as a PNG.

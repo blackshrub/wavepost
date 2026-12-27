@@ -97,6 +97,49 @@ fn allowed(url: &reqwest::Url, trusted: &Trusted) -> Result<(), String> {
     }
 }
 
+/// Keeps what calls an address of somebody's choice, such as a webhook, out of the own network. Empty when it may go there.
+#[derive(Debug, Clone, Default)]
+pub struct Guard(Option<Trusted>);
+
+impl Guard {
+    pub fn new(inside: bool, trusted: &[String]) -> Self {
+        Self((!inside).then(|| Arc::new(trusted.to_vec())))
+    }
+
+    pub fn put_on(&self, client: reqwest::ClientBuilder) -> reqwest::ClientBuilder {
+        let Some(trusted) = self.0.clone() else { return client };
+        let known = trusted.clone();
+        // A bare IP address is never looked up. Port 9 of this computer takes nothing, so the call ends there.
+        let wall = move |url: &reqwest::Url| allowed(url, &known).is_err().then_some("http://127.0.0.1:9");
+        client.dns_resolver(Arc::new(PublicOnly(trusted))).proxy(reqwest::Proxy::custom(wall))
+    }
+
+    /// Says before the call what is wrong with these addresses, one or several with commas between them.
+    pub async fn check(&self, addresses: &str) -> Result<(), String> {
+        let Some(trusted) = &self.0 else { return Ok(()) };
+        for text in addresses.split(',').map(str::trim).filter(|t| !t.is_empty()) {
+            let Ok(url) = reqwest::Url::parse(text) else { continue };
+            let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']).to_owned();
+            if host.is_empty() || trusted.iter().any(|h| h.eq_ignore_ascii_case(&host)) {
+                continue;
+            }
+            // A name that nobody knows is no fault here. The call itself will say so.
+            let found: Vec<_> = tokio::net::lookup_host((&*host, 0)).await.map(Iterator::collect).unwrap_or_default();
+            if found.iter().any(|a| is_private(a.ip())) {
+                return Err(format!(
+                    "{host} is inside a private network, and WIGWAG_CALL_INSIDE=no keeps Wigwag out of it. \
+                     WIGWAG_MEDIA_HOSTS names the hosts it may reach all the same."
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn allows(&self, addresses: &str) -> Result<(), ApiError> {
+        self.check(addresses).await.map_err(|why| ApiError::new(400, "ADDRESS_NOT_ALLOWED", why))
+    }
+}
+
 /// An HTTP client for addresses that callers choose.
 fn outside(trusted: &Trusted) -> reqwest::Client {
     let known = trusted.clone();

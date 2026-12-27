@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::content::Content;
 use crate::content::Extras;
 use crate::core::{ApiError, Core, Message, STATUS, now};
-use crate::engine::{ChatChange, Known, Outgoing, Past, SendFailure};
+use crate::engine::{ChatChange, Inbound, Known, Outgoing, Past, SendFailure};
 use crate::inbox;
 use crate::ops::types::Address;
 use crate::ops::whatsapp::Action;
@@ -177,7 +177,8 @@ const CHAT: &str = "c.chat, coalesce(p.saved_name, c.name, p.own_name), c.last_a
         t.device_id = c.device_id AND t.chat = c.chat AND t.why IN ('word', 'bot') AND t.quiet_until > unixepoch())
     FROM chats c LEFT JOIN people p ON p.device_id = c.device_id AND p.id = c.chat
     LEFT JOIN messages m ON m.seq = (SELECT seq FROM messages WHERE device_id = c.device_id AND chat = c.chat
-        AND (created_at <= c.last_at OR metadata ->> '$.blast' IS NULL) ORDER BY created_at DESC, seq DESC LIMIT 1)";
+        AND (metadata ->> '$.blast' IS NULL OR (c.last_in_at IS NULL AND created_at <= c.last_at))
+        ORDER BY created_at DESC, seq DESC LIMIT 1)";
 
 pub(crate) fn learn(c: &Connection, device: &str, known: &Known) -> rusqlite::Result<()> {
     c.prepare_cached(
@@ -295,6 +296,61 @@ pub(crate) fn set_timer(c: &Connection, device: &str, chat: &str, seconds: u32) 
     c.prepare_cached(sql)?.execute(params![device, chat, seconds]).map(drop)
 }
 
+/// Files the past of one number. What is here already stays as it is, so the same past can come twice.
+/// Gives how many rows were left out, and the polls whose votes are still to be counted.
+pub(crate) fn keep_past(c: &Connection, device: &str, mut past: Past) -> rusqlite::Result<(usize, Vec<Inbound>)> {
+    let row = device.to_owned();
+    // Newest first, because each one is filed below the one before.
+    past.messages.sort_by_key(|m| std::cmp::Reverse(m.at));
+    let settings = crate::rules::settings(c, &row)?;
+    // What somebody asked for later comes without a progress, and all of it is wanted.
+    let days = past.progress.and(settings.history_days);
+    let first = days.map_or(i64::MIN, |days| now() - i64::from(days) * 86_400);
+    let mut left_out = each(c, &past.people, |known| {
+        // A name in the history may be older than the one a person uses now.
+        let sql = "SELECT own_name FROM people WHERE device_id = ?1 AND id = ?2";
+        let now: Option<Option<String>> =
+            c.prepare_cached(sql)?.query_row([&row, &known.id], |r| r.get(0)).optional()?;
+        let own_name = now.flatten().or_else(|| known.own_name.clone());
+        learn(c, &row, &Known { own_name, ..known.clone() })
+    })?;
+    left_out += each(c, &past.chats, |chat| {
+        // Of the others only who wrote before is kept, for the limits on new chats.
+        if settings.only_send || chat.last_at.unwrap_or(0) < first {
+            let sql = "INSERT OR IGNORE INTO chats (device_id, chat, last_in_at) VALUES (?1, ?2, coalesce(?3, 1))";
+            c.prepare_cached(sql)?.execute(params![row, chat.id, chat.last_at])?;
+            return Ok(());
+        }
+        c.prepare_cached(
+            "INSERT INTO chats (device_id, chat, name, last_at, unread, archived, pinned_at, muted_until,
+                disappearing, last_in_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, coalesce(?4, 1))
+             ON CONFLICT DO UPDATE SET name = coalesce(name, excluded.name),
+                last_at = max(coalesce(last_at, 0), coalesce(excluded.last_at, 0)),
+                last_in_at = coalesce(last_in_at, excluded.last_in_at),
+                (archived, pinned_at, muted_until) = (SELECT iif(told, chats.archived, excluded.archived),
+                    iif(told, chats.pinned_at, coalesce(excluded.pinned_at, chats.pinned_at)),
+                    iif(told, chats.muted_until, coalesce(excluded.muted_until, chats.muted_until))
+                    FROM (SELECT EXISTS (SELECT 1 FROM chats_set s WHERE s.device_id = ?1 AND s.chat = ?2) told))",
+        )?
+        .execute(params![
+            row,
+            chat.id,
+            chat.name,
+            chat.last_at,
+            chat.unread,
+            chat.archived,
+            chat.pinned_at,
+            chat.muted_until,
+            chat.disappearing
+        ])?;
+        Ok(())
+    })?;
+    past.messages.retain(|m| !settings.only_send && m.at >= first);
+    left_out += each(c, &past.messages, |m| inbox::remember(c, &row, m))?;
+    past.messages.retain(|m| matches!(m.content, Content::Poll { .. } | Content::Quiz { .. } | Content::Event { .. }));
+    Ok((left_out, past.messages))
+}
+
 /// Keeps every row it can. When one is refused the others stay, and the number of those left out comes back.
 fn each<T>(c: &Connection, rows: &[T], keep: impl Fn(&T) -> rusqlite::Result<()>) -> rusqlite::Result<usize> {
     c.execute_batch("SAVEPOINT part")?;
@@ -384,64 +440,11 @@ impl Core {
     }
 
     /// Takes over what the phone remembers. Nothing here counts as new, so no webhooks and no answers.
-    pub(crate) async fn remember(&self, device: &str, mut past: Past) -> Result<()> {
-        // Newest first, because each one is filed below the one before.
-        past.messages.sort_by_key(|m| std::cmp::Reverse(m.at));
+    pub(crate) async fn remember(&self, device: &str, past: Past) -> Result<()> {
         let messages = past.messages.iter().filter(|m| m.change.is_none()).count();
         let (chats, past_progress) = (past.chats.len(), past.progress);
         let row = device.to_owned();
-        let (left_out, polls) = self
-            .store
-            .write(move |c| {
-                let settings = crate::rules::settings(c, &row)?;
-                // What somebody asked for later comes without a progress, and all of it is wanted.
-                let days = past.progress.and(settings.history_days);
-                let first = days.map_or(i64::MIN, |days| now() - i64::from(days) * 86_400);
-                let mut left_out = each(c, &past.people, |known| {
-                    // A name in the history may be older than the one a person uses now.
-                    let sql = "SELECT own_name FROM people WHERE device_id = ?1 AND id = ?2";
-                    let now: Option<Option<String>> =
-                        c.prepare_cached(sql)?.query_row([&row, &known.id], |r| r.get(0)).optional()?;
-                    let own_name = now.flatten().or_else(|| known.own_name.clone());
-                    learn(c, &row, &Known { own_name, ..known.clone() })
-                })?;
-                left_out += each(c, &past.chats, |chat| {
-                    // Of the others only who wrote before is kept, for the limits on new chats.
-                    if settings.only_send || chat.last_at.unwrap_or(0) < first {
-                        let sql = "INSERT OR IGNORE INTO chats (device_id, chat, last_in_at) VALUES (?1, ?2, coalesce(?3, 1))";
-                        c.prepare_cached(sql)?.execute(params![row, chat.id, chat.last_at])?;
-                        return Ok(());
-                    }
-                    c.prepare_cached(
-                        "INSERT INTO chats (device_id, chat, name, last_at, unread, archived, pinned_at, muted_until,
-                            disappearing, last_in_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, coalesce(?4, 1))
-                         ON CONFLICT DO UPDATE SET name = coalesce(name, excluded.name),
-                            last_at = max(coalesce(last_at, 0), coalesce(excluded.last_at, 0)),
-                            last_in_at = coalesce(last_in_at, excluded.last_in_at),
-                            (archived, pinned_at, muted_until) = (SELECT iif(told, chats.archived, excluded.archived),
-                                iif(told, chats.pinned_at, coalesce(excluded.pinned_at, chats.pinned_at)),
-                                iif(told, chats.muted_until, coalesce(excluded.muted_until, chats.muted_until))
-                                FROM (SELECT EXISTS (SELECT 1 FROM chats_set s WHERE s.device_id = ?1 AND s.chat = ?2) told))",
-                    )?
-                    .execute(params![
-                        row,
-                        chat.id,
-                        chat.name,
-                        chat.last_at,
-                        chat.unread,
-                        chat.archived,
-                        chat.pinned_at,
-                        chat.muted_until,
-                        chat.disappearing
-                    ])?;
-                    Ok(())
-                })?;
-                past.messages.retain(|m| !settings.only_send && m.at >= first);
-                left_out += each(c, &past.messages, |m| inbox::remember(c, &row, m))?;
-                past.messages.retain(|m| matches!(m.content, Content::Poll { .. } | Content::Quiz { .. } | Content::Event { .. }));
-                Ok((left_out, past.messages))
-            })
-            .await?;
+        let (left_out, polls) = self.store.write(move |c| keep_past(c, &row, past)).await?;
         self.count_late(device, &polls).await?;
         tracing::info!(device, chats, messages, left_out, "took over history from the phone");
         let data = json!({ "chats": chats, "messages": messages, "left_out": left_out, "progress": past_progress });

@@ -85,6 +85,8 @@ pub struct Settings {
     pub answer_within: i64,
     /// Hosts inside the own network that files may be fetched from, such as `minio`.
     pub media_hosts: Vec<String>,
+    /// Webhooks and services may only be on public addresses, or on those hosts.
+    pub stay_outside: bool,
     /// Where files stay, when that is not the disk of this server.
     pub bucket: Option<crate::bucket::Place>,
     /// Where a live copy goes for reports.
@@ -398,6 +400,12 @@ pub fn recipient(text: &str) -> Result<String, ApiError> {
     Ok(text.to_ascii_lowercase())
 }
 
+impl Settings {
+    pub(crate) fn guard(&self) -> crate::media::Guard {
+        crate::media::Guard::new(!self.stay_outside, &self.media_hosts)
+    }
+}
+
 impl Core {
     pub async fn start(store: Store, engine: Arc<dyn Engine>, settings: Settings) -> Result<Arc<Self>> {
         let access = Access::open(&store, &settings.owner_secrets).await?;
@@ -413,6 +421,7 @@ impl Core {
         if settings.no_names {
             store.write(|c| c.execute_batch(crate::person::NO_NAMES)).await?;
         }
+        let guard = settings.guard();
         let core = Arc::new_cyclic(|me| Self {
             store,
             media,
@@ -429,7 +438,7 @@ impl Core {
             audit_waits: Arc::default(),
             let_in: Mutex::default(),
             audit_writing: tokio::sync::Mutex::default(),
-            bots: crate::bot::Desk::default(),
+            bots: crate::bot::Desk::new(guard),
             proxies,
             bucket_troubles: Default::default(),
             again: Arc::default(),
@@ -752,6 +761,20 @@ impl Core {
         line.new_chats.lock().1.clone()
     }
 
+    /// Ends every connection to WhatsApp for good, before the last copy for the server that takes over.
+    pub async fn hang_up(&self) {
+        let lines: Vec<Arc<Line>> = self.lines.read().values().cloned().collect();
+        let end = lines.iter().map(|line| async move {
+            let mut link = line.link.lock().await;
+            if let Some(link) = link.take() {
+                link.stop().await;
+            }
+            // The lock stays closed, so nothing connects this one again.
+            std::mem::forget(link);
+        });
+        futures_util::future::join_all(end).await;
+    }
+
     /// Nothing happens to a device that is connected or stopped.
     pub(crate) async fn connect(&self, id: &str, line: &Arc<Line>) -> Result<(), ApiError> {
         let mut link = line.link.lock().await;
@@ -770,7 +793,8 @@ impl Core {
             }
             let settings = self.device_settings(id)?;
             let name = settings.name_on_phone.unwrap_or_else(|| self.name_on_phone.clone());
-            let shown = Shown { name, icon: settings.icon_on_phone, history_days: settings.history_days };
+            let (history_days, history_mb) = (settings.history_days, settings.history_mb);
+            let shown = Shown { name, icon: settings.icon_on_phone, history_days, history_mb };
             *link = Some(
                 self.engine
                     .open(id, line.session.load(Ordering::Relaxed), proxy.as_ref(), &shown, Arc::new(ear))
@@ -800,7 +824,7 @@ impl Core {
         match self.set_way(id)?.as_deref() {
             Some(crate::pool::DIRECT) => Ok(None),
             Some(own) => Proxy::parse(own).map(Some),
-            None => Ok(self.shared_proxy(id)),
+            None => self.shared_proxy(id),
         }
     }
 
@@ -911,6 +935,7 @@ impl Core {
         }
         if let Some(webhook) = &new.webhook {
             webhook::check(webhook)?;
+            self.settings.guard().allows(&webhook.url).await?;
         }
         let proxy = new.proxy.as_deref().filter(|p| !p.trim().is_empty()).map(Proxy::parse).transpose()?;
         let proxy = proxy.map(|p| p.whole().to_owned());

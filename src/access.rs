@@ -35,6 +35,8 @@ struct Known {
     expires_at: Option<i64>,
     /// When it was used last, in seconds. 0 for never.
     used: AtomicI64,
+    /// Requests it may send in a minute, and those of the minute that runs.
+    pace: Option<(u32, Mutex<(Instant, u32)>)>,
     /// Lives as long as the key does, see `Caller::over`.
     _here: Option<watch::Sender<()>>,
 }
@@ -119,20 +121,28 @@ impl Guesses {
     }
 }
 
-/// The answer to somebody who guesses. It does not say whether this one was right.
+/// The answer to somebody who guesses, which does not say whether this one was right, and to a key that asks too often.
 #[derive(Debug)]
-pub(crate) struct Wait(u64);
+pub(crate) struct Wait {
+    seconds: u64,
+    /// The requests a minute that the key may send.
+    most: Option<u32>,
+}
 
 impl Wait {
     pub fn error(&self) -> ApiError {
-        let text = format!("Too many wrong passwords from your address. Try again in {} s.", self.0);
+        if let Some(most) = self.most {
+            let text = format!("This API key may send {most} requests a minute. Try again in {} s.", self.seconds);
+            return ApiError::new(429, "KEY_LIMIT_REACHED", text);
+        }
+        let text = format!("Too many wrong passwords from your address. Try again in {} s.", self.seconds);
         ApiError::new(429, "TOO_MANY_TRIES", text)
     }
 }
 
 impl IntoResponse for Wait {
     fn into_response(self) -> Response {
-        ([(header::RETRY_AFTER, self.0.to_string())], self.error()).into_response()
+        ([(header::RETRY_AFTER, self.seconds.to_string())], self.error()).into_response()
     }
 }
 
@@ -177,6 +187,9 @@ pub struct Key {
     /// The only addresses it works from, such as `203.0.113.7` or `10.0.0.0/8`. Empty means all.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub addresses: Vec<String>,
+    /// So many requests a minute at most. The next one gets 429 and how long to wait.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requests_per_minute: Option<u32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_used_at: Option<i64>,
 }
@@ -205,6 +218,7 @@ fn key(r: &rusqlite::Row) -> rusqlite::Result<(Hash, Key)> {
         expires_at: r.get(6)?,
         limits: None,
         addresses: Vec::new(),
+        requests_per_minute: None,
         last_used_at: r.get(7)?,
     };
     Ok((r.get(0)?, found))
@@ -244,13 +258,25 @@ fn places(c: &rusqlite::Connection, id: &str) -> rusqlite::Result<Vec<String>> {
     Ok(found.map_or_else(Vec::new, |text| serde_json::from_str(&text).unwrap_or_else(|_| vec!["0.0.0.0/32".into()])))
 }
 
-/// What a key has besides its row: limits and addresses.
+fn pace(c: &rusqlite::Connection, key: &str) -> rusqlite::Result<Option<u32>> {
+    let sql = "SELECT per_minute FROM key_paces WHERE key_id = ?1";
+    c.prepare_cached(sql)?.query_row([key], |r| r.get(0)).optional()
+}
+
+/// What a key has besides its row: limits, addresses and its pace.
 fn keep_more(c: &rusqlite::Connection, key: &Key) -> rusqlite::Result<()> {
     c.execute("DELETE FROM key_limits WHERE key_id = ?1", [&key.id])?;
     c.execute("DELETE FROM key_places WHERE key_id = ?1", [&key.id])?;
     if let Some(limits) = &key.limits {
         let limits = serde_json::to_string(limits).unwrap_or_else(|_| "{}".into());
         c.execute("INSERT INTO key_limits (key_id, limits) SELECT id, ?2 FROM keys WHERE id = ?1", [&key.id, &limits])?;
+    }
+    c.execute("DELETE FROM key_paces WHERE key_id = ?1", [&key.id])?;
+    if let Some(most) = key.requests_per_minute {
+        c.execute(
+            "INSERT INTO key_paces (key_id, per_minute) SELECT id, ?2 FROM keys WHERE id = ?1",
+            params![key.id, most],
+        )?;
     }
     if !key.addresses.is_empty() {
         let all = serde_json::json!(key.addresses).to_string();
@@ -268,8 +294,15 @@ impl Access {
         // An empty secret would let in everybody who sends no password.
         for secret in owner.iter().filter(|s| !s.trim().is_empty() && !s.ends_with(':')) {
             let used = AtomicI64::new(0);
-            let known =
-                Known { id: None, caller: Caller::owner(), places: Vec::new(), expires_at: None, used, _here: None };
+            let known = Known {
+                id: None,
+                caller: Caller::owner(),
+                places: Vec::new(),
+                expires_at: None,
+                used,
+                pace: None,
+                _here: None,
+            };
             access.known.write().insert(hash(secret), known);
         }
         for (hash, key) in Self::rows(store).await? {
@@ -289,6 +322,7 @@ impl Access {
                 for (_, key) in &mut found {
                     key.limits = limits::of(c, &key.id)?;
                     key.addresses = places(c, &key.id)?;
+                    key.requests_per_minute = pace(c, &key.id)?;
                 }
                 Ok(found)
             })
@@ -309,8 +343,9 @@ impl Access {
         };
         let used = AtomicI64::new(key.last_used_at.unwrap_or(0));
         let places = key.addresses.iter().filter_map(|a| Network::read(a)).collect();
-        let known =
-            Known { id: Some(key.id.clone()), caller, places, expires_at: key.expires_at, used, _here: Some(here) };
+        let pace = key.requests_per_minute.map(|most| (most, Mutex::new((Instant::now(), 0))));
+        let (id, expires_at) = (Some(key.id.clone()), key.expires_at);
+        let known = Known { id, caller, places, expires_at, used, pace, _here: Some(here) };
         self.known.write().insert(hash, known);
     }
 
@@ -351,7 +386,7 @@ impl Access {
     ) -> Result<Option<T>, Wait> {
         let from = from.filter(|_| secret.len() < LONG);
         if let Some(wait) = from.and_then(|from| self.guesses.wait(from)) {
-            return Err(Wait(wait));
+            return Err(Wait { seconds: wait, most: None });
         }
         let found = look();
         if let (None, Some(from)) = (&found, from) {
@@ -372,6 +407,7 @@ impl Access {
                     if !self.works_from(&one, address) {
                         continue;
                     }
+                    self.keeps_pace(&one)?;
                     found.address = address;
                     return Ok(Some(found));
                 }
@@ -379,6 +415,24 @@ impl Access {
             }
         }
         answer
+    }
+
+    /// Counts one more request of this key.
+    fn keeps_pace(&self, secret: &str) -> Result<(), Wait> {
+        let known = self.known.read();
+        let hashes = [Some(secret), secret.split_once(':').map(|(_, password)| password)];
+        let found = hashes.into_iter().flatten().find_map(|s| known.get(&hash(s)));
+        let Some((most, spent)) = found.and_then(|f| f.pace.as_ref()) else { return Ok(()) };
+        let mut spent = spent.lock();
+        let gone = spent.0.elapsed().as_secs();
+        if gone >= 60 {
+            *spent = (Instant::now(), 0);
+        }
+        if spent.1 >= *most {
+            return Err(Wait { seconds: 60 - gone, most: Some(*most) });
+        }
+        spent.1 += 1;
+        Ok(())
     }
 
     /// Whether the key behind this secret may be used at this address.

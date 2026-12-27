@@ -129,3 +129,30 @@ async fn a_key_writes_only_to_whom_when_and_as_much_as_it_may() {
         assert_eq!(code(api.ask("owner", "POST", "/v1/keys", new).await), (400, "VALIDATION_ERROR".into()));
     }
 }
+
+#[tokio::test]
+async fn a_key_sends_only_so_many_requests_a_minute() {
+    let mut api = Api::linked().await;
+    let wish = json!({ "name": "Script", "permissions": ["read"], "requests_per_minute": 3 });
+    let made = api.call("keys.create", wish).await;
+    let key = made["secret"].as_str().unwrap().to_owned();
+    for _ in 0..3 {
+        assert_eq!(api.ask(&key, "GET", "/v1/devices", Value::Null).await.0, 200);
+    }
+    // Over every door, and with how long to wait.
+    let get = |path: &str| api.http.get(format!("{}{path}", api.base)).bearer_auth(&key).send();
+    for path in ["/v1/devices", "/devices"] {
+        let answer = get(path).await.unwrap();
+        let wait: u64 = answer.headers()["retry-after"].to_str().unwrap().parse().unwrap();
+        assert!(answer.status() == 429 && (1..=60).contains(&wait), "{path} {wait}");
+    }
+    assert_eq!(code(api.ask(&key, "GET", "/v1/devices", Value::Null).await), (429, "KEY_LIMIT_REACHED".into()));
+    assert_eq!(api.ask("owner", "GET", "/v1/devices", Value::Null).await.0, 200);
+    let free = json!({ "id": made["id"], "requests_per_minute": 0 });
+    assert_eq!(api.call("keys.change", free).await["requests_per_minute"], Value::Null);
+    for _ in 0..5 {
+        assert_eq!(api.ask(&key, "GET", "/v1/devices", Value::Null).await.0, 200);
+    }
+    let none = json!({ "name": "x", "permissions": ["read"], "requests_per_minute": 0 });
+    assert_eq!(api.ask("owner", "POST", "/v1/keys", none).await.0, 400);
+}

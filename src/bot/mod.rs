@@ -371,14 +371,21 @@ pub struct Desk {
     lanes: Mutex<HashMap<(String, String), Vec<Job>>>,
     due: Notify,
     http: OnceLock<reqwest::Client>,
+    guard: crate::media::Guard,
     /// Conversations of the test window, which never reach WhatsApp.
     tests: Mutex<HashMap<String, Test>>,
 }
 
 impl Desk {
+    pub fn new(guard: crate::media::Guard) -> Self {
+        Self { guard, ..Self::default() }
+    }
+
     pub(crate) fn http(&self) -> &reqwest::Client {
         self.http.get_or_init(|| {
-            crate::tls::client(crate::tls::trusting())
+            let client = crate::tls::client(crate::tls::trusting());
+            self.guard
+                .put_on(client)
                 .connect_timeout(Duration::from_secs(10))
                 .timeout(PATIENCE)
                 .build()
@@ -783,12 +790,20 @@ impl Core {
         self.whole_bot(device, id).map(Bot::shown)
     }
 
+    /// The addresses of a bot must be ones that Wigwag may call.
+    async fn guard_bot(&self, wish: &Wish) -> Result<(), ApiError> {
+        self.bots.guard.allows(&wish.service.url()).await?;
+        let listens = wish.listen.as_ref().and_then(|l| l.url.as_deref());
+        self.bots.guard.allows(listens.unwrap_or_default()).await
+    }
+
     pub async fn save_bot(&self, device: &str, id: Option<String>, mut wish: Wish) -> Result<Bot, ApiError> {
         self.line(device)?;
         if let Some(id) = &id {
             wish.keep_secrets(&mut self.whole_bot(device, id)?.wish);
         }
         wish.check()?;
+        self.guard_bot(&wish).await?;
         for one in wish.only.iter_mut().chain(&mut wish.except) {
             one.0 = self.known_as(device, std::mem::take(&mut one.0))?;
         }
@@ -1694,6 +1709,7 @@ impl Core {
         if let Some(mut wish) = draft {
             wish.keep_secrets(&mut bot.wish);
             wish.check()?;
+            self.guard_bot(&wish).await?;
             bot.wish = wish;
         }
         let known = conversation.as_ref().and_then(|c| self.bots.tests.lock().remove(c));

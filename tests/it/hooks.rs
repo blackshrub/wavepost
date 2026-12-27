@@ -353,3 +353,39 @@ async fn a_webhook_that_asks_gets_qr_codes_and_hears_of_a_removed_number() {
         "nobody asked for codes there"
     );
 }
+
+/// With `WIGWAG_CALL_INSIDE=no` nobody with a key can make this server call one in its own network.
+#[tokio::test]
+async fn nothing_calls_an_address_in_the_own_network_when_told_so() {
+    let (heard, address) = receiver().await;
+    let shut = |hosts: Vec<String>| {
+        Api::set(std::sync::Arc::default(), move |s| (s.stay_outside, s.media_hosts) = (true, hosts))
+    };
+    let mut api = shut(Vec::new()).await;
+    api.call("devices.create", json!({ "id": "shop" })).await;
+    let by_name = address.replace("127.0.0.1", "localhost");
+    let webhook = |url: &str| json!({ "url": url, "events": ["message"] });
+    for (path, body) in [
+        ("webhooks", webhook(&address)),
+        ("webhooks", webhook(&by_name)),
+        ("webhooks", webhook("amqp://guest:guest@10.0.0.7/events")),
+        ("devices/shop/relay", json!({ "url": address, "number": "6281234567890" })),
+        ("devices/shop/bots", json!({ "name": "Desk", "service": { "type": "http", "url": address } })),
+    ] {
+        let verb = if path.ends_with("relay") { "PUT" } else { "POST" };
+        let (status, answer) = api.ask("owner", verb, &format!("/v1/{path}"), body.clone()).await;
+        assert_eq!((status, &answer["error"]["code"]), (400, &json!("ADDRESS_NOT_ALLOWED")), "{path} {body} {answer}");
+    }
+    // A name can point inside later, so the call itself is stopped too.
+    let guard = wigwag::media::Guard::new(false, &[]);
+    let client = guard.put_on(reqwest::Client::builder()).build().unwrap();
+    assert!(client.post(&address).json(&json!({})).send().await.is_err());
+    assert!(client.post(&by_name).json(&json!({})).send().await.is_err());
+    assert!(heard.lock().is_empty());
+
+    // The hosts that are named may be called.
+    let mut api = shut(vec!["127.0.0.1".into()]).await;
+    api.call("devices.create", json!({ "id": "shop" })).await;
+    let made = api.call("webhooks.create", webhook(&address)).await;
+    assert_eq!(api.call("webhooks.test", json!({ "id": made["id"] })).await["ok"], true);
+}

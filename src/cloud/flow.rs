@@ -195,6 +195,7 @@ impl Core {
             let text = "forward_url: write the whole address, such as https://example.com/flow.";
             return Err(ApiError::new(400, "VALIDATION_ERROR", text));
         }
+        self.webhooks.guard.allows(forward.as_deref().unwrap_or_default()).await?;
         let (graph, account) = self.graph(device)?;
         // A new address alone does not need a new key.
         let kept = self.flow_endpoint_of(device)?.filter(|_| wish.private_key.is_none());

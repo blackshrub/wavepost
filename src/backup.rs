@@ -42,7 +42,7 @@ it as well.";
 
 pub(crate) const DATABASE: &str = "wigwag.db";
 pub(crate) const SESSIONS: &str = "sessions.db";
-const ABOUT: &str = "wigwag.json";
+pub(crate) const ABOUT: &str = "wigwag.json";
 /// Shorter ones can be guessed by a program that tries them all.
 const SHORTEST: usize = 12;
 
@@ -311,6 +311,8 @@ pub(crate) async fn ready(folder: &Path, look: bool) -> Result<Restored> {
         files: about["files"].as_bool().unwrap_or(false),
         ..Default::default()
     };
+    // The old server had stopped before the copy was made, so everything is known.
+    let complete = about["complete"] == true;
     whole(&at(DATABASE))?;
     let sessions = at(SESSIONS).is_file();
     if sessions {
@@ -325,7 +327,9 @@ pub(crate) async fn ready(folder: &Path, look: bool) -> Result<Restored> {
                 report.numbers =
                     list.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
                 report.messages = c.query_row("SELECT count(*) FROM messages", [], |r| r.get(0))?;
-                set_aside(c, &mut report)?;
+                if !complete {
+                    set_aside(c, &mut report)?;
+                }
                 Ok(report)
             })
             .await?
@@ -481,10 +485,10 @@ impl Write for Target {
 }
 
 /// Asks without showing what is typed.
-fn ask(question: &str) -> Result<String> {
+pub(crate) fn ask(question: &str, setting: &str) -> Result<String> {
     use rustix::termios::{LocalModes, OptionalActions, tcgetattr, tcsetattr};
     let input = std::io::stdin();
-    ensure!(input.is_terminal(), "Set WIGWAG_BACKUP_PASSWORD, because there is no terminal to ask for the password.");
+    ensure!(input.is_terminal(), "Set {setting}, because there is no terminal to ask for it.");
     eprint!("{question}: ");
     let usual = tcgetattr(&input)?;
     let mut quiet = usual.clone();
@@ -501,10 +505,13 @@ fn ask(question: &str) -> Result<String> {
 fn password(new: bool) -> Result<String> {
     let given = env(&["WIGWAG_BACKUP_PASSWORD"]);
     let asked = given.is_none();
-    let password = given.map_or_else(|| ask("Password of the backup"), Ok)?;
+    let password = given.map_or_else(|| ask("Password of the backup", "WIGWAG_BACKUP_PASSWORD"), Ok)?;
     if new {
         ensure!(password.chars().count() >= SHORTEST, "The password needs {SHORTEST} characters or more.");
-        ensure!(!asked || ask("Once more")? == password, "The two passwords are not the same.");
+        ensure!(
+            !asked || ask("Once more", "WIGWAG_BACKUP_PASSWORD")? == password,
+            "The two passwords are not the same."
+        );
     }
     Ok(password)
 }

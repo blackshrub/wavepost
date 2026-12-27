@@ -110,6 +110,53 @@ wigwag=yes NAME`. If that machine is lost, the gateway waits for it. To let it m
 the `placement` line out. Swarm then starts it elsewhere by itself, also when the old machine only lost its network. Take a driver that attaches a
 disk to one machine at a time. Do not add `ports:` without a firewall: Swarm opens them on every machine and ignores a `127.0.0.1:` in front.
 
+## A second server that takes over
+
+Two servers, one bucket. The first one runs. The second one waits, and goes on with the same numbers, messages and API key when the first one is
+lost. Nobody scans a QR code. Neither of them needs a disk that outlives it, because the bucket has a copy of everything.
+
+Give both the same settings:
+
+```sh
+WIGWAG_STANDBY=yes
+WIGWAG_S3_BUCKET=my-wigwag
+WIGWAG_S3_KEY_ID=...
+WIGWAG_S3_SECRET=...
+WIGWAG_BACKUP_PASSWORD=...    # seals the copy. Keep it somewhere else too
+```
+
+Start one, then the other. The second one says that it waits and opens no port, so a load balancer sends everything to the first. `wigwag health`
+fails on it for the same reason: use that as a readiness probe, not as one that restarts the container.
+
+| What happens | The other server starts |
+| --- | --- |
+| The first one is stopped in order | After about 5 seconds. The last changes are in the copy |
+| The first one crashes, or its machine is lost | After about 35 seconds, and as long as it takes to fetch the copy |
+| The first one crashes and is started again at once | It does not. The first one waits about 35 seconds as well, and either of the two goes on |
+| The first one loses its way to the bucket | The first one stops after 20 seconds, before its time ends. The other one starts after about 35 |
+
+**Never two at once.** A small file in the bucket says who runs, for 30 seconds at a time. Every write to it holds only when nobody wrote in
+between, so the bucket has to know conditional writes (`If-Match` and `If-None-Match`). Amazon S3, Cloudflare R2 and MinIO do. Wigwag tries it at
+the start and refuses a bucket that ignores them. The clocks of the servers may differ. While the bucket cannot be reached, no server runs for
+longer than those 20 seconds, so its uptime is a limit of yours.
+
+**What is in the bucket.** Your keys, messages and settings, sealed with the password, under `takeover/`. Only the file that says who runs is
+readable, and it has no number and no secret. Files of messages are in the same bucket already, as they are with `WIGWAG_S3_BUCKET` alone, and
+those are not sealed. Every 5 seconds the parts that changed go up, the keys first. A gateway where nothing happens sends only its sign of life. After
+a start the whole database goes up once. A large one is copied less often, so that copying takes at most a twentieth of the time.
+
+**What a crash can lose.** What changed in the last seconds before it, usually 5 to 10, is not in the copy:
+
+- Messages that arrived then may be missing. WhatsApp does not send again what the lost server had confirmed. They are still on the phone.
+- A message that was on its way out is marked `RESTORED` and not sent by itself, because it may have gone out. The same happens after
+  `wigwag restore`.
+- The keys are a few seconds old. So every chat starts with new keys for sending, or the phones would drop messages as repeats. A message that somebody
+  sent under a key from those last seconds may not open at first. Wigwag then asks for it again.
+- A file that had not reached the bucket yet is gone.
+
+**A server that comes back** waits like any other. When its turn comes and the copy is newer, it takes the copy and moves its old files into a folder
+`replaced-<time>.wigwag` beside them. Nothing deletes that folder, so remove it when you no longer need it. A folder that is newer than the copy stays.
+
 ## Many numbers over several gateways
 
 Several gateways make sense when one machine is full, or when a restart should not stop all numbers at once. On Kubernetes, apply the same file in

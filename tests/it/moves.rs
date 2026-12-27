@@ -176,3 +176,82 @@ async fn what_we_cannot_read_stops_the_move() {
     go(&["--yes", "--untested"]).await.unwrap();
     assert!(moved());
 }
+
+const BACKUP_KEY: &str = "0707070707070707070707070707070707070707070707070707070707070707";
+
+/// A backup as an Android phone makes one, of the number that ends in 01.
+fn phone_backup(at: &Path) {
+    use aes_gcm::aead::{AeadInOut, KeyInit, consts::U16};
+    use hmac::Mac;
+    use md5::Digest;
+    use std::io::Write;
+    let made = at.join("made.db");
+    let tables = "CREATE TABLE jid (_id INTEGER PRIMARY KEY, user TEXT, server TEXT);
+        CREATE TABLE chat (_id INTEGER PRIMARY KEY, jid_row_id INTEGER, hidden INTEGER, subject TEXT, archived INTEGER,
+            sort_timestamp INTEGER, ephemeral_expiration INTEGER);
+        CREATE TABLE message (_id INTEGER PRIMARY KEY, chat_row_id INTEGER, from_me INTEGER, key_id TEXT,
+            sender_jid_row_id INTEGER, timestamp INTEGER, message_type INTEGER, text_data TEXT);
+        INSERT INTO jid VALUES (1, '6281200000002', 's.whatsapp.net');
+        INSERT INTO chat VALUES (1, 1, 0, NULL, 0, 1790000002000, 0);
+        INSERT INTO message VALUES (1, 1, 0, 'A1', 0, 1790000001000, 0, 'Is it ready?'),
+            (2, 1, 1, 'A2', 0, 1790000002000, 0, 'Yes, come by');";
+    rusqlite::Connection::open(&made).unwrap().execute_batch(tables).unwrap();
+    let mac = |key: &[u8], text: &[u8]| -> [u8; 32] {
+        let mac = <hmac::Hmac<sha2::Sha256> as hmac::KeyInit>::new_from_slice(key).unwrap();
+        mac.chain_update(text).finalize().into_bytes().into()
+    };
+    let key = mac(&mac(&[0; 32], &[7; 32]), b"backup encryption\x01");
+    let mut packed = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::fast());
+    packed.write_all(&std::fs::read(&made).unwrap()).unwrap();
+    std::fs::remove_file(made).unwrap();
+    let mut text = packed.finish().unwrap();
+    let cipher = aes_gcm::AesGcm::<aes_gcm::aes::Aes256, U16>::new(&key.into());
+    cipher.encrypt_in_place(&[9; 16].into(), b"", &mut text).unwrap();
+    let field = |number: u8, bytes: &[u8]| [&[number << 3 | 2, bytes.len() as u8], bytes].concat();
+    let head = [vec![8, 1], field(3, &field(1, &[9; 16])), field(4, &field(3, b"01"))].concat();
+    let mut file = [vec![head.len() as u8], head, text].concat();
+    let sum = md5::Md5::digest(&file);
+    file.extend_from_slice(&sum);
+    std::fs::write(at.join("msgstore.db.crypt15"), file).unwrap();
+}
+
+#[test]
+fn the_backup_of_a_phone_fills_the_history_once() {
+    let (data, phone) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    phone_backup(phone.path());
+    let database = data.path().join("wigwag.db");
+    let sql =
+        "INSERT INTO devices (id, session, jid, created_at) VALUES ('shop', 1, '6281100000001@s.whatsapp.net', 0),
+        ('desk', 2, '6281100000009@s.whatsapp.net', 0), ('new', 3, NULL, 0)";
+    drop(wigwag::store::Store::open(&database).unwrap());
+    let look = || rusqlite::Connection::open(&database).unwrap();
+    look().execute_batch(sql).unwrap();
+    let file = phone.path().join("msgstore.db.crypt15");
+    let run = |key: &str, device: &str, more: &[&str]| {
+        let mut program = crate::start::wigwag(data.path(), &[("WIGWAG_BACKUP_KEY", key)]);
+        let done = program.args(["history", device]).arg(&file).args(more).output().unwrap();
+        let said = [done.stdout, done.stderr].map(|out| String::from_utf8(out).unwrap()).concat();
+        (done.status.success(), said)
+    };
+    let stored = || look().query_row("SELECT count(*) FROM messages", [], |r| r.get::<_, i64>(0)).unwrap();
+
+    let (fine, said) = run(BACKUP_KEY, "shop", &["--dry-run"]);
+    assert!(fine && said.contains("holds 2 messages in 1 chat") && stored() == 0, "{said}");
+    for (key, device, why) in [
+        (&"08".repeat(32)[..], "shop", "key"),
+        (BACKUP_KEY, "desk", "--other-number"),
+        (BACKUP_KEY, "new", "not linked"),
+        (BACKUP_KEY, "nobody", "no device"),
+    ] {
+        let (fine, said) = run(key, device, &["--yes"]);
+        assert!(!fine && said.contains(why) && !said.contains("Is it ready?") && stored() == 0, "{device}: {said}");
+    }
+    let (fine, said) = run(BACKUP_KEY, "shop", &["--yes"]);
+    assert!(fine && said.contains("2 messages added"), "{said}");
+    let (fine, said) = run(BACKUP_KEY, "shop", &["--yes"]);
+    assert!(fine && said.contains("0 messages added") && stored() == 2, "{said}");
+    let sql =
+        "SELECT group_concat(id || ' ' || from_me || ' ' || chat || ' ' || body, '; ' ORDER BY seq) FROM messages";
+    let all: String = look().query_row(sql, [], |r| r.get(0)).unwrap();
+    assert!(all.contains("A1 0 6281200000002@s.whatsapp.net Is it ready?") && all.contains("A2 1 "), "{all}");
+}

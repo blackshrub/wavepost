@@ -93,6 +93,15 @@ fn mac(key: &[u8], text: &str) -> Vec<u8> {
     mac.finalize().into_bytes().to_vec()
 }
 
+/// When a write counts.
+#[derive(Clone, Copy)]
+pub(crate) enum Only<'a> {
+    /// Nothing has this name yet.
+    New,
+    /// It is still what this ETag stands for.
+    Same(&'a str),
+}
+
 /// Who asks a service of Amazon, or one that speaks like it.
 pub(crate) struct Signer<'a> {
     pub key_id: &'a str,
@@ -144,6 +153,11 @@ pub(crate) fn hash_of(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
+fn tag(answer: &Response) -> Result<String> {
+    let tag = answer.headers().get("etag").and_then(|t| t.to_str().ok());
+    Ok(tag.context("the bucket gives no ETag")?.to_owned())
+}
+
 impl Remote {
     pub fn open(place: &Place) -> Result<Self> {
         let plain = |t: &str| t.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c));
@@ -185,6 +199,7 @@ impl Remote {
         name: &str,
         hash: &str,
         body: Option<(reqwest::Body, u64, &str)>,
+        only: Option<Only<'_>>,
     ) -> Result<Response> {
         let url = self.base.join(name)?;
         let mut request = self.client.request(method.clone(), url.clone());
@@ -192,6 +207,11 @@ impl Remote {
         for (name, value) in keys.sign(method.as_str(), &url, hash, jiff::Timestamp::now()) {
             request = request.header(name, value);
         }
+        request = match only {
+            None => request,
+            Some(Only::New) => request.header("if-none-match", "*"),
+            Some(Only::Same(tag)) => request.header("if-match", tag),
+        };
         if let Some((body, size, kind)) = body {
             request = request.header("content-length", size).header("content-type", kind).body(body);
         }
@@ -204,13 +224,35 @@ impl Remote {
         let kind = media::kind(path).await?.unwrap_or("application/octet-stream");
         let file = tokio::fs::File::open(path).await?;
         let size = file.metadata().await?.len();
-        let answer = self.ask(Method::PUT, name, id, Some((file.into(), size, kind))).await?;
+        let answer = self.ask(Method::PUT, name, id, Some((file.into(), size, kind)), None).await?;
         if answer.status().is_success() { Ok(()) } else { Err(refusal(answer).await) }
+    }
+
+    /// Writes only when the condition holds. Gives the new ETag, or nothing when it does not hold.
+    pub(crate) async fn set(&self, name: &str, bytes: Vec<u8>, only: Only<'_>) -> Result<Option<String>> {
+        let (hash, size) = (hash_of(&bytes), bytes.len() as u64);
+        let body = Some((bytes.into(), size, "application/octet-stream"));
+        let answer = self.ask(Method::PUT, name, &hash, body, Some(only)).await?;
+        match (answer.status(), only) {
+            (StatusCode::PRECONDITION_FAILED | StatusCode::CONFLICT, _) | (StatusCode::NOT_FOUND, Only::Same(_)) => {
+                Ok(None)
+            }
+            (status, _) if status.is_success() => tag(&answer).map(Some),
+            _ => Err(refusal(answer).await),
+        }
+    }
+
+    /// A small file and its ETag.
+    pub(crate) async fn read(&self, name: &str) -> Result<Option<(Vec<u8>, String)>> {
+        let Some(answer) = self.get(name).await? else { return Ok(None) };
+        let tag = tag(&answer)?;
+        let bytes = answer.bytes().await.map_err(|_| anyhow::anyhow!("the bucket cannot be reached"))?;
+        Ok(Some((bytes.into(), tag)))
     }
 
     /// Nothing means that the bucket has no such file.
     pub async fn get(&self, id: &str) -> Result<Option<Response>> {
-        let answer = self.ask(Method::GET, id, &hash_of(b""), None).await?;
+        let answer = self.ask(Method::GET, id, &hash_of(b""), None, None).await?;
         match answer.status() {
             StatusCode::NOT_FOUND => {
                 let why = refusal(answer).await;
@@ -223,7 +265,7 @@ impl Remote {
     }
 
     pub(crate) async fn delete(&self, id: &str) -> Result<()> {
-        let answer = self.ask(Method::DELETE, id, &hash_of(b""), None).await?;
+        let answer = self.ask(Method::DELETE, id, &hash_of(b""), None, None).await?;
         if answer.status().is_success() || answer.status() == StatusCode::NOT_FOUND {
             return Ok(());
         }
@@ -235,7 +277,7 @@ impl Remote {
         let text = format!("wigwag doctor {}", uuid::Uuid::new_v4());
         let (name, size) = (format!("doctor-{}", uuid::Uuid::new_v4().simple()), text.len() as u64);
         let body = Some((text.clone().into(), size, "text/plain"));
-        let answer = self.ask(Method::PUT, &name, &hash_of(text.as_bytes()), body).await?;
+        let answer = self.ask(Method::PUT, &name, &hash_of(text.as_bytes()), body, None).await?;
         if !answer.status().is_success() {
             return Err(refusal(answer).await).context("it cannot write");
         }

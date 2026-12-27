@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 const NOBODY: u32 = 65534;
 
-fn wigwag(data: &Path, settings: &[(&str, &str)]) -> Command {
+pub fn wigwag(data: &Path, settings: &[(&str, &str)]) -> Command {
     let mut program = Command::new(env!("CARGO_BIN_EXE_wigwag"));
     // Only what a test sets, so the environment of whoever runs it changes nothing.
     program.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());
@@ -649,4 +649,45 @@ fn it_runs_without_ffmpeg() {
     let sound = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
     let voice = ask("/shop/messages/voice", &format!(r#"{{"to":"6281234567890","file":{{"base64":"{sound}"}}}}"#));
     assert!(voice.contains("Install ffmpeg"), "{voice}");
+}
+
+/// `wigwag call`: the names of the API, from a shell.
+#[test]
+fn every_operation_can_be_run_from_the_command_line() {
+    let (dir, port) = (tempfile::tempdir().unwrap(), free_port());
+    let call = |args: &[&str]| {
+        let mut program = Command::new(env!("CARGO_BIN_EXE_wigwag"));
+        program.env_clear().env("WIGWAG_DATA", dir.path()).env("PORT", &port).arg("call").args(args);
+        let done = program.output().unwrap();
+        let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
+        (done.status.code(), text(done.stdout), text(done.stderr))
+    };
+    let (_, listed, _) = call(&[]);
+    assert!(listed.lines().count() > 400 && listed.contains("messages.send_text"), "{listed}");
+    let (_, about, _) = call(&["messages.send_text", "--help"]);
+    assert!(about.contains("text") && about.contains("needed"), "{about}");
+    assert!(call(&["devices.list"]).2.contains("api-key"), "nothing runs here yet");
+
+    let (_running, _) = started(dir.path(), &[("PORT", &port)]);
+    let read = |args: &[&str]| -> serde_json::Value {
+        let (code, out, fault) = call(args);
+        assert_eq!(code, Some(0), "{args:?} {fault}");
+        serde_json::from_str(&out).unwrap()
+    };
+    assert_eq!(read(&["devices.create", "id=shop"])["id"], "shop");
+    assert_eq!(read(&["devices.list"])[0]["id"], "shop");
+    // One device needs no name, and what is no text arrives as what it is.
+    let settings = ["devices.change_settings", "ignore_groups=true", "fetch_files_mb=7", "tags=north,test"];
+    let set = read(&settings);
+    assert_eq!((&set["ignore_groups"], &set["fetch_files_mb"]), (&true.into(), &7.into()));
+    assert_eq!(set["tags"][1], "test");
+    let file = dir.path().join("menu.txt");
+    std::fs::write(&file, "Nasi goreng").unwrap();
+    let kept = read(&["media.upload", &format!("file=@{}", file.display())]);
+    assert!(kept["id"].is_string(), "{kept}");
+
+    let (code, _, fault) = call(&["devices.get", "device=nobody"]);
+    assert_eq!((code, fault.starts_with("DEVICE_NOT_FOUND")), (Some(1), true), "{fault}");
+    assert!(call(&["chats.archive"]).2.contains("needs chat=…"));
+    assert!(call(&["send_text"]).2.contains("messages.send_text"));
 }

@@ -71,8 +71,10 @@ pub fn logins(text: &str) -> Vec<String> {
 
 /// Every setting there is. A name that is not here does nothing, and `unknown` finds it.
 const KNOWN: &[&str] = &[
+    "WIGWAG_BACKUP_KEY",
     "WIGWAG_BACKUP_PASSWORD",
     "WIGWAG_BASE_PATH",
+    "WIGWAG_CALL_INSIDE",
     "WIGWAG_BASIC_AUTH",
     "WIGWAG_BRAND_HELP",
     "WIGWAG_BRAND_LOGO",
@@ -109,6 +111,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_SPEECH_MODEL",
     "WIGWAG_SPEECH_URL",
     "WIGWAG_SPEECH_VOICE",
+    "WIGWAG_STANDBY",
     "WIGWAG_THREADS",
     "WIGWAG_TLS_CERT",
     "WIGWAG_TLS_KEY",
@@ -356,6 +359,7 @@ pub fn server(demo: bool, key: &str, webhook_secret: &str) -> Result<Settings> {
         media_hosts: env(&["WIGWAG_MEDIA_HOSTS"])
             .map(|hosts| hosts.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect())
             .unwrap_or_default(),
+        stay_outside: !yes("WIGWAG_CALL_INSIDE")?,
         bucket: bucket(),
         postgres: postgres()?,
         cors: cors()?,
@@ -411,6 +415,21 @@ pub fn keep(data: &Path, new: &[(&str, String)]) -> Result<()> {
         return Ok(());
     }
     write(data, &all)
+}
+
+/// Settings that came with the copy of another server. What belongs to this one stays: its address and its way to the
+/// bucket. True when anything is different from now.
+pub(crate) fn adopt(data: &Path, brought: &Path) -> Result<bool> {
+    let (now, mut all) = (read(data)?, read(brought)?);
+    let own = ["S3_", "STANDBY", "BACKUP_PASSWORD", "LISTEN", "TLS_"];
+    let own = |name: &str| name.strip_prefix("WIGWAG_").is_some_and(|name| own.iter().any(|o| name.starts_with(o)));
+    all.retain(|name, _| !own(name));
+    all.extend(now.iter().filter(|(name, _)| own(name)).map(|(name, value)| (name.clone(), value.clone())));
+    if all == now {
+        return Ok(false);
+    }
+    write(brought, &all)?;
+    Ok(true)
 }
 
 fn write(data: &Path, all: &BTreeMap<String, String>) -> Result<()> {

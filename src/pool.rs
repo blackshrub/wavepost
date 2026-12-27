@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS proxies (
     address TEXT NOT NULL UNIQUE,
     added_at INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS proxy_limits (
+    id TEXT PRIMARY KEY REFERENCES proxies(id) ON DELETE CASCADE,
+    most INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 ";
 
 /// What a device has in place of an address when it goes to WhatsApp directly, whatever the list holds.
@@ -25,6 +29,8 @@ pub struct Shared {
     pub proxy: Proxy,
     /// Nothing when it comes from the environment.
     pub added_at: Option<i64>,
+    /// So many numbers go through it at most.
+    pub most: Option<u32>,
 }
 
 /// A proxy of the shared list and who goes through it.
@@ -36,6 +42,9 @@ pub struct Listed {
     /// It stands in `WIGWAG_PROXY`, so only a restart with other settings takes it away.
     pub from_environment: bool,
     pub added_at: Option<i64>,
+    /// So many numbers go through it at most. When every proxy is full, the numbers that are left go through the emptiest
+    /// one all the same, and never without a proxy.
+    pub most: Option<u32>,
     pub devices: Vec<String>,
 }
 
@@ -55,41 +64,71 @@ fn id_of(proxy: &Proxy) -> String {
 
 pub(crate) fn open(c: &Connection, environment: Vec<Proxy>) -> rusqlite::Result<Vec<Shared>> {
     let mut all: Vec<Shared> =
-        environment.into_iter().map(|proxy| Shared { id: id_of(&proxy), proxy, added_at: None }).collect();
-    let added: Vec<(String, String, i64)> = c
-        .prepare("SELECT id, address, added_at FROM proxies ORDER BY added_at, id")?
-        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        environment.into_iter().map(|proxy| Shared { id: id_of(&proxy), proxy, added_at: None, most: None }).collect();
+    let added: Vec<(String, String, i64, Option<u32>)> = c
+        .prepare(
+            "SELECT id, address, added_at, most FROM proxies LEFT JOIN proxy_limits USING (id) ORDER BY added_at, id",
+        )?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
-    for (id, address, at) in added {
+    for (id, address, at, most) in added {
         if let Ok(proxy) = Proxy::parse(&address)
             && all.iter().all(|s| s.id != id)
         {
-            all.push(Shared { id, proxy, added_at: Some(at) });
+            all.push(Shared { id, proxy, added_at: Some(at), most });
         }
     }
     Ok(all)
 }
 
+/// Which proxy of the list each number goes through. The numbers stand in the order in which they came, so a new one never
+/// takes the place of one that was there before.
+fn spread(all: &[Shared], numbers: &[String]) -> Vec<usize> {
+    let mut on = vec![0_u32; all.len()];
+    let pick = |device: &String| {
+        let room = |i: &usize| all[*i].most.is_none_or(|most| on[*i] < most);
+        let best = (0..all.len()).filter(room).max_by_key(|i| all[*i].proxy.weight(device));
+        let at = best.or_else(|| (0..all.len()).min_by_key(|i| on[*i].saturating_sub(all[*i].most.unwrap_or(0))));
+        let at = at.unwrap_or_default();
+        on[at] += 1;
+        at
+    };
+    numbers.iter().map(pick).collect()
+}
+
 impl Core {
     /// The proxy of the shared list that a device without one of its own goes through.
-    pub(crate) fn shared_proxy(&self, device: &str) -> Option<Proxy> {
-        let all: Vec<Proxy> = self.proxies.read().iter().map(|s| s.proxy.clone()).collect();
-        Proxy::of(&all, device).cloned()
+    pub(crate) fn shared_proxy(&self, device: &str) -> Result<Option<Proxy>, ApiError> {
+        let all = self.proxies.read().clone();
+        if all.iter().all(|s| s.most.is_none()) {
+            let all: Vec<Proxy> = all.into_iter().map(|s| s.proxy).collect();
+            return Ok(Proxy::of(&all, device).cloned());
+        }
+        let numbers = self.sharing()?;
+        let place = numbers.iter().position(|n| n == device).and_then(|i| spread(&all, &numbers).get(i).copied());
+        Ok(place.map(|at| all[at].proxy.clone()))
+    }
+
+    /// The numbers without a way of their own, the oldest first.
+    fn sharing(&self) -> Result<Vec<String>, ApiError> {
+        let sql = "SELECT id FROM devices WHERE proxy IS NULL ORDER BY session";
+        Ok(self.store.read_now(|c| c.prepare_cached(sql)?.query_map([], |r| r.get(0))?.collect())?)
     }
 
     pub fn proxy_list(&self) -> Result<Vec<Listed>, ApiError> {
-        let sql = "SELECT id FROM devices WHERE proxy IS NULL ORDER BY id";
-        let numbers: Vec<String> =
-            self.store.read_now(|c| c.prepare_cached(sql)?.query_map([], |r| r.get(0))?.collect())?;
-        let on: Vec<(String, Option<Proxy>)> =
-            numbers.into_iter().map(|d| (d.clone(), self.shared_proxy(&d))).collect();
-        let all = self.proxies.read();
-        let list = all.iter().map(|s| Listed {
+        let (numbers, all) = (self.sharing()?, self.proxies.read().clone());
+        if all.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut on: Vec<(usize, String)> = spread(&all, &numbers).into_iter().zip(numbers).collect();
+        on.sort();
+        let list = all.iter().enumerate().map(|(at, s)| Listed {
             id: s.id.clone(),
             address: s.proxy.shown(),
             from_environment: s.added_at.is_none(),
             added_at: s.added_at,
-            devices: on.iter().filter(|(_, p)| p.as_ref() == Some(&s.proxy)).map(|(d, _)| d.clone()).collect(),
+            most: s.most,
+            devices: on.iter().filter(|(place, _)| *place == at).map(|(_, d)| d.clone()).collect(),
         });
         Ok(list.collect())
     }
@@ -99,7 +138,10 @@ impl Core {
     }
 
     /// Puts a proxy into the list, in the place of `old` when there is one. Only numbers whose proxy changes connect again.
-    pub async fn keep_proxy(&self, old: Option<&str>, address: &str) -> Result<Listed, ApiError> {
+    pub async fn keep_proxy(&self, old: Option<&str>, address: &str, most: Option<u32>) -> Result<Listed, ApiError> {
+        if most == Some(0) {
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "most: at least 1. Nothing takes the limit away."));
+        }
         let proxy = Proxy::parse(address)?;
         let (id, at) = (id_of(&proxy), now());
         if let Some(old) = old {
@@ -113,13 +155,17 @@ impl Core {
         self.store
             .write(move |c| {
                 c.execute("DELETE FROM proxies WHERE id = ?1", [&gone])?;
-                c.execute("INSERT INTO proxies (id, address, added_at) VALUES (?1, ?2, ?3)", params![row.0, row.1, at])
+                c.execute(
+                    "INSERT INTO proxies (id, address, added_at) VALUES (?1, ?2, ?3)",
+                    params![row.0, row.1, at],
+                )?;
+                c.execute("INSERT INTO proxy_limits SELECT ?1, ?2 WHERE ?2 IS NOT NULL", params![row.0, most])
             })
             .await?;
         {
             let mut all = self.proxies.write();
             all.retain(|s| Some(s.id.as_str()) != old);
-            all.push(Shared { id: id.clone(), proxy, added_at: Some(at) });
+            all.push(Shared { id: id.clone(), proxy, added_at: Some(at), most });
         }
         self.follow_proxies(before)?;
         self.listed(&id)
@@ -183,4 +229,28 @@ impl Core {
 
 fn unknown() -> ApiError {
     ApiError::new(404, "PROXY_NOT_FOUND", "There is no proxy with this id in the list.")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_proxy_takes_no_more_numbers() {
+        let one = |host: &str, most| {
+            let proxy = Proxy::parse(&format!("http://{host}:3128")).unwrap();
+            Shared { id: host.into(), proxy, added_at: Some(1), most }
+        };
+        let numbers: Vec<String> = (0..12).map(|n| format!("n{n}")).collect();
+        let on = |all: &[Shared], n: usize| {
+            let places = spread(all, &numbers[..n]);
+            (0..all.len()).map(|i| places.iter().filter(|p| **p == i).count()).collect::<Vec<_>>()
+        };
+        let all = [one("10.0.0.1", Some(2)), one("10.0.0.2", Some(3)), one("10.0.0.3", None)];
+        let full = on(&all, 12);
+        assert!(full[0] <= 2 && full[1] <= 3 && full.iter().sum::<usize>() == 12, "{full:?}");
+        assert_eq!(spread(&all, &numbers)[..7], spread(&all, &numbers[..7])[..], "a new number moves nobody");
+        // More numbers than places: everybody still has a proxy, and it stays even.
+        assert_eq!(on(&all[..2], 9), [4, 5]);
+    }
 }

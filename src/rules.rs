@@ -77,6 +77,9 @@ pub struct DeviceSettings {
     /// How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left
     /// out WhatsApp chooses. It counts the next time the number is linked.
     pub history_days: Option<u32>,
+    /// How many megabytes of earlier messages the phone may hand over at most when the number is linked, up to 102400. Left
+    /// out, WhatsApp chooses. It counts the next time the number is linked.
+    pub history_mb: Option<u32>,
     /// Keep the words and the file of a message that its writer deletes for everyone. `deleted_at` says that it was deleted.
     pub keep_deleted: bool,
     /// Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`.
@@ -146,6 +149,7 @@ impl Default for DeviceSettings {
             only_send: false,
             fetch_files_mb: 0,
             history_days: None,
+            history_mb: None,
             keep_deleted: false,
             refused_files: Vec::new(),
             tags: Vec::new(),
@@ -501,6 +505,9 @@ impl Core {
         if new.history_days.is_some_and(|days| days > 1095) {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "history_days: 0 to 1095."));
         }
+        if new.history_mb.is_some_and(|size| !(1..=102_400).contains(&size)) {
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "history_mb: 1 to 102400."));
+        }
         // WhatsApp takes no larger file.
         if new.fetch_files_mb > 2048 {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "fetch_files_mb: 0 to 2048."));
@@ -527,7 +534,7 @@ impl Core {
             ));
         }
         let old = self.device_settings(device)?;
-        let shown = |s: &DeviceSettings| (s.name_on_phone.clone(), s.icon_on_phone, s.history_days);
+        let shown = |s: &DeviceSettings| (s.name_on_phone.clone(), s.icon_on_phone, s.history_days, s.history_mb);
         let renamed = shown(&old) != shown(&new);
         self.keep_settings(device, &new).await?;
         if old.send_hours != new.send_hours {

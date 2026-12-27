@@ -57,6 +57,7 @@ impl Core {
             expires_at: Some(expires_at),
             limits: None,
             addresses: Vec::new(),
+            requests_per_minute: None,
             last_used_at: None,
         };
         let key = self.access.create(&self.store, key).await?.secret;

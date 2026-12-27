@@ -43,11 +43,15 @@ const HELP: &str = "Wigwag, a self-hosted WhatsApp gateway
   wigwag doctor          Look at this installation and say what to repair
   wigwag check           Connect to WhatsApp once without a number and report what happened
   wigwag move [folder]   Bring numbers here from another gateway. `wigwag move --help` says more
+  wigwag history <device> <file>
+                         Put the chats of an Android backup into the history of a number. `wigwag history --help` says more
   wigwag backup [file]   Everything in one file with a password. `wigwag backup --help` says more
   wigwag restore <file>  Put a backup into an empty data folder, without a new QR code
   wigwag health          Asks the Wigwag that runs here whether it answers, for Docker and other watchers
   wigwag dashboard <dir> Write the dashboard into a folder, for a web server of your own
   wigwag export [file]   Messages, chats and contacts as JSON Lines, for other programs
+  wigwag call [operation] [field=value]...
+                         Send, list or change something in the Wigwag that runs. `wigwag call --help` says more
   wigwag mcp [address]   The tools for an AI program that starts others. `wigwag mcp --help` says more
 
 Settings come from the environment or from settings.env in the data folder:
@@ -83,7 +87,8 @@ fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
         None
         | Some(
-            "--demo" | "backup" | "check" | "dashboard" | "doctor" | "export" | "health" | "mcp" | "move" | "restore",
+            "--demo" | "backup" | "call" | "check" | "dashboard" | "doctor" | "export" | "health" | "history" | "mcp"
+            | "move" | "restore",
         ) => {}
         Some("--help" | "-h" | "help") => {
             println!("{HELP}");
@@ -121,6 +126,12 @@ fn main() -> Result<()> {
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
         return runtime.block_on(wigwag::mcp::pipe::run(&args, &wigwag::cli::data()));
     }
+    if std::env::args().nth(1).as_deref() == Some("call") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let done = runtime.block_on(wigwag::call::run(&args, &wigwag::cli::data()))?;
+        std::process::exit(i32::from(!done));
+    }
     wigwag::health::more_open_files();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let threads = wigwag::settings::threads(cores)?;
@@ -150,6 +161,13 @@ fn start_again() -> Result<()> {
     started.with_context(|| format!("start {} again", program.display()))
 }
 
+/// Ends this run at once, because another server may start. The next one waits for its turn.
+fn leave() {
+    let why = start_again().err();
+    eprintln!("{}", why.map(|e| format!("{e:#}")).unwrap_or_default());
+    std::process::exit(1);
+}
+
 /// True when it should start once more.
 async fn run() -> Result<bool> {
     let command = std::env::args().nth(1);
@@ -157,7 +175,8 @@ async fn run() -> Result<bool> {
     // Somebody reads what `move` prints, and it says itself what went wrong.
     let looking = command.as_deref() == Some("doctor");
     let filing = matches!(command.as_deref(), Some("backup" | "restore" | "export"));
-    let usual = if moving || looking || filing { "off" } else { "wigwag=info,warn" };
+    let past = command.as_deref() == Some("history");
+    let usual = if moving || looking || filing || past { "off" } else { "wigwag=info,warn" };
     let filter = tracing_subscriber::EnvFilter::new(env(&["WIGWAG_LOG"]).unwrap_or_else(|| usual.into()));
     // Colours are for a person at a terminal. Panels and log collectors would show the signs that make them.
     let lines =
@@ -173,6 +192,10 @@ async fn run() -> Result<bool> {
     if let (true, Some(command)) = (filing, &command) {
         let args: Vec<String> = std::env::args().skip(2).collect();
         return wigwag::backup::run(command, &args, &wigwag::cli::data()).await.map(|()| false);
+    }
+    if past {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        return wigwag::cli::history(&args, &wigwag::cli::data()).await.map(|()| false);
     }
     if let (Some("check"), Some(folder)) = (command.as_deref(), std::env::args().nth(2)) {
         return wigwag::renew::opens(folder.as_ref()).await.map(|()| false);
@@ -191,6 +214,22 @@ async fn run() -> Result<bool> {
     let demo = std::env::args().any(|a| a == "--demo");
     let data = wigwag::cli::data();
     wigwag::doctor::take_folder(&data)?;
+    // Before any database is opened, because opening one can change its tables.
+    let _alone = (!moving).then(|| wigwag::store::alone(&data)).transpose()?;
+    let stand = if moving { None } else { wigwag::stand::Stand::open(&data, leave)? };
+    let mut early = stand.is_some().then(|| Box::pin(asked_to_stop()));
+    if let (Some(stand), Some(stopped)) = (&stand, &mut early) {
+        let brought = tokio::select! {
+            brought = stand.wait() => brought?,
+            () = stopped => {
+                stand.let_go().await;
+                return Ok(false);
+            }
+        };
+        if brought {
+            return Ok(true);
+        }
+    }
 
     let webhook_secret = match env(&["WIGWAG_WEBHOOK_SECRET", "WHATSAPP_WEBHOOK_SECRET"]) {
         Some(secret) => secret,
@@ -199,8 +238,6 @@ async fn run() -> Result<bool> {
     let key_file = data.join("api-key");
     let (key, first) = kept_secret(&key_file, "wigwag_")?;
     let settings = wigwag::settings::server(demo, &key, &webhook_secret)?;
-    // Before any database is opened, because opening one can change its tables.
-    let _alone = (!moving).then(|| wigwag::store::alone(&data)).transpose()?;
     // Side by side, because making both files one after the other is most of the first start.
     let file = data.join("wigwag.db");
     let opened = (!moving).then(|| tokio::task::spawn_blocking(move || Store::open(&file)));
@@ -225,6 +262,9 @@ async fn run() -> Result<bool> {
     }
     std::fs::write(&mark, "")?;
     let core = Core::start(opened.await??, engine, settings).await?;
+    if let Some(stand) = &stand {
+        tokio::spawn(stand.clone().send());
+    }
 
     for name in wigwag::settings::unknown() {
         tracing::warn!("There is no setting {name}. Compare its spelling with the README.");
@@ -247,7 +287,8 @@ async fn run() -> Result<bool> {
         Some(files) => (None, Some(wigwag::https::Listener::new(socket, files, look_every)?)),
     };
     // Before the first word that it is ready: whoever reads that may ask it to stop at once.
-    let stopped = asked_to_stop();
+    let stopped = early.unwrap_or_else(|| Box::pin(asked_to_stop()));
+    let gateway = core.clone();
     let http = if secure.is_some() { "https" } else { "http" };
     tracing::info!("Wigwag {} is ready on {http}://{listen}", wigwag::update::running());
     wigwag::renew::is_ready(&data);
@@ -301,6 +342,12 @@ async fn run() -> Result<bool> {
     tokio::select! {
         ended = serve => ended?,
         () = patience => {}
+    }
+    if let Some(stand) = stand {
+        // Nothing may change the keys after the last copy. Without that the next server waits until the lease ends.
+        if tokio::time::timeout(std::time::Duration::from_secs(3), gateway.hang_up()).await.is_ok() {
+            stand.finish().await;
+        }
     }
     let _ = std::fs::remove_file(mark);
     Ok(asked.load(std::sync::atomic::Ordering::Relaxed))

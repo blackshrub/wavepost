@@ -337,6 +337,10 @@ CREATE TABLE IF NOT EXISTS keys (
     created_at INTEGER NOT NULL,
     expires_at INTEGER
 ) STRICT;
+CREATE TABLE IF NOT EXISTS key_paces (
+    key_id TEXT PRIMARY KEY REFERENCES keys(id) ON DELETE CASCADE,
+    per_minute INTEGER NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS key_uses (
     key_id TEXT PRIMARY KEY REFERENCES keys(id) ON DELETE CASCADE,
     at INTEGER NOT NULL
@@ -383,6 +387,16 @@ pub fn alone(folder: &Path) -> Result<std::fs::File> {
 /// Never change a step that was released: folders remember how many they have behind them.
 const STEPS: &[&str] = &[];
 
+/// Up to 1.2 a mailing counted as an answer. This gives the questions behind it their place back, where the messages
+/// still tell. No step, because then 1.2 could not open the folder again.
+const QUESTIONS_BEFORE_A_MAILING: &str = "UPDATE chats SET last_at = last_in_at, last_out_at = (SELECT max(created_at)
+        FROM messages m WHERE m.device_id = chats.device_id AND m.chat = chats.chat AND created_at < chats.last_in_at
+        AND from_me = 1 AND state > 1 AND metadata ->> '$.blast' IS NULL)
+    WHERE last_out_at >= last_in_at AND EXISTS (SELECT 1 FROM messages m WHERE m.device_id = chats.device_id AND m.chat = chats.chat
+            AND created_at >= chats.last_in_at AND from_me = 0)
+        AND (SELECT max(metadata ->> '$.blast' IS NULL) FROM messages m WHERE m.device_id = chats.device_id
+            AND m.chat = chats.chat AND created_at >= chats.last_in_at AND from_me = 1 AND state > 1) = 0";
+
 /// Brings an older folder up to date, in the transaction that is open. A folder of a newer Wigwag is left alone.
 fn upgrade(conn: &Connection, steps: &[&str], fresh: bool) -> Result<()> {
     let done: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
@@ -410,6 +424,10 @@ impl Store {
         // One transaction, because each statement alone would wait for the disk: 35 waits instead of one.
         conn.execute_batch("BEGIN IMMEDIATE")?;
         upgrade(&conn, STEPS, fresh)?;
+        // 1.3 is the first that makes this table.
+        if !fresh && !conn.table_exists(None, "key_paces")? {
+            conn.execute_batch(QUESTIONS_BEFORE_A_MAILING)?;
+        }
         conn.execute_batch(&format!(
             "{SCHEMA} {}{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} COMMIT;",
             crate::story::SCHEMA,
@@ -542,6 +560,40 @@ fn write_loop(conn: &Connection, jobs: &mpsc::Receiver<Job>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn a_question_from_before_a_mailing_of_an_older_version_waits_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wigwag.db");
+        // Each has a question at 10 and a mailing at 20. The second one had its answer at 15, and of the third only the
+        // mailing is left.
+        let then = "INSERT INTO devices (id, session, name, created_at) VALUES ('shop', 1, 'Shop', 1);
+            INSERT INTO chats (device_id, chat, last_in_at, last_out_at, last_at)
+                VALUES ('shop', 'a', 10, 20, 20), ('shop', 'b', 10, 20, 20), ('shop', 'c', 10, 20, 20);
+            INSERT INTO messages (id, device_id, chat, from_me, kind, content, state, created_at, updated_at, metadata)
+                VALUES ('1', 'shop', 'a', 1, 'text', '{}', 2, 5, 5, NULL), ('2', 'shop', 'a', 0, 'text', '{}', 2, 10, 10, NULL),
+                ('3', 'shop', 'a', 1, 'text', '{}', 2, 20, 20, '{\"blast\":\"sale\"}'),
+                ('4', 'shop', 'b', 0, 'text', '{}', 2, 10, 10, NULL), ('5', 'shop', 'b', 1, 'text', '{}', 2, 15, 15, NULL),
+                ('6', 'shop', 'b', 1, 'text', '{}', 2, 20, 20, '{\"blast\":\"sale\"}'),
+                ('7', 'shop', 'c', 1, 'text', '{}', 2, 20, 20, '{\"blast\":\"sale\"}');";
+        let read = |c: &Connection| {
+            let mut all = c.prepare("SELECT chat, last_out_at, last_at FROM chats ORDER BY chat")?;
+            let rows = all.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
+            rows.collect::<rusqlite::Result<Vec<(String, i64, i64)>>>()
+        };
+        let as_it_was = [("a", 20, 20), ("b", 20, 20), ("c", 20, 20)].map(|(c, o, l)| (c.to_owned(), o, l));
+        let store = Store::open(&path).unwrap();
+        store.write(move |c| c.execute_batch(then)).await.unwrap();
+        drop(store);
+        // A folder that 1.3 made is left as it is.
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.write(move |c| read(c)).await.unwrap(), as_it_was);
+        store.write(|c| c.execute_batch("DROP TABLE key_paces")).await.unwrap();
+        drop(store);
+        let store = Store::open(&path).unwrap();
+        assert_eq!(store.write(move |c| read(c)).await.unwrap()[0], ("a".to_owned(), 5, 10));
+        assert_eq!(store.write(move |c| read(c)).await.unwrap()[1..], as_it_was[1..]);
+    }
 
     /// In a program of its own, because SQLite keeps one such folder for the whole program and other tests set theirs.
     #[cfg(target_os = "linux")]

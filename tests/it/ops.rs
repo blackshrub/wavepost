@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use crate::common::Api;
 use serde_json::{Value, json};
+use wigwag::engine::LinkEvent;
 
 pub const PNG: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -19,8 +20,14 @@ async fn every_operation_answers() {
     assert!(api.call("devices.make_link_page", json!({})).await["path"].as_str().unwrap().starts_with("/link#"));
     assert_eq!(api.call("devices.link_page", json!({})).await["tries_left"], 5);
     api.call("devices.end_link_page", json!({})).await;
+    // Nobody scans before both ways were asked for.
+    api.whatsapp.no_hands.store(true, std::sync::atomic::Ordering::Relaxed);
     assert_eq!(api.call("devices.qr", json!({})).await["linked"], false);
     api.call("devices.pair_code", json!({ "phone": friend })).await;
+    api.whatsapp.no_hands.store(false, std::sync::atomic::Ordering::Relaxed);
+    api.whatsapp.tell("shop", LinkEvent::Paired { business: true }).await;
+    let jid = "628000000001@s.whatsapp.net".into();
+    api.whatsapp.tell("shop", LinkEvent::Online { jid, name: "Demo".into() }).await;
     for _ in 0..100 {
         if api.call("devices.get", json!({})).await["state"] == "logged_in" {
             break;
@@ -157,6 +164,7 @@ async fn every_operation_answers() {
     api.call("groups.remove_picture", json!({ "group": group })).await;
     api.call("groups.member_label", json!({ "group": group, "label": "Support" })).await;
     api.call("groups.reports", json!({ "group": group })).await;
+    assert!(api.call("groups.stats", json!({ "group": group })).await["members"].is_array());
     api.call("groups.report", json!({ "group": group, "message_ids": [id] })).await;
 
     let community = api.call("communities.create", json!({ "name": "City" })).await["id"].clone();
@@ -240,6 +248,7 @@ async fn every_operation_answers() {
     crate::people::every_operation(&mut api).await;
     crate::calls::every_operation(&mut api).await;
     api.call("chats.typing", json!({ "chat": friend, "state": "typing" })).await;
+    api.call("chats.change_all", json!({ "change": "read" })).await;
     api.call("chats.mute", json!({ "chat": friend, "seconds": 3600 })).await;
     api.call("chats.disappearing", json!({ "chat": friend, "seconds": 86400 })).await;
     for name in
@@ -481,6 +490,8 @@ async fn a_path_goes_in_front_of_every_address() {
     assert_eq!(base, "/whatsapp");
     assert!(wigwag::settings::base_path("/a b").is_err());
     let mut api = Api::set(Arc::default(), |s| s.base_path = base).await;
+    // A code that was scanned is used up, and its pictures go with it.
+    api.whatsapp.no_hands.store(true, std::sync::atomic::Ordering::Relaxed);
     let ask = async |api: &Api, path: &str| api.ask("owner", "GET", path, Value::Null).await;
     assert_eq!(ask(&api, "/v1/devices").await.0, 404);
     // What watches the server asks for its health without a key, and learns nothing else that way.
@@ -501,6 +512,9 @@ async fn a_path_goes_in_front_of_every_address() {
     assert!(picture.starts_with("/whatsapp/statics/qrcode/"), "{scan}");
     let origin = api.base.trim_end_matches("/whatsapp");
     assert_eq!(api.http.get(format!("{origin}{picture}")).send().await.unwrap().status(), 200);
+    let lines = api.http.get(format!("{origin}{}", scan["svg"].as_str().unwrap())).send().await.unwrap();
+    assert_eq!(lines.headers()["content-type"], "image/svg+xml");
+    assert!(lines.text().await.unwrap().contains("<svg"));
 }
 
 #[tokio::test]

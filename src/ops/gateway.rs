@@ -36,6 +36,8 @@ struct Scan {
     code: Option<String>,
     /// A picture of the code that needs no API key, until the code expires.
     picture: Option<String>,
+    /// The same picture as an SVG, sharp at every size.
+    svg: Option<String>,
     expires_at: Option<i64>,
 }
 
@@ -195,6 +197,8 @@ struct CreateKey {
     /// The only addresses it works from, such as `203.0.113.7` or `10.0.0.0/8`. All when left out.
     #[serde(default)]
     addresses: Vec<String>,
+    /// So many requests a minute at most. The next one gets 429 and how long to wait. No limit when left out.
+    requests_per_minute: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -213,6 +217,8 @@ struct ChangeKey {
     limits: Option<Limits>,
     /// An empty list means all addresses.
     addresses: Option<Vec<String>>,
+    /// So many requests a minute at most. 0 takes the limit away.
+    requests_per_minute: Option<u32>,
 }
 
 /// Whether the one who asks may give a key like this away. Nobody can make a key that does more than their own.
@@ -237,6 +243,9 @@ fn may_give(caller: &super::Caller, key: &mut Key) -> Result<(), ApiError> {
             let text = "limits: such a key can only read and send. Other permissions would lead around the limits.";
             return wrong(text.into());
         }
+    }
+    if key.requests_per_minute == Some(0) {
+        return wrong("requests_per_minute: at least 1. Leave it out for no limit.".into());
     }
     if let Some(bad) = key.addresses.iter().find(|a| crate::access::Network::read(a).is_none()) {
         return wrong(format!("addresses: \"{bad}\" is no address. Write it like 203.0.113.7 or 10.0.0.0/8."));
@@ -494,11 +503,12 @@ fn devices() -> Vec<Op> {
             "Get the QR code that links a number to this device.",
             |cx, _: Nothing| async move {
                 Ok(match cx.core.login(&cx.device).await? {
-                    Login::AlreadyLinked => Scan { linked: true, code: None, picture: None, expires_at: None },
+                    Login::AlreadyLinked => Scan { linked: true, code: None, picture: None, svg: None, expires_at: None },
                     Login::Scan(qr) => Scan {
                         linked: false,
                         code: Some(qr.code),
                         picture: Some(format!("{}/statics/qrcode/{}.png", cx.core.settings.base_path, qr.token)),
+                        svg: Some(format!("{}/statics/qrcode/{}.svg", cx.core.settings.base_path, qr.token)),
                         expires_at: Some(qr.expires_at),
                     },
                 })
@@ -1021,7 +1031,7 @@ fn files_and_keys() -> Vec<Op> {
             "Create an API key with its own permissions and devices.",
             |cx, i: CreateKey| async move {
                 let id = format!("key_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
-                let CreateKey { name, permissions, devices, expires_at, limits, addresses } = i;
+                let CreateKey { name, permissions, devices, expires_at, limits, addresses, requests_per_minute } = i;
                 let mut key = Key {
                     id,
                     name,
@@ -1031,6 +1041,7 @@ fn files_and_keys() -> Vec<Op> {
                     expires_at,
                     limits,
                     addresses,
+                    requests_per_minute,
                     last_used_at: None,
                 };
                 may_give(&cx.caller, &mut key)?;
@@ -1045,7 +1056,7 @@ fn files_and_keys() -> Vec<Op> {
             Verb::Patch,
             "/keys/{id}",
             Admin,
-            "Change the name, permissions, devices, end, limits or addresses of an API key. Its secret stays.",
+            "Change the name, permissions, devices, end, limits, addresses or pace of an API key. Its secret stays.",
             |cx, i: ChangeKey| async move {
                 let all = cx.core.access.list(&cx.core.store).await?;
                 let mut key = all.into_iter().find(|k| k.id == i.id).ok_or_else(|| crate::access::missing(&i.id))?;
@@ -1064,6 +1075,7 @@ fn files_and_keys() -> Vec<Op> {
                     None => key.limits,
                 };
                 key.addresses = i.addresses.unwrap_or(key.addresses);
+                key.requests_per_minute = i.requests_per_minute.or(key.requests_per_minute).filter(|n| *n > 0);
                 may_give(&cx.caller, &mut key)?;
                 cx.core.access.change(&cx.core.store, key).await as Result<Key, _>
             },

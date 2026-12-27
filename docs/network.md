@@ -22,7 +22,7 @@ for WhatsApp goes through it, and calls are refused.
 
 | What | Where to |
 | --- | --- |
-| Webhooks, queues, Chatwoot, a bucket, PostgreSQL | The address you gave |
+| Webhooks, queues, Chatwoot, a bucket, PostgreSQL | The address you gave. `WIGWAG_CALL_INSIDE=no` refuses webhooks, queues, Chatwoot, bots and the relay an address inside your own network |
 | A bot | The address you gave. `api.openai.com`, `dialogflow.googleapis.com` with `oauth2.googleapis.com`, `general-runtime.voiceflow.com` and `directline.botframework.com` are asked when you choose that service |
 | Speech | The address in `WIGWAG_SPEECH_URL`, or `api.openai.com` when you gave only a key. Texts to speak and voice notes to write down, only when you ask for it |
 | The test of a proxy | `www.cloudflare.com`, through that proxy. The answer names the address the world sees |

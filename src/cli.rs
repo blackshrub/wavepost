@@ -1,15 +1,18 @@
-//! What the program does besides running: `check`, and `move` for numbers of another gateway.
+//! What the program does besides running: `check`, `move` for numbers of another gateway, and `history` for the backup
+//! of a phone.
 
 use std::io::{BufRead, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, bail, ensure};
+use rusqlite::OptionalExtension;
 
 use crate::core::{Core, Settings};
 use crate::engine::Engine;
-use crate::moves::{self, Address, Old, Place, counted};
+use crate::moves::{self, Address, Old, Place, counted, phone};
+use crate::people::keep_past;
 use crate::settings;
 use crate::store::Store;
 
@@ -31,6 +34,21 @@ const HELP: &str = "Moves the numbers of another gateway here, without a new QR 
 
 What the old gateway keeps is only read. It moves GOWA, WuzAPI and Evolution Go, with SQLite
 and with PostgreSQL.";
+
+const HISTORY: &str = "Puts the chats of an Android phone into the history of a number that is linked here.
+
+  wigwag history <device> <file> [--dry-run] [--yes] [--other-number]
+
+  device          The name of the number in Wigwag.
+  file            msgstore.db.crypt15 from the phone, in
+                  Android/media/com.whatsapp/WhatsApp/Databases
+  --dry-run       Show what the backup holds and change nothing.
+  --yes           Do not ask.
+  --other-number  Take it also when the backup was made by another number.
+
+WhatsApp shows the 64-digit key when you turn on the end-to-end encrypted backup. Wigwag asks
+for it, or takes it from WIGWAG_BACKUP_KEY. Stop Wigwag first. The file is only read, the link
+with WhatsApp is not touched, and a message that is here already is not stored again.";
 
 /// Finds the other gateway: the named places, else one in Docker, else one near this folder.
 fn find(named: &[&str], scratch: &Path) -> Result<Old> {
@@ -246,6 +264,97 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
     println!("\nDone. Now start Wigwag. Logins and device names are the same as before.");
     if !old.left.is_empty() {
         println!("Look at the list above for what you still have to set.");
+    }
+    Ok(())
+}
+
+/// `wigwag history`. It opens the database of messages, and never the one with the keys of the numbers.
+pub async fn history(args: &[String], data: &Path) -> Result<()> {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("{HISTORY}");
+        return Ok(());
+    }
+    let flags = ["--dry-run", "--yes", "--other-number"];
+    if let Some(other) = args.iter().find(|a| a.starts_with('-') && !flags.contains(&a.as_str())) {
+        bail!("There is no option {other}. `wigwag history --help` shows what there is.");
+    }
+    let flag = |name: &str| args.iter().any(|a| a == name);
+    let named: Vec<&str> = args.iter().filter(|a| !a.starts_with('-')).map(String::as_str).collect();
+    let [device, file] = named[..] else {
+        bail!("Name the number and the backup: wigwag history <device> msgstore.db.crypt15");
+    };
+    let database = data.join("wigwag.db");
+    ensure!(database.is_file(), "There is no Wigwag in {}. Name its folder with WIGWAG_DATA.", data.display());
+    crate::doctor::take_folder(data)?;
+    let _alone = crate::store::alone(data)?;
+    let store = Store::open(&database)?;
+    let sql = "SELECT jid FROM devices WHERE id = ?1";
+    let jid = store.read_now(|c| c.query_row(sql, [device], |r| r.get::<_, Option<String>>(0)).optional())?;
+    let own = jid.with_context(|| format!("There is no device named {device} here."))?;
+    let own = own.with_context(|| format!("{device} is not linked to a number yet. Link it first."))?;
+    let hidden = store.read_now(|c| {
+        let sql = "SELECT lid, id FROM people WHERE device_id = ?1 AND lid IS NOT NULL AND id LIKE '%@s.whatsapp.net'";
+        let user = |jid: String| jid.split('@').next().unwrap_or_default().to_owned();
+        c.prepare(sql)?.query_map([device], |r| Ok((user(r.get(0)?), user(r.get(1)?))))?.collect()
+    })?;
+
+    let written = settings::env(&["WIGWAG_BACKUP_KEY"]);
+    let written = written.map_or_else(|| crate::backup::ask("64-digit key of the backup", "WIGWAG_BACKUP_KEY"), Ok)?;
+    let found = phone::read(Path::new(file), &phone::key(&written)?, data, &own, hidden)?;
+    let number = own.split('@').next().unwrap_or_default();
+    let messages = found.past.messages.len();
+    let grouped = |n: usize, what: &str| counted(n, what).replacen(&n.to_string(), &grouped(n), 1);
+    println!("The backup holds {} in {}.", grouped(messages, "message"), grouped(found.past.chats.len(), "chat"));
+    if found.left > 0 {
+        println!(
+            "{} more of other kinds stay out, such as places, contacts, polls and calls.",
+            grouped(found.left, "message")
+        );
+    }
+    let other = found.ends.filter(|ends| !number.ends_with(ends.as_str()));
+    if let Some(ends) = &other {
+        println!("It was made by a number that ends in {ends}, and {device} is {number}.");
+    }
+    if flag("--dry-run") {
+        return Ok(());
+    }
+    if other.is_some() && !flag("--other-number") {
+        bail!("nothing was changed. To take it anyway, add --other-number");
+    }
+    if !flag("--yes") {
+        if !std::io::stdin().is_terminal() {
+            bail!("add --yes to go on without being asked");
+        }
+        print!("\nPut them into the history of {device} ({number})? [Y/n] ");
+        std::io::stdout().flush()?;
+        let mut answer = String::new();
+        std::io::stdin().lock().read_line(&mut answer)?;
+        if !["", "y", "yes"].contains(&answer.trim().to_lowercase().as_str()) {
+            println!("Nothing was changed.");
+            return Ok(());
+        }
+    }
+    let (row, mut past) = (device.to_owned(), found.past);
+    let (new, left_out) = store
+        .write(move |c| {
+            // The backup is older than what is here, so a chat that is here keeps its place in the archive.
+            let sql = "SELECT archived FROM chats WHERE device_id = ?1 AND chat = ?2";
+            for chat in &mut past.chats {
+                let now = c.prepare_cached(sql)?.query_row([&row, &chat.id], |r| r.get(0)).optional()?;
+                chat.archived = now.unwrap_or(chat.archived);
+            }
+            let count = || c.query_row("SELECT count(*) FROM messages WHERE device_id = ?1", [&row], |r| r.get(0));
+            let before: i64 = count()?;
+            let (left_out, _) = keep_past(c, &row, past)?;
+            Ok(((count()? - before) as usize, left_out))
+        })
+        .await?;
+    println!("{} added. Start Wigwag again.", grouped(new, "message"));
+    if new < messages {
+        println!("The others are here already, or this number is set to keep no messages.");
+    }
+    if left_out > 0 {
+        println!("{} could not be stored.", grouped(left_out, "record"));
     }
     Ok(())
 }

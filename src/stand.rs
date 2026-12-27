@@ -1,0 +1,749 @@
+//! A second server that takes over. All of them know one bucket. The one that holds the lease there runs and sends what
+//! changed, sealed. The others wait without a port, and the first to see the lease end goes on with the copy.
+//!
+//! No clock is compared with another. Who waits measures how long the lease stayed the same. Who holds it counts from the
+//! moment before it asked for more time, and gives up after two thirds of it.
+
+use std::collections::BTreeMap;
+use std::fs::File;
+use std::io::{BufReader, BufWriter, Read, Seek, SeekFrom, Write};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
+
+use anyhow::{Context, Result, bail, ensure};
+use base64::Engine as _;
+use base64::prelude::BASE64_STANDARD;
+use flate2::Compression;
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
+use futures_util::{StreamExt, TryStreamExt, stream};
+use rusqlite::{Connection, OpenFlags};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use tokio::io::AsyncWriteExt;
+use uuid::Uuid;
+
+use crate::backup::{self, DATABASE, SESSIONS, Scratch};
+use crate::bucket::{Only, Remote, hash_of};
+use crate::core::now;
+use crate::sealed::{Opened, Sealer, WORK};
+use crate::settings::{self, env};
+
+const LEASE: &str = "takeover/lease.json";
+const KEY: &str = "takeover/key";
+const COPY: &str = "takeover/copy";
+/// Says in the folder which holding of the lease it was filled in.
+const MARK: &str = "takeover.json";
+/// The key in the bucket is random and long, so guessing it needs no slowing down.
+const LIGHT: u8 = 10;
+/// More parts than this become one, so a takeover does not fetch hundreds of them.
+const PARTS: usize = 50;
+/// A larger file in the folder is not one of the settings and keys.
+const SMALL: u64 = 1 << 20;
+
+/// The only thing in the bucket that anybody can read.
+#[derive(Debug, Serialize, Deserialize)]
+struct Lease {
+    holder: String,
+    /// Counts how often the lease changed hands.
+    term: u64,
+    lasts_ms: u64,
+    /// For people. No server decides by it.
+    until: String,
+    free: bool,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Copy {
+    term: u64,
+    made_at: i64,
+    /// Made by a server that had stopped already, so nothing happened after it.
+    complete: bool,
+    databases: BTreeMap<String, Pages>,
+    small: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Pages {
+    size: usize,
+    count: usize,
+    /// The first one has every page, the others what changed after it.
+    parts: Vec<String>,
+}
+
+#[derive(Default, Serialize, Deserialize)]
+struct Mark {
+    term: u64,
+}
+
+type Hash = [u8; 16];
+
+/// What the bucket has of one database.
+struct Sent {
+    watch: Connection,
+    version: i64,
+    base: Vec<Hash>,
+    last: Vec<Hash>,
+    next: Instant,
+}
+
+#[derive(Default)]
+struct Sender {
+    copy: Copy,
+    tag: Option<String>,
+    sent: BTreeMap<&'static str, Sent>,
+    small: String,
+}
+
+pub struct Stand {
+    remote: Remote,
+    data: PathBuf,
+    password: String,
+    key: tokio::sync::OnceCell<String>,
+    holder: String,
+    lasts: Duration,
+    /// Ends everything at once, because another server may start.
+    stop: fn(),
+    /// The term and the ETag of the lease while this server has it.
+    held: tokio::sync::Mutex<Option<(u64, String)>>,
+    /// When the last request that got more time was begun.
+    good: parking_lot::Mutex<Instant>,
+    over: AtomicBool,
+    sender: tokio::sync::Mutex<Sender>,
+}
+
+/// The bucket may answer again later. Anything else has to be repaired by somebody.
+fn passes(e: &anyhow::Error) -> bool {
+    let text = format!("{e:#}");
+    ["cannot be reached", "SlowDown", "ServiceUnavailable", "InternalError", "answered with 5"]
+        .iter()
+        .any(|t| text.contains(t))
+}
+
+fn seal(bytes: &[u8], key: &str, work: u8) -> Result<Vec<u8>> {
+    let mut to = Sealer::new(Vec::new(), key, work)?;
+    to.write_all(bytes)?;
+    Ok(to.finish()?)
+}
+
+fn unseal(bytes: &[u8], key: &str) -> Result<Vec<u8>> {
+    let mut text = Vec::new();
+    Opened::new(bytes, key)?.read_to_end(&mut text)?;
+    Ok(text)
+}
+
+fn mark(data: &Path) -> Option<Mark> {
+    serde_json::from_slice(&std::fs::read(data.join(MARK)).ok()?).ok()
+}
+
+fn write_mark(data: &Path, term: u64) -> Result<()> {
+    let next = data.join("takeover.json.new");
+    let mut file = File::create(&next)?;
+    file.write_all(&serde_json::to_vec(&Mark { term })?)?;
+    file.sync_all()?;
+    Ok(std::fs::rename(next, data.join(MARK))?)
+}
+
+/// The settings and keys that lie beside the databases, by name.
+fn small(data: &Path) -> Result<BTreeMap<String, String>> {
+    let mut all = BTreeMap::new();
+    for entry in std::fs::read_dir(data)?.flatten() {
+        let (Ok(name), Ok(about)) = (entry.file_name().into_string(), entry.metadata()) else { continue };
+        let own = name.starts_with('.') || name.starts_with(DATABASE) || name.starts_with(SESSIONS);
+        let passing = [MARK, "wigwag.lock", "running"].contains(&name.as_str()) || name.ends_with(".new");
+        if about.is_file() && about.len() < SMALL && !own && !passing {
+            // It can be gone again by now.
+            let Ok(bytes) = std::fs::read(entry.path()) else { continue };
+            all.insert(name, BASE64_STANDARD.encode(bytes));
+        }
+    }
+    Ok(all)
+}
+
+fn version(c: &Connection) -> rusqlite::Result<i64> {
+    c.query_row("PRAGMA data_version", [], |r| r.get(0))
+}
+
+/// The database as it is at one moment. Unlike a backup it keeps every page in its place, so most of them stay the same.
+fn snapshot(from: &Connection, to: &Path) -> Result<()> {
+    let mut to = Connection::open(to)?;
+    to.execute_batch("PRAGMA synchronous = OFF")?;
+    let step = rusqlite::backup::Backup::new(from, &mut to)?.step(-1)?;
+    ensure!(step == rusqlite::backup::StepResult::Done, "the database is busy");
+    Ok(())
+}
+
+fn hashes(file: &Path) -> Result<(usize, Vec<Hash>)> {
+    let mut from = BufReader::with_capacity(1 << 20, File::open(file)?);
+    let mut head = [0; 18];
+    from.read_exact(&mut head)?;
+    from.rewind()?;
+    let size = match u16::from_be_bytes([head[16], head[17]]) {
+        1 => 65_536,
+        size => usize::from(size),
+    };
+    let (mut page, mut all) = (vec![0; size], Vec::new());
+    for _ in 0..std::fs::metadata(file)?.len() / size as u64 {
+        from.read_exact(&mut page)?;
+        let hash = Sha256::digest(&page);
+        all.push(hash[..16].try_into()?);
+    }
+    Ok((size, all))
+}
+
+fn changed(new: &[Hash], old: &[Hash]) -> Vec<usize> {
+    (0..new.len()).filter(|&n| old.get(n) != Some(&new[n])).collect()
+}
+
+/// Writes these pages sealed into a file: the number of each one and what is in it.
+fn write_part(from: &Path, size: usize, pages: &[usize], key: &str, to: &Path) -> Result<()> {
+    let sealer = Sealer::new(BufWriter::new(File::create(to)?), key, LIGHT)?;
+    let mut to = GzEncoder::new(sealer, Compression::fast());
+    let (mut from, mut page) = (BufReader::new(File::open(from)?), vec![0; size]);
+    for &n in pages {
+        from.seek(SeekFrom::Start((n * size) as u64))?;
+        from.read_exact(&mut page)?;
+        to.write_all(&u32::try_from(n)?.to_be_bytes())?;
+        to.write_all(&page)?;
+    }
+    to.finish()?.finish()?.flush()?;
+    Ok(())
+}
+
+fn read_part(from: &Path, size: usize, key: &str, to: &mut File) -> Result<()> {
+    let mut from = BufReader::new(GzDecoder::new(Opened::new(BufReader::new(File::open(from)?), key)?));
+    let (mut n, mut page) = ([0; 4], vec![0; size]);
+    loop {
+        match from.read_exact(&mut n) {
+            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(()),
+            read => read?,
+        }
+        from.read_exact(&mut page)?;
+        to.seek(SeekFrom::Start(u64::from(u32::from_be_bytes(n)) * size as u64))?;
+        to.write_all(&page)?;
+    }
+}
+
+/// Moves the brought files into the folder, and what was there into a folder of its own. The database goes first and
+/// comes last: without it the folder counts as empty, so a start after a cut brings the copy again.
+fn put_in_place(data: &Path, from: &Path, term: u64) -> Result<()> {
+    let mut old: Vec<String> =
+        std::fs::read_dir(data)?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    let brought: Vec<String> =
+        std::fs::read_dir(from)?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    old.retain(|n| n.starts_with(DATABASE) || n.starts_with(SESSIONS) || n == MARK || brought.contains(n));
+    old.sort_by_key(|n| !n.starts_with(DATABASE));
+    if !old.is_empty() {
+        let time = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S");
+        // Backups pass by a name that ends like this.
+        let aside = data.join(format!("replaced-{time}-{term}.wigwag"));
+        std::fs::create_dir(&aside)?;
+        for name in &old {
+            std::fs::rename(data.join(name), aside.join(name))?;
+        }
+        tracing::info!("What was in the data folder before is in {}", aside.display());
+    }
+    #[cfg(unix)]
+    rustix::fs::sync();
+    for name in brought.iter().filter(|n| *n != DATABASE) {
+        std::fs::rename(from.join(name), data.join(name))?;
+    }
+    write_mark(data, term)?;
+    std::fs::rename(from.join(DATABASE), data.join(DATABASE))?;
+    #[cfg(unix)]
+    rustix::fs::sync();
+    Ok(())
+}
+
+impl Stand {
+    /// Nothing when it is not switched on. `stop` ends this program at once.
+    pub fn open(data: &Path, stop: fn()) -> Result<Option<Arc<Self>>> {
+        if env(&["WIGWAG_STANDBY"]).is_none() || !settings::yes("WIGWAG_STANDBY")? {
+            return Ok(None);
+        }
+        let place = settings::bucket().unwrap_or_default();
+        let password = env(&["WIGWAG_BACKUP_PASSWORD"]).unwrap_or_default();
+        let needed = [
+            ("WIGWAG_S3_BUCKET", &place.bucket),
+            ("WIGWAG_S3_KEY_ID", &place.key_id),
+            ("WIGWAG_S3_SECRET", &place.secret),
+            ("WIGWAG_BACKUP_PASSWORD", &password),
+        ];
+        let missing =
+            |(name, value): &(&'static str, &String)| (value.is_empty() && env(&[name]).is_none()).then_some(*name);
+        let missing: Vec<&str> = needed.iter().filter_map(missing).collect();
+        ensure!(missing.is_empty(), "WIGWAG_STANDBY needs {} as well.", missing.join(" and "));
+        ensure!(backup::strong(&password).is_ok(), "WIGWAG_BACKUP_PASSWORD needs 12 characters or more.");
+        // A test build may be faster, and a release never.
+        let short = cfg!(debug_assertions).then(|| std::env::var("TRY_LEASE").ok()).flatten();
+        let lasts = short.and_then(|ms| ms.parse().ok()).unwrap_or(30_000);
+        Ok(Some(Arc::new(Self {
+            remote: Remote::open(&place)?,
+            data: data.to_owned(),
+            password,
+            key: tokio::sync::OnceCell::new(),
+            holder: Uuid::new_v4().to_string(),
+            lasts: Duration::from_millis(lasts),
+            stop,
+            held: tokio::sync::Mutex::default(),
+            good: parking_lot::Mutex::new(Instant::now()),
+            over: AtomicBool::new(false),
+            sender: tokio::sync::Mutex::default(),
+        })))
+    }
+
+    /// Two servers can only be kept apart by a bucket that refuses a write when something changed before it.
+    async fn conditions(&self) -> Result<()> {
+        const NEEDED: &str = "WIGWAG_STANDBY needs a bucket that knows conditional writes (If-Match and If-None-Match), \
+             and this one ignores them. Two servers could open the same number. Amazon S3, R2 and MinIO know them.";
+        let name = format!("takeover/try-{}", Uuid::new_v4().simple());
+        let tried = async {
+            let set = |text: &str, only| self.remote.set(&name, text.into(), only);
+            let first = set("1", Only::New).await?.context(NEEDED)?;
+            let twice = set("2", Only::New).await?;
+            let other = format!("\"{}\"", "0".repeat(32));
+            let wrong = set("3", Only::Same(&other)).await?;
+            Ok::<_, anyhow::Error>(twice.is_none() && wrong.is_none() && set("4", Only::Same(&first)).await?.is_some())
+        };
+        let tried = tried.await;
+        let _ = self.remote.delete(&name).await;
+        match tried {
+            Ok(true) => Ok(()),
+            Err(e) if !e.to_string().contains("NotImplemented") => Err(e),
+            _ => bail!(NEEDED),
+        }
+    }
+
+    /// The key that seals the copy. The first server makes it, and the password opens it.
+    async fn key(&self) -> Result<&str> {
+        let key = self.key.get_or_try_init(|| async {
+            for _ in 0..2 {
+                if let Some((sealed, _)) = self.remote.read(KEY).await? {
+                    let key = unseal(&sealed, &self.password).context(
+                        "WIGWAG_BACKUP_PASSWORD does not open the copy in the bucket. Give every server the same one.",
+                    )?;
+                    return Ok(String::from_utf8(key)?);
+                }
+                let made = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
+                self.remote.set(KEY, seal(made.as_bytes(), &self.password, WORK)?, Only::New).await?;
+            }
+            bail!("the bucket does not keep what it is given")
+        });
+        key.await.map(String::as_str)
+    }
+
+    async fn lease(&self) -> Result<Option<(Lease, String)>> {
+        let Some((text, tag)) = self.remote.read(LEASE).await? else { return Ok(None) };
+        Ok(Some((serde_json::from_slice(&text).context("takeover/lease.json in the bucket is not a lease")?, tag)))
+    }
+
+    async fn write_lease(&self, only: Only<'_>, term: u64, free: bool) -> Result<Option<String>> {
+        let until = jiff::Timestamp::now() + if free { Duration::ZERO } else { self.lasts };
+        let lease = Lease {
+            holder: self.holder.clone(),
+            term,
+            lasts_ms: u64::try_from(self.lasts.as_millis())?,
+            until: until.to_string(),
+            free,
+        };
+        self.remote.set(LEASE, serde_json::to_vec(&lease)?, only).await
+    }
+
+    async fn copy(&self) -> Result<Option<(Copy, String)>> {
+        let Some((sealed, tag)) = self.remote.read(COPY).await? else { return Ok(None) };
+        Ok(Some((serde_json::from_slice(&unseal(&sealed, self.key().await?)?)?, tag)))
+    }
+
+    /// Takes the lease when it is free or stayed the same for as long as it lasts.
+    async fn take(&self, seen: &mut Option<(String, Instant)>) -> Result<Option<u64>> {
+        let old = self.lease().await?;
+        if let Some((lease, tag)) = &old {
+            if seen.as_ref().is_none_or(|(before, _)| before != tag) {
+                *seen = Some((tag.clone(), Instant::now()));
+            }
+            let watched = seen.as_ref().map_or(Duration::ZERO, |(_, since)| since.elapsed());
+            if !lease.free && watched < Duration::from_millis(lease.lasts_ms) {
+                return Ok(None);
+            }
+        }
+        // Somebody may have removed the lease by hand, so the count goes on from whatever is highest.
+        let known = [
+            old.as_ref().map_or(0, |(lease, _)| lease.term),
+            self.copy().await?.map_or(0, |(copy, _)| copy.term),
+            mark(&self.data).unwrap_or_default().term,
+        ];
+        let term = known.into_iter().max().unwrap_or(0) + 1;
+        let begun = Instant::now();
+        let only = old.as_ref().map_or(Only::New, |(_, tag)| Only::Same(tag));
+        let Some(tag) = self.write_lease(only, term, false).await? else { return Ok(None) };
+        *self.held.lock().await = Some((term, tag));
+        *self.good.lock() = begun;
+        Ok(Some(term))
+    }
+
+    /// Waits until this server may run and brings the newest copy. True when settings came with it, so it has to start
+    /// once more.
+    pub async fn wait(self: &Arc<Self>) -> Result<bool> {
+        let (mut seen, mut tried, mut told, mut away) = (None, false, false, false);
+        let term = loop {
+            let look = async {
+                if !tried {
+                    self.conditions().await?;
+                    self.key().await?;
+                    tried = true;
+                }
+                self.take(&mut seen).await
+            };
+            match look.await {
+                Ok(Some(term)) => break term,
+                Ok(None) if !told => {
+                    tracing::info!(
+                        "Another server has the numbers. This one waits, and opens its port when that one ends."
+                    );
+                    told = true;
+                }
+                Ok(None) => {}
+                Err(e) if passes(&e) => {
+                    if !std::mem::replace(&mut away, true) {
+                        tracing::warn!(
+                            error = format!("{e:#}"),
+                            "without the bucket nobody knows which server may run, so this one waits"
+                        );
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+            tokio::time::sleep(self.lasts / 6).await;
+        };
+        self.hold();
+        self.bring(term).await
+    }
+
+    /// Asks for more time until it ends in order. A thread of its own watches that, because it also has to work when
+    /// everything else hangs.
+    fn hold(self: &Arc<Self>) {
+        let here = self.clone();
+        std::thread::spawn(move || {
+            while !here.over.load(Ordering::Relaxed) {
+                if here.good.lock().elapsed() >= here.lasts * 2 / 3 {
+                    tracing::error!(
+                        "The lease in the bucket could not be renewed, so another server may start. This one stops."
+                    );
+                    (here.stop)();
+                }
+                std::thread::sleep(here.lasts / 60);
+            }
+        });
+        let here = self.clone();
+        tokio::spawn(async move {
+            let mut pause = here.lasts / 3;
+            while !here.over.load(Ordering::Relaxed) {
+                tokio::time::sleep(pause).await;
+                let done = tokio::time::timeout(here.lasts / 3, here.renew()).await;
+                let done = done.unwrap_or_else(|_| Err(anyhow::anyhow!("the bucket does not answer in time")));
+                if let Err(e) = &done {
+                    tracing::warn!(error = format!("{e:#}"), "the lease in the bucket was not renewed");
+                }
+                pause = here.lasts / if done.is_ok() { 3 } else { 15 };
+            }
+        });
+    }
+
+    async fn renew(&self) -> Result<()> {
+        let mut held = self.held.lock().await;
+        let Some((term, tag)) = held.as_mut() else { return Ok(()) };
+        let begun = Instant::now();
+        if let Some(new) = self.write_lease(Only::Same(tag), *term, false).await? {
+            *tag = new;
+            *self.good.lock() = begun;
+            return Ok(());
+        }
+        match self.lease().await? {
+            // An earlier attempt arrived after all, and only its answer was lost.
+            Some((lease, new)) if lease.holder == self.holder => {
+                *tag = new;
+                bail!("the bucket took an earlier one")
+            }
+            _ => {
+                tracing::error!("Another server has the lease in the bucket. This one stops.");
+                (self.stop)();
+                Ok(())
+            }
+        }
+    }
+
+    /// Decides between the folder and the copy, and makes the copy this server's own before anything else happens.
+    async fn bring(&self, term: u64) -> Result<bool> {
+        let found = self.copy().await?;
+        let filled = self.data.join(DATABASE).is_file();
+        let old = mark(&self.data);
+        let take = match (&found, &old) {
+            (None, _) => false,
+            (Some(_), _) if !filled => true,
+            (Some((copy, _)), Some(mark)) => copy.term > mark.term,
+            // It never took part. An empty one is no loss, and with numbers nobody can say which of the two is meant.
+            (Some(_), None) => {
+                let c = Connection::open_with_flags(self.data.join(DATABASE), OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                let numbers: i64 = c.query_row("SELECT count(*) FROM devices", [], |r| r.get(0)).unwrap_or(0);
+                if numbers > 0 {
+                    self.let_go().await;
+                    bail!(
+                        "The data folder {} has numbers of its own, and the bucket has the copy of another Wigwag. \
+                         Start with an empty folder to go on with the copy, or give this one its own WIGWAG_S3_PREFIX.",
+                        self.data.display()
+                    );
+                }
+                true
+            }
+        };
+        if !take {
+            write_mark(&self.data, term)?;
+        }
+        let mut sender = self.sender.lock().await;
+        let (copy, tag) = found.map_or((Copy::default(), None), |(copy, tag)| (copy, Some(tag)));
+        let complete = copy.complete;
+        *sender = Sender { copy: Copy { term, complete: false, ..copy }, tag, ..Sender::default() };
+        // From here on a server that had the lease before and hung cannot change the copy any more.
+        self.publish(&mut sender).await?;
+        if !take {
+            return Ok(false);
+        }
+        let begun = Instant::now();
+        let scratch = Scratch::new(&self.data)?;
+        self.fetch(&sender.copy, &scratch.0, complete).await.context("the copy in the bucket cannot be used")?;
+        let report = backup::ready(&scratch.0, false).await.context("the copy in the bucket cannot be used")?;
+        std::fs::remove_file(scratch.0.join(backup::ABOUT))?;
+        let settings = settings::adopt(&self.data, &scratch.0)?;
+        put_in_place(&self.data, &scratch.0, term)?;
+        tracing::info!(
+            "This server took over: {} numbers and {} messages, copied {} seconds ago, in place after {:.1} s.{}",
+            report.numbers.len(),
+            report.messages,
+            (now() - report.made_at) / 1000,
+            begun.elapsed().as_secs_f32(),
+            if report.waiting > 0 {
+                " Messages that were on their way out are marked and not sent by themselves."
+            } else {
+                ""
+            }
+        );
+        if settings {
+            self.let_go().await;
+        }
+        Ok(settings)
+    }
+
+    async fn fetch(&self, copy: &Copy, to: &Path, complete: bool) -> Result<()> {
+        let key = self.key().await?;
+        for (name, pages) in &copy.databases {
+            let get = |part: String| async move {
+                let mut answer = self.remote.get(&part).await?.with_context(|| format!("{part} is missing"))?;
+                let path = to.join(part.replace('/', "-"));
+                let mut file = tokio::fs::File::create(&path).await?;
+                while let Some(bytes) = answer.chunk().await? {
+                    file.write_all(&bytes).await?;
+                }
+                file.flush().await?;
+                Ok::<_, anyhow::Error>(path)
+            };
+            let parts: Vec<PathBuf> = stream::iter(pages.parts.clone()).map(get).buffered(8).try_collect().await?;
+            let mut file = File::create(to.join(name))?;
+            for part in parts {
+                read_part(&part, pages.size, key, &mut file)?;
+                std::fs::remove_file(part)?;
+            }
+            file.set_len((pages.count * pages.size) as u64)?;
+        }
+        if let Some(name) = &copy.small {
+            let (sealed, _) = self.remote.read(name).await?.with_context(|| format!("{name} is missing"))?;
+            let files: BTreeMap<String, String> = serde_json::from_slice(&unseal(&sealed, key)?)?;
+            for (name, text) in files.iter().filter(|(name, _)| !name.contains(['/', '\\'])) {
+                let mut options = std::fs::OpenOptions::new();
+                options.write(true).create_new(true);
+                #[cfg(unix)]
+                std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+                options.open(to.join(name))?.write_all(&BASE64_STANDARD.decode(text)?)?;
+            }
+        }
+        let about = serde_json::json!({ "made_at": copy.made_at, "files": false, "complete": complete });
+        Ok(std::fs::write(to.join(backup::ABOUT), about.to_string())?)
+    }
+
+    /// Writes what belongs to the copy, unless another server did so in the meantime.
+    async fn publish(&self, sender: &mut Sender) -> Result<()> {
+        for _ in 0..2 {
+            let sealed = seal(&serde_json::to_vec(&sender.copy)?, self.key().await?, LIGHT)?;
+            let only = sender.tag.as_deref().map_or(Only::New, Only::Same);
+            if let Some(tag) = self.remote.set(COPY, sealed, only).await? {
+                sender.tag = Some(tag);
+                return Ok(());
+            }
+            match self.copy().await? {
+                Some((copy, tag)) if copy.term <= sender.copy.term => sender.tag = Some(tag),
+                _ => break,
+            }
+        }
+        tracing::error!("Another server writes the copy in the bucket. This one stops.");
+        (self.stop)();
+        bail!("another server writes the copy")
+    }
+
+    /// Sends what changed since the last time: the keys, then the messages, then the settings.
+    async fn round(&self, sender: &mut Sender, last: bool) -> Result<()> {
+        let key = self.key().await?;
+        for name in [SESSIONS, DATABASE] {
+            let file = self.data.join(name);
+            if !file.is_file() || (!last && sender.sent.get(name).is_some_and(|s| s.next > Instant::now())) {
+                continue;
+            }
+            if !sender.sent.contains_key(name) {
+                let watch = Connection::open_with_flags(&file, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+                watch.busy_timeout(Duration::from_secs(5))?;
+                let new = Sent { watch, version: -1, base: vec![], last: vec![], next: Instant::now() };
+                sender.sent.insert(name, new);
+            }
+            let sent = sender.sent.get_mut(name).context("it was just put there")?;
+            let version = version(&sent.watch)?;
+            if version == sent.version {
+                continue;
+            }
+            let begun = Instant::now();
+            let scratch = Scratch::new(&self.data)?;
+            let (whole, part) = (scratch.0.join(name), scratch.0.join("part"));
+            let mut pages = sender.copy.databases.get(name).cloned().unwrap_or_default();
+            let made = tokio::task::block_in_place(|| {
+                snapshot(&sent.watch, &whole)?;
+                let (size, new) = hashes(&whole)?;
+                let since = changed(&new, &sent.last);
+                if since.is_empty() && new.len() == sent.last.len() {
+                    return Ok(None);
+                }
+                // What this run did not send itself it does not know, so the first part of a run has every page.
+                let from_base = changed(&new, &sent.base);
+                let fresh = sent.base.is_empty() || size != pages.size;
+                let many = pages.parts.len() > PARTS;
+                let list = if fresh || (many && from_base.len() > new.len() / 2) {
+                    pages.parts.clear();
+                    sent.base.clone_from(&new);
+                    (0..new.len()).collect()
+                } else if many {
+                    pages.parts.truncate(1);
+                    from_base
+                } else {
+                    since
+                };
+                (pages.size, pages.count) = (size, new.len());
+                write_part(&whole, size, &list, key, &part)?;
+                let (mut hash, mut piece, mut from) = (Sha256::new(), vec![0; 1 << 20], File::open(&part)?);
+                loop {
+                    match from.read(&mut piece)? {
+                        0 => break,
+                        size => hash.update(&piece[..size]),
+                    }
+                }
+                Ok::<_, anyhow::Error>(Some((new, hex::encode(hash.finalize()))))
+            });
+            // A part that did not arrive must not leave marks of pages that seem to be there.
+            let sending = async {
+                if let Some((new, hash)) = made? {
+                    let id = format!("takeover/parts/{}", Uuid::new_v4().simple());
+                    self.remote.put(&id, &hash, &part).await?;
+                    pages.parts.push(id);
+                    self.put_in(sender, |copy| copy.databases.insert(name.to_owned(), pages)).await?;
+                    return Ok(Some(new));
+                }
+                Ok::<_, anyhow::Error>(None)
+            };
+            let done = sending.await;
+            let Some(sent) = sender.sent.get_mut(name) else { continue };
+            match done {
+                Ok(new) => {
+                    sent.version = version;
+                    if let Some(new) = new {
+                        sent.last = new;
+                    }
+                    sent.next = Instant::now() + begun.elapsed() * 20;
+                }
+                Err(e) => {
+                    sender.sent.remove(name);
+                    return Err(e);
+                }
+            }
+        }
+        let files = serde_json::to_vec(&small(&self.data)?)?;
+        let hash = hash_of(&files);
+        if hash != sender.small {
+            let id = format!("takeover/parts/{}", Uuid::new_v4().simple());
+            self.remote.set(&id, seal(&files, key, LIGHT)?, Only::New).await?;
+            self.put_in(sender, |copy| copy.small.replace(id)).await?;
+            sender.small = hash;
+        }
+        Ok(())
+    }
+
+    /// Changes the copy in the bucket and removes the parts that it no longer names.
+    async fn put_in<T>(&self, sender: &mut Sender, change: impl FnOnce(&mut Copy) -> T) -> Result<()> {
+        let parts = |copy: &Copy| -> Vec<String> {
+            copy.databases.values().flat_map(|p| p.parts.clone()).chain(copy.small.clone()).collect()
+        };
+        let before = sender.copy.clone();
+        change(&mut sender.copy);
+        sender.copy.made_at = now();
+        if let Err(e) = self.publish(sender).await {
+            sender.copy = before;
+            return Err(e);
+        }
+        let named = parts(&sender.copy);
+        for old in parts(&before).iter().filter(|old| !named.contains(old)) {
+            // One that stays costs a little room and does no harm.
+            let _ = self.remote.delete(old).await;
+        }
+        Ok(())
+    }
+
+    /// Keeps the copy up to date for as long as this server runs.
+    pub async fn send(self: Arc<Self>) {
+        let mut away = false;
+        while !self.over.load(Ordering::Relaxed) {
+            let mut sender = self.sender.lock().await;
+            let done = self.round(&mut sender, false).await;
+            drop(sender);
+            match (&done, away) {
+                (Err(e), false) => tracing::warn!(error = format!("{e:#}"), "the copy in the bucket is not up to date"),
+                (Ok(()), true) => tracing::info!("the copy in the bucket is up to date again"),
+                _ => {}
+            }
+            away = done.is_err();
+            tokio::time::sleep(self.lasts / 6).await;
+        }
+    }
+
+    /// The last changes, and then the lease. The next server starts as soon as it sees that.
+    pub async fn finish(&self) {
+        let work = async {
+            let mut sender = self.sender.lock().await;
+            self.round(&mut sender, true).await?;
+            self.put_in(&mut sender, |copy| copy.complete = true).await
+        };
+        // Docker kills a program that takes ten seconds.
+        match tokio::time::timeout(Duration::from_secs(5), work).await {
+            Ok(Ok(())) => self.let_go().await,
+            Ok(Err(e)) => tracing::warn!(error = format!("{e:#}"), "the last changes are not in the bucket"),
+            Err(_) => tracing::warn!("The last changes are not in the bucket, because it takes too long."),
+        }
+    }
+
+    /// Gives the lease back, when this server has it.
+    pub async fn let_go(&self) {
+        self.over.store(true, Ordering::Relaxed);
+        if let Some((term, tag)) = self.held.lock().await.take() {
+            let given =
+                tokio::time::timeout(Duration::from_secs(2), self.write_lease(Only::Same(&tag), term, true)).await;
+            if !matches!(given, Ok(Ok(Some(_)))) {
+                tracing::warn!("The lease could not be given back. The next server waits until it ends.");
+            }
+        }
+    }
+}

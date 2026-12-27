@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::time::Duration;
 
+use rusqlite::params;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -317,6 +318,95 @@ pub(super) async fn revoke_status(cx: &Context, id: String) -> Result<Sent, ApiE
     Ok(sent)
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, JsonSchema)]
+#[serde(rename_all = "lowercase")]
+enum ToAll {
+    Archive,
+    /// Removes the messages and keeps the chat.
+    Clear,
+    Delete,
+    Read,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct AllChats {
+    /// What happens to each chat. `clear` and `delete` count on all devices of this number and cannot be undone.
+    change: ToAll,
+    /// Only `person` or `group` chats. All when left out.
+    kind: Option<String>,
+    /// Only chats whose newest message is older than this, in unix seconds.
+    before: Option<i64>,
+    /// Keep the messages with a star. Only for `clear`.
+    #[serde(default)]
+    keep_starred: bool,
+    /// The `next` of the answer before.
+    after: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct AllChanged {
+    /// Chats that were changed in this call.
+    changed: u32,
+    failed: Vec<ChatFault>,
+    /// Send this as `after` to go on. Empty when no chat is left.
+    next: Option<String>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct ChatFault {
+    chat: String,
+    error: String,
+}
+
+async fn change_all(cx: &Context, i: AllChats) -> Result<AllChanged, ApiError> {
+    use super::whatsapp::{ChatArchive, ChatClear, ChatDelete, ChatRead};
+    let ending = match i.kind.as_deref() {
+        None => "%",
+        Some("person") => "%@s.whatsapp.net",
+        Some("group") => "%@g.us",
+        Some(_) => return Err(ApiError::new(400, "VALIDATION_ERROR", "kind: person or group.")),
+    };
+    let sql = match i.change {
+        ToAll::Archive => "AND archived = 0",
+        ToAll::Read => "AND unread <> 0",
+        ToAll::Clear | ToAll::Delete => "",
+    };
+    let sql = format!(
+        "SELECT chat FROM chats WHERE device_id = ?1 AND chat > ?2 AND (chat LIKE ?3 OR ?3 LIKE '%net' AND chat LIKE '%@lid')
+         AND (?4 IS NULL OR coalesce(last_at, 0) < ?4) AND chat <> 'status@broadcast' {sql} ORDER BY chat"
+    );
+    let (device, from, before) = (cx.device.clone(), i.after.unwrap_or_default(), i.before);
+    let chats: Vec<String> = cx
+        .core
+        .store
+        .read(move |c| c.prepare(&sql)?.query_map(params![device, from, ending, before], |r| r.get(0))?.collect())
+        .await?;
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let mut answer = AllChanged { changed: 0, failed: Vec::new(), next: None };
+    let mut left = chats.into_iter().peekable();
+    while let Some(id) = left.next() {
+        let (chat, keep_media) = (Address(id.clone()), false);
+        let done = match i.change {
+            ToAll::Archive => cx.core.act(&cx.device, ChatArchive { chat }).await,
+            ToAll::Read => cx.core.act(&cx.device, ChatRead { chat }).await,
+            ToAll::Clear => cx.core.act(&cx.device, ChatClear { chat, keep_starred: i.keep_starred, keep_media }).await,
+            ToAll::Delete => cx.core.act(&cx.device, ChatDelete { chat, keep_media }).await,
+        };
+        match done {
+            Ok(_) => answer.changed += 1,
+            // Without a connection every other chat would fail the same way.
+            Err(e) if answer.changed == 0 && answer.failed.is_empty() => return Err(e),
+            Err(e) => answer.failed.push(ChatFault { chat: id.clone(), error: e.message }),
+        }
+        if std::time::Instant::now() > end && left.peek().is_some() {
+            answer.next = Some(id);
+            break;
+        }
+    }
+    Ok(answer)
+}
+
 pub fn ops() -> Vec<Op> {
     use Scope::{Delete as Remove, Manage, Read, Send};
     use Verb::{Delete, Get, Patch, Post, Put};
@@ -417,6 +507,15 @@ pub fn ops() -> Vec<Op> {
                 cx.core.report_person(&cx.device, i.contact.0).await?;
                 Ok::<Done, _>(DONE)
             },
+        ),
+        op(
+            "chats.change_all",
+            Post,
+            "/devices/{device}/chats/all",
+            Scope::Delete,
+            "Archive, clear, delete or mark as read all chats, or those that fit. One call works for at most 20 seconds, and \
+             `next` says where the next one goes on.",
+            |cx, i: AllChats| async move { change_all(&cx, i).await },
         ),
         op(
             "chats.list",

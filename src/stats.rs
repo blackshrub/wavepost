@@ -78,6 +78,47 @@ pub struct Busy {
     pub messages: i64,
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct GroupWanted {
+    /// The address of the group.
+    pub group: Address,
+    /// How many days back, today included, up to 366.
+    #[serde(default = "thirty")]
+    pub days: u16,
+}
+
+const fn thirty() -> u16 {
+    30
+}
+
+/// Who writes in a group, and who never does.
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct GroupStats {
+    pub id: String,
+    pub name: Option<String>,
+    pub since: i64,
+    /// Everybody in the group now, the one who writes most first.
+    pub members: Vec<MemberStats>,
+    /// Those of them without a message in this time.
+    pub silent: usize,
+    /// Messages of people who have left the group.
+    pub from_former: i64,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+pub struct MemberStats {
+    pub id: String,
+    pub phone: Option<String>,
+    pub name: Option<String>,
+    /// `member`, `admin` or `owner`.
+    pub role: String,
+    /// Messages in this time.
+    pub messages: i64,
+    /// Their newest message here, also from before that time. Empty when Wigwag has none.
+    pub last_at: Option<i64>,
+}
+
 /// What the database counted for one number.
 struct Counted {
     /// Quarter of an hour, from this number or not, kind, how many.
@@ -139,6 +180,51 @@ fn count(c: &Connection, device: &str, since: i64, chat: Option<&str>) -> rusqli
             .collect::<rusqlite::Result<_>>()?;
     }
     Ok(Counted { parts, failed, chats, busiest: busy(c, device, each)?, writers: busy(c, device, writers)? })
+}
+
+impl Core {
+    pub async fn group_stats(&self, device: &str, wanted: GroupWanted) -> Result<GroupStats, ApiError> {
+        if !(1..=366).contains(&wanted.days) {
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "days: 1 to 366."));
+        }
+        let group = self.act(device, crate::ops::whatsapp::GroupGet { group: wanted.group }).await?;
+        let since = now() - i64::from(wanted.days) * 86_400;
+        let (of, chat) = (device.to_owned(), group.id.clone());
+        let mut wrote: HashMap<String, (i64, i64)> = self
+            .store
+            .read(move |c| {
+                c.prepare_cached(
+                    "SELECT coalesce(sender, ''), count(*) FILTER (WHERE created_at >= ?3), max(created_at)
+                     FROM messages WHERE device_id = ?1 AND chat = ?2 GROUP BY 1",
+                )?
+                .query_map(params![of, chat, since], |r| Ok((r.get(0)?, (r.get(1)?, r.get(2)?))))?
+                .collect()
+            })
+            .await?;
+        let own = self.device(device).await?;
+        let mine = |p: &crate::ops::types::Participant| {
+            [Some(&p.id), p.phone.as_ref(), p.lid.as_ref()].into_iter().flatten().any(|id| own.jid.as_ref() == Some(id))
+        };
+        let mut members = Vec::with_capacity(group.participants.len());
+        for p in group.participants {
+            let mut seen = (0, None);
+            // What this number wrote itself has no sender in the database.
+            let own = mine(&p).then_some("");
+            for id in [Some(&*p.id), p.phone.as_deref(), p.lid.as_deref(), own].into_iter().flatten() {
+                if let Some((count, last)) = wrote.remove(id) {
+                    seen = (seen.0 + count, seen.1.max(Some(last)));
+                }
+            }
+            let ids = [Some(&p.id), p.phone.as_ref()];
+            let name = ids.into_iter().flatten().find_map(|id| self.name_of(device, id));
+            let (messages, last_at) = seen;
+            members.push(MemberStats { id: p.id, phone: p.phone, name, role: p.role, messages, last_at });
+        }
+        members.sort_by_key(|m| (std::cmp::Reverse(m.messages), std::cmp::Reverse(m.last_at)));
+        let silent = members.iter().filter(|m| m.messages == 0).count();
+        let from_former = wrote.values().map(|(count, _)| count).sum();
+        Ok(GroupStats { id: group.id, name: group.name, since, members, silent, from_former })
+    }
 }
 
 /// The beginning of every day or hour from `first` until now.

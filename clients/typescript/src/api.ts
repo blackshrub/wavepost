@@ -12,6 +12,8 @@ export type Active = {
 export type AddProxy = {
   /** Such as `socks5://user:password@host:1080`. */
   address: string;
+  /** So many numbers go through it at most, for a provider that allows only some. */
+  most?: number | null;
 };
 /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
 export type Address = string;
@@ -34,6 +36,25 @@ export type AlbumItemAnswer = {
 export type AlbumSize = {
   expected_image_count: number;
   expected_video_count: number;
+};
+export type AllChanged = {
+  /** Chats that were changed in this call. */
+  changed: number;
+  failed: Array<ChatFault>;
+  /** Send this as `after` to go on. Empty when no chat is left. */
+  next: string | null;
+};
+export type AllChats = {
+  /** The `next` of the answer before. */
+  after?: string | null;
+  /** Only chats whose newest message is older than this, in unix seconds. */
+  before?: number | null;
+  /** What happens to each chat. `clear` and `delete` count on all devices of this number and cannot be undone. */
+  change: ToAll;
+  /** Keep the messages with a star. Only for `clear`. */
+  keep_starred?: boolean;
+  /** Only `person` or `group` chats. All when left out. */
+  kind?: string | null;
 };
 export type AllFields = {
   fields: Record<string, unknown>;
@@ -460,7 +481,7 @@ export type Chat = {
   last_kind: string | null;
   /** How far your own newest message is, as in the `state` of a message. */
   last_state?: string | null;
-  /** The start of the newest message. */
+  /** The start of the newest message. A blast does not take the place of what was said before it. */
   last_text: string | null;
   /** -1 for always. */
   muted_until: number | null;
@@ -472,8 +493,12 @@ export type Chat = {
   /** Somebody asked for a person, or the bot did, and nobody of your side has written since. */
   waits_for_person: boolean;
 };
+export type ChatFault = {
+  chat: string;
+  error: string;
+};
 export type Chats = {
-  /** Pinned chats first, then by the time of the newest message. */
+  /** Pinned chats first, then by the time of the newest message. A blast does not move a chat. */
   chats: Array<Chat>;
   total: number;
 };
@@ -1413,6 +1438,8 @@ export type CreateKey = {
   name: string;
   /** What the key may do. Give each key only what it needs. */
   permissions: Array<Scope>;
+  /** So many requests a minute at most. The next one gets 429 and how long to wait. No limit when left out. */
+  requests_per_minute?: number | null;
 };
 export type Current = {
   /** Nothing when this device was in no call since the gateway started. */
@@ -1454,6 +1481,8 @@ export type Device = {
   jid: string | null;
   /** WhatsApp's hidden id of this number. Others may mention it by this one. */
   lid: string | null;
+  /** When its link with the phone ended, for a number that had one. */
+  logged_out_at?: number | null;
   name: string | null;
   /** The address of its picture. It works for some days. */
   picture_url?: string | null;
@@ -1497,6 +1526,8 @@ export type DeviceSettings = {
   fields: Record<string, unknown>;
   /** How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked. */
   history_days: number | null;
+  /** How many megabytes of earlier messages the phone may hand over at most when the number is linked, up to 102400. Left out, WhatsApp chooses. It counts the next time the number is linked. */
+  history_mb: number | null;
   /** The picture beside that name. It counts the next time the number is linked. With `history_days` above 90 it is always the one of Windows. */
   icon_on_phone: Icon;
   ignore_channels: boolean;
@@ -1636,7 +1667,7 @@ export type Extras = {
   typing_seconds?: number | null;
 };
 export type Fact = {
-  /** Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults` or `version`. */
+  /** Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults`, `version`, `update`, `messages` or `webhooks`. */
   about: string;
   /** The moment the text speaks of: since when, or until when for a restriction. */
   at: number | null;
@@ -1793,6 +1824,18 @@ export type GroupState = {
   only_admins_edit: boolean;
   only_admins_send: boolean;
 };
+/** Who writes in a group, and who never does. */
+export type GroupStats = {
+  /** Messages of people who have left the group. */
+  from_former: number;
+  id: string;
+  /** Everybody in the group now, the one who writes most first. */
+  members: Array<MemberStats>;
+  name: string | null;
+  /** Those of them without a message in this time. */
+  silent: number;
+  since: number;
+};
 /** The settings of a group that is about to be made. What you leave out stays as WhatsApp has it. */
 export type GroupWishes = {
   approve_members?: boolean | null;
@@ -1892,6 +1935,8 @@ export type Key = {
   limits: LimitsAnswer | null;
   name: string;
   permissions: Array<Scope>;
+  /** So many requests a minute at most. The next one gets 429 and how long to wait. */
+  requests_per_minute?: number | null;
 };
 export type Label = {
   chats: Array<string>;
@@ -1990,6 +2035,8 @@ export type Listed = {
   /** It stands in `WIGWAG_PROXY`, so only a restart with other settings takes it away. */
   from_environment: boolean;
   id: string;
+  /** So many numbers go through it at most. When every proxy is full, the numbers that are left go through the emptiest one all the same, and never without a proxy. */
+  most: number | null;
 };
 /** Turns voice messages into text before the bot gets them. */
 export type Listen = {
@@ -2082,6 +2129,17 @@ export type MediaAnswer = {
   /** The file name people see. */
   name?: string | null;
   url?: string | null;
+};
+export type MemberStats = {
+  id: string;
+  /** Their newest message here, also from before that time. Empty when Wigwag has none. */
+  last_at: number | null;
+  /** Messages in this time. */
+  messages: number;
+  name: string | null;
+  phone: string | null;
+  /** `member`, `admin` or `owner`. */
+  role: string;
 };
 export type Message = {
   /** For a status: how many people it was sent to. */
@@ -2251,6 +2309,8 @@ export type NewKey = {
   limits: LimitsAnswer | null;
   name: string;
   permissions: Array<Scope>;
+  /** So many requests a minute at most. The next one gets 429 and how long to wait. */
+  requests_per_minute?: number | null;
   /** Shown once. Only a hash is stored. */
   secret: string;
 };
@@ -2901,6 +2961,8 @@ export type Scan = {
   linked: boolean;
   /** A picture of the code that needs no API key, until the code expires. */
   picture: string | null;
+  /** The same picture as an SVG, sharp at every size. */
+  svg: string | null;
 };
 /** What to send and when. */
 export type Schedule = {
@@ -2932,6 +2994,8 @@ export type Schedule = {
   /** The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out. */
   timezone: string | null;
   to: Destination;
+  /** The person or group it writes to, when their name is known. Only in the list. */
+  to_name?: string | null;
   updated_at: number;
   /** For a weekly repeat: 0 or 7 is Sunday, 6 is Saturday. The day of `first_at` when left out. */
   weekdays: Array<number>;
@@ -5984,6 +6048,7 @@ export type Tested = {
   status: number | null;
   took_ms: number;
 };
+export type ToAll = "archive" | "delete" | "read" | "clear";
 /** A question the bot may ask one of your programs. */
 export type Tool = {
   /** When to use it, for the bot. */
@@ -8395,6 +8460,11 @@ export interface Api {
       /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
       chat: string;
     }, options?: Options): Promise<Done>;
+    /** Archive, clear, delete or mark as read all chats, or those that fit. One call works for at most 20 seconds, and `next` says where the next one goes on. */
+    changeAll(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+    } & AllChats, options?: Options): Promise<AllChanged>;
     /** Remove the messages of a chat on all devices of this number. */
     clear(input: {
       /** The id of a device, or `default` for the only one there is. */
@@ -8455,6 +8525,8 @@ export interface Api {
       pinned?: boolean | null;
       /** Part of the name or the number. */
       query?: string | null;
+      /** Only chats with a person who wrote last. An answer from the phone, a bot or your program counts, a blast does not. */
+      unanswered?: boolean;
       /** Only chats with unread messages. */
       unread?: boolean;
       /** Only chats with pictures, videos, sounds, documents or stickers. */
@@ -9230,6 +9302,8 @@ export interface Api {
       fields?: Record<string, unknown>;
       /** How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked. */
       history_days?: number | null;
+      /** How many megabytes of earlier messages the phone may hand over at most when the number is linked, up to 102400. Left out, WhatsApp chooses. It counts the next time the number is linked. */
+      history_mb?: number | null;
       /** The picture beside that name. It counts the next time the number is linked. With `history_days` above 90 it is always the one of Windows. */
       icon_on_phone?: Icon;
       /** Posts in channels are not stored and not told. */
@@ -9773,9 +9847,18 @@ export interface Api {
       /** New members can read earlier messages. */
       share_history?: boolean | null;
     }, options?: Options): Promise<Done>;
+    /** Count what each member of a group wrote, when each wrote last, and who stays silent. */
+    stats(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The address of the group. */
+      group: string;
+      /** How many days back, today included, up to 366. */
+      days?: number;
+    }, options?: Options): Promise<GroupStats>;
   };
   keys: {
-    /** Change the name, permissions, devices, end, limits or addresses of an API key. Its secret stays. */
+    /** Change the name, permissions, devices, end, limits, addresses or pace of an API key. Its secret stays. */
     change(input: {
       /** The id of the key, from `keys.list`. It is not the key itself. */
       id: string;
@@ -9812,6 +9895,8 @@ export interface Api {
       name?: string | null;
       /** What the key may do from now on. */
       permissions?: Array<"read" | "send" | "manage" | "privacy" | "delete" | "session" | "admin" | "files"> | null;
+      /** So many requests a minute at most. 0 takes the limit away. */
+      requests_per_minute?: number | null;
     }, options?: Options): Promise<Key>;
     /** Create an API key with its own permissions and devices. */
     create(input: CreateKey, options?: Options): Promise<NewKey>;
@@ -10565,6 +10650,8 @@ export interface Api {
     } & {
       /** The new address. The numbers of the old one move here. */
       address: string;
+      /** So many numbers go through it at most. Left out, there is no limit. */
+      most?: number | null;
     }, options?: Options): Promise<Listed>;
     /** List the proxies your numbers share, and which number goes through which. */
     list(input?: Record<string, never>, options?: Options): Promise<Array<Listed>>;
@@ -12319,6 +12406,7 @@ export const operations: Record<string, Record<string, [verb: string, path: stri
   },
   chats: {
     archive: ['POST', '/v1/devices/{device}/chats/{chat}/archive'],
+    changeAll: ['POST', '/v1/devices/{device}/chats/all'],
     clear: ['POST', '/v1/devices/{device}/chats/{chat}/clear'],
     delete: ['DELETE', '/v1/devices/{device}/chats/{chat}'],
     disappearing: ['PUT', '/v1/devices/{device}/chats/{chat}/disappearing'],
@@ -12498,6 +12586,7 @@ export const operations: Record<string, Record<string, [verb: string, path: stri
     resetInvite: ['POST', '/v1/devices/{device}/groups/{group}/invite/reset'],
     setPicture: ['PUT', '/v1/devices/{device}/groups/{group}/picture'],
     settings: ['PATCH', '/v1/devices/{device}/groups/{group}/settings'],
+    stats: ['GET', '/v1/devices/{device}/groups/{group}/stats'],
   },
   keys: {
     change: ['PATCH', '/v1/keys/{id}'],

@@ -323,6 +323,7 @@ impl Core {
                 "url: write the whole address of your program, such as https://chat.example.com/wigwag.",
             ));
         }
+        self.webhooks.guard.allows(&wish.url).await?;
         if wish.gateway.as_ref().is_some_and(|g| !web(g)) {
             return Err(wrong("gateway: write the whole address, such as https://wigwag.example.com."));
         }

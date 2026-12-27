@@ -351,6 +351,14 @@ pub fn ops() -> Vec<Op> {
             |cx, i: crate::stats::Wanted| async move { cx.core.stats(vec![cx.device], i).await },
         ),
         op(
+            "groups.stats",
+            Get,
+            "/devices/{device}/groups/{group}/stats",
+            Read,
+            "Count what each member of a group wrote, when each wrote last, and who stays silent.",
+            |cx, i: crate::stats::GroupWanted| async move { cx.core.group_stats(&cx.device, i).await },
+        ),
+        op(
             "server.audit",
             Get,
             "/server/audit",

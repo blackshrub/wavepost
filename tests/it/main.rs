@@ -51,4 +51,5 @@ mod shop;
 mod speech;
 mod start;
 mod story;
+mod takeover;
 mod update;

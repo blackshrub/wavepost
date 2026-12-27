@@ -150,6 +150,7 @@ pub struct Webhooks {
     /// One that checks certificates and one that accepts any. Made at the first delivery.
     clients: [OnceLock<reqwest::Client>; 2],
     queues: Queues,
+    pub(crate) guard: crate::media::Guard,
 }
 
 /// The webhooks of one device, or all of them.
@@ -245,19 +246,23 @@ impl Webhooks {
             server,
             secret: settings.webhook_secret.clone(),
             all: RwLock::new(all),
-            chatwoot: Bridges::open(c, settings.chatwoot.clone())?,
+            chatwoot: Bridges::open(c, settings.chatwoot.clone(), settings.guard())?,
             clients: Default::default(),
             queues: Queues::default(),
+            guard: settings.guard(),
         })
     }
 
     pub(crate) fn http(&self, any_certificate: bool) -> &reqwest::Client {
-        self.clients[usize::from(any_certificate)].get_or_init(|| client(any_certificate))
+        self.clients[usize::from(any_certificate)].get_or_init(|| client(any_certificate, &self.guard))
     }
 
     /// One attempt to hand an event over. An error comes with the status when there is one.
     async fn hand_over(&self, url: &str, wish: &Wish, parcel: &Parcel) -> (Option<u16>, Option<String>) {
         let any = wish.accept_invalid_certificate;
+        if let Err(why) = self.guard.check(url).await {
+            return (None, Some(why));
+        }
         if !queue::is_one(url) {
             return post(self.http(any), url, wish, &self.secret, parcel).await;
         }
@@ -552,8 +557,10 @@ fn explain(why: &str, own_container: bool) -> String {
     format!("The receiver could not be reached: {why}")
 }
 
-fn client(any_certificate: bool) -> reqwest::Client {
-    crate::tls::client(if any_certificate { crate::tls::accepting_anything() } else { crate::tls::trusting() })
+fn client(any_certificate: bool, guard: &crate::media::Guard) -> reqwest::Client {
+    let trust = if any_certificate { crate::tls::accepting_anything() } else { crate::tls::trusting() };
+    guard
+        .put_on(crate::tls::client(trust))
         .timeout(Duration::from_secs(15))
         .redirect(reqwest::redirect::Policy::none())
         .build()
@@ -872,6 +879,7 @@ impl Core {
         let before = self.webhooks.wish(&id).unwrap_or_default().url;
         wish.url = urls(&wish.url).map(|url| queue::unhidden(url, &before)).collect::<Vec<_>>().join(",");
         check(&wish)?;
+        self.webhooks.guard.allows(&wish.url).await?;
         // An empty secret takes the own secret away. Signing with an empty key would protect nothing.
         wish.secret = wish.secret.filter(|s| !s.is_empty());
         let text = serde_json::to_string(&wish).map_err(anyhow::Error::from)?;

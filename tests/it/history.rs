@@ -45,6 +45,9 @@ async fn only_as_many_days_as_you_want_come_from_the_phone() {
     // Earlier messages that somebody asks for come whole.
     api.whatsapp.tell("shop", LinkEvent::Past(old(None))).await;
     assert_eq!(ids(&mut api).await, ["NEW", "OLD"]);
+    assert_eq!(api.call("devices.change_settings", json!({ "history_mb": 500 })).await["history_mb"], 500);
+    let none = json!({ "history_mb": 0 });
+    assert_eq!(api.ask("owner", "PATCH", "/v1/devices/shop/settings", none).await.0, 400);
     let settings = json!({ "history_days": 2000 });
     let (status, answer) = api.ask("owner", "PATCH", "/v1/devices/shop/settings", settings).await;
     assert_eq!((status, &answer["error"]["code"]), (400, &json!("VALIDATION_ERROR")));
@@ -159,13 +162,15 @@ async fn old_reactions_edits_and_deletions_find_their_message() {
     ];
     let part = |messages, progress| LinkEvent::Past(Past { messages, progress: Some(progress), ..Past::default() });
     api.whatsapp.tell("shop", part(newer, 50)).await;
-    api.whatsapp.tell("shop", part(vec![past("M1", ANA, 5), past("M2", ANA, 5), past("M3", ANA, 5)], 100)).await;
+    let old = past("M1", ANA, 5);
+    let written = old.at;
+    api.whatsapp.tell("shop", part(vec![old, past("M2", ANA, 5), past("M3", ANA, 5)], 100)).await;
     // The same part once more changes nothing.
     api.whatsapp.tell("shop", part(vec![past("M1", ANA, 5), past("M2", ANA, 5)], 100)).await;
 
     let first = api.call("messages.get", json!({ "id": "M1" })).await;
     assert_eq!((&first["text"], &first["deleted_at"]), (&json!("Eleven"), &Value::Null), "{first}");
-    assert_eq!(first["created_at"], past("M1", ANA, 5).at, "an edit keeps the time of the message");
+    assert_eq!(first["created_at"], written, "an edit keeps the time of the message");
     assert!(first["edited_at"].is_i64());
     let by: Vec<&str> = first["reactions"].as_array().unwrap().iter().map(|r| r["sender"].as_str().unwrap()).collect();
     let own = api.call("devices.get", json!({})).await["jid"].as_str().unwrap().to_owned();

@@ -144,6 +144,7 @@ pub struct Bridges {
     server: Option<(Option<String>, Wish)>,
     all: RwLock<HashMap<String, Kept>>,
     http: OnceLock<reqwest::Client>,
+    guard: crate::media::Guard,
     due: tokio::sync::Notify,
     /// One message at a time per device, so that nobody becomes two contacts and no message arrives twice.
     turns: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
@@ -180,7 +181,7 @@ fn told(event: &str) -> bool {
 }
 
 impl Bridges {
-    pub fn open(c: &Db, server: FromEnvironment) -> rusqlite::Result<Self> {
+    pub fn open(c: &Db, server: FromEnvironment, guard: crate::media::Guard) -> rusqlite::Result<Self> {
         let all = c
             .prepare("SELECT device_id, config, created_at, updated_at FROM chatwoot")?
             .query_map([], |r| {
@@ -188,7 +189,7 @@ impl Bridges {
                 Ok((r.get(0)?, Kept { wish, created_at: r.get(2)?, updated_at: r.get(3)? }))
             })?
             .collect::<rusqlite::Result<_>>()?;
-        Ok(Self { server, all: RwLock::new(all), ..Self::default() })
+        Ok(Self { server, all: RwLock::new(all), guard, ..Self::default() })
     }
 
     pub fn wish(&self, device: &str) -> Option<Wish> {
@@ -231,7 +232,7 @@ impl Bridges {
     }
 
     fn http(&self) -> &reqwest::Client {
-        self.http.get_or_init(client::http)
+        self.http.get_or_init(|| client::http(&self.guard))
     }
 
     fn turn(&self, device: &str) -> Arc<tokio::sync::Mutex<()>> {
@@ -397,6 +398,7 @@ impl Core {
     }
 
     async fn prepare_inbox(&self, device: &str, wish: &mut Wish, as_told: bool) -> Result<(), ApiError> {
+        self.webhooks.guard.allows(&wish.url).await?;
         let place = wish.webhook_url(device);
         let asked = wish.clone();
         let chatwoot = Chatwoot { http: self.bridges().http(), wish: &asked };

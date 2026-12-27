@@ -254,7 +254,7 @@ pub async fn check(folder: &Path, wait: Duration) -> Result<Check> {
     }
     let started = Instant::now();
     let (tx, mut events) = mpsc::unbounded_channel();
-    let shown = Shown { name: "Wigwag".into(), icon: Icon::default(), history_days: None };
+    let shown = Shown { name: "Wigwag".into(), icon: Icon::default(), history_days: None, history_mb: None };
     let link = engine.open("check", engine.create().await?, None, &shown, Arc::new(Probe(tx))).await?;
     let answer = tokio::time::timeout(wait, events.recv()).await;
     link.stop().await;
@@ -579,8 +579,15 @@ fn introduced(shown: &Shown) -> DevicePropsOverride {
         Icon::Windows => PlatformType::UWP,
     };
     let props = DevicePropsOverride::new().with_os(shown.name.as_str()).with_platform_type(icon);
-    let Some(days) = shown.history_days else { return props };
+    if shown.history_days.is_none() && shown.history_mb.is_none() {
+        return props;
+    }
     let mut wish = default_history_sync_config();
+    if let Some(size) = shown.history_mb {
+        wish.full_sync_size_mb_limit = Some(size);
+        wish.storage_quota_mb = Some(size);
+    }
+    let Some(days) = shown.history_days else { return props.with_history_sync_config(wish) };
     // A browser asks for the last months at most. For more, WhatsApp's program for Windows asks in its own way.
     if days <= 90 {
         wish.recent_sync_days_limit = Some(days.max(1));
@@ -767,7 +774,7 @@ mod tests {
     use super::*;
 
     fn shown() -> Shown {
-        Shown { name: "Wigwag".into(), icon: Icon::default(), history_days: None }
+        Shown { name: "Wigwag".into(), icon: Icon::default(), history_days: None, history_mb: None }
     }
 
     /// Proxies and routers forget a connection that says nothing, many of them after a minute.
@@ -889,7 +896,10 @@ mod tests {
 
     #[test]
     fn the_phone_hands_over_as_many_days_as_you_want() {
-        let asked = |history_days| introduced(&Shown { name: "Shop".into(), icon: Icon::Firefox, history_days });
+        let wish = |history_days, history_mb| {
+            introduced(&Shown { name: "Shop".into(), icon: Icon::Firefox, history_days, history_mb })
+        };
+        let asked = |days| wish(days, None);
         let limits = |days| {
             let wish = asked(days).history_sync_config.unwrap();
             (wish.recent_sync_days_limit, wish.full_sync_days_limit)
@@ -899,5 +909,11 @@ mod tests {
         assert_eq!((limits(Some(365)), asked(Some(365)).require_full_sync), ((None, Some(365)), Some(true)));
         assert_eq!(asked(Some(30)).platform_type, Some(PlatformType::FIREFOX));
         assert_eq!(asked(Some(365)).platform_type, Some(PlatformType::UWP), "a browser gets no whole year");
+        let size = |days, most| {
+            let wish = wish(days, most).history_sync_config.unwrap();
+            (wish.full_sync_size_mb_limit, wish.storage_quota_mb)
+        };
+        assert_eq!((size(None, Some(500)), size(Some(365), Some(9))), ((Some(500), Some(500)), (Some(9), Some(9))));
+        assert_eq!(size(Some(365), None), size(Some(30), None), "without a wish the size stays what WhatsApp sends");
     }
 }

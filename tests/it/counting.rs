@@ -238,3 +238,54 @@ async fn a_key_for_files_opens_files_and_nothing_else() {
         assert_eq!(api.ask(key, "GET", path, Value::Null).await.0, 403, "{path}");
     }
 }
+
+#[tokio::test]
+async fn a_group_says_who_writes_and_who_is_silent() {
+    let mut api = Api::linked().await;
+    let group = json!({ "name": "Team", "participants": [ANA, BUDI] });
+    let group = api.call("groups.create", group).await["id"].as_str().unwrap().to_owned();
+    let from = |id: &str, who: &str| Inbound {
+        chat: group.clone(),
+        sender: who.into(),
+        ..received(id, words("Good morning"), None)
+    };
+    for one in [from("G1", ANA), from("G2", ANA), from("G3", "6281200000009@s.whatsapp.net")] {
+        api.whatsapp.deliver("shop", one).await.unwrap();
+    }
+    api.call("contacts.save", json!({ "contact": ANA, "name": "Ana of the bakery" })).await;
+    let stats = api.call("groups.stats", json!({ "group": group, "days": 7 })).await;
+    let members = stats["members"].as_array().unwrap();
+    assert_eq!((&members[0]["id"], &members[0]["messages"]), (&json!(ANA), &json!(2)), "{stats}");
+    assert_eq!(members[0]["name"], "Ana of the bakery");
+    assert!(members[0]["last_at"].as_i64().unwrap() >= now() - 60);
+    let budi = members.iter().find(|m| m["id"] == BUDI).unwrap();
+    assert_eq!((&budi["messages"], &budi["last_at"]), (&json!(0), &Value::Null));
+    assert_eq!((&stats["from_former"], &stats["silent"]), (&json!(1), &json!(members.len() - 1)));
+    let path = format!("/v1/devices/shop/groups/{group}/stats?days=0");
+    assert_eq!(api.ask("owner", "GET", &path, Value::Null).await.0, 400);
+}
+
+#[tokio::test]
+async fn all_chats_are_changed_in_one_call() {
+    let mut api = Api::linked().await;
+    some(&api).await;
+    let to = |id: &str| Inbound { chat: BUDI.into(), sender: BUDI.into(), ..received(id, words("Hello"), None) };
+    api.whatsapp.deliver("shop", to("B1")).await.unwrap();
+    let chats = async |api: &mut Api, which: Value| {
+        let all = api.call("chats.list", which).await;
+        all["chats"].as_array().unwrap_or_else(|| panic!("{all}")).len()
+    };
+    assert_eq!(chats(&mut api, json!({})).await, 3);
+    let done = api.call("chats.change_all", json!({ "change": "archive", "kind": "person" })).await;
+    assert_eq!((&done["changed"], &done["failed"], &done["next"]), (&json!(2), &json!([]), &Value::Null));
+    assert_eq!(chats(&mut api, json!({ "archived": true })).await, 2);
+    // Those in the archive are left out, so a second call has only the group.
+    assert_eq!(api.call("chats.change_all", json!({ "change": "archive" })).await["changed"], 1);
+    let old = json!({ "change": "delete", "before": now() - 3600 });
+    assert_eq!(api.call("chats.change_all", old).await["changed"], 0);
+    assert_eq!(api.call("chats.change_all", json!({ "change": "clear", "after": ANA })).await["changed"], 1);
+    assert_eq!(api.call("chats.change_all", json!({ "change": "delete" })).await["changed"], 3);
+    assert_eq!(chats(&mut api, json!({})).await, 0);
+    let wrong = json!({ "change": "delete", "kind": "channel" });
+    assert_eq!(api.ask("owner", "POST", "/v1/devices/shop/chats/all", wrong).await.0, 400);
+}

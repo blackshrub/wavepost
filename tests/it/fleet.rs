@@ -238,3 +238,25 @@ async fn new_chats_are_counted_by_day_with_what_whatsapp_did() {
 fn base64(bytes: &[u8]) -> String {
     base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes)
 }
+
+/// A provider lets only some numbers through one address, and the others still never go out without a proxy.
+#[tokio::test]
+async fn a_proxy_takes_only_as_many_numbers_as_it_may() {
+    let mut api = Api::linked().await;
+    for id in ["two", "three", "four"] {
+        api.call("devices.create", json!({ "id": id })).await;
+    }
+    let first = api.call("proxies.add", json!({ "address": "http://10.0.0.1:3128", "most": 1 })).await;
+    assert_eq!((&first["most"], first["devices"].as_array().unwrap().len()), (&json!(1), 4), "nowhere else to go");
+    api.call("proxies.add", json!({ "address": "http://10.0.0.2:3128", "most": 2 })).await;
+    api.call("proxies.add", json!({ "address": "http://10.0.0.3:3128" })).await;
+    let list = api.call("proxies.list", json!({})).await;
+    let on = |i: usize| list[i]["devices"].as_array().unwrap().len();
+    assert!(on(0) <= 1 && on(1) <= 2 && on(0) + on(1) + on(2) == 4, "{list}");
+    // The number that uses it says the same as the list.
+    let used = api.call("devices.proxy", json!({ "device": "shop" })).await["in_use"].clone();
+    let holds = |p: &&Value| p["devices"].as_array().unwrap().contains(&json!("shop"));
+    assert_eq!(list.as_array().unwrap().iter().find(holds).unwrap()["address"], used);
+    let none = json!({ "address": "http://10.0.0.4:3128", "most": 0 });
+    assert_eq!(api.ask("owner", "POST", "/v1/proxies", none).await.0, 400);
+}

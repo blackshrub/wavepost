@@ -62,8 +62,12 @@ impl Proxy {
 
     /// The one that a device uses. It stays the same as long as that proxy is in the list, whatever happens to the others.
     pub fn of<'a>(all: &'a [Self], device: &str) -> Option<&'a Self> {
-        let weight = |p: &&Self| Sha256::digest(format!("{device}\n{}", p.whole()));
-        if all.len() < 2 { all.first() } else { all.iter().max_by_key(weight) }
+        if all.len() < 2 { all.first() } else { all.iter().max_by_key(|p| p.weight(device)) }
+    }
+
+    /// A device goes through the one where this is highest.
+    pub fn weight(&self, device: &str) -> [u8; 32] {
+        Sha256::digest(format!("{device}\n{}", self.whole())).into()
     }
 
     /// The address as it is stored.

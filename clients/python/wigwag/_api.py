@@ -827,6 +827,18 @@ class ChatsApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/chats/{chat}/archive", locals())
 
+    def change_all(self, *, device: str, change: ToAll, after: str | None = UNSET, before: int | None = UNSET, keep_starred: bool = UNSET, kind: str | None = UNSET, idempotency_key: str | None = None) -> AllChanged:
+        """Archive, clear, delete or mark as read all chats, or those that fit. One call works for at most 20 seconds, and `next` says where the next one goes on.
+
+        device: The id of a device, or `default` for the only one there is.
+        change: What happens to each chat. `clear` and `delete` count on all devices of this number and cannot be undone.
+        after: The `next` of the answer before.
+        before: Only chats whose newest message is older than this, in unix seconds.
+        keep_starred: Keep the messages with a star. Only for `clear`.
+        kind: Only `person` or `group` chats. All when left out.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/chats/all", locals())
+
     def clear(self, *, device: str, chat: str, keep_media: bool = UNSET, keep_starred: bool = UNSET, idempotency_key: str | None = None) -> Done:
         """Remove the messages of a chat on all devices of this number.
 
@@ -863,7 +875,7 @@ class ChatsApi(Methods):
         """
         return self._gateway.call("GET", "/v1/devices/{device}/chats/{chat}", locals())
 
-    def list(self, *, device: str, archived: bool | None = UNSET, kind: Literal["person", "group", "channel"] | Literal["list"] | None = UNSET, label: str | None = UNSET, limit: int | None = UNSET, muted: bool | None = UNSET, offset: int = UNSET, pictures: bool = UNSET, pinned: bool | None = UNSET, query: str | None = UNSET, unread: bool = UNSET, with_files: bool = UNSET) -> Chats:
+    def list(self, *, device: str, archived: bool | None = UNSET, kind: Literal["person", "group", "channel"] | Literal["list"] | None = UNSET, label: str | None = UNSET, limit: int | None = UNSET, muted: bool | None = UNSET, offset: int = UNSET, pictures: bool = UNSET, pinned: bool | None = UNSET, query: str | None = UNSET, unanswered: bool = UNSET, unread: bool = UNSET, with_files: bool = UNSET) -> Chats:
         """List the chats with their newest message and the number of unread ones.
 
         device: The id of a device, or `default` for the only one there is.
@@ -876,6 +888,7 @@ class ChatsApi(Methods):
         pictures: Also give the address of the picture of each chat. One that is not known yet is there the next time.
         pinned: Only pinned chats, or only chats that are not pinned.
         query: Part of the name or the number.
+        unanswered: Only chats with a person who wrote last. An answer from the phone, a bot or your program counts, a blast does not.
         unread: Only chats with unread messages.
         with_files: Only chats with pictures, videos, sounds, documents or stickers.
         """
@@ -1732,7 +1745,7 @@ class DevicesApi(Methods):
         """
         return self._gateway.call("GET", "/v1/devices/{device}/bucket", locals())
 
-    def change_settings(self, *, device: str, allow_other_number: bool = UNSET, fetch_files_mb: int = UNSET, fields: Dict[str, Any] = UNSET, history_days: int | None = UNSET, icon_on_phone: Icon = UNSET, ignore_channels: bool = UNSET, ignore_groups: bool = UNSET, ignore_statuses: bool = UNSET, keep_deleted: bool = UNSET, keep_per_chat: int | None = UNSET, link_previews: bool = UNSET, mark_read: bool = UNSET, name_on_phone: str | None = UNSET, new_chats_per_day: int | None = UNSET, new_chats_per_minute: int | None = UNSET, only_send: bool = UNSET, opt_in_words: List[str] = UNSET, opt_out_reply: str | None = UNSET, opt_out_words: List[str] = UNSET, read_on_answer: bool = UNSET, reconnect_tries: int | None = UNSET, refused_files: List[str] = UNSET, reject_call_reply: str | None = UNSET, reject_calls: bool = UNSET, self_test_hours: int = UNSET, send_hours: Hours | None = UNSET, show_online: bool = UNSET, tags: List[str] = UNSET, tell_offline_after: int = UNSET, idempotency_key: str | None = None) -> DeviceSettings:
+    def change_settings(self, *, device: str, allow_other_number: bool = UNSET, fetch_files_mb: int = UNSET, fields: Dict[str, Any] = UNSET, history_days: int | None = UNSET, history_mb: int | None = UNSET, icon_on_phone: Icon = UNSET, ignore_channels: bool = UNSET, ignore_groups: bool = UNSET, ignore_statuses: bool = UNSET, keep_deleted: bool = UNSET, keep_per_chat: int | None = UNSET, link_previews: bool = UNSET, mark_read: bool = UNSET, name_on_phone: str | None = UNSET, new_chats_per_day: int | None = UNSET, new_chats_per_minute: int | None = UNSET, only_send: bool = UNSET, opt_in_words: List[str] = UNSET, opt_out_reply: str | None = UNSET, opt_out_words: List[str] = UNSET, read_on_answer: bool = UNSET, reconnect_tries: int | None = UNSET, refused_files: List[str] = UNSET, reject_call_reply: str | None = UNSET, reject_calls: bool = UNSET, self_test_hours: int = UNSET, send_hours: Hours | None = UNSET, show_online: bool = UNSET, tags: List[str] = UNSET, tell_offline_after: int = UNSET, idempotency_key: str | None = None) -> DeviceSettings:
         """Change how a device behaves. Only the fields you send change.
 
         device: The id of a device, or `default` for the only one there is.
@@ -1740,6 +1753,7 @@ class DevicesApi(Methods):
         fetch_files_mb: Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
         fields: Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
         history_days: How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked.
+        history_mb: How many megabytes of earlier messages the phone may hand over at most when the number is linked, up to 102400. Left out, WhatsApp chooses. It counts the next time the number is linked.
         icon_on_phone: The picture beside that name. It counts the next time the number is linked. With `history_days` above 90 it is always the one of Windows.
         ignore_channels: Posts in channels are not stored and not told.
         ignore_groups: Do not store messages of groups, and send no webhooks for them.
@@ -2335,10 +2349,19 @@ class GroupsApi(Methods):
         """
         return self._gateway.call("PATCH", "/v1/devices/{device}/groups/{group}/settings", locals())
 
+    def stats(self, *, device: str, group: str, days: int = UNSET) -> GroupStats:
+        """Count what each member of a group wrote, when each wrote last, and who stays silent.
+
+        device: The id of a device, or `default` for the only one there is.
+        group: The address of the group.
+        days: How many days back, today included, up to 366.
+        """
+        return self._gateway.call("GET", "/v1/devices/{device}/groups/{group}/stats", locals())
+
 
 class KeysApi(Methods):
-    def change(self, *, id: str, addresses: List[str] | None = UNSET, devices: List[str] | None = UNSET, expires_at: int | None = UNSET, limits: KeysChangeLimits | None = UNSET, name: str | None = UNSET, permissions: List[Literal["read"] | Literal["send"] | Literal["manage"] | Literal["privacy"] | Literal["delete"] | Literal["session"] | Literal["admin"] | Literal["files"]] | None = UNSET, idempotency_key: str | None = None) -> Key:
-        """Change the name, permissions, devices, end, limits or addresses of an API key. Its secret stays.
+    def change(self, *, id: str, addresses: List[str] | None = UNSET, devices: List[str] | None = UNSET, expires_at: int | None = UNSET, limits: KeysChangeLimits | None = UNSET, name: str | None = UNSET, permissions: List[Literal["read"] | Literal["send"] | Literal["manage"] | Literal["privacy"] | Literal["delete"] | Literal["session"] | Literal["admin"] | Literal["files"]] | None = UNSET, requests_per_minute: int | None = UNSET, idempotency_key: str | None = None) -> Key:
+        """Change the name, permissions, devices, end, limits, addresses or pace of an API key. Its secret stays.
 
         id: The id of the key, from `keys.list`. It is not the key itself.
         addresses: An empty list means all addresses.
@@ -2347,10 +2370,11 @@ class KeysApi(Methods):
         limits: An empty object takes the limits away.
         name: Everything that is left out stays as it is.
         permissions: What the key may do from now on.
+        requests_per_minute: So many requests a minute at most. 0 takes the limit away.
         """
         return self._gateway.call("PATCH", "/v1/keys/{id}", locals())
 
-    def create(self, *, name: str, permissions: List[Scope], addresses: List[str] = UNSET, devices: List[str] = UNSET, expires_at: int | None = UNSET, limits: Limits | None = UNSET, idempotency_key: str | None = None) -> NewKey:
+    def create(self, *, name: str, permissions: List[Scope], addresses: List[str] = UNSET, devices: List[str] = UNSET, expires_at: int | None = UNSET, limits: Limits | None = UNSET, requests_per_minute: int | None = UNSET, idempotency_key: str | None = None) -> NewKey:
         """Create an API key with its own permissions and devices.
 
         name: What the key is for, so that you know it again.
@@ -2359,6 +2383,7 @@ class KeysApi(Methods):
         devices: The only devices this key may use. All devices when left out.
         expires_at: Unix time in seconds. The key never expires when left out.
         limits: For a script or an AI agent: whom it may write to, how much, when, and whether a person approves each message.
+        requests_per_minute: So many requests a minute at most. The next one gets 429 and how long to wait. No limit when left out.
         """
         return self._gateway.call("POST", "/v1/keys", locals())
 
@@ -3814,18 +3839,20 @@ class ProfileApi(Methods):
 
 
 class ProxiesApi(Methods):
-    def add(self, *, address: str, idempotency_key: str | None = None) -> Listed:
+    def add(self, *, address: str, most: int | None = UNSET, idempotency_key: str | None = None) -> Listed:
         """Add a proxy to the shared list. Some numbers move to it, and all others keep theirs.
 
         address: Such as `socks5://user:password@host:1080`.
+        most: So many numbers go through it at most, for a provider that allows only some.
         """
         return self._gateway.call("POST", "/v1/proxies", locals())
 
-    def change(self, *, proxy: str, address: str, idempotency_key: str | None = None) -> Listed:
+    def change(self, *, proxy: str, address: str, most: int | None = UNSET, idempotency_key: str | None = None) -> Listed:
         """Give a proxy of the shared list another address.
 
         proxy: The id of the proxy, from `proxies.list`.
         address: The new address. The numbers of the old one move here.
+        most: So many numbers go through it at most. Left out, there is no limit.
         """
         return self._gateway.call("PUT", "/v1/proxies/{proxy}", locals())
 

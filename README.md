@@ -230,11 +230,31 @@ needs a new QR code, so begin with one number. What comes along:
 
 A move stops when the old gateway is newer than the versions we tested, or when keys cannot be read.
 
+### Old chats from an Android phone
+
+A new link brings only the part of the history that WhatsApp hands over. The rest is in the backup that the phone makes. On the phone,
+open Settings, Chats, Chat backup, End-to-end encrypted backup, choose the 64-digit key and write it down. Make a backup, then copy
+`Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt15` to the server. WhatsApp Business keeps
+it in `Android/media/com.whatsapp.w4b/WhatsApp Business/Databases`. Stop Wigwag and run:
+
+```bash
+wigwag history shop msgstore.db.crypt15 --dry-run    # shows what the backup holds, changes nothing
+wigwag history shop msgstore.db.crypt15              # puts it into the history of the number "shop"
+```
+
+Wigwag asks for the key, or reads it from `WIGWAG_BACKUP_KEY`. It takes over chats with people and groups, and their messages with time,
+sender, the message they answer and the caption of a file. The link with WhatsApp stays as it is, and a second run adds nothing twice.
+
+What stays out: the photos, videos and documents themselves, which are not in this file; the names in your address book; reactions, places,
+contact cards, polls and calls; stories and channels. A backup with a password or passkey, an older crypt14 file and the backup of an iPhone
+cannot be read. The file is opened in memory, so a backup of 1 GB needs about that much free memory, and its messages need room too.
+
 ## Everything in one file
 
 ```sh
 wigwag backup /backups          # numbers, messages, settings and files, sealed with a password
 wigwag restore /backups/wigwag-2026-12-26-0400.tar.gz.age    # on a new server, without a new QR code
+wigwag call messages.send_text to=6281234567890 text="Good morning"   # every operation from a shell
 wigwag export                   # messages, chats and contacts as JSON Lines, for other programs
 ```
 
@@ -267,7 +287,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-411 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 387 of them are tools for AI agents too. Send an
+413 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 389 of them are tools for AI agents too. Send an
 `Idempotency-Key` with anything that writes, and a request that comes twice is done once.
 
 | Area | What is in it |
@@ -525,6 +545,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_LISTEN` | `127.0.0.1:3000` | Address and port. Without it, a `PORT` from a hosting panel is used on every address |
 | `WIGWAG_TLS_CERT`, `WIGWAG_TLS_KEY` | none | The paths of a certificate and its key, for [HTTPS without a proxy](docs/install.md#https-without-a-proxy) |
 | `WIGWAG_BASE_PATH` | none | A path in front of every address, such as `/whatsapp`, for a server behind a proxy that shares its name |
+| `WIGWAG_CALL_INSIDE` | `yes` | Whether webhooks, bots, Chatwoot and other services may have an address inside your own network. `no` allows public addresses and the hosts in `WIGWAG_MEDIA_HOSTS`, for a server that others have keys for. Those calls then go out without a proxy from the environment |
 | `WIGWAG_DATA` | `data` | The folder everything is kept in |
 | `WIGWAG_WEBHOOK` | none | Where events go: a web address or [a queue server](#into-a-queue), more than one with commas between them |
 | `WIGWAG_WEBHOOK_EVENTS` | all | Only these events. A name that is no event is reported in the log with the right one |
@@ -532,7 +553,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_BASIC_AUTH` | none | `name:password` logins, for programs that cannot send a key. Several with commas between them: `ana:secret,budi:other` |
 | `WIGWAG_NEW_CHATS_PER_MINUTE` | `6` | How fast a number may start new chats. 0 means no limit |
 | `WIGWAG_NEW_CHATS_PER_DAY` | by age of the link | A fixed limit instead. 0 means no limit |
-| `WIGWAG_MEDIA_HOSTS` | none | Hosts in your own network that files may come from |
+| `WIGWAG_MEDIA_HOSTS` | none | Hosts in your own network that files may come from, and that webhooks may reach with `WIGWAG_CALL_INSIDE=no` |
 | `WIGWAG_CORS_ORIGINS` | none | Web pages that may call the API from a browser, such as `https://app.example.com`. A key in a page can be read by everybody who opens it, so give it one that may do little |
 | `WIGWAG_GUESTS` | `0` | With `--demo`: how many visitors may each get a device and key of their own for an hour, from `POST /v1/guests` |
 | `WIGWAG_BRAND_NAME` | `Wigwag` | The name on the dashboard, on the page where customers link their number and in the description of the API |
@@ -547,9 +568,10 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_KEEP_CONTENT` | `yes` | With `no`, texts and files are erased ten minutes after a message was sent or received. Its id, chat and state stay |
 | `WIGWAG_KEEP_CONTACTS` | `yes` | With `no`, names of people and chats are told in events and never stored. Those that were stored are erased at the next start |
 | `WIGWAG_OPEN_REFERENCE` | `yes` | With `no`, the description of the API at `/v1/openapi.json` needs a key |
-| `WIGWAG_BACKUP_PASSWORD` | asked for | The password of `wigwag backup` and `wigwag restore`. Keep it outside this server too |
+| `WIGWAG_BACKUP_KEY` | asked for | The 64-digit key of an Android backup, for `wigwag history` |
+| `WIGWAG_BACKUP_PASSWORD` | asked for | The password of `wigwag backup` and `wigwag restore`, and of the copy that `WIGWAG_STANDBY` keeps. Keep it outside this server too |
 | `WIGWAG_CA_FILE` | none | A PEM file with the certificates of your own authority. They count for webhooks, files, bots and everything else over HTTPS |
-| `WIGWAG_KEY` | the file `api-key` | The key that `wigwag mcp` uses. The gateway itself does not read it |
+| `WIGWAG_KEY` | the file `api-key` | The key that `wigwag mcp` and `wigwag call` use. The gateway itself does not read it |
 | `WIGWAG_THREADS` | up to 8 | Worker threads |
 | `WIGWAG_LOG` | `wigwag=info,warn` | How much is logged |
 | `WIGWAG_UPDATE_CHECK` | `yes` | Looks once a day whether a newer version is out. The question goes to GitHub and says nothing about your server. `no` turns it off |
@@ -624,6 +646,7 @@ Kokoro-FastAPI, LocalAI or openedai-speech on your own machine:
 | `WIGWAG_SPEECH_KEY` | Its key |
 | `WIGWAG_SPEECH_MODEL` | The model that speaks. `tts-1` when left out |
 | `WIGWAG_SPEECH_VOICE` | The voice. `alloy` when left out |
+| `WIGWAG_STANDBY` | `no` | `yes` on two or more servers with the same bucket: one runs, and another takes over with the same numbers and messages when it is lost. Needs the settings of the bucket, from `WIGWAG_S3_BUCKET` on, and `WIGWAG_BACKUP_PASSWORD`. [How it works](docs/several-machines.md#a-second-server-that-takes-over) |
 | `WIGWAG_TRANSCRIPT_MODEL` | The model that listens. `whisper-1` when left out |
 
 `POST /v1/speech` turns words into a file that you send as a voice note. `say` on a call speaks the words as soon as the other side answers.

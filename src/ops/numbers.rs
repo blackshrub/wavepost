@@ -15,6 +15,9 @@ use crate::own_bucket;
 struct AddProxy {
     /// Such as `socks5://user:password@host:1080`.
     address: String,
+    /// So many numbers go through it at most, for a provider that allows only some.
+    #[serde(default)]
+    most: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -24,6 +27,9 @@ struct ChangeProxy {
     proxy: String,
     /// The new address. The numbers of the old one move here.
     address: String,
+    /// So many numbers go through it at most. Left out, there is no limit.
+    #[serde(default)]
+    most: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -323,7 +329,7 @@ pub fn ops() -> Vec<Op> {
             "/proxies",
             Admin,
             "Add a proxy to the shared list. Some numbers move to it, and all others keep theirs.",
-            |cx, i: AddProxy| async move { cx.core.keep_proxy(None, &i.address).await },
+            |cx, i: AddProxy| async move { cx.core.keep_proxy(None, &i.address, i.most).await },
         )
         .status(201),
         op(
@@ -332,7 +338,7 @@ pub fn ops() -> Vec<Op> {
             "/proxies/{proxy}",
             Admin,
             "Give a proxy of the shared list another address.",
-            |cx, i: ChangeProxy| async move { cx.core.keep_proxy(Some(&i.proxy), &i.address).await },
+            |cx, i: ChangeProxy| async move { cx.core.keep_proxy(Some(&i.proxy), &i.address, i.most).await },
         ),
         op(
             "proxies.remove",

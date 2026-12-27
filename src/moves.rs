@@ -5,6 +5,7 @@
 mod docker;
 mod evolution;
 mod gowa;
+pub mod phone;
 pub(crate) mod postgres;
 mod signal;
 mod wuzapi;
@@ -592,6 +593,7 @@ impl Core {
                 expires_at: None,
                 limits: None,
                 addresses: Vec::new(),
+                requests_per_minute: None,
                 last_used_at: None,
             };
             Access::default().keep(&self.store, key, token).await?;

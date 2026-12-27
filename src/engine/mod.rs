@@ -267,6 +267,8 @@ pub struct Shown {
     pub icon: Icon,
     /// How far back the phone hands over messages. WhatsApp chooses when it is left out.
     pub history_days: Option<u32>,
+    /// How many megabytes of them.
+    pub history_mb: Option<u32>,
 }
 
 /// Chats and messages from before this device was linked, or asked for later.

@@ -8,9 +8,14 @@ from typing import Any, Dict, List, Literal, TypeAlias, TypedDict, Union
 Active = TypedDict("Active", {"from": "str", "name": "str", "value": "str | None"})
 
 
-class AddProxy(TypedDict):
+class _AddProxyRequired(TypedDict):
     address: str
     "Such as `socks5://user:password@host:1080`."
+
+
+class AddProxy(_AddProxyRequired, total=False):
+    most: int | None
+    "So many numbers go through it at most, for a provider that allows only some."
 
 
 Address: TypeAlias = str
@@ -46,6 +51,30 @@ class AlbumItemAnswer(_AlbumItemAnswerRequired, total=False):
 class AlbumSize(TypedDict):
     expected_image_count: int
     expected_video_count: int
+
+
+class AllChanged(TypedDict):
+    changed: int
+    "Chats that were changed in this call."
+    failed: List[ChatFault]
+    next: str | None
+    "Send this as `after` to go on. Empty when no chat is left."
+
+
+class _AllChatsRequired(TypedDict):
+    change: ToAll
+    "What happens to each chat. `clear` and `delete` count on all devices of this number and cannot be undone."
+
+
+class AllChats(_AllChatsRequired, total=False):
+    after: str | None
+    "The `next` of the answer before."
+    before: int | None
+    "Only chats whose newest message is older than this, in unix seconds."
+    keep_starred: bool
+    "Keep the messages with a star. Only for `clear`."
+    kind: str | None
+    "Only `person` or `group` chats. All when left out."
 
 
 class AllFields(TypedDict):
@@ -483,7 +512,7 @@ class _ChatRequired(TypedDict):
     last_from_me: bool | None
     last_kind: str | None
     last_text: str | None
-    "The start of the newest message."
+    "The start of the newest message. A blast does not take the place of what was said before it."
     muted_until: int | None
     "-1 for always."
     name: str | None
@@ -502,9 +531,14 @@ class Chat(_ChatRequired, total=False):
     "With `pictures`: the address of the picture. It works for some days."
 
 
+class ChatFault(TypedDict):
+    chat: str
+    error: str
+
+
 class Chats(TypedDict):
     chats: List[Chat]
-    "Pinned chats first, then by the time of the newest message."
+    "Pinned chats first, then by the time of the newest message. A blast does not move a chat."
     total: int
 
 
@@ -1832,6 +1866,8 @@ class CreateKey(_CreateKeyRequired, total=False):
     "Unix time in seconds. The key never expires when left out."
     limits: Limits | None
     "For a script or an AI agent: whom it may write to, how much, when, and whether a person approves each message."
+    requests_per_minute: int | None
+    "So many requests a minute at most. The next one gets 429 and how long to wait. No limit when left out."
 
 
 class Current(TypedDict):
@@ -1890,6 +1926,8 @@ class _DeviceRequired(TypedDict):
 class Device(_DeviceRequired, total=False):
     about: str | None
     "What people read below the name of this number."
+    logged_out_at: int | None
+    "When its link with the phone ended, for a number that had one."
     picture_url: str | None
     "The address of its picture. It works for some days."
     tags: List[str]
@@ -1933,6 +1971,8 @@ class DeviceSettings(TypedDict):
     "Your own notes about this device, such as `{\"branch\": \"Bandung\", \"customer\": 4711}`. WhatsApp never sees them."
     history_days: int | None
     "How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked."
+    history_mb: int | None
+    "How many megabytes of earlier messages the phone may hand over at most when the number is linked, up to 102400. Left out, WhatsApp chooses. It counts the next time the number is linked."
     icon_on_phone: Icon
     "The picture beside that name. It counts the next time the number is linked. With `history_days` above 90 it is always the one of Windows."
     ignore_channels: bool
@@ -2094,7 +2134,7 @@ class Extras(TypedDict, total=False):
 
 class Fact(TypedDict):
     about: str
-    "Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults` or `version`."
+    "Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults`, `version`, `update`, `messages` or `webhooks`."
     at: int | None
     "The moment the text speaks of: since when, or until when for a restriction."
     next: str | None
@@ -2288,6 +2328,20 @@ class GroupState(_GroupStateRequired, total=False):
     members_can_share_link: bool | None
 
 
+class GroupStats(TypedDict):
+    "Who writes in a group, and who never does."
+
+    from_former: int
+    "Messages of people who have left the group."
+    id: str
+    members: List[MemberStats]
+    "Everybody in the group now, the one who writes most first."
+    name: str | None
+    silent: int
+    "Those of them without a message in this time."
+    since: int
+
+
 class GroupWishes(TypedDict, total=False):
     "The settings of a group that is about to be made. What you leave out stays as WhatsApp has it."
 
@@ -2394,6 +2448,8 @@ class Key(_KeyRequired, total=False):
     addresses: List[str]
     "The only addresses it works from, such as `203.0.113.7` or `10.0.0.0/8`. Empty means all."
     last_used_at: int | None
+    requests_per_minute: int | None
+    "So many requests a minute at most. The next one gets 429 and how long to wait."
 
 
 class Label(TypedDict):
@@ -2519,6 +2575,8 @@ class Listed(TypedDict):
     from_environment: bool
     "It stands in `WIGWAG_PROXY`, so only a restart with other settings takes it away."
     id: str
+    most: int | None
+    "So many numbers go through it at most. When every proxy is full, the numbers that are left go through the emptiest one all the same, and never without a proxy."
 
 
 class Listen(TypedDict, total=False):
@@ -2632,6 +2690,18 @@ class MediaAnswer(TypedDict, total=False):
     name: str | None
     "The file name people see."
     url: str | None
+
+
+class MemberStats(TypedDict):
+    id: str
+    last_at: int | None
+    "Their newest message here, also from before that time. Empty when Wigwag has none."
+    messages: int
+    "Messages in this time."
+    name: str | None
+    phone: str | None
+    role: str
+    "`member`, `admin` or `owner`."
 
 
 class _MessageRequired(TypedDict):
@@ -2846,6 +2916,8 @@ class NewKey(_NewKeyRequired, total=False):
     addresses: List[str]
     "The only addresses it works from, such as `203.0.113.7` or `10.0.0.0/8`. Empty means all."
     last_used_at: int | None
+    requests_per_minute: int | None
+    "So many requests a minute at most. The next one gets 429 and how long to wait."
 
 
 class NewLinkPage(TypedDict, total=False):
@@ -3650,6 +3722,8 @@ class Scan(TypedDict):
     "True when the number is linked and there is nothing to scan."
     picture: str | None
     "A picture of the code that needs no API key, until the code expires."
+    svg: str | None
+    "The same picture as an SVG, sharp at every size."
 
 
 class _ScheduleRequired(TypedDict):
@@ -3689,6 +3763,8 @@ class Schedule(_ScheduleRequired, total=False):
     "A bot begins a conversation at that time, in place of a message."
     content: ContentAnswer | None
     "What to send. Leave it out when a bot begins instead."
+    to_name: str | None
+    "The person or group it writes to, when their name is known. Only in the list."
 
 
 Scope: TypeAlias = Union["Literal[\"read\"]", "Literal[\"send\"]", "Literal[\"manage\"]", "Literal[\"privacy\"]", "Literal[\"delete\"]", "Literal[\"session\"]", "Literal[\"admin\"]", "Literal[\"files\"]"]
@@ -7407,6 +7483,9 @@ class Tested(TypedDict):
     ok: bool
     status: int | None
     took_ms: int
+
+
+ToAll: TypeAlias = Union["Literal[\"archive\", \"delete\", \"read\"]", "Literal[\"clear\"]"]
 
 
 class _ToolRequired(TypedDict):

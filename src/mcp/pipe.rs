@@ -4,14 +4,11 @@
 use std::io::{BufRead, Write};
 use std::path::Path;
 use std::sync::Arc;
-use std::time::Duration;
 
 use anyhow::{Context, Result};
 use reqwest::{Client, Url};
 use serde_json::{Value, json};
 use tokio::task::JoinSet;
-
-use crate::settings::{self, env};
 
 const HELP: &str = "The tools of a running Wigwag for an MCP client that starts a program.
 
@@ -31,13 +28,7 @@ struct Pipe {
 
 /// The address of the tools. Whoever leaves out the path means `/mcp`.
 fn address(named: Option<&str>) -> Result<Url> {
-    let base = settings::base_path(&env(&["WIGWAG_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?;
-    let here = || {
-        let at = settings::listen()?.replace("0.0.0.0", "127.0.0.1").replace("[::]", "[::1]");
-        let http = if settings::https()?.is_some() { "https" } else { "http" };
-        anyhow::Ok(format!("{http}://{at}{base}"))
-    };
-    let text = named.map_or_else(here, |text| Ok(text.to_owned()))?;
+    let text = named.map_or_else(crate::call::here, |text| Ok(text.to_owned()))?;
     let mut url = Url::parse(&text).with_context(|| format!("\"{text}\" is no web address"))?;
     if !url.path().trim_end_matches('/').ends_with("/mcp") {
         url.set_path(&format!("{}/mcp", url.path().trim_end_matches('/')));
@@ -98,19 +89,9 @@ pub async fn run(args: &[String], data: &Path) -> Result<()> {
         println!("{HELP}");
         return Ok(());
     }
-    let file = data.join("api-key");
-    let key = match env(&["WIGWAG_KEY"]) {
-        Some(key) => key,
-        None => std::fs::read_to_string(&file)
-            .with_context(|| format!("There is no key. Set WIGWAG_KEY, or let {} be read", file.display()))?,
-    };
+    let key = crate::call::key(data)?;
     let address = address(args.first().map(String::as_str))?;
-    let near = matches!(address.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
-    // Without an address it is the one on this computer, and its certificate is for the name that others use.
-    let trust = if args.is_empty() { crate::tls::accepting_anything() } else { crate::tls::trusting() };
-    let http = crate::tls::client(trust).connect_timeout(Duration::from_secs(10));
-    let http = if near { http.no_proxy() } else { http };
-    let pipe = Arc::new(Pipe { http: http.build()?, address, key: key.trim().to_owned() });
+    let pipe = Arc::new(Pipe { http: crate::call::client(!args.is_empty(), &address)?, address, key });
 
     let (send, mut lines) = tokio::sync::mpsc::unbounded_channel();
     // The end of the input is the end of this program, and a thread that reads it cannot be stopped otherwise.
