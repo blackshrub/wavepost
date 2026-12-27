@@ -17,7 +17,8 @@ if [ "${1:-}" = publish ]; then
   [ -z "$(git status --porcelain)" ] || { echo "Commit first, a release is made from a commit." >&2; exit 1; }
   [ -f "$key" ] || { echo "The key that signs is not at $key." >&2; exit 1; }
 fi
-# Takes seconds, so it comes before the long part.
+# These take seconds, so they come before the long part.
+node scripts/libraries.mjs
 scripts/try-release.sh parts
 
 # Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. One after the other, because the last

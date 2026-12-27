@@ -18,3 +18,5 @@ Fixes go into the newest version.
 
 The data folder holds the keys of your numbers, not encrypted. Whoever can read it can read and write as you. Protect it.
 A file from `wigwag backup` is sealed with its password, one from `wigwag export` is not. The keys of your numbers never leave through the API. Put a proxy with HTTPS in front of Wigwag when it is reachable from outside.
+
+[The libraries inside](docs/libraries.md) tells which ones Wigwag has and how they are checked for notices like yours.

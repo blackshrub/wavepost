@@ -46,6 +46,7 @@ const HELP: &str = "Wigwag, a self-hosted WhatsApp gateway
   wigwag backup [file]   Everything in one file with a password. `wigwag backup --help` says more
   wigwag restore <file>  Put a backup into an empty data folder, without a new QR code
   wigwag health          Asks the Wigwag that runs here whether it answers, for Docker and other watchers
+  wigwag dashboard <dir> Write the dashboard into a folder, for a web server of your own
   wigwag export [file]   Messages, chats and contacts as JSON Lines, for other programs
   wigwag mcp [address]   The tools for an AI program that starts others. `wigwag mcp --help` says more
 
@@ -80,7 +81,10 @@ fn main() -> Result<()> {
     #[cfg(unix)]
     hand_over();
     match std::env::args().nth(1).as_deref() {
-        None | Some("--demo" | "backup" | "check" | "doctor" | "export" | "health" | "mcp" | "move" | "restore") => {}
+        None
+        | Some(
+            "--demo" | "backup" | "check" | "dashboard" | "doctor" | "export" | "health" | "mcp" | "move" | "restore",
+        ) => {}
         Some("--help" | "-h" | "help") => {
             println!("{HELP}");
             return Ok(());
@@ -103,6 +107,13 @@ fn main() -> Result<()> {
     wigwag::settings::certificates()?;
     if std::env::args().nth(1).as_deref() == Some("health") {
         return wigwag::doctor::answers(&wigwag::settings::listen()?, wigwag::settings::https()?.is_some());
+    }
+    if std::env::args().nth(1).as_deref() == Some("dashboard") {
+        let folder = std::env::args_os().nth(2).context("wigwag dashboard needs a folder to write into")?;
+        let base = wigwag::settings::base_path(&env(&["WIGWAG_BASE_PATH"]).unwrap_or_default())?;
+        wigwag::web::write(folder.as_ref(), &base, &wigwag::settings::face(&wigwag::cli::data())?)?;
+        println!("The dashboard is in {}. Write it again after an update.", Path::new(&folder).display());
+        return Ok(());
     }
     if std::env::args().nth(1).as_deref() == Some("mcp") {
         // What it prints is read by a program, so nothing else may print.
@@ -188,6 +199,8 @@ async fn run() -> Result<bool> {
     let key_file = data.join("api-key");
     let (key, first) = kept_secret(&key_file, "wigwag_")?;
     let settings = wigwag::settings::server(demo, &key, &webhook_secret)?;
+    // Before any database is opened, because opening one can change its tables.
+    let _alone = (!moving).then(|| wigwag::store::alone(&data)).transpose()?;
     // Side by side, because making both files one after the other is most of the first start.
     let file = data.join("wigwag.db");
     let opened = (!moving).then(|| tokio::task::spawn_blocking(move || Store::open(&file)));
@@ -201,7 +214,6 @@ async fn run() -> Result<bool> {
         let args: Vec<String> = std::env::args().skip(2).filter(|a| a != "--demo").collect();
         return wigwag::cli::moving(&args, &data, engine, settings).await.map(|()| false);
     };
-    let _alone = wigwag::store::alone(&data)?;
     // It goes when this run ends in order. One that is still here tells of a run that did not.
     let mark = data.join("running");
     if let Ok(begun) = std::fs::metadata(&mark).and_then(|m| m.modified()) {
@@ -216,6 +228,13 @@ async fn run() -> Result<bool> {
 
     for name in wigwag::settings::unknown() {
         tracing::warn!("There is no setting {name}. Compare its spelling with the README.");
+    }
+    if env(&["WIGWAG_KEY"]).is_some() {
+        let file = data.join("api-key");
+        tracing::warn!(
+            "WIGWAG_KEY is for `wigwag mcp` and sets no key here. The key of this gateway is in {}.",
+            file.display()
+        );
     }
     let events = env(&["WIGWAG_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]).unwrap_or_default();
     for text in events.split(',').filter_map(wigwag::webhook::no_event) {

@@ -102,7 +102,9 @@ impl Ask {
         {
             fields.insert("device".into(), device.as_str().into());
         }
-        self.registry.call(op, self.core.clone(), self.caller.clone(), self.key.clone(), fields).await
+        // One request here can need the same operation twice, which is no repetition.
+        let key = self.key.clone().filter(|_| op.keeps_limits || op.name == "schedules.create");
+        self.registry.call(op, self.core.clone(), self.caller.clone(), key, fields).await
     }
 
     /// The device this request is about, for the few answers that need more than an operation gives.

@@ -1,0 +1,146 @@
+Channel posts and the copies a phone sends pass the storage hook as well, and a deleted post is reported.
+
+diff --git a/vendor/whatsapp-rust/src/message/commit_batch.rs b/vendor/whatsapp-rust/src/message/commit_batch.rs
+index aee4232..5bcec97 100644
+--- a/vendor/whatsapp-rust/src/message/commit_batch.rs
++++ b/vendor/whatsapp-rust/src/message/commit_batch.rs
+@@ -74,6 +74,42 @@ impl Client {
+         }
+         Ok(())
+     }
++
++    /// Hands messages to the storage hook, with the marker that keeps the hook
++    /// from waiting for the permit it already holds.
++    pub(crate) async fn run_inbound_hook(
++        self: &Arc<Self>,
++        hook: &dyn crate::types::durability_hook::InboundDurabilityHook,
++        items: &[InboundMessage],
++    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
++        let mut hook_future = std::pin::pin!(hook.on_messages(self.clone(), items));
++        std::future::poll_fn(|cx| {
++            let previous =
++                INBOUND_HOOK_CLIENT.replace(Some(std::ptr::from_ref(self.as_ref()) as usize));
++            let _restore =
++                scopeguard::guard(previous, |previous| INBOUND_HOOK_CLIENT.set(previous));
++            hook_future.as_mut().poll(cx)
++        })
++        .await
++    }
++
++    /// The storage hook for one message that skips the commit batcher: a
++    /// channel post, or a copy the phone sent. Says whether it is stored.
++    pub(crate) async fn store_outside_batch(self: &Arc<Self>, item: &InboundMessage) -> bool {
++        let Some(hook) = self.inbound_durability_hook() else {
++            return true;
++        };
++        match self
++            .run_inbound_hook(hook.as_ref(), std::slice::from_ref(item))
++            .await
++        {
++            Ok(()) => true,
++            Err(e) => {
++                log::warn!("[msg:{}] Inbound durability hook failed: {e:?}", item.info.id);
++                false
++            }
++        }
++    }
+ }
+ 
+ /// Poll one future under the same hook marker the commit path installs.
+@@ -2388,16 +2424,7 @@ impl Client {
+             if !items.is_empty()
+                 && let Some(hook) = self.inbound_durability_hook()
+             {
+-                let mut hook_future = std::pin::pin!(hook.on_messages(self.clone(), &items));
+-                let result = std::future::poll_fn(|cx| {
+-                    let previous = INBOUND_HOOK_CLIENT
+-                        .replace(Some(std::ptr::from_ref(self.as_ref()) as usize));
+-                    let _restore =
+-                        scopeguard::guard(previous, |previous| INBOUND_HOOK_CLIENT.set(previous));
+-                    hook_future.as_mut().poll(cx)
+-                })
+-                .await;
+-                if let Err(e) = result {
++                if let Err(e) = self.run_inbound_hook(hook.as_ref(), &items).await {
+                     log::warn!(
+                         "Inbound durability hook failed for batch of {}; suppressing acks for redelivery: {e:?}",
+                         items.len()
+diff --git a/vendor/whatsapp-rust/src/message/dispatch.rs b/vendor/whatsapp-rust/src/message/dispatch.rs
+index db304d5..754c84a 100644
+--- a/vendor/whatsapp-rust/src/message/dispatch.rs
++++ b/vendor/whatsapp-rust/src/message/dispatch.rs
+@@ -500,6 +500,10 @@ impl Client {
+                 }
+                 return InboundCommitState::Failed;
+             }
++            // A refusal withholds the ack, and the server sends the post again.
++            if !Box::pin(self.store_outside_batch(&item)).await {
++                return InboundCommitState::Failed;
++            }
+             let mut publication = PublicationGuard::default();
+             self.admit_message_dispatch(
+                 info,
+diff --git a/vendor/whatsapp-rust/src/message/special.rs b/vendor/whatsapp-rust/src/message/special.rs
+index 0188d9a..ecd2a20 100644
+--- a/vendor/whatsapp-rust/src/message/special.rs
++++ b/vendor/whatsapp-rust/src/message/special.rs
+@@ -37,7 +37,12 @@ impl Client {
+             return true;
+         };
+ 
+-        if let Some(bytes) = plaintext_node.content_bytes() {
++        // A deleted post comes without words. The consumer still has to hear of it.
++        let deleted = info.edit == wacore::types::message::EditAttribute::AdminRevoke;
++        if let Some(bytes) = plaintext_node
++            .content_bytes()
++            .or(deleted.then_some(&[][..]))
++        {
+             match waproto::codec::message_decode(bytes) {
+                 Ok(msg) => {
+                     log::info!(
+diff --git a/vendor/whatsapp-rust/src/pdo.rs b/vendor/whatsapp-rust/src/pdo.rs
+index f18624c..cf98aef 100644
+--- a/vendor/whatsapp-rust/src/pdo.rs
++++ b/vendor/whatsapp-rust/src/pdo.rs
+@@ -2476,13 +2476,18 @@ impl Client {
+             request_id
+         );
+ 
+-        // PDO recovery is event-only (its ack runs on the PDO path, not the
+-        // message pipeline), so this bypasses the commit batcher on purpose.
++        // Its ack runs on the PDO path, not the message pipeline, so this
++        // bypasses the commit batcher on purpose and stores through the hook here.
+         let item = wacore::types::events::InboundMessage::builder()
+             .message(Arc::from(message))
+             .info(Arc::clone(&message_info))
+             .maybe_ephemeral_expiration(ephemeral_expiration)
+             .build();
++        // The phone answers once. When storing fails, the claim stays open and
++        // the next request for this message is answered again.
++        if !Box::pin(self.store_outside_batch(&item)).await {
++            return;
++        }
+         self.core
+             .event_bus
+             .dispatch(wacore::types::events::Event::Messages(
+diff --git a/vendor/whatsapp-rust/src/types/durability_hook.rs b/vendor/whatsapp-rust/src/types/durability_hook.rs
+index 62c7818..cd0b25a 100644
+--- a/vendor/whatsapp-rust/src/types/durability_hook.rs
++++ b/vendor/whatsapp-rust/src/types/durability_hook.rs
+@@ -66,11 +66,11 @@ pub type HookResult<T = ()> = Result<T, HookError>;
+ /// maintenance from a separate control task and retry the durable batch.
+ ///
+ /// Scope and known limitations:
+-/// - Covers end-to-end encrypted messages (1:1 and group). Newsletter / broadcast
+-///   channel messages are not encrypted and are acked on their own path, so the
+-///   hook does not gate them (they dispatch event-only). The same applies to PDO
+-///   placeholder recoveries (`info.unavailable_request_id` is set): their ack runs
+-///   on the PDO path, so the hook never sees them.
++/// - Covers end-to-end encrypted messages (1:1 and group), posts of channels,
++///   and the copies that the phone sends of messages this device could not open
++///   (`info.unavailable_request_id` is set). A refused channel post is not
++///   acked, so the server sends it again. A refused copy is lost until somebody
++///   asks for the message again, because its ack runs on the PDO path.
+ /// - Live plaintext backing is admitted before Signal decryption under a
+ ///   4 MiB budget and 400 reservations. Admission accounts for both the carrier
+ ///   and consumer projection plus metadata; the maximum ciphertext size is

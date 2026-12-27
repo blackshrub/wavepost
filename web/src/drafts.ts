@@ -1,7 +1,8 @@
 // What somebody began to write and did not send. It stays in this browser, and goes when they sign out.
 import { createStore } from 'solid-js/store';
+import { kept as ours } from './api';
 
-const NAME = 'wigwag.draft.';
+const NAME = ours('draft.');
 const kept = Object.keys(localStorage).filter((name) => name.startsWith(NAME));
 const [drafts, setDrafts] = createStore<Record<string, string | undefined>>(
   Object.fromEntries(kept.map((name) => [name, localStorage.getItem(name) ?? undefined])),

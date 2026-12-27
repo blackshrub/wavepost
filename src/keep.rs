@@ -182,6 +182,7 @@ impl Core {
         let mut swept = Swept::default();
         self.store.write(crate::limits::forget).await?;
         self.end_webhooks(at).await;
+        self.forget_repeats(at).await?;
         if let Some(time) = keep.events {
             swept.events = shorten(self, "events", "at", "1", at - time).await?;
             swept.events += shorten(self, "deliveries", "created_at", "next_at IS NULL", at - time).await?;

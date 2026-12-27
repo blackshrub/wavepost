@@ -664,10 +664,11 @@ pub(super) fn origin(whole: &wa::Message) -> Option<Origin> {
         out.replied_to_status = c.stanza_id.is_some() && c.remote_jid.as_deref() == Some("status@broadcast");
     }
     let about = whole.message_context_info.as_option().and_then(|c| c.message_association.as_option());
-    if let Some(link) =
-        about.filter(|a| a.association_type == Some(wa::message_association::AssociationType::MEDIA_ALBUM))
-    {
-        out.album_id = link.parent_message_key.as_option().and_then(|k| k.id.clone());
+    let parent = |a: &wa::MessageAssociation| a.parent_message_key.as_option().and_then(|k| k.id.clone());
+    match about.and_then(|a| a.association_type) {
+        Some(wa::message_association::AssociationType::MEDIA_ALBUM) => out.album_id = about.and_then(parent),
+        Some(wa::message_association::AssociationType::MOTION_PHOTO) => out.motion_of = about.and_then(parent),
+        _ => {}
     }
     if let Some(a) = whole.get_base_message().album_message.as_option() {
         out.album = Some(AlbumSize {
@@ -787,7 +788,26 @@ mod tests {
         }};
     }
 
-    /// A tap on a button or a row comes back in one of four forms.
+    #[test]
+    fn a_motion_photo_comes_with_its_moving_part() {
+        let key = made!(wa::MessageKey { id: Some("PHOTO".into()) });
+        let link = made!(wa::MessageAssociation {
+            association_type: Some(wa::message_association::AssociationType::MOTION_PHOTO),
+            parent_message_key: Some(key).into(),
+        });
+        let mut wrapped = wa::message::FutureProofMessage::default();
+        let clip = made!(part::VideoMessage { mimetype: Some("video/mp4".into()), seconds: Some(3) });
+        wrapped.message = Some(made!(wa::Message { video_message: Some(clip).into() })).into();
+        let about = made!(wa::MessageContextInfo { message_association: Some(link).into() });
+        let whole = made!(wa::Message {
+            associated_child_message: Some(wrapped).into(),
+            message_context_info: Some(about).into(),
+        });
+        assert!(change(&whole).is_none(), "it is a message of its own, with a file to fetch");
+        assert_eq!(content(&whole).kind(), "video");
+        assert_eq!(origin(&whole).and_then(|o| o.motion_of).as_deref(), Some("PHOTO"));
+    }
+
     #[test]
     fn newer_forms_of_a_poll_say_when_they_end() {
         use part::poll_creation_message::Option as Choice;

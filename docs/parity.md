@@ -2,6 +2,7 @@
 
 Every operation in GOWA's OpenAPI file (commit 88ccf69, 2026-12-25): 146 in total.
 Tick a line only when a test calls it and compares the answer with GOWA's contract.
+Coming from another gateway? [Its routes are here](routes.md).
 
 ## health (1)
 

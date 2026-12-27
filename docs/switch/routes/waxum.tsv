@@ -1,0 +1,330 @@
+# name: waxum
+# source: https://github.com/imtaqin/waxum
+# version: 0.19.0
+# commit: cc08112
+# date: 2026-12-24
+# counted: every route in its route files
+route	kind	wigwag	note
+DELETE /{session_id}	op	devices.delete	
+DELETE /{session_id}/business/cover-photo/{photo_id}	op	business.remove_cover	
+DELETE /{session_id}/chats/{jid}	op	chats.delete	
+DELETE /{session_id}/cloud/blocked-users	op	contacts.unblock	
+DELETE /{session_id}/cloud/credit-sharing/{allocation_config_id}	op	cloud.graph	With `path`: `<allocation>`
+DELETE /{session_id}/cloud/flows/{flow_id}	op	cloud.delete_flow	
+DELETE /{session_id}/cloud/media/{media_id}	op	cloud.delete_media	
+DELETE /{session_id}/cloud/qr-codes/{code}	op	cloud.delete_qr_code	
+DELETE /{session_id}/cloud/subscribed-apps	op	cloud.graph	With `path`: `{account}/subscribed_apps`
+DELETE /{session_id}/cloud/templates	op	cloud.delete_template	
+DELETE /{session_id}/groups/{group_jid}/admins	op	groups.demote	
+DELETE /{session_id}/groups/{group_jid}/participants	op	groups.remove	
+DELETE /{session_id}/labels/{label_id}	op	labels.delete	
+DELETE /{session_id}/labels/{label_id}/chats/{chat_jid}	op	labels.take	
+DELETE /{session_id}/newsletters/{jid}	op	channels.delete	
+DELETE /{session_id}/profile/picture	op	profile.remove_picture	
+DELETE /{session_id}/quick-replies/{id}	op	quick_replies.delete	
+DELETE /{session_id}/scheduled/{id}	op	schedules.cancel	
+DELETE /{session_id}/settings/new-chat-limit	op	devices.change_settings	
+DELETE /{session_id}/tags/{tag}	op	devices.change_settings	The field `tags`
+DELETE /{session_id}/tctoken/expired	inner		Clears old privacy tokens in the store of its protocol library
+DELETE /{session_id}/webhooks/{webhook_id}	op	webhooks.delete	
+GET /	op	devices.list	Its console starts here too. The dashboard of Wigwag is at `/dashboard/`
+GET /api/v1/info	op	server.info	
+GET /assets/art/{name}	inner		Picture file of its console
+GET /assets/console.css	inner		Style file of its console
+GET /assets/logo.png	inner		Picture file of its console
+GET /assets/playground.js	inner		Script file of its console
+GET /blasts	op	blasts.list	One call for each device
+GET /data	inner		Piece of HTML its console loads for the overview
+GET /events/tail	way	/v1/events	
+GET /health	way	/health	
+GET /livez	way	/health	
+GET /login	way	/dashboard/	
+GET /messages/search	op	messages.search	One call for each device
+GET /metrics	way	/metrics	
+GET /qr-svg/{sid}	op	devices.qr	
+GET /readyz	way	/health	
+GET /s/{sid}	way	/dashboard/	
+GET /scheduled	op	schedules.list	One call for each device
+GET /search	op	devices.list	
+GET /stats	op	server.metrics,devices.list	
+GET /status	inner		State of its own NATS stream
+GET /streams/{stream_name}/consumers	inner		Console of its own NATS stream
+GET /tags	op	devices.tags	
+GET /tokens	op	keys.list	
+GET /tts/preview	op	speech.say	
+GET /voices	op	speech.voices	
+GET /{session_id}	op	devices.get	
+GET /{session_id}/blasts	op	blasts.list	
+GET /{session_id}/blasts/{id}	op	blasts.get	
+GET /{session_id}/blasts/{id}/recipients	op	blasts.recipients	
+GET /{session_id}/blocking/check/{jid}	op	contacts.blocked	Look for the person in the list
+GET /{session_id}/blocking/list	op	contacts.blocked	
+GET /{session_id}/bots	op	whatsapp.bots	
+GET /{session_id}/bridge/ws	way	/v1/devices/{device}/bridge	
+GET /{session_id}/business/catalog	op	business.products	
+GET /{session_id}/business/collections	op	business.collections	
+GET /{session_id}/business/order	op	business.order,messages.order	
+GET /{session_id}/calls/media/ws	way	/call/audio	With `sound: client` in calls_start or calls_answer
+GET /{session_id}/calls/{call_id}/recording.wav	op	calls.recording	
+GET /{session_id}/capping	op	devices.new_chat_limit	
+GET /{session_id}/chats	op	chats.list	
+GET /{session_id}/chats/{jid}/exists	op	chats.get	
+GET /{session_id}/cloud/analytics	op	cloud.analytics	
+GET /{session_id}/cloud/assigned-users	op	cloud.graph	With `path`: `{account}/assigned_users`
+GET /{session_id}/cloud/blocked-users	op	contacts.blocked	
+GET /{session_id}/cloud/business-compliance	op	cloud.graph	With `path`: `{number}/business_compliance_info`
+GET /{session_id}/cloud/business-portfolio	op	cloud.graph	With `path`: `<business>`
+GET /{session_id}/cloud/business-profile	op	business.get	
+GET /{session_id}/cloud/client-wabas	op	cloud.graph	With `path`: `<business>/client_whatsapp_business_accounts`
+GET /{session_id}/cloud/commerce-settings	op	cloud.shop	
+GET /{session_id}/cloud/conversation-analytics	op	cloud.analytics	With `about`: `conversations`
+GET /{session_id}/cloud/credit-lines	op	cloud.graph	With `path`: `<business>/extendedcredits`
+GET /{session_id}/cloud/credit-lines/{credit_line_id}/allocations	op	cloud.graph	With `path`: `<credit line>/owning_credit_allocation_configs`
+GET /{session_id}/cloud/credit-sharing/{allocation_config_id}	op	cloud.graph	With `path`: `<allocation>`
+GET /{session_id}/cloud/debug-token	op	cloud.token	
+GET /{session_id}/cloud/flow-endpoint/public-key	op	cloud.flow_endpoint	
+GET /{session_id}/cloud/flows	op	cloud.flows	
+GET /{session_id}/cloud/flows/{flow_id}	op	cloud.flow	
+GET /{session_id}/cloud/flows/{flow_id}/assets	op	cloud.flow_json	
+GET /{session_id}/cloud/flows/{flow_id}/metrics	op	cloud.flow_metrics	
+GET /{session_id}/cloud/media/{media_id}	op	cloud.media	
+GET /{session_id}/cloud/media/{media_id}/download	op	cloud.media_file	
+GET /{session_id}/cloud/owned-wabas	op	cloud.graph	With `path`: `<business>/owned_whatsapp_business_accounts`
+GET /{session_id}/cloud/phone-number	op	cloud.get	
+GET /{session_id}/cloud/phone-numbers	op	cloud.numbers	
+GET /{session_id}/cloud/qr-codes	op	cloud.qr_codes	
+GET /{session_id}/cloud/qr-codes/{code}	op	cloud.qr_code	
+GET /{session_id}/cloud/subscribed-apps	op	cloud.graph	With `path`: `{account}/subscribed_apps`
+GET /{session_id}/cloud/system-users	op	cloud.graph	With `path`: `<business>/system_users`
+GET /{session_id}/cloud/templates	op	cloud.templates	
+GET /{session_id}/cloud/templates/namespace	op	cloud.graph	With `path`: `{account}`, `query`: `fields=message_template_namespace`
+GET /{session_id}/cloud/templates/{template_id}	op	cloud.template	
+GET /{session_id}/cloud/waba	op	cloud.graph	With `path`: `{account}`
+GET /{session_id}/cloud/webhook	op	cloud.get	The fields `webhook` and `verify_token`
+GET /{session_id}/communities	op	communities.list	
+GET /{session_id}/communities/{jid}/subgroups	op	communities.groups	
+GET /{session_id}/connect/wait	op	devices.create,devices.qr,devices.get	The live steps come over /v1/events
+GET /{session_id}/contacts	op	contacts.list	
+GET /{session_id}/contacts/{jid}/lid	op	contacts.check	
+GET /{session_id}/contacts/{jid}/picture	op	contacts.picture	
+GET /{session_id}/device	op	devices.get	
+GET /{session_id}/groups	op	groups.list	
+GET /{session_id}/groups/invite/{code}	op	groups.preview	
+GET /{session_id}/groups/{group_jid}	op	groups.get	
+GET /{session_id}/groups/{group_jid}/info	op	groups.get	
+GET /{session_id}/groups/{group_jid}/invite-link	op	groups.invite,groups.reset_invite	
+GET /{session_id}/history-sync	op	devices.settings	
+GET /{session_id}/messages	op	messages.list	
+GET /{session_id}/messages/chat/{chat_jid}	op	messages.list	
+GET /{session_id}/messages/search	op	messages.search	
+GET /{session_id}/messages/starred	op	messages.list	
+GET /{session_id}/newsletters/invite/{code}	op	channels.preview	
+GET /{session_id}/newsletters/subscribed	op	channels.list	
+GET /{session_id}/newsletters/{jid}/admin-info	op	channels.admins	
+GET /{session_id}/newsletters/{jid}/followers	op	channels.followers	
+GET /{session_id}/newsletters/{jid}/messages	op	channels.messages	
+GET /{session_id}/newsletters/{jid}/metadata	op	channels.get	
+GET /{session_id}/passkey	op	devices.passkey	
+GET /{session_id}/polls/{chat}/{message_id}	op	messages.votes	
+GET /{session_id}/privacy/settings	op	privacy.get	
+GET /{session_id}/profile	op	devices.get	
+GET /{session_id}/qr	op	devices.qr	
+GET /{session_id}/reconnect	op	devices.settings	The field `reconnect_tries`
+GET /{session_id}/scheduled	op	schedules.list	
+GET /{session_id}/settings/new-chat-limit	op	devices.new_chats	
+GET /{session_id}/status	op	devices.get	
+GET /{session_id}/store/chats	op	chats.list	
+GET /{session_id}/store/chats/{jid}	op	chats.get	
+GET /{session_id}/store/chats/{jid}/kinds	op	messages.list	
+GET /{session_id}/store/chats/{jid}/links	op	messages.list	
+GET /{session_id}/store/chats/{jid}/messages	op	messages.list	
+GET /{session_id}/store/chats/{jid}/messages/{id}	op	messages.get	
+GET /{session_id}/store/chats/{jid}/messages/{id}/reactions	op	messages.reactions	
+GET /{session_id}/store/chats/{jid}/messages/{id}/receipts	op	messages.receipts	
+GET /{session_id}/store/contacts	op	contacts.list	
+GET /{session_id}/store/contacts/{jid}	op	contacts.get	
+GET /{session_id}/store/events	way	/v1/events	
+GET /{session_id}/store/recent	op	messages.list	
+GET /{session_id}/store/search	op	messages.search	
+GET /{session_id}/store/starred	op	messages.list	
+GET /{session_id}/tags	op	devices.settings	The field `tags`
+GET /{session_id}/tctoken/list	inner		Looks into the privacy tokens in the store of its protocol library
+GET /{session_id}/tctoken/{jid}	inner		Looks into the privacy tokens in the store of its protocol library
+GET /{session_id}/webhooks	op	webhooks.list	
+GET /{session_id}/webhooks/dlq	op	webhooks.deliveries	
+PATCH /{session_id}/business/profile	op	business.change	
+POST /	op	devices.create	
+POST /disconnect-all	op	devices.stop_many	
+POST /login	way	/dashboard/	
+POST /logout	way	/dashboard/	
+POST /purge	op	devices.purge	
+POST /reconnect-all	op	devices.start_many	
+POST /sessions	op	devices.create	
+POST /sessions/cloud	op	devices.create,cloud.connect	
+POST /sessions/{sid}/{op}	op	devices.start,devices.stop,devices.logout,devices.delete	
+POST /streams/{stream_name}/purge	inner		Empties its own NATS stream
+POST /tokens	op	keys.create	`devices: ["shop-*"]` makes a key for all numbers whose name starts with `shop-`
+POST /tokens/{id}/revoke	op	keys.revoke	
+POST /webhooks/reenable-all	op	webhooks.update	One call for each webhook
+POST /{session_id}/appstate/resync	op	devices.resync	
+POST /{session_id}/blast	op	blasts.create	The field `skip_blasts`
+POST /{session_id}/blasts/{id}/cancel	op	blasts.cancel	
+POST /{session_id}/blasts/{id}/retry	op	blasts.retry	
+POST /{session_id}/blocking/block	op	contacts.block	
+POST /{session_id}/blocking/unblock	op	contacts.unblock	
+POST /{session_id}/calls/accept	op	calls.answer	The field `say`
+POST /{session_id}/calls/play	op	calls.start	
+POST /{session_id}/calls/reject	op	calls.reject	
+POST /{session_id}/calls/ring	op	calls.start	
+POST /{session_id}/calls/terminate	op	calls.hang_up	
+POST /{session_id}/calls/tts	op	calls.start	The field `say`
+POST /{session_id}/calls/video-orientation	way	/call/video	The first byte of each picture on the video socket is the turn. A change is told to the other phone
+POST /{session_id}/calls/{call_id}/transcript	op	calls.words	
+POST /{session_id}/chats/{jid}/archive	op	chats.archive,chats.unarchive	
+POST /{session_id}/chats/{jid}/clear	op	chats.clear	
+POST /{session_id}/chats/{jid}/mute	op	chats.mute,chats.unmute	
+POST /{session_id}/chats/{jid}/pin	op	chats.pin,chats.unpin	
+POST /{session_id}/chats/{jid}/read	op	chats.read,chats.unread	
+POST /{session_id}/chatstate/send	op	chats.typing	
+POST /{session_id}/chatstate/typing	op	chats.typing	
+POST /{session_id}/cloud/assigned-users	op	cloud.graph	With `path`: `{account}/assigned_users`
+POST /{session_id}/cloud/blocked-users	op	contacts.block	
+POST /{session_id}/cloud/business-compliance	op	cloud.graph	With `path`: `{number}/business_compliance_info`
+POST /{session_id}/cloud/business-profile	op	business.change	
+POST /{session_id}/cloud/business-profile/photo	op	profile.set_picture	
+POST /{session_id}/cloud/commerce-settings	op	cloud.change_shop	
+POST /{session_id}/cloud/connect	op	cloud.connect	
+POST /{session_id}/cloud/credit-sharing	op	cloud.graph	With `path`: `<credit line>/whatsapp_credit_sharing_and_attach`
+POST /{session_id}/cloud/deregister	op	cloud.deregister	
+POST /{session_id}/cloud/embedded-signup/exchange	op	cloud.sign_up	
+POST /{session_id}/cloud/flow-endpoint	op	cloud.set_flow_endpoint	
+POST /{session_id}/cloud/flow-endpoint/exchange	way	/cloud/flow/{device}	Opens each question of Meta, asks your address and seals the answer
+POST /{session_id}/cloud/flows	op	cloud.create_flow	
+POST /{session_id}/cloud/flows-migrate	op	cloud.copy_flows	
+POST /{session_id}/cloud/flows/{flow_id}	op	cloud.change_flow	
+POST /{session_id}/cloud/flows/{flow_id}/deprecate	op	cloud.retire_flow	
+POST /{session_id}/cloud/flows/{flow_id}/publish	op	cloud.publish_flow	
+POST /{session_id}/cloud/flows/{flow_id}/send	op	messages.send_flow	
+POST /{session_id}/cloud/media	op	cloud.upload_media	
+POST /{session_id}/cloud/qr-codes	op	cloud.create_qr_code	
+POST /{session_id}/cloud/qr-codes/{code}	op	cloud.change_qr_code	
+POST /{session_id}/cloud/register	op	cloud.register	
+POST /{session_id}/cloud/request-code	op	cloud.request_code	
+POST /{session_id}/cloud/subscribed-apps	op	cloud.connect	Wigwag does this by itself when you give the field `gateway`
+POST /{session_id}/cloud/templates	op	cloud.create_template	
+POST /{session_id}/cloud/templates/{template_id}	op	cloud.change_template	
+POST /{session_id}/cloud/two-step-pin	op	cloud.set_pin	
+POST /{session_id}/cloud/typing	op	chats.typing	
+POST /{session_id}/cloud/verify-code	op	cloud.verify_code	
+POST /{session_id}/cloud/webhook	op	cloud.connect	The field `gateway`
+POST /{session_id}/communities	op	communities.create	
+POST /{session_id}/communities/{jid}/subgroups/{subgroup}/join	op	communities.join_group	
+POST /{session_id}/connect	op	devices.start,devices.reconnect	
+POST /{session_id}/contacts/check	op	contacts.check	
+POST /{session_id}/contacts/info	op	contacts.info	
+POST /{session_id}/contacts/users	op	contacts.info	
+POST /{session_id}/disconnect	op	devices.stop	
+POST /{session_id}/export	op	devices.export	
+POST /{session_id}/groups	op	groups.create	
+POST /{session_id}/groups/join	op	groups.join	
+POST /{session_id}/groups/{group_jid}/admins	op	groups.promote	
+POST /{session_id}/groups/{group_jid}/leave	op	groups.leave	
+POST /{session_id}/groups/{group_jid}/participants	op	groups.add	
+POST /{session_id}/import	op	devices.import	
+POST /{session_id}/labels	op	labels.save	
+POST /{session_id}/labels/{label_id}/chats/{chat_jid}	op	labels.add	
+POST /{session_id}/labels/{label_id}/messages	op	labels.add_message	
+POST /{session_id}/labels/{label_id}/messages/remove	op	labels.take_message	
+POST /{session_id}/logout	op	devices.logout	
+POST /{session_id}/media/download	op	messages.file	By the id of the message. You need no media keys
+POST /{session_id}/media/upload	op	media.upload	
+POST /{session_id}/messages/audio	op	messages.send_audio,messages.send_voice	
+POST /{session_id}/messages/buttons	op	messages.send_buttons	
+POST /{session_id}/messages/buttons-response	op	messages.press	
+POST /{session_id}/messages/cancel-payment	op	messages.answer_payment	
+POST /{session_id}/messages/catalog	op	messages.send_catalog	
+POST /{session_id}/messages/comment	op	messages.comment	
+POST /{session_id}/messages/contact	op	messages.send_contacts	
+POST /{session_id}/messages/cta-url	op	messages.send_buttons	
+POST /{session_id}/messages/decline-payment	op	messages.answer_payment	
+POST /{session_id}/messages/delete-for-me	op	messages.delete_for_me	
+POST /{session_id}/messages/document	op	messages.send_document	Wigwag does not quote messages that never existed (`fake_reply`)
+POST /{session_id}/messages/edit	op	messages.edit	
+POST /{session_id}/messages/forward	op	messages.forward	
+POST /{session_id}/messages/highly-structured	op	messages.send_raw	
+POST /{session_id}/messages/image	op	messages.send_image	Wigwag does not quote messages that never existed (`fake_reply`)
+POST /{session_id}/messages/interactive	op	messages.send_buttons	A button of the kind `other`
+POST /{session_id}/messages/interactive-response	op	messages.press	
+POST /{session_id}/messages/invoice	op	messages.send_invoice	
+POST /{session_id}/messages/list	op	messages.send_list	
+POST /{session_id}/messages/list-response	op	messages.press	
+POST /{session_id}/messages/location	op	messages.send_location	
+POST /{session_id}/messages/newsletter-admin-invite	op	messages.send_channel_admin_invite	
+POST /{session_id}/messages/newsletter-follower-invite	op	messages.send_channel_invite	
+POST /{session_id}/messages/newsletter-forward	op	messages.forward	Names the channel it came from
+POST /{session_id}/messages/order	op	messages.send_order	
+POST /{session_id}/messages/order-details	op	messages.send_bill	
+POST /{session_id}/messages/order-status	op	messages.send_order_status	
+POST /{session_id}/messages/payment-invite	op	messages.send_raw	
+POST /{session_id}/messages/pin	op	messages.pin,messages.unpin	
+POST /{session_id}/messages/poll	op	messages.send_poll	
+POST /{session_id}/messages/poll-update	op	messages.vote	
+POST /{session_id}/messages/product	op	messages.send_product	
+POST /{session_id}/messages/product-list	op	messages.send_products	
+POST /{session_id}/messages/quick-reply	op	messages.send_buttons	
+POST /{session_id}/messages/react	op	messages.react,messages.unreact	
+POST /{session_id}/messages/read	op	messages.read	
+POST /{session_id}/messages/request-payment	op	messages.request_payment	
+POST /{session_id}/messages/revoke	op	messages.revoke	
+POST /{session_id}/messages/scheduled-call	op	messages.plan_call	
+POST /{session_id}/messages/scheduled-call-edit	op	messages.call_off	
+POST /{session_id}/messages/send-payment	op	messages.send_raw	
+POST /{session_id}/messages/star	op	messages.star,messages.unstar	
+POST /{session_id}/messages/sticker	op	messages.send_sticker	
+POST /{session_id}/messages/template	op	messages.send_raw	
+POST /{session_id}/messages/template-button-reply	op	messages.press	
+POST /{session_id}/messages/text	op	messages.send_text	Wigwag does not quote messages that never existed (`fake_reply`)
+POST /{session_id}/messages/video	op	messages.send_video	Wigwag does not quote messages that never existed (`fake_reply`)
+POST /{session_id}/mex/mutate	op	whatsapp.query	
+POST /{session_id}/mex/query	op	whatsapp.query	
+POST /{session_id}/newsletters	op	channels.create,channels.set_picture	
+POST /{session_id}/newsletters/{jid}/change-owner	op	channels.transfer	
+POST /{session_id}/newsletters/{jid}/demote	op	channels.demote	
+POST /{session_id}/newsletters/{jid}/join	op	channels.follow	
+POST /{session_id}/newsletters/{jid}/leave	op	channels.unfollow	
+POST /{session_id}/newsletters/{jid}/messages/{server_id}/react	op	channels.react	
+POST /{session_id}/newsletters/{jid}/mute	op	channels.mute,channels.unmute	
+POST /{session_id}/pair	op	devices.pair_code	
+POST /{session_id}/passkey	op	devices.answer_passkey	
+POST /{session_id}/passkey/confirm	op	devices.confirm_passkey	
+POST /{session_id}/pause	op	devices.stop	
+POST /{session_id}/polls/{chat}/{message_id}/vote	op	messages.vote	
+POST /{session_id}/presence/set	op	profile.presence	
+POST /{session_id}/presence/subscribe	op	contacts.watch	
+POST /{session_id}/resume	op	devices.start	
+POST /{session_id}/settings/link-previews	op	devices.change_settings	The field `link_previews`
+POST /{session_id}/spam/report	op	messages.report,groups.report_to_whatsapp	
+POST /{session_id}/status/image	op	status.post_image	
+POST /{session_id}/status/react	op	messages.react	
+POST /{session_id}/status/text	op	status.post_text	
+POST /{session_id}/status/{message_id}/revoke	op	status.delete	
+POST /{session_id}/tags	op	devices.change_settings	The field `tags`
+POST /{session_id}/tctoken/issue	inner		Asks for privacy tokens by hand, a step of the protocol library
+POST /{session_id}/webhooks	op	webhooks.create	
+POST /{session_id}/webhooks/dlq/{entry_id}/replay	op	webhooks.resend	
+POST /{session_id}/webhooks/{webhook_id}/enable	op	webhooks.update	
+PUT /{session_id}/chats/{jid}/disappearing	op	chats.disappearing	
+PUT /{session_id}/cloud/flows/{flow_id}/json	op	cloud.set_flow_json	
+PUT /{session_id}/contacts/{jid}	op	contacts.save	
+PUT /{session_id}/groups/{group_jid}/description	op	groups.describe	
+PUT /{session_id}/groups/{group_jid}/picture	op	groups.set_picture	
+PUT /{session_id}/groups/{group_jid}/settings	op	groups.settings	
+PUT /{session_id}/groups/{group_jid}/subject	op	groups.rename	
+PUT /{session_id}/history-sync	op	devices.change_settings	
+PUT /{session_id}/privacy/disappearing	op	privacy.new_chats_disappear	
+PUT /{session_id}/privacy/settings	op	privacy.change	
+PUT /{session_id}/profile	op	profile.set_name,profile.set_about,profile.set_note,profile.set_picture	
+PUT /{session_id}/quick-replies	op	quick_replies.save	
+PUT /{session_id}/reconnect	op	devices.change_settings	The field `reconnect_tries`
+PUT /{session_id}/settings/new-chat-limit	op	devices.change_settings	Limits per minute and per day. Another length of time is not offered
+PUT /{session_id}/tags	op	devices.change_settings	The field `tags`

@@ -1,5 +1,7 @@
 # Install Wigwag
 
+[Bahasa Indonesia](start/id.md) · [Español](start/es.md) · [Português](start/pt.md) · [简体中文](start/zh.md)
+
 One program and one folder. There is no database to set up and no second container.
 
 ## With Docker
@@ -31,7 +33,7 @@ It works on Linux, in Docker and as a service, and needs free disk space for two
 By hand it goes like this:
 
 ```sh
-docker compose exec wigwag wigwag backup /data/before.wigwag    # asks for a password
+docker compose exec wigwag wigwag backup /data    # asks for a password
 docker compose pull && docker compose up -d
 ```
 
@@ -54,7 +56,7 @@ Coolify, Easypanel, CapRover, Dokploy, Portainer, Railway and Render all ask for
 | Port | `3000`. Wigwag also listens on the port in `PORT` when the panel sets it |
 | Volume | `/data`. Without it every restart asks for a new scan |
 | Health check | `GET /health` |
-| Copies | One. A second copy on the same folder is refused, because WhatsApp allows one connection for each link |
+| Copies | One. A second copy on the same folder is refused, because WhatsApp allows one connection for each link. [Kubernetes, Swarm and several gateways](several-machines.md) |
 
 A volume that belongs to another user stops the start, and the log names the folder and the user it needs (1000).
 
@@ -77,7 +79,7 @@ within a minute, without a restart. With Docker, put the folder of the certifica
 ## Behind a proxy
 
 The dashboard needs HTTPS to use the microphone, and your key should not travel without it. Without the two settings above Wigwag speaks plain
-HTTP on port 3000, and a proxy with a certificate stands in front. Three things matter: WebSocket has to pass, answers should not be held back, and files may be 100 MB.
+HTTP on port 3000, and a proxy with a certificate stands in front. Three things matter: WebSocket has to pass, answers should not be held back, and files may be up to 512 MB.
 
 **Caddy** gets the certificate by itself:
 
@@ -100,7 +102,7 @@ server {
     server_name wa.example.com;
     ssl_certificate     /etc/letsencrypt/live/wa.example.com/fullchain.pem;
     ssl_certificate_key /etc/letsencrypt/live/wa.example.com/privkey.pem;
-    client_max_body_size 110m;
+    client_max_body_size 520m;
 
     location / {
         proxy_pass http://127.0.0.1:3000;
@@ -130,7 +132,7 @@ server {
 A proxy may ask for a password of its own in front. The dashboard still opens with its link or its key, and a program sends its key in
 `X-Api-Key`, because the proxy uses the `Authorization` header for itself.
 
-Does the name already serve something else? Set `WIGWAG_BASE_PATH=/whatsapp` and send only that path here, without cutting it off.
+Does the name already serve something else, or [another gateway](several-machines.md#many-numbers-over-several-gateways)? Set `WIGWAG_BASE_PATH=/whatsapp` and send only that path here, without cutting it off.
 
 ## Reach WhatsApp through a proxy
 

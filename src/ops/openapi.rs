@@ -335,7 +335,7 @@ pub fn document(registry: &Registry, base: &str) -> Value {
                 "IdempotencyKey": {
                     "name": "Idempotency-Key",
                     "in": "header",
-                    "description": "Repeat a request with the same key and it happens once.",
+                    "description": "Repeat a request with the same key within a day and it happens once: you get the first answer again. A key that was used for a different request is refused with 409.",
                     "schema": { "type": "string", "maxLength": 255 },
                 },
             },

@@ -4,6 +4,8 @@ It is part of the program, at `/dashboard`. There is nothing else to install, an
 
 ## Language
 
+A page to start with, in your language: [Bahasa Indonesia](start/id.md) · [Español](start/es.md) · [Português](start/pt.md) · [简体中文](start/zh.md)
+
 English, Spanish, Indonesian, Brazilian Portuguese and Simplified Chinese come with the program. Each person picks theirs in the menu with their name, and it goes with their key: they find it again in every browser they sign in with.
 
 `WIGWAG_LANGUAGE` is what everybody sees who has not picked one, also the customers on the page where they link their number. `auto` follows each browser.
@@ -48,6 +50,37 @@ environment:
 ```
 
 What phones show under Linked devices is another setting, `WIGWAG_DEVICE_NAME`.
+
+## On a server of its own
+
+`wigwag dashboard <folder>` writes the dashboard into a folder, with your name, logo and language in it. Any web server can give out these
+files, for example one your team reaches while the gateway stays in a private network. That server passes everything else on to the gateway:
+
+```sh
+docker compose exec wigwag wigwag dashboard /data/panel    # or without Docker: wigwag dashboard panel
+```
+
+```nginx
+server {
+    server_name panel.example.com;
+    root /srv/panel;                              # the folder, with "dashboard" in it
+
+    location /dashboard/ {
+        try_files $uri /dashboard/index.html;
+    }
+    location / {
+        proxy_pass http://10.0.0.5:3000;          # the gateway
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;                      # new messages show at once
+        proxy_read_timeout 1h;
+        client_max_body_size 2g;
+    }
+}
+```
+
+Write the files again after an update. The language is the one in `WIGWAG_LANGUAGE`, so the menu has no choice of languages there.
 
 ## What stays where
 

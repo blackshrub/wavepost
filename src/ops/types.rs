@@ -108,6 +108,9 @@ pub struct Origin {
     /// The message that opened the album this picture is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub album_id: Option<String>,
+    /// The picture that this short video belongs to: a live or motion photo comes as two messages.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub motion_of: Option<String>,
     /// How many pictures and videos follow, on the message that opens an album.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub album: Option<AlbumSize>,
@@ -536,6 +539,9 @@ pub struct Privacy {
     pub stickers: Option<PrivacyValue>,
     /// Who sees the statuses this number posts from the phone. It can only be changed there. Nothing until the phone told it.
     pub status: Option<PrivacyValue>,
+    /// The people on the list behind `status`: those who see the statuses, or with `contacts_except` those who do not.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub status_people: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]

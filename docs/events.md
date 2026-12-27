@@ -120,6 +120,7 @@ A message came in, or somebody wrote one on the phone of this number. With the f
 | `interactive_reply` | object, not always | The same, in the words GOWA uses |
 | `album` | object, not always | How many pictures and videos follow |
 | `album_id` | text, not always | The message that opened the album |
+| `motion_of` | text, not always | The picture this short video belongs to. A live or motion photo comes as two messages |
 | `referral` | object, not always | The ad that led here, with `ctwa_clid` |
 | `conversion` | object, not always | The way into the chat |
 | `server_id` | number, not always | The number of a post in a channel |

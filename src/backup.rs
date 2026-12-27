@@ -101,7 +101,7 @@ fn others(folder: &Path, under: &str, found: &mut Vec<(String, PathBuf)>) -> Res
         let Ok(name) = entry.file_name().into_string() else { continue };
         let passing = name.starts_with('.') || name.starts_with(DATABASE) || name.starts_with(SESSIONS);
         // Earlier backups that somebody keeps in the same folder would make each one twice as large as the last.
-        if passing || [".part", ".new", ".age", ".tar.gz"].iter().any(|end| name.ends_with(end)) {
+        if passing || [".part", ".new", ".age", ".tar.gz", ".wigwag"].iter().any(|end| name.ends_with(end)) {
             continue;
         }
         // A file can be gone again by now.

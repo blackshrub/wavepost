@@ -141,6 +141,8 @@ impl Core {
     }
 
     pub async fn write_audit(&self) -> Result<(), ApiError> {
+        // Whoever reads the log next waits for lines that somebody else is writing.
+        let _writing = self.audit_writing.lock().await;
         let entries = std::mem::take(&mut *self.audit.lock());
         if entries.is_empty() {
             return Ok(());

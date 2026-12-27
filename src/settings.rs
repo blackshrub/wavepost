@@ -370,7 +370,8 @@ pub fn server(demo: bool, key: &str, webhook_secret: &str) -> Result<Settings> {
 }
 
 /// How the pages look and in which language.
-fn face(data: &Path) -> Result<crate::face::Face> {
+/// The name, the logo and the language of the pages.
+pub fn face(data: &Path) -> Result<crate::face::Face> {
     let wish = crate::face::Wish {
         name: env(&["WIGWAG_BRAND_NAME"]),
         logo: env(&["WIGWAG_BRAND_LOGO"]),

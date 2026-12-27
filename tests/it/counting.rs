@@ -1,5 +1,7 @@
 //! Lists and numbers about what was written, and who did what.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
 use wigwag::core::now;
 use wigwag::engine::{Inbound, LinkEvent};
@@ -164,6 +166,27 @@ async fn the_log_says_which_key_did_what() {
     let more = json!({ "limit": 1, "key": made["id"], "before": first["next_before"] });
     let next = api.call("server.audit", more).await;
     assert_ne!(first["entries"], next["entries"]);
+}
+
+#[tokio::test]
+async fn the_log_has_lines_that_are_still_being_written() {
+    let mut api = Api::linked().await;
+    api.call("keys.create", json!({ "name": "Till", "permissions": ["read"] })).await;
+    let core = api.core.clone();
+    // The database is busy while the lines are on their way to it.
+    let busy = tokio::spawn(async move {
+        let wait = core.store.write(|_| {
+            std::thread::sleep(Duration::from_millis(300));
+            Ok(())
+        });
+        let (waited, written) = tokio::join!(wait, core.write_audit());
+        waited.unwrap();
+        written.unwrap();
+    });
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let log = api.call("server.audit", json!({ "operation": "keys" })).await;
+    assert_eq!(log["entries"][0]["operation"], "keys.create", "{log}");
+    busy.await.unwrap();
 }
 
 #[tokio::test]

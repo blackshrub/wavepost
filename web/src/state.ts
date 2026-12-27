@@ -1,7 +1,7 @@
 // Who is signed in, which numbers there are, and which one is chosen.
 import { createEffect, createMemo, createSignal, untrack } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { address, ask, lookAtDoor, raw, setSignedOut } from './api';
+import { address, ask, kept, lookAtDoor, raw, setSignedOut } from './api';
 import { forget } from './drafts';
 import { follow, listen, onReturn, stop } from './live';
 import { parts } from './route';
@@ -34,8 +34,11 @@ const [chosen, setChosen] = createSignal<Chosen>({});
 export { chosen, devices, me };
 
 const RELOADED = 'wigwag.reloaded';
+/** These files lie on another server, which cannot write another language into the page. */
+export const isApart = 'apart' in document.documentElement.dataset;
 /** The words stand in the page itself, so another language needs it once more. True while it comes. */
 const inTheirWords = (language: string) => {
+  if (isApart) return false;
   if (language === document.documentElement.lang) sessionStorage.removeItem(RELOADED);
   else if (sessionStorage.getItem(RELOADED) !== language) {
     sessionStorage.setItem(RELOADED, language);
@@ -138,9 +141,9 @@ onReturn(() => readDevices().catch(() => {}));
 export const may = (scope: Scope) => me()?.permissions.includes(scope) ?? false;
 /** The number in the address, or the one used last, or the first. */
 export const device = createMemo(() => {
-  const named = parts()[0] === 'n' ? parts()[1] : (localStorage.getItem('wigwag.number') ?? chosen().number);
+  const named = parts()[0] === 'n' ? parts()[1] : (localStorage.getItem(kept('number')) ?? chosen().number);
   const found = devices.find((d) => d.id === named) ?? devices[0];
-  if (found && parts()[0] === 'n') localStorage.setItem('wigwag.number', found.id);
+  if (found && parts()[0] === 'n') localStorage.setItem(kept('number'), found.id);
   return found as Device | undefined;
 });
 export const id = () => device()?.id ?? '';

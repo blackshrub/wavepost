@@ -140,6 +140,7 @@ fn from_an_ad() -> Origin {
         forwarding_score: Some(2),
         expiration: Some(86_400),
         album_id: text("ALBUM"),
+        motion_of: text("PHOTO"),
         album: Some(AlbumSize { expected_image_count: 2, expected_video_count: 1 }),
         quoted_body: text("Before"),
         quoted_type: text("image"),

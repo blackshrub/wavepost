@@ -160,6 +160,17 @@ CREATE TABLE IF NOT EXISTS votes (
     PRIMARY KEY (device_id, message, voter)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS chats_recent ON chats (device_id, last_at DESC);
+-- As the list of chats stands, so its first page is read without looking at every chat. The last two are for counting.
+CREATE INDEX IF NOT EXISTS chats_listed ON chats (device_id, pinned_at IS NULL, last_at DESC, chat, archived, unread);
+CREATE INDEX IF NOT EXISTS chats_unread ON chats (device_id, pinned_at IS NULL, last_at DESC, chat, archived, unread)
+    WHERE unread > 0;
+-- The answers to requests that came with an Idempotency-Key, for a day.
+CREATE TABLE IF NOT EXISTS repeats (
+    name TEXT PRIMARY KEY,
+    asked BLOB NOT NULL,
+    answer TEXT NOT NULL,
+    at INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS webhooks (
     id TEXT PRIMARY KEY,
     device_id TEXT REFERENCES devices(id) ON DELETE CASCADE,

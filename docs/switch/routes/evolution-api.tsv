@@ -1,0 +1,216 @@
+# name: Evolution API
+# source: https://github.com/EvolutionAPI/evolution-api
+# version: 2.4.0
+# commit: 43079e4
+# date: 2026-12-18
+# counted: every route in its router files, with the full path
+route	kind	wigwag	note
+GET /evohub/plan	inner		The plan of its own paid hub service
+GET /evohub/meta-app-options	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
+GET /evohub/channels	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
+GET /evohub/channels/{id}	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
+GET /evohub/available-channels	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
+POST /evohub/link-existing	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
+POST /evohub/provision	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
+POST /evohub/channels/{id}/meta-connect	op	cloud.connect	Directly with Meta, without the hub
+GET /webhook/evohub	way	/cloud/webhook	The hub is a paid service between Evolution and Meta. Wigwag connects a number to Meta directly, with `cloud.connect`
+POST /webhook/evohub	way	/cloud/webhook	The hub is a paid service between Evolution and Meta. Wigwag connects a number to Meta directly, with `cloud.connect`
+POST /webhook/evolution	op	relay.receive	Your program hands in messages of another channel. Each request is signed, and an id counts once
+GET /webhook/meta	way	/cloud/webhook	One address for every official number, with the signature checked
+POST /webhook/meta	way	/cloud/webhook	One address for every official number, with the signature checked
+POST /baileys/onWhatsapp/{instanceName}	op	contacts.check	
+GET /baileys/generateMessageID/{instanceName}	inner		A step inside its Baileys library, for its voice add-on
+POST /baileys/profilePictureUrl/{instanceName}	op	contacts.picture	
+POST /baileys/assertSessions/{instanceName}	inner		A step inside its Baileys library, for its voice add-on
+POST /baileys/createParticipantNodes/{instanceName}	inner		A step inside its Baileys library, for its voice add-on
+POST /baileys/getUSyncDevices/{instanceName}	op	contacts.info	
+POST /baileys/generateMessageTag/{instanceName}	inner		A step inside its Baileys library, for its voice add-on
+POST /baileys/sendNode/{instanceName}	op	whatsapp.node	
+POST /baileys/signalRepositoryDecryptMessage/{instanceName}	inner		A step inside its Baileys library, for its voice add-on
+POST /baileys/getAuthState/{instanceName}	inner		A step inside its Baileys library, for its voice add-on
+POST /chatwoot/set/{instanceName}	op	chatwoot.connect	
+GET /chatwoot/find/{instanceName}	op	chatwoot.get	
+POST /chatwoot/webhook/{instanceName}	way	/chatwoot/webhook	
+POST /dify/create/{instanceName}	op	bots.create	
+GET /dify/find/{instanceName}	op	bots.list	
+GET /dify/fetch/{difyId}/{instanceName}	op	bots.get	
+PUT /dify/update/{difyId}/{instanceName}	op	bots.update	
+DELETE /dify/delete/{difyId}/{instanceName}	op	bots.delete	
+POST /dify/settings/{instanceName}	op	bots.update	Set in each bot. There are no shared defaults
+GET /dify/fetchSettings/{instanceName}	op	bots.get	Set in each bot. There are no shared defaults
+POST /dify/changeStatus/{instanceName}	op	bots.pause,bots.resume,bots.end	
+GET /dify/fetchSessions/{difyId}/{instanceName}	op	bots.conversations	
+POST /dify/ignoreJid/{instanceName}	op	bots.update	The field `except` of the bot
+POST /evoai/create/{instanceName}	op	bots.create	
+GET /evoai/find/{instanceName}	op	bots.list	
+GET /evoai/fetch/{evoaiId}/{instanceName}	op	bots.get	Evo AI speaks A2A, the service `a2a` of a bot
+PUT /evoai/update/{evoaiId}/{instanceName}	op	bots.update	Evo AI speaks A2A, the service `a2a` of a bot
+DELETE /evoai/delete/{evoaiId}/{instanceName}	op	bots.delete	Evo AI speaks A2A, the service `a2a` of a bot
+POST /evoai/settings/{instanceName}	op	bots.update	Set in each bot. There are no shared defaults
+GET /evoai/fetchSettings/{instanceName}	op	bots.get	Set in each bot. There are no shared defaults
+POST /evoai/changeStatus/{instanceName}	op	bots.pause,bots.resume,bots.end	
+GET /evoai/fetchSessions/{evoaiId}/{instanceName}	op	bots.conversations	Evo AI speaks A2A, the service `a2a` of a bot
+POST /evoai/ignoreJid/{instanceName}	op	bots.update	The field `except` of the bot
+POST /evolutionBot/create/{instanceName}	op	bots.create	
+GET /evolutionBot/find/{instanceName}	op	bots.list	
+GET /evolutionBot/fetch/{evolutionBotId}/{instanceName}	op	bots.get	
+PUT /evolutionBot/update/{evolutionBotId}/{instanceName}	op	bots.update	
+DELETE /evolutionBot/delete/{evolutionBotId}/{instanceName}	op	bots.delete	
+POST /evolutionBot/settings/{instanceName}	op	bots.update	Set in each bot. There are no shared defaults
+GET /evolutionBot/fetchSettings/{instanceName}	op	bots.get	Set in each bot. There are no shared defaults
+POST /evolutionBot/changeStatus/{instanceName}	op	bots.pause,bots.resume,bots.end	
+GET /evolutionBot/fetchSessions/{evolutionBotId}/{instanceName}	op	bots.conversations	
+POST /evolutionBot/ignoreJid/{instanceName}	op	bots.update	The field `except` of the bot
+POST /flowise/create/{instanceName}	op	bots.create	
+GET /flowise/find/{instanceName}	op	bots.list	
+GET /flowise/fetch/{flowiseId}/{instanceName}	op	bots.get	
+PUT /flowise/update/{flowiseId}/{instanceName}	op	bots.update	
+DELETE /flowise/delete/{flowiseId}/{instanceName}	op	bots.delete	
+POST /flowise/settings/{instanceName}	op	bots.update	Set in each bot. There are no shared defaults
+GET /flowise/fetchSettings/{instanceName}	op	bots.get	Set in each bot. There are no shared defaults
+POST /flowise/changeStatus/{instanceName}	op	bots.pause,bots.resume,bots.end	
+GET /flowise/fetchSessions/{flowiseId}/{instanceName}	op	bots.conversations	
+POST /flowise/ignoreJid/{instanceName}	op	bots.update	The field `except` of the bot
+POST /n8n/create/{instanceName}	op	bots.create	
+GET /n8n/find/{instanceName}	op	bots.list	
+GET /n8n/fetch/{n8nId}/{instanceName}	op	bots.get	
+PUT /n8n/update/{n8nId}/{instanceName}	op	bots.update	
+DELETE /n8n/delete/{n8nId}/{instanceName}	op	bots.delete	
+POST /n8n/settings/{instanceName}	op	bots.update	Set in each bot. There are no shared defaults
+GET /n8n/fetchSettings/{instanceName}	op	bots.get	Set in each bot. There are no shared defaults
+POST /n8n/changeStatus/{instanceName}	op	bots.pause,bots.resume,bots.end	
+GET /n8n/fetchSessions/{n8nId}/{instanceName}	op	bots.conversations	
+POST /n8n/ignoreJid/{instanceName}	op	bots.update	The field `except` of the bot
+POST /openai/creds/{instanceName}	op	bots.create,bots.update	The key is kept in each bot
+GET /openai/creds/{instanceName}	op	bots.list	The key is kept in each bot
+DELETE /openai/creds/{openaiCredsId}/{instanceName}	op	bots.update,bots.delete	The key is kept in each bot
+POST /openai/create/{instanceName}	op	bots.create	
+GET /openai/find/{instanceName}	op	bots.list	
+GET /openai/fetch/{openaiBotId}/{instanceName}	op	bots.get	
+PUT /openai/update/{openaiBotId}/{instanceName}	op	bots.update	
+DELETE /openai/delete/{openaiBotId}/{instanceName}	op	bots.delete	
+POST /openai/settings/{instanceName}	op	bots.update	Set in each bot. There are no shared defaults
+GET /openai/fetchSettings/{instanceName}	op	bots.get	Set in each bot. There are no shared defaults
+POST /openai/changeStatus/{instanceName}	op	bots.pause,bots.resume,bots.end	
+GET /openai/fetchSessions/{openaiBotId}/{instanceName}	op	bots.conversations	
+POST /openai/ignoreJid/{instanceName}	op	bots.update	The field `except` of the bot
+GET /openai/getModels/{instanceName}	op	bots.models	
+POST /typebot/create/{instanceName}	op	bots.create	
+GET /typebot/find/{instanceName}	op	bots.list	
+GET /typebot/fetch/{typebotId}/{instanceName}	op	bots.get	
+PUT /typebot/update/{typebotId}/{instanceName}	op	bots.update	
+DELETE /typebot/delete/{typebotId}/{instanceName}	op	bots.delete	
+POST /typebot/settings/{instanceName}	op	bots.update	Set in each bot. There are no shared defaults
+GET /typebot/fetchSettings/{instanceName}	op	bots.get	Set in each bot. There are no shared defaults
+POST /typebot/start/{instanceName}	op	bots.start	
+POST /typebot/changeStatus/{instanceName}	op	bots.pause,bots.resume,bots.end	
+GET /typebot/fetchSessions/{typebotId}/{instanceName}	op	bots.conversations	
+POST /typebot/ignoreJid/{instanceName}	op	bots.update	The field `except` of the bot
+POST /kafka/set/{instanceName}	op	webhooks.create	A webhook with a `kafka://` address
+GET /kafka/find/{instanceName}	op	webhooks.list	A webhook with a `kafka://` address
+POST /nats/set/{instanceName}	op	webhooks.create	A webhook with a `nats://` address
+GET /nats/find/{instanceName}	op	webhooks.list	A webhook with a `nats://` address
+POST /pusher/set/{instanceName}	op	webhooks.create	A webhook with a `pusher://` address
+GET /pusher/find/{instanceName}	op	webhooks.list	A webhook with a `pusher://` address
+POST /rabbitmq/set/{instanceName}	op	webhooks.create	A webhook with an `amqp://` address
+GET /rabbitmq/find/{instanceName}	op	webhooks.list	A webhook with an `amqp://` address
+POST /sqs/set/{instanceName}	op	webhooks.create	A webhook with an `sqs://` address
+GET /sqs/find/{instanceName}	op	webhooks.list	A webhook with an `sqs://` address
+POST /webhook/set/{instanceName}	op	webhooks.create	
+GET /webhook/find/{instanceName}	op	webhooks.list	
+POST /websocket/set/{instanceName}	way	/v1/events	The live stream is always on. The key decides which numbers it shows
+GET /websocket/find/{instanceName}	way	/v1/events	The live stream is always on. The key decides which numbers it shows
+POST /s3/getMedia/{instanceName}	op	messages.file	
+POST /s3/getMediaUrl/{instanceName}	op	messages.file_link	
+POST /business/getCatalog/{instanceName}	op	business.products	
+POST /business/getCollections/{instanceName}	op	business.collections	
+POST /call/offer/{instanceName}	op	calls.start	
+POST /chat/whatsappNumbers/{instanceName}	op	contacts.check	
+POST /chat/markMessageAsRead/{instanceName}	op	messages.read	
+POST /chat/markMessageAsPlayed/{instanceName}	op	messages.played	
+POST /chat/archiveChat/{instanceName}	op	chats.archive,chats.unarchive	
+POST /chat/markChatUnread/{instanceName}	op	chats.unread	
+DELETE /chat/deleteMessageForEveryone/{instanceName}	op	messages.revoke	
+POST /chat/fetchProfilePictureUrl/{instanceName}	op	contacts.picture	
+POST /chat/getBase64FromMediaMessage/{instanceName}	op	messages.file	
+POST /chat/updateMessage/{instanceName}	op	messages.edit	
+POST /chat/sendPresence/{instanceName}	op	chats.typing	
+POST /chat/updateBlockStatus/{instanceName}	op	contacts.block,contacts.unblock	
+POST /chat/findContacts/{instanceName}	op	contacts.list	
+POST /chat/findMessages/{instanceName}	op	messages.list,contacts.list	
+POST /chat/findStatusMessage/{instanceName}	op	messages.receipts,messages.get	
+POST /chat/findChats/{instanceName}	op	chats.list	
+GET /chat/findChatByRemoteJid/{instanceName}	op	chats.get	
+POST /chat/fetchBusinessProfile/{instanceName}	op	business.get	
+POST /chat/fetchProfile/{instanceName}	op	contacts.info,contacts.picture	
+POST /chat/fetchLid/{instanceName}	op	contacts.check	
+POST /chat/updateProfileName/{instanceName}	op	profile.set_name	
+POST /chat/updateContact/{instanceName}	op	contacts.save	
+POST /chat/updateProfileStatus/{instanceName}	op	profile.set_about	
+POST /chat/updateProfilePicture/{instanceName}	op	profile.set_picture	
+DELETE /chat/removeProfilePicture/{instanceName}	op	profile.remove_picture	
+GET /chat/fetchPrivacySettings/{instanceName}	op	privacy.get	
+POST /chat/updatePrivacySettings/{instanceName}	op	privacy.change	
+POST /chat/getPollVote/{instanceName}	op	messages.votes	
+POST /chat/findChannels/{instanceName}	op	channels.list	
+POST /group/create/{instanceName}	op	groups.create	
+POST /group/updateGroupSubject/{instanceName}	op	groups.rename	
+POST /group/updateGroupPicture/{instanceName}	op	groups.set_picture	
+POST /group/updateGroupDescription/{instanceName}	op	groups.describe	
+GET /group/findGroupInfos/{instanceName}	op	groups.get	
+GET /group/fetchAllGroups/{instanceName}	op	groups.list	
+GET /group/participants/{instanceName}	op	groups.get	
+GET /group/inviteCode/{instanceName}	op	groups.invite	
+GET /group/inviteInfo/{instanceName}	op	groups.preview	
+GET /group/acceptInviteCode/{instanceName}	op	groups.join	
+POST /group/sendInvite/{instanceName}	op	messages.send_group_invite	
+POST /group/revokeInviteCode/{instanceName}	op	groups.reset_invite	
+POST /group/updateParticipant/{instanceName}	op	groups.add,groups.remove,groups.promote,groups.demote	
+POST /group/updateSetting/{instanceName}	op	groups.settings	
+POST /group/updateMemberAddMode/{instanceName}	op	groups.settings	
+POST /group/toggleEphemeral/{instanceName}	op	groups.settings	
+DELETE /group/leaveGroup/{instanceName}	op	groups.leave	
+POST /instance/create	op	devices.create	
+POST /instance/restart/{instanceName}	op	devices.reconnect	
+GET /instance/connect/{instanceName}	op	devices.qr,devices.pair_code,devices.start	
+GET /instance/connectionState/{instanceName}	op	devices.get	
+GET /instance/fetchInstances	op	devices.list	
+POST /instance/setPresence/{instanceName}	op	profile.presence	
+DELETE /instance/logout/{instanceName}	op	devices.logout	
+DELETE /instance/delete/{instanceName}	op	devices.delete	
+GET /label/findLabels/{instanceName}	op	labels.list	
+GET /label/syncLabels/{instanceName}	op	devices.resync	Fetches labels, chats and settings from WhatsApp again
+POST /label/handleLabel/{instanceName}	op	labels.add,labels.take	
+GET /license/status	inner		Activation of its own license
+GET /license/register	inner		Activation of its own license
+GET /license/activate	inner		Activation of its own license
+POST /proxy/set/{instanceName}	op	devices.set_proxy	
+GET /proxy/find/{instanceName}	op	devices.proxy	
+POST /message/sendTemplate/{instanceName}	op	messages.send_template	
+POST /message/sendText/{instanceName}	op	messages.send_text	
+POST /message/sendMedia/{instanceName}	op	messages.send_image,messages.send_video,messages.send_document	
+POST /message/sendPtv/{instanceName}	op	messages.send_video_note	
+POST /message/sendWhatsAppAudio/{instanceName}	op	messages.send_voice,messages.send_audio	
+POST /message/sendStatus/{instanceName}	op	status.post_text,status.post_image,status.post_video,status.post_voice	
+POST /message/sendSticker/{instanceName}	op	messages.send_sticker	
+POST /message/sendLocation/{instanceName}	op	messages.send_location	
+POST /message/sendContact/{instanceName}	op	messages.send_contacts	
+POST /message/sendReaction/{instanceName}	op	messages.react,messages.unreact	
+POST /message/sendPollVote/{instanceName}	op	messages.vote	
+POST /message/sendEventResponse/{instanceName}	op	messages.answer_event	The field `guests`
+POST /message/sendPoll/{instanceName}	op	messages.send_poll	
+POST /message/sendProduct/{instanceName}	op	messages.send_product	
+POST /message/sendList/{instanceName}	op	messages.send_list	
+POST /message/sendButtons/{instanceName}	op	messages.send_buttons	A button of the kind `pix`
+POST /message/sendCarousel/{instanceName}	op	messages.send_carousel	
+POST /settings/set/{instanceName}	op	devices.change_settings	
+GET /settings/find/{instanceName}	op	devices.settings	
+POST /template/create/{instanceName}	op	cloud.create_template	
+POST /template/edit/{instanceName}	op	cloud.change_template	
+DELETE /template/delete/{instanceName}	op	cloud.delete_template	
+GET /template/find/{instanceName}	op	cloud.templates	
+GET /	op	server.info	
+GET /metrics	way	/metrics	
+POST /verify-creds	op	server.info	Any call with the key says whether it is good
+GET /assets/{file}	inner		Files of its own manager page
+GET /manager/{path}	inner		Files of its own manager page

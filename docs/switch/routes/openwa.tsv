@@ -1,0 +1,215 @@
+# name: OpenWA
+# source: https://github.com/rmyndharis/OpenWA
+# version: 0.42.0
+# commit: e16fa52
+# date: 2026-12-25
+# counted: every route in its controllers
+route	kind	wigwag	note
+DELETE /api/auth/api-keys/{id}	op	keys.revoke	
+DELETE /api/auth/session	way	/v1/session	
+DELETE /api/ingress/{pluginId}/{instanceId}/{path}	inner		Address through which its plugins receive webhooks
+DELETE /api/integration/plugins/{pluginId}/instances/{instanceId}	inner		Settings of one instance in its plugin loader
+DELETE /api/plugins/{id}	inner		Part of its plugin loader
+DELETE /api/sessions/{sessionId}	op	devices.delete	
+DELETE /api/sessions/{sessionId}/automation-rules/{ruleId}	op	rules.delete	
+DELETE /api/sessions/{sessionId}/channels/{channelId}	op	channels.unfollow	
+DELETE /api/sessions/{sessionId}/chats/{chatId}/messages	op	chats.clear	
+DELETE /api/sessions/{sessionId}/contacts/{contactId}	op	contacts.remove	
+DELETE /api/sessions/{sessionId}/contacts/{contactId}/block	op	contacts.unblock	
+DELETE /api/sessions/{sessionId}/groups/{groupId}/participants	op	groups.remove	
+DELETE /api/sessions/{sessionId}/groups/{groupId}/picture	op	groups.remove_picture	
+DELETE /api/sessions/{sessionId}/labels/chat/{chatId}/{labelId}	op	labels.take	
+DELETE /api/sessions/{sessionId}/labels/{labelId}	op	labels.delete	
+DELETE /api/sessions/{sessionId}/profile/picture	op	profile.remove_picture	
+DELETE /api/sessions/{sessionId}/status/{id}	op	status.delete	
+DELETE /api/sessions/{sessionId}/templates/{id}	op	templates.delete	
+DELETE /api/sessions/{sessionId}/webhooks/{id}	op	webhooks.delete	
+GET /api/audit	op	server.audit	
+GET /api/auth/api-keys	op	keys.list	
+GET /api/auth/api-keys/{id}	op	keys.list	
+GET /api/auth/session	way	/v1/session	
+GET /api/health	way	/health	
+GET /api/health/live	way	/health	
+GET /api/health/ready	op	server.health	
+GET /api/infra/config	op	server.settings	
+GET /api/infra/engines	inner		Lists the two WhatsApp libraries it can run on
+GET /api/infra/engines/current	inner		Says which of its two WhatsApp libraries runs
+GET /api/infra/export-data	way	wigwag backup	
+GET /api/infra/health	op	server.health	
+GET /api/infra/status	op	server.health	
+GET /api/infra/storage/export	way	wigwag backup	
+GET /api/infra/storage/files/count	op	server.metrics	The figure `system.files`
+GET /api/infra/update-check	op	server.info	
+GET /api/ingress/{pluginId}/{instanceId}/{path}	inner		Address through which its plugins receive webhooks
+GET /api/integration/plugins/{pluginId}/instances	inner		Instances in its plugin loader
+GET /api/integration/plugins/{pluginId}/instances/{instanceId}	inner		One instance in its plugin loader
+GET /api/metrics	way	/metrics	
+GET /api/plugins	inner		Part of its plugin loader
+GET /api/plugins/catalog	inner		List of plugins for its plugin loader
+GET /api/plugins/{id}	inner		Part of its plugin loader
+GET /api/plugins/{id}/config-ui	inner		Settings page of a plugin
+GET /api/plugins/{id}/health	inner		State of a plugin
+GET /api/search	op	messages.everywhere	
+GET /api/sessions	op	devices.list	
+GET /api/sessions/stats/overview	op	devices.list	
+GET /api/sessions/{sessionId}	op	devices.get	
+GET /api/sessions/{sessionId}/automation-rules	op	rules.list	
+GET /api/sessions/{sessionId}/automation-rules/{ruleId}	op	rules.get	
+GET /api/sessions/{sessionId}/catalog	op	business.products	
+GET /api/sessions/{sessionId}/catalog/products	op	business.products	
+GET /api/sessions/{sessionId}/catalog/products/{productId}	op	business.products	
+GET /api/sessions/{sessionId}/channels	op	channels.list	
+GET /api/sessions/{sessionId}/channels/{channelId}	op	channels.get	
+GET /api/sessions/{sessionId}/channels/{channelId}/messages	op	channels.messages	
+GET /api/sessions/{sessionId}/chats	op	chats.list	
+GET /api/sessions/{sessionId}/config	op	devices.settings	The fields `link_previews` and `reconnect_tries`
+GET /api/sessions/{sessionId}/contacts	op	contacts.list	
+GET /api/sessions/{sessionId}/contacts/blocked	op	contacts.blocked	
+GET /api/sessions/{sessionId}/contacts/check/{number}	op	contacts.check	
+GET /api/sessions/{sessionId}/contacts/profile-pictures	op	contacts.picture	
+GET /api/sessions/{sessionId}/contacts/{contactId}	op	contacts.get	
+GET /api/sessions/{sessionId}/contacts/{contactId}/phone	op	contacts.info	
+GET /api/sessions/{sessionId}/contacts/{contactId}/profile-picture	op	contacts.picture	
+GET /api/sessions/{sessionId}/contacts/{number}/lid	op	contacts.check	
+GET /api/sessions/{sessionId}/groups	op	groups.list	
+GET /api/sessions/{sessionId}/groups/join-info	op	groups.preview	
+GET /api/sessions/{sessionId}/groups/{groupId}	op	groups.get	
+GET /api/sessions/{sessionId}/groups/{groupId}/invite-code	op	groups.invite	
+GET /api/sessions/{sessionId}/groups/{groupId}/membership-requests	op	groups.requests	
+GET /api/sessions/{sessionId}/groups/{groupId}/picture	op	groups.picture	
+GET /api/sessions/{sessionId}/groups/{groupId}/settings	op	groups.get	
+GET /api/sessions/{sessionId}/labels	op	labels.list	
+GET /api/sessions/{sessionId}/labels/chat/{chatId}	op	labels.list	
+GET /api/sessions/{sessionId}/labels/{labelId}	op	labels.list	
+GET /api/sessions/{sessionId}/labels/{labelId}/chats	op	labels.list	
+GET /api/sessions/{sessionId}/media/convert	op	server.info	The field `can_convert`
+GET /api/sessions/{sessionId}/messages	op	messages.list	
+GET /api/sessions/{sessionId}/messages/batch/{batchId}	op	blasts.get	
+GET /api/sessions/{sessionId}/messages/{chatId}/history	op	chats.load_history,messages.list	
+GET /api/sessions/{sessionId}/messages/{chatId}/{messageId}/media	op	messages.file	
+GET /api/sessions/{sessionId}/messages/{chatId}/{messageId}/reactions	op	messages.reactions	
+GET /api/sessions/{sessionId}/messages/{chatId}/{messageId}/receipts	op	messages.receipts	
+GET /api/sessions/{sessionId}/presence/{chatId}	op	contacts.presence	
+GET /api/sessions/{sessionId}/proxy	op	devices.proxy	
+GET /api/sessions/{sessionId}/qr	op	devices.qr	
+GET /api/sessions/{sessionId}/status	op	status.list	
+GET /api/sessions/{sessionId}/status/{id}	op	status.list	
+GET /api/sessions/{sessionId}/status/{statusId}/media	op	messages.file	
+GET /api/sessions/{sessionId}/templates	op	templates.list	
+GET /api/sessions/{sessionId}/templates/{id}	op	templates.get	
+GET /api/sessions/{sessionId}/webhooks	op	webhooks.list	
+GET /api/sessions/{sessionId}/webhooks/{id}	op	webhooks.get	
+GET /api/settings	op	server.settings	
+GET /api/stats/messages	op	server.stats	
+GET /api/stats/overview	op	server.metrics	
+GET /api/stats/sessions/{sessionId}	op	devices.stats	
+GET /api/webhooks	op	webhooks.list	
+GET /api/webhooks/delivery-failures	op	webhooks.deliveries	
+PATCH /api/ingress/{pluginId}/{instanceId}/{path}	inner		Address through which its plugins receive webhooks
+PATCH /api/integration/plugins/{pluginId}/instances/{instanceId}	inner		Settings of one instance in its plugin loader
+PATCH /api/sessions/{sessionId}/config	op	devices.change_settings	The fields `link_previews` and `reconnect_tries`
+PATCH /api/sessions/{sessionId}/proxy	op	devices.set_proxy	
+POST /api/auth/api-keys	op	keys.create	
+POST /api/auth/api-keys/{id}/revoke	op	keys.revoke	
+POST /api/auth/session	way	/v1/session	
+POST /api/auth/validate	way	/v1/session	
+POST /api/infra/import-data	way	wigwag restore	
+POST /api/infra/restart	op	server.restart	
+POST /api/infra/storage/import	way	wigwag restore	
+POST /api/ingress/{pluginId}/{instanceId}/{path}	inner		Address through which its plugins receive webhooks
+POST /api/integration/instances/{pluginId}/{instanceId}/redrive	inner		Repeats what a plugin instance did not take
+POST /api/integration/plugins/{pluginId}/instances	inner		Instances in its plugin loader
+POST /api/integration/plugins/{pluginId}/instances/{instanceId}/regenerate-secret	inner		Secret of a plugin instance
+POST /api/plugins/install	inner		Part of its plugin loader
+POST /api/plugins/install-url	inner		Part of its plugin loader
+POST /api/plugins/{id}/disable	inner		Part of its plugin loader
+POST /api/plugins/{id}/enable	inner		Part of its plugin loader
+POST /api/plugins/{id}/update	inner		Part of its plugin loader
+POST /api/sessions	op	devices.create	
+POST /api/sessions/{sessionId}/automation-rules	op	rules.create	
+POST /api/sessions/{sessionId}/calls/link	op	calls.link	
+POST /api/sessions/{sessionId}/calls/{callId}/reject	op	calls.reject	
+POST /api/sessions/{sessionId}/channels	op	channels.create	
+POST /api/sessions/{sessionId}/channels/subscribe	op	channels.follow	
+POST /api/sessions/{sessionId}/channels/{channelId}/admins/demote	op	channels.demote	
+POST /api/sessions/{sessionId}/channels/{channelId}/delete	op	channels.delete	
+POST /api/sessions/{sessionId}/channels/{channelId}/mute	op	channels.mute,channels.unmute	
+POST /api/sessions/{sessionId}/channels/{channelId}/owner/transfer	op	channels.transfer	
+POST /api/sessions/{sessionId}/chats/archive	op	chats.archive,chats.unarchive	
+POST /api/sessions/{sessionId}/chats/delete	op	chats.delete	
+POST /api/sessions/{sessionId}/chats/mute	op	chats.mute,chats.unmute	
+POST /api/sessions/{sessionId}/chats/pin	op	chats.pin,chats.unpin	
+POST /api/sessions/{sessionId}/chats/read	op	chats.read,messages.read	
+POST /api/sessions/{sessionId}/chats/typing	op	chats.typing	
+POST /api/sessions/{sessionId}/chats/unread	op	chats.unread	
+POST /api/sessions/{sessionId}/contacts/{contactId}/block	op	contacts.block	
+POST /api/sessions/{sessionId}/force-kill	op	devices.stop	
+POST /api/sessions/{sessionId}/groups	op	groups.create	
+POST /api/sessions/{sessionId}/groups/join	op	groups.join	
+POST /api/sessions/{sessionId}/groups/{groupId}/invite-code/revoke	op	groups.reset_invite	
+POST /api/sessions/{sessionId}/groups/{groupId}/leave	op	groups.leave	
+POST /api/sessions/{sessionId}/groups/{groupId}/membership-requests/approve	op	groups.approve	
+POST /api/sessions/{sessionId}/groups/{groupId}/membership-requests/reject	op	groups.reject	
+POST /api/sessions/{sessionId}/groups/{groupId}/participants	op	groups.add	
+POST /api/sessions/{sessionId}/groups/{groupId}/participants/demote	op	groups.demote	
+POST /api/sessions/{sessionId}/groups/{groupId}/participants/promote	op	groups.promote	
+POST /api/sessions/{sessionId}/labels/chat/{chatId}	op	labels.add	
+POST /api/sessions/{sessionId}/logout	op	devices.logout	
+POST /api/sessions/{sessionId}/media/convert/video	op	media.convert	
+POST /api/sessions/{sessionId}/media/convert/voice	op	media.convert	
+POST /api/sessions/{sessionId}/messages/batch/{batchId}/cancel	op	blasts.cancel	
+POST /api/sessions/{sessionId}/messages/click-button	op	messages.press	
+POST /api/sessions/{sessionId}/messages/delete	op	messages.revoke,messages.delete_for_me	
+POST /api/sessions/{sessionId}/messages/edit	op	messages.edit	
+POST /api/sessions/{sessionId}/messages/forward	op	messages.forward	
+POST /api/sessions/{sessionId}/messages/pin	op	messages.pin	
+POST /api/sessions/{sessionId}/messages/react	op	messages.react,messages.unreact	
+POST /api/sessions/{sessionId}/messages/reply	op	messages.send_text	
+POST /api/sessions/{sessionId}/messages/send-album	op	messages.send_album	
+POST /api/sessions/{sessionId}/messages/send-audio	op	messages.send_audio,messages.send_voice	
+POST /api/sessions/{sessionId}/messages/send-bulk	op	blasts.create,messages.send	
+POST /api/sessions/{sessionId}/messages/send-contact	op	messages.send_contacts	
+POST /api/sessions/{sessionId}/messages/send-document	op	messages.send_document	
+POST /api/sessions/{sessionId}/messages/send-image	op	messages.send_image	
+POST /api/sessions/{sessionId}/messages/send-location	op	messages.send_location	
+POST /api/sessions/{sessionId}/messages/send-poll	op	messages.send_poll	
+POST /api/sessions/{sessionId}/messages/send-product	op	messages.send_product	
+POST /api/sessions/{sessionId}/messages/send-sticker	op	messages.send_sticker	
+POST /api/sessions/{sessionId}/messages/send-template	op	templates.send	
+POST /api/sessions/{sessionId}/messages/send-text	op	messages.send_text	
+POST /api/sessions/{sessionId}/messages/send-video	op	messages.send_video	
+POST /api/sessions/{sessionId}/messages/star	op	messages.star,messages.unstar	
+POST /api/sessions/{sessionId}/messages/unpin	op	messages.unpin	
+POST /api/sessions/{sessionId}/messages/vote-poll	op	messages.vote	
+POST /api/sessions/{sessionId}/pairing-code	op	devices.pair_code	
+POST /api/sessions/{sessionId}/presence/subscribe	op	contacts.watch	
+POST /api/sessions/{sessionId}/start	op	devices.start	
+POST /api/sessions/{sessionId}/status/send-image	op	status.post_image	
+POST /api/sessions/{sessionId}/status/send-text	op	status.post_text	
+POST /api/sessions/{sessionId}/status/send-video	op	status.post_video	
+POST /api/sessions/{sessionId}/status/send-voice	op	status.post_voice	
+POST /api/sessions/{sessionId}/stop	op	devices.stop	
+POST /api/sessions/{sessionId}/templates	op	templates.save	
+POST /api/sessions/{sessionId}/webhooks	op	webhooks.create	
+POST /api/sessions/{sessionId}/webhooks/{id}/test	op	webhooks.test	
+POST /api/webhooks/delivery-failures/redrive	op	webhooks.resend_failed	
+PUT /api/auth/api-keys/{id}	op	keys.change	
+PUT /api/infra/config	op	server.change_settings	
+PUT /api/ingress/{pluginId}/{instanceId}/{path}	inner		Address through which its plugins receive webhooks
+PUT /api/plugins/{id}/config	inner		Settings of a plugin
+PUT /api/plugins/{id}/config/{sessionId}	inner		Settings of a plugin for one number
+PUT /api/plugins/{id}/sessions	inner		Which numbers a plugin works for
+PUT /api/sessions/{sessionId}/automation-rules/{ruleId}	op	rules.update	
+PUT /api/sessions/{sessionId}/contacts/{contactId}	op	contacts.save	
+PUT /api/sessions/{sessionId}/groups/{groupId}/description	op	groups.describe	
+PUT /api/sessions/{sessionId}/groups/{groupId}/member-label	op	groups.member_label	
+PUT /api/sessions/{sessionId}/groups/{groupId}/picture	op	groups.set_picture	
+PUT /api/sessions/{sessionId}/groups/{groupId}/settings	op	groups.settings	
+PUT /api/sessions/{sessionId}/groups/{groupId}/subject	op	groups.rename	
+PUT /api/sessions/{sessionId}/labels/{labelId}	op	labels.save	
+PUT /api/sessions/{sessionId}/presence	op	profile.presence	
+PUT /api/sessions/{sessionId}/profile/name	op	profile.set_name	
+PUT /api/sessions/{sessionId}/profile/picture	op	profile.set_picture	
+PUT /api/sessions/{sessionId}/profile/status	op	profile.set_about	
+PUT /api/sessions/{sessionId}/templates/{id}	op	templates.save	
+PUT /api/sessions/{sessionId}/webhooks/{id}	op	webhooks.update	

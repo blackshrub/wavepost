@@ -1314,4 +1314,19 @@ mod tests {
         assert_eq!(now.extended_text_message.as_option().unwrap().text.as_deref(), Some("Hi @6281234567890"));
         assert_eq!(edited(None, "At ten", &[], false).conversation.as_deref(), Some("At ten"));
     }
+
+    #[tokio::test]
+    async fn an_event_with_a_call_is_marked_as_a_call() {
+        let folder = tempfile::tempdir().unwrap();
+        let client = client(folder.path()).await;
+        for (link, is_call) in [("https://call.whatsapp.com/video/abc", true), ("https://meet.example.com/abc", false)]
+        {
+            let content =
+                serde_json::json!({ "type": "event", "name": "Demo", "starts_at": 1_798_000_000, "join_link": link });
+            let message = outgoing(serde_json::from_value(content).unwrap());
+            let raw = compose(&client, &uploaded(), &message).await.unwrap();
+            let event = raw.get_base_message().event_message.as_option().expect("an event");
+            assert_eq!((event.join_link.as_deref(), event.is_schedule_call), (Some(link), Some(is_call)));
+        }
+    }
 }

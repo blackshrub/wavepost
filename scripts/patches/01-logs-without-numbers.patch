@@ -1,0 +1,28 @@
+Two warnings left the number of a person in the log.
+
+diff --git a/vendor/whatsapp-rust/src/features/polls.rs b/vendor/whatsapp-rust/src/features/polls.rs
+index 5936b1f..dc7e773 100644
+--- a/vendor/whatsapp-rust/src/features/polls.rs
++++ b/vendor/whatsapp-rust/src/features/polls.rs
+@@ -457,7 +457,7 @@ impl<'a> Polls<'a> {
+                     }
+                 }
+                 Err(e) => {
+-                    log::warn!("Failed to decrypt vote from {voter_jid}: {e}");
++                    log::warn!("Failed to decrypt a vote: {e}");
+                 }
+             }
+         }
+diff --git a/vendor/whatsapp-rust/src/sender_key_device_cache.rs b/vendor/whatsapp-rust/src/sender_key_device_cache.rs
+index f834c72..3dd58de 100644
+--- a/vendor/whatsapp-rust/src/sender_key_device_cache.rs
++++ b/vendor/whatsapp-rust/src/sender_key_device_cache.rs
+@@ -164,7 +164,7 @@ impl SenderKeyDeviceMap {
+                     }
+                 }
+                 Err(e) => {
+-                    log::warn!("Skipping malformed device JID '{}': {}", jid_str, e);
++                    log::warn!("Skipping a malformed device JID: {e}");
+                 }
+             }
+         }

@@ -3,6 +3,7 @@
 
 use std::process::Stdio;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use serde_json::json;
 use wigwag::core::now;
@@ -27,7 +28,7 @@ async fn link(api: &mut Api, id: &str) {
         if api.ask("owner", "GET", &to, json!(null)).await.1["state"] == "logged_in" {
             return;
         }
-        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        tokio::time::sleep(Duration::from_millis(10)).await;
     }
     panic!("{id} did not come online");
 }
@@ -37,12 +38,17 @@ async fn look(api: &Api, script: &str, only: &str) {
 }
 
 pub async fn look_at(at: &str, key: &str, script: &str, only: &str) {
+    look_with(at, key, script, &[only]).await;
+}
+
+async fn look_with(at: &str, key: &str, script: &str, more: &[&str]) {
     if reqwest::get(format!("{at}/dashboard/")).await.unwrap().status() == 404 {
         return println!("Left out: this build has no dashboard, see CONTRIBUTING.md.");
     }
     let script = format!("{}/web/scripts/{script}.mjs", env!("CARGO_MANIFEST_DIR"));
     let run = tokio::process::Command::new("node")
-        .args([&script, at, key, only])
+        .args([&script, at, key])
+        .args(more)
         .stdin(Stdio::null())
         .kill_on_drop(true)
         .output();
@@ -151,9 +157,60 @@ async fn a_language_and_a_look_follow_somebody_into_another_browser() {
     look(&api, "flows", "language").await;
 }
 
+/// Its files lie on another server, and that one passes only the rest on.
+#[tokio::test]
+async fn the_dashboard_works_from_another_server() {
+    let folder = tempfile::tempdir().unwrap();
+    let place = folder.path().to_str().unwrap();
+    let mut write = tokio::process::Command::new(env!("CARGO_BIN_EXE_wigwag"));
+    write.args(["dashboard", place]).env("WIGWAG_DATA", place).env("WIGWAG_BRAND_NAME", "Kios Sejahtera");
+    let done = write.output().await.unwrap();
+    let said = String::from_utf8_lossy(&done.stderr);
+    if said.contains("has no dashboard") {
+        return println!("Left out: this build has no dashboard, see CONTRIBUTING.md.");
+    }
+    assert!(done.status.success(), "{said}");
+    look_with(&gateway().await.base, "owner", "flows", &["apart", place]).await;
+}
+
 #[tokio::test]
 async fn a_key_is_changed_in_the_browser() {
     look(&gateway().await, "flows", "key").await;
+}
+
+/// The dashboard asks for the first two each time somebody opens the inbox.
+#[tokio::test]
+async fn the_first_of_fifty_thousand_chats_come_at_once() {
+    let mut api = gateway().await;
+    link(&mut api, "many").await;
+    let chat = |n: i64| PastChat {
+        id: format!("62813{n:07}@s.whatsapp.net"),
+        name: Some(format!("Customer {n}")),
+        last_at: Some(now() - n * 60),
+        pinned_at: (n == 40_000).then(now),
+        archived: n % 10 == 5,
+        unread: u32::from(n % 5000 == 4999),
+        ..PastChat::default()
+    };
+    let past = Past { chats: (0..50_000).map(chat).collect(), progress: Some(100), ..Past::default() };
+    api.whatsapp.tell("many", LinkEvent::Past(past)).await;
+    let mut times = Vec::new();
+    for (more, total) in [("", 50_000), ("&archived=false", 45_000), ("&unread=true", 10)] {
+        let mut best = Duration::MAX;
+        for _ in 0..5 {
+            let from = Instant::now();
+            let path = format!("/v1/devices/many/chats?limit=50{more}");
+            let got = api.ask("owner", "GET", &path, json!(null)).await.1;
+            best = best.min(from.elapsed());
+            assert_eq!(got["total"], total, "{more}");
+            let first = if total == 10 { "Customer 4999" } else { "Customer 40000" };
+            assert_eq!(got["chats"][0]["name"], first, "the pinned one comes first, then the newest");
+        }
+        times.push(best);
+    }
+    println!("the first 50 of 50,000 chats came after {times:?}");
+    // This program is not optimized and runs next to fifteen other tests. A release needs a tenth of it.
+    assert!(times.iter().all(|t| *t < Duration::from_millis(400)), "{times:?}");
 }
 
 #[tokio::test]

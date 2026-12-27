@@ -12,6 +12,13 @@
   <a href="CONTRIBUTING.md"><b>Help build it</b></a>
 </p>
 
+<p align="center">
+  <a href="docs/start/id.md">Bahasa Indonesia</a> ·
+  <a href="docs/start/es.md">Español</a> ·
+  <a href="docs/start/pt.md">Português</a> ·
+  <a href="docs/start/zh.md">简体中文</a>
+</p>
+
 # 10,000 messages. 100 crashes. 0 lost.
 
 Wigwag is the most reliable WhatsApp gateway you can run yourself. Of nine, only Wigwag finishes a send after a crash. It is also the
@@ -127,7 +134,7 @@ Open the link from the log. It works once, within an hour; after that you
 sign in with the API key.
 
 Ready for a real number? [Install Wigwag](docs/install.md) has the compose file, hosting panels, nginx, Caddy, Traefik, updates and a service
-for Linux without Docker.
+for Linux without Docker. [Kubernetes, Swarm and several gateways](docs/several-machines.md) have a page of their own.
 
 <p align="center">
 <picture>
@@ -168,7 +175,8 @@ curl -X POST localhost:3000/v1/devices/shop/messages/text -H "Authorization: Bea
 The answer above is shortened. Ask for the message again and `state` has moved on to `read`. Send to a number that ends in 463 to see how a
 refused message looks. The full description of the API is on your own server at `/v1/openapi.json`.
 
-[First steps](docs/first-steps.md) goes on from here: a picture, a PDF, a receiver for your messages, a second number.
+[First steps](docs/first-steps.md) goes on from here: a picture, a PDF, a receiver for your messages, a second number. In
+[TypeScript](clients/typescript/README.md) and [Python](clients/python/README.md) every operation is a method with typed answers.
 
 **With a real number**, leave out `--demo`, press "Link a number" in the dashboard and scan the code with WhatsApp under Linked devices. A
 code to type and passkeys are there as well. For a program it is `GET /v1/devices/shop/qr`.
@@ -184,6 +192,8 @@ would come along before it changes anything.
 | WuzAPI, with SQLite or PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to the paths of Wigwag |
 | Evolution Go | Today | Tokens and webhook addresses stay. Its requests change to the paths of Wigwag |
 | Evolution API, OpenWA, WAHA | After that, depending on the engine you use | Next |
+
+[Every route of seven gateways](docs/routes.md), 1,318 in all, with the one to call here and the few that have no counterpart.
 
 ```sh
 wigwag move /path/to/gowa/storages --dry-run    # shows what would come along, changes nothing
@@ -257,7 +267,8 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-411 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 387 of them are tools for AI agents too.
+411 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 387 of them are tools for AI agents too. Send an
+`Idempotency-Key` with anything that writes, and a request that comes twice is done once.
 
 | Area | What is in it |
 | --- | --- |
@@ -677,7 +688,7 @@ chats and stops them when WhatsApp restricts a number. It has no tricks for hidi
 
 **Which WhatsApp library is inside?**
 [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), kept in `vendor/` with our changes. The protocol tables are renewed from the live
-WhatsApp Web.
+WhatsApp Web. [The libraries inside](docs/libraries.md) tells how old ones and security notices are found before each release.
 
 **Does it send anything to you?**
 No. There is no telemetry and no server of ours that it needs. [What your server connects to](docs/network.md) lists every host, for the rules

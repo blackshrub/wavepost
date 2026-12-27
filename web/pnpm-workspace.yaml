@@ -1,0 +1,3 @@
+# parse5 7 has a security notice (GHSA-wp8c-jm64-5g84). vite-plugin-solid asks for it while the dashboard is built.
+overrides:
+  parse5: 8.1.1

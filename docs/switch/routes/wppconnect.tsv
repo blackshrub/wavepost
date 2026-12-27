@@ -1,0 +1,166 @@
+# name: WPPConnect server
+# source: https://github.com/wppconnect-team/wppconnect-server
+# version: 2.10.117
+# commit: 00a0e57
+# date: 2026-12-25
+# counted: every route in its route file
+route	kind	wigwag	note
+DELETE /api/{session}/newsletter/{id}	op	channels.delete	
+GET /api-docs	way	/v1/openapi.json	
+GET /api/{secretkey}/backup-sessions	way	wigwag backup	
+GET /api/{secretkey}/show-all-sessions	op	devices.list	
+GET /api/{session}/all-broadcast-list	op	chats.list	With `kind=list`
+GET /api/{session}/all-chats	op	chats.list	
+GET /api/{session}/all-chats-archived	op	chats.list	
+GET /api/{session}/all-chats-with-messages	op	chats.list	
+GET /api/{session}/all-contacts	op	contacts.list	
+GET /api/{session}/all-groups	op	groups.list	
+GET /api/{session}/all-messages-in-chat/{phone}	op	messages.list	
+GET /api/{session}/all-new-messages	op	chats.list,messages.list	
+GET /api/{session}/all-unread-messages	op	chats.list,messages.list	
+GET /api/{session}/blocklist	op	contacts.blocked	
+GET /api/{session}/chat-by-id/{phone}	op	chats.get	
+GET /api/{session}/chat-is-online/{phone}	op	contacts.presence	
+GET /api/{session}/check-connection-session	op	devices.get	
+GET /api/{session}/check-number-status/{phone}	op	contacts.check	
+GET /api/{session}/common-groups/{wid}	op	groups.list	The field `member`
+GET /api/{session}/community-participants/{id}	op	communities.participants	
+GET /api/{session}/contact/pn-lid/{pnLid}	op	contacts.check,contacts.info	
+GET /api/{session}/contact/{phone}	op	contacts.get	
+GET /api/{session}/get-all-labels	op	labels.list	
+GET /api/{session}/get-battery-level	forbidden		WhatsApp does not tell a linked device the battery level any more
+GET /api/{session}/get-business-profiles-products	op	business.products	
+GET /api/{session}/get-collections	op	business.collections	
+GET /api/{session}/get-media-by-message/{messageId}	op	messages.file	
+GET /api/{session}/get-messages/{phone}	op	messages.list	
+GET /api/{session}/get-order-by-messageId/{messageId}	op	messages.order	
+GET /api/{session}/get-phone-number	op	devices.get	
+GET /api/{session}/get-platform-from-message/{messageId}	op	messages.get	The field `written_on`
+GET /api/{session}/get-product-by-id	op	business.products	
+GET /api/{session}/get-products	op	business.products	
+GET /api/{session}/group-admins/{groupId}	op	groups.get	
+GET /api/{session}/group-info/{groupId}	op	groups.get	
+GET /api/{session}/group-invite-link/{groupId}	op	groups.invite	
+GET /api/{session}/group-members-ids/{groupId}	op	groups.get	
+GET /api/{session}/group-members/{groupId}	op	groups.get	
+GET /api/{session}/group-revoke-link/{groupId}	op	groups.reset_invite	
+GET /api/{session}/host-device	op	devices.get	
+GET /api/{session}/last-seen/{phone}	op	contacts.presence	
+GET /api/{session}/list-mutes/{type}	op	chats.list	
+GET /api/{session}/load-messages-in-chat/{phone}	op	chats.load_history,messages.list	
+GET /api/{session}/message-by-id/{messageId}	op	messages.get	
+GET /api/{session}/profile-pic/{phone}	op	contacts.picture	
+GET /api/{session}/profile-status/{phone}	op	contacts.info	
+GET /api/{session}/profile/{phone}	op	contacts.info	
+GET /api/{session}/qrcode-session	op	devices.qr	
+GET /api/{session}/reactions/{id}	op	messages.reactions	
+GET /api/{session}/status-session	op	devices.get	
+GET /api/{session}/take-screenshot	inner		Picture of the browser it runs WhatsApp in
+GET /api/{session}/unread-messages	op	chats.list,messages.list	
+GET /api/{session}/votes/{id}	op	messages.votes	
+GET /healthz	way	/health	
+GET /metrics	way	/metrics	
+GET /unhealthy	op	server.health	
+POST /api/backup-sessions	way	wigwag backup	
+POST /api/show-all-sessions	op	devices.list	
+POST /api/{secretkey}/restore-sessions	way	wigwag restore	
+POST /api/{secretkey}/start-all	op	devices.start_many	
+POST /api/{session}/add-community-subgroup	op	communities.link	
+POST /api/{session}/add-new-label	op	labels.save	
+POST /api/{session}/add-or-remove-label	op	labels.add,labels.take	
+POST /api/{session}/add-participant-group	op	groups.add	
+POST /api/{session}/add-product	op	business.add_product	
+POST /api/{session}/add-product-image	op	business.change_product	
+POST /api/{session}/archive-all-chats	op	chats.list,chats.archive	One chat at a time
+POST /api/{session}/archive-chat	op	chats.archive,chats.unarchive	
+POST /api/{session}/block-contact	op	contacts.block	
+POST /api/{session}/change-privacy-group	op	groups.settings	
+POST /api/{session}/change-product-image	op	business.change_product	
+POST /api/{session}/change-username	op	profile.set_name	
+POST /api/{session}/chat-state	op	chats.typing	
+POST /api/{session}/chatwoot	inner		Address that Chatwoot itself calls
+POST /api/{session}/clear-all-chats	op	chats.list,chats.clear	One chat at a time
+POST /api/{session}/clear-chat	op	chats.clear	
+POST /api/{session}/close-session	op	devices.stop	
+POST /api/{session}/contact-vcard	op	messages.send_contacts	
+POST /api/{session}/create-collection	op	business.add_collection	
+POST /api/{session}/create-community	op	communities.create	
+POST /api/{session}/create-group	op	groups.create	
+POST /api/{session}/deactivate-community	op	communities.close	
+POST /api/{session}/del-collection	op	business.delete_collection	
+POST /api/{session}/del-products	op	business.delete_product	
+POST /api/{session}/delete-all-chats	op	chats.list,chats.delete	One chat at a time
+POST /api/{session}/delete-chat	op	chats.delete	
+POST /api/{session}/delete-message	op	messages.revoke,messages.delete_for_me	
+POST /api/{session}/demote-community-participant	op	communities.demote	
+POST /api/{session}/demote-participant-group	op	groups.demote	
+POST /api/{session}/download-media	op	messages.file	
+POST /api/{session}/edit-business-profile	op	business.change	
+POST /api/{session}/edit-collection	op	business.change_collection	
+POST /api/{session}/edit-message	op	messages.edit	
+POST /api/{session}/edit-product	op	business.change_product	
+POST /api/{session}/forward-messages	op	messages.forward	
+POST /api/{session}/group-description	op	groups.describe	
+POST /api/{session}/group-info-from-invite-link	op	groups.preview	
+POST /api/{session}/group-pic	op	groups.set_picture	
+POST /api/{session}/group-property	op	groups.settings	
+POST /api/{session}/group-subject	op	groups.rename	
+POST /api/{session}/join-code	op	groups.join	
+POST /api/{session}/leave-group	op	groups.leave	
+POST /api/{session}/list-chats	op	chats.list	
+POST /api/{session}/logout-session	op	devices.logout	
+POST /api/{session}/mark-unseen	op	chats.unread	
+POST /api/{session}/messages-admins-only	op	groups.settings	
+POST /api/{session}/mute-newsletter/{id}	op	channels.mute,channels.unmute	
+POST /api/{session}/newsletter	op	channels.create	
+POST /api/{session}/pin-chat	op	chats.pin,chats.unpin	
+POST /api/{session}/profile-status	op	profile.set_about	
+POST /api/{session}/promote-community-participant	op	communities.promote	
+POST /api/{session}/promote-participant-group	op	groups.promote	
+POST /api/{session}/react-message	op	messages.react,messages.unreact	
+POST /api/{session}/recording	op	chats.typing	
+POST /api/{session}/reject-call	op	calls.reject	
+POST /api/{session}/remove-community-subgroup	op	communities.unlink	
+POST /api/{session}/remove-participant-group	op	groups.remove	
+POST /api/{session}/remove-product-image	op	business.change_product	
+POST /api/{session}/send-buttons	op	messages.send_buttons	
+POST /api/{session}/send-carousel	op	messages.send_carousel	
+POST /api/{session}/send-file	op	messages.send_document	
+POST /api/{session}/send-file-base64	op	messages.send_document	
+POST /api/{session}/send-image	op	messages.send_image	
+POST /api/{session}/send-image-storie	op	status.post_image	
+POST /api/{session}/send-link-catalog	op	messages.send_catalog	
+POST /api/{session}/send-link-preview	op	messages.send_link	
+POST /api/{session}/send-list-message	op	messages.send_list	
+POST /api/{session}/send-location	op	messages.send_location	
+POST /api/{session}/send-mentioned	op	messages.send_text	
+POST /api/{session}/send-message	op	messages.send_text	
+POST /api/{session}/send-mute	op	chats.mute,chats.unmute	
+POST /api/{session}/send-order-message	op	messages.send_order	
+POST /api/{session}/send-pix-key	op	messages.send_buttons	A button of the kind `pix`
+POST /api/{session}/send-poll-message	op	messages.send_poll	
+POST /api/{session}/send-reply	op	messages.send_text	
+POST /api/{session}/send-seen	op	chats.read,messages.read	
+POST /api/{session}/send-status	op	status.post_text	
+POST /api/{session}/send-sticker	op	messages.send_sticker	
+POST /api/{session}/send-sticker-gif	op	messages.send_sticker	
+POST /api/{session}/send-text-storie	op	status.post_text	
+POST /api/{session}/send-video-storie	op	status.post_video	
+POST /api/{session}/send-voice	op	messages.send_voice	
+POST /api/{session}/send-voice-base64	op	messages.send_voice	
+POST /api/{session}/set-cart-enabled	op	business.change	
+POST /api/{session}/set-limit	inner		It changes limits inside WhatsApp Web in a browser, which Wigwag does not run
+POST /api/{session}/set-online-presence	op	profile.presence	
+POST /api/{session}/set-product-visibility	op	business.change_product	
+POST /api/{session}/set-profile-pic	op	profile.set_picture	
+POST /api/{session}/star-message	op	messages.star,messages.unstar	
+POST /api/{session}/start-session	op	devices.create,devices.start	
+POST /api/{session}/subscribe-presence	op	contacts.watch	
+POST /api/{session}/temporary-messages	op	chats.disappearing	
+POST /api/{session}/typing	op	chats.typing	
+POST /api/{session}/unblock-contact	op	contacts.unblock	
+POST /api/{session}/{secretkey}/clear-session-data	op	devices.delete	
+POST /api/{session}/{secretkey}/generate-token	op	keys.create	
+PUT /api/{session}/delete-all-labels	op	labels.list,labels.delete	One label at a time
+PUT /api/{session}/delete-label/{id}	op	labels.delete	
+PUT /api/{session}/newsletter/{id}	op	channels.update	

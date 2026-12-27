@@ -58,6 +58,7 @@ mod queue;
 mod receipts;
 pub mod relay;
 pub mod renew;
+pub mod repeat;
 pub mod rules;
 pub mod schedule;
 mod sealed;

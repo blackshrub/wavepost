@@ -160,6 +160,7 @@ impl Place {
             .replace(" /gowa", &format!(" {}/storages", folder("old")))
             .replace("/backups", &folder("backups"))
             .replace(" /data/", &format!(" {}/", folder("data")))
+            .replace(" /data ", &format!(" {} ", folder("data")))
             // On the page it is another way to link the same number, here that one is linked already.
             .replace("shop/pair-code", "till/pair-code")
     }
@@ -345,7 +346,11 @@ async fn the_requests_for_buttons_and_the_steps_of_an_update_work() {
     // The install page speaks of a number that is there already.
     let steps: Vec<Block> = made.into_iter().chain(blocks(&page("docs/install.md"))).collect();
     let out = place.run("docs/install.md", &steps).await;
-    assert!(place.at("data/before.wigwag").is_file(), "the backup before an update is there");
+    let kept = std::fs::read_dir(place.at("data")).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
+    assert!(
+        kept.into_iter().any(|name| name.starts_with("wigwag-") && name.ends_with(".age")),
+        "the backup before an update is there"
+    );
     assert!(out.iter().any(|(_, said)| said.contains("\"reachable\":")), "the proxy was tried");
     assert!(
         out.iter().any(|(_, said)| said.contains("\"in_use\":\"socks5://***@")),
@@ -357,7 +362,7 @@ async fn the_requests_for_buttons_and_the_steps_of_an_update_work() {
         let name = file.unwrap().file_name().to_string_lossy().into_owned();
         let name = name.trim_end_matches("-wal").trim_end_matches("-shm");
         assert!(
-            name == "before.wigwag" || text.contains(&format!("| `{name}` |")),
+            name.ends_with(".tar.gz.age") || text.contains(&format!("| `{name}` |")),
             "docs/install.md does not explain {name}"
         );
     }
@@ -382,11 +387,26 @@ fn place_of(heading: &str) -> String {
     kept.chars().filter(|c| c.is_alphanumeric() || " -_".contains(*c)).map(|c| if c == ' ' { '-' } else { c }).collect()
 }
 
+/// The pages to start with name the buttons as the dashboard shows them in that language.
+#[test]
+fn the_start_pages_name_the_buttons_as_they_are() {
+    let bold = regex::Regex::new(r"\*\*(.+?)\*\*").unwrap();
+    for language in ["es", "id", "pt", "zh"] {
+        let read = |path: String| std::fs::read_to_string(home().join(path)).unwrap();
+        let words = read(format!("web/words/{language}.json"));
+        let page = read(format!("docs/start/{language}.md"));
+        for name in bold.captures_iter(&page) {
+            assert!(words.contains(&format!("\"{}\"", &name[1])), "{language}: no button is called {}", &name[1]);
+        }
+    }
+}
+
 #[test]
 fn the_links_in_the_docs_lead_somewhere() {
     let mut pages = vec!["README.md".to_owned(), "CONTRIBUTING.md".into(), "SECURITY.md".into(), "PRODUCT.md".into()];
+    pages.extend(["clients/python/README.md".into(), "clients/typescript/README.md".into()]);
     pages.extend(["integrations/n8n/README.md".into(), "tests/moves/README.md".into(), "vendor/README.md".into()]);
-    for folder in ["docs", "docs/releases"] {
+    for folder in ["docs", "docs/releases", "docs/start", "docs/switch"] {
         let all =
             std::fs::read_dir(home().join(folder)).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
         pages.extend(all.filter(|f| f.ends_with(".md")).map(|f| format!("{folder}/{f}")));
@@ -417,8 +437,9 @@ fn the_links_in_the_docs_lead_somewhere() {
                 wrong.insert(format!("{name}: {whole}"));
             }
         }
-        // Every address of the API that a page names is one the program answers.
-        for found in route.find_iter(&text) {
+        // Every address of the API that a page names is one the program answers. The pages in docs/switch name those of
+        // other gateways, and `scripts/routes.mjs` checks ours in them.
+        for found in route.find_iter(&text).filter(|_| !name.starts_with("docs/switch/")) {
             let path = found.as_str().trim_end_matches(['.', ':', '/']);
             let parts: Vec<&str> = path.split('/').skip(2).collect();
             let fits = |op: &Vec<&str>| {

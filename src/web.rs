@@ -2,6 +2,7 @@
 
 use std::sync::{Arc, LazyLock};
 
+use anyhow::Context as _;
 use axum::Router;
 use axum::extract::Path;
 use axum::http::{HeaderMap, StatusCode, header};
@@ -81,9 +82,7 @@ fn page(core: &Core, asked: &HeaderMap, name: &str) -> Response {
     let Some(index) = named(name) else {
         return (StatusCode::NOT_FOUND, Html(MISSING)).into_response();
     };
-    let text = String::from_utf8_lossy(index.plain);
-    let (base, face) = (&core.settings.base_path, &core.settings.face);
-    let mut text = text.replacen("<base href=\"/dashboard/\"", &format!("<base href=\"{base}/dashboard/\""), 1);
+    let face = &core.settings.face;
     // What somebody chose belongs to their key. The page for customers knows nobody.
     let chosen = if name == "index.html" { core.access.chosen(asked) } else { None }.unwrap_or_default();
     let language = language(face, chosen.language.as_deref(), asked);
@@ -93,6 +92,20 @@ fn page(core: &Core, asked: &HeaderMap, name: &str) -> Response {
         Some(_) => " data-look=\"\"".into(),
         None => String::new(),
     };
+    let headers = [
+        (header::CONTENT_SECURITY_POLICY, POLICY.as_str()),
+        (header::CACHE_CONTROL, "no-cache"),
+        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+        (header::REFERRER_POLICY, "no-referrer"),
+        (header::VARY, "cookie, accept-language"),
+    ];
+    (headers, Html(written(index, &core.settings.base_path, face, language, &look))).into_response()
+}
+
+/// A page with the address, the language, the name and the logo of this gateway. `look` goes into its first element.
+fn written(index: &File, base: &str, face: &Face, language: &str, look: &str) -> String {
+    let text = String::from_utf8_lossy(index.plain);
+    let mut text = text.replacen("<base href=\"/dashboard/\"", &format!("<base href=\"{base}/dashboard/\""), 1);
     text = text.replacen("<html lang=\"en\"", &format!("<html lang=\"{language}\"{look}"), 1);
     if let Some(script) = face.script(language) {
         text = text.replacen(
@@ -109,15 +122,54 @@ fn page(core: &Core, asked: &HeaderMap, name: &str) -> Response {
         let name = name.replace('&', "&amp;").replace('<', "&lt;");
         text = text.replacen("<title>Wigwag</title>", &format!("<title>{name}</title>"), 1);
     }
-    let headers = [
-        (header::CONTENT_SECURITY_POLICY, POLICY.as_str()),
-        (header::CACHE_CONTROL, "no-cache"),
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        (header::REFERRER_POLICY, "no-referrer"),
-        (header::VARY, "cookie, accept-language"),
-    ];
-    (headers, Html(text)).into_response()
+    text
 }
+
+/// What a phone or a computer that installs the page is told, when the gateway has a name or a logo of its own.
+fn manifest(face: &Face) -> Option<String> {
+    if face.name.is_none() && face.logo.is_none() {
+        return None;
+    }
+    let mut about: Value = serde_json::from_slice(named(MANIFEST)?.plain).ok()?;
+    if let Some(brand) = &face.name {
+        (about["name"], about["short_name"]) = (json!(brand), json!(brand));
+    }
+    if let Some((kind, _)) = &face.logo {
+        about["icons"][0]["type"] = json!(kind);
+    }
+    Some(about.to_string())
+}
+
+/// Writes the dashboard into a folder, for a web server that passes everything else on to the gateway.
+pub fn write(folder: &std::path::Path, base: &str, face: &Face) -> anyhow::Result<()> {
+    let index = named("index.html").context("This build has no dashboard. CONTRIBUTING.md says how to add it")?;
+    let put = |name: &str, what: &[u8]| {
+        let to = folder.join("dashboard").join(name);
+        std::fs::create_dir_all(to.parent().unwrap_or(folder))?;
+        std::fs::write(&to, what).with_context(|| format!("write {}", to.display()))
+    };
+    for file in FILES.iter().filter(|f| !f.name.ends_with(".html")) {
+        put(file.name, file.plain)?;
+    }
+    if let Some((_, picture)) = &face.logo {
+        put(LOGO, picture)?;
+    }
+    if let Some(about) = manifest(face) {
+        put(MANIFEST, about.as_bytes())?;
+    }
+    let language = face.language(None, None);
+    if let Some(name) = face.script(language) {
+        put(&format!("face/{name}"), &face.words(name, false).unwrap_or_default())?;
+    }
+    // Another server may send no rules along, so the page brings its own. This one works only from outside a page.
+    let rules = POLICY.split("; frame-ancestors").next().unwrap_or_default();
+    let head = "<meta charset=\"utf-8\" />";
+    let ours = format!("{head}\n    <meta http-equiv=\"Content-Security-Policy\" content=\"{rules}\" />");
+    put(index.name, written(index, base, face, language, " data-apart").replacen(head, &ours, 1).as_bytes())
+}
+
+const LOGO: &str = "icon.svg";
+const MANIFEST: &str = "app.webmanifest";
 
 /// What carries the name or the logo of this gateway, or its words.
 fn own(face: &Face, name: &str, asked: &HeaderMap) -> Option<Response> {
@@ -133,23 +185,17 @@ fn own(face: &Face, name: &str, asked: &HeaderMap) -> Option<Response> {
         ];
         return Some((headers, packed.then_some([(header::CONTENT_ENCODING, "gzip")]), words).into_response());
     }
-    match (name, &face.logo, &face.name) {
-        ("icon.svg", Some((kind, picture)), _) => {
+    match (name, &face.logo) {
+        (LOGO, Some((kind, picture))) => {
             // A drawing may hold a script. As a picture on a page it never runs, and opened by itself this stops it.
             let quiet = (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox");
             let headers = [(header::CONTENT_TYPE, *kind), (header::CACHE_CONTROL, "no-cache"), safe, quiet];
             Some((headers, picture.clone()).into_response())
         }
-        ("app.webmanifest", logo, brand) if logo.is_some() || brand.is_some() => {
-            let mut about: Value = serde_json::from_slice(self::named(name)?.plain).ok()?;
-            if let Some(brand) = brand {
-                (about["name"], about["short_name"]) = (json!(brand), json!(brand));
-            }
-            if let Some((kind, _)) = logo {
-                about["icons"][0]["type"] = json!(kind);
-            }
+        (MANIFEST, _) => {
+            let about = manifest(face)?;
             let headers = [(header::CONTENT_TYPE, kind(name)), (header::CACHE_CONTROL, "no-cache"), safe];
-            Some((headers, about.to_string()).into_response())
+            Some((headers, about).into_response())
         }
         _ => None,
     }

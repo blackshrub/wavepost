@@ -23,6 +23,8 @@ export class Refusal extends Error {
 export const miss = (field: string, text: string) => new Refusal(400, 'EMPTY', text, field);
 
 export const root = new URL('../v1/', document.baseURI).href;
+/** Another gateway may stand at another path of this host. What the browser keeps for one is not for the other. */
+export const kept = (name: string) => `wigwag${new URL('..', document.baseURI).pathname.slice(0, -1)}.${name}`;
 /** The address of something below /v1, for a picture or a download. The cookie goes along by itself. */
 export const address = (path: string) => root + path.replace(/^\//, '');
 

@@ -5,6 +5,11 @@
 //
 // "Live" is what whatspec read today. "Reviewed" is the reading the library was last checked against (its whatspec lock).
 // Whatever the generator refuses keeps its reviewed form and is listed in the report. Nothing is dropped in silence.
+//
+// The vendor folder is made anew each time: the library as upstream has it, the new tables, then scripts/patches/*.patch in
+// the order of their names. After a change by hand in vendor/, save it as the next patch before you commit:
+//
+//   git diff vendor/ > scripts/patches/06-what-it-is-for.patch
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -198,35 +203,65 @@ if (vendor) {
     for (const dep of local.get(name).dependencies)
       if (dep.kind === null && dep.path && !crates.includes(dep.name)) crates.push(dep.name);
   must('cargo', [TOOLCHAIN, 'package', '-q', '--no-verify', '--allow-dirty', ...crates.flatMap((c) => ['-p', c])], { cwd: library });
-  fs.rmSync(vendor, { recursive: true, force: true });
-  fs.mkdirSync(vendor, { recursive: true });
+  // The new folder grows beside the old one and takes its place when it is complete.
+  const fresh = `${vendor}.new`;
+  process.on('exit', () => fs.rmSync(fresh, { recursive: true, force: true }));
+  fs.rmSync(fresh, { recursive: true, force: true });
+  fs.mkdirSync(fresh, { recursive: true });
   for (const name of crates) {
     const base = `${name}-${local.get(name).version}`;
-    must('tar', ['-xzf', path.join(target, 'package', `${base}.crate`), '-C', vendor]);
-    fs.renameSync(path.join(vendor, base), path.join(vendor, name));
+    must('tar', ['-xzf', path.join(target, 'package', `${base}.crate`), '-C', fresh]);
+    fs.renameSync(path.join(fresh, base), path.join(fresh, name));
     // Everything a build may read stays. Tests, lock files and the upstream project's own tooling do not.
     const tooling = /^(\..*|api\.snapshot|tests|benches|examples|scripts|\w+_docs|(?!README)[A-Z]+\.md|Dockerfile|Cargo\.lock|Cargo\.toml\.orig|(clippy|deny|release|rust-toolchain|diesel)\.toml)$/;
-    for (const entry of fs.readdirSync(path.join(vendor, name)))
-      if (tooling.test(entry)) fs.rmSync(path.join(vendor, name, entry), { recursive: true, force: true });
-    for (const entry of fs.readdirSync(path.join(vendor, name), { recursive: true, withFileTypes: true }))
+    for (const entry of fs.readdirSync(path.join(fresh, name)))
+      if (tooling.test(entry)) fs.rmSync(path.join(fresh, name, entry), { recursive: true, force: true });
+    for (const entry of fs.readdirSync(path.join(fresh, name), { recursive: true, withFileTypes: true }))
       // Only the tests read these files, except the start tables of the sound codec.
       if (entry.isFile() && entry.parentPath.split(path.sep).includes('testdata') && !entry.name.endsWith('_seed.bin'))
         fs.rmSync(path.join(entry.parentPath, entry.name));
   }
   // Names from upstream comments, see STRIP_NAMES.
-  for (const entry of fs.readdirSync(vendor, { recursive: true, withFileTypes: true })) {
+  for (const entry of fs.readdirSync(fresh, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith('.rs')) continue;
     const file = path.join(entry.parentPath, entry.name);
     const text = read(file);
     const clean = withoutNames(text);
     if (clean !== text) fs.writeFileSync(file, clean);
   }
-  fs.copyFileSync(path.join(library, 'LICENSE'), path.join(vendor, 'LICENSE'));
+  const patches = path.join(import.meta.dirname, 'patches');
+  // Below the top of a repository `git apply` skips these paths without a word, so it must not see that it is in one.
+  const env = { ...process.env, GIT_CEILING_DIRECTORIES: path.dirname(fresh) };
+  for (const patch of fs.readdirSync(patches).sort()) {
+    const applied = run('git', ['apply', '-p2', path.join(patches, patch)], { cwd: fresh, env });
+    if (applied.status !== 0)
+      throw new Error(`scripts/patches/${patch} no longer fits the library. ${vendor} is as it was.\n${applied.stderr.trim()}`);
+  }
   const commit = must('git', ['rev-parse', 'HEAD'], { cwd: library }).trim();
+  // From the same commit only the tables may come out different. Any other difference is a change that no patch holds.
+  if (fs.existsSync(vendor) && read(path.join(vendor, 'README.md')).includes(commit)) {
+    const files = (folder) => {
+      const all = fs.readdirSync(folder, { recursive: true, withFileTypes: true }).filter((e) => e.isFile());
+      return all.map((e) => path.relative(folder, path.join(e.parentPath, e.name)));
+    };
+    const tables = must('git', ['diff', '--name-only', 'HEAD'], { cwd: library }).split('\n');
+    const same = (a, b) => fs.existsSync(a) && fs.existsSync(b) && fs.readFileSync(a).equals(fs.readFileSync(b));
+    const lost = crates.flatMap((name) => {
+      const source = path.relative(library, path.dirname(local.get(name).manifest_path));
+      const [old, now] = [path.join(vendor, name), path.join(fresh, name)];
+      return [...new Set([...files(old), ...files(now)])]
+        .filter((file) => !tables.includes(path.join(source, file)) && !same(path.join(old, file), path.join(now, file)))
+        .map((file) => `vendor/${name}/${file}`);
+    });
+    if (lost.length) throw new Error(`no patch in scripts/patches holds the changes in ${lost.join(', ')}. ${vendor} is as it was.`);
+  }
+  fs.copyFileSync(path.join(library, 'LICENSE'), path.join(fresh, 'LICENSE'));
   fs.writeFileSync(
-    path.join(vendor, 'README.md'),
-    `# Vendored WhatsApp library\n\n[whatsapp-rust](https://github.com/oxidezap/whatsapp-rust) at commit \`${commit}\`, MIT licence, with its protocol tables\nmade again from WhatsApp Web ${version} by \`scripts/protocol-tables.mjs\`. Do not edit by hand: the next run replaces this folder.\n`,
+    path.join(fresh, 'README.md'),
+    `# Vendored WhatsApp library\n\n[whatsapp-rust](https://github.com/oxidezap/whatsapp-rust) at commit \`${commit}\`, MIT licence, with its protocol tables\nmade again from WhatsApp Web ${version} by \`scripts/protocol-tables.mjs\`. Our own changes are in \`scripts/patches\`:\nthe next run replaces this folder and applies them again.\n`,
   );
+  fs.rmSync(vendor, { recursive: true, force: true });
+  fs.renameSync(fresh, vendor);
   report.crates = crates;
 }
 console.log(JSON.stringify(report, null, 2));

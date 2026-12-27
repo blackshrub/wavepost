@@ -3,7 +3,7 @@ import { createEffect, createSignal, For, type JSX, type ParentProps, Show } fro
 import { failures, followFailures } from '../failures';
 import { connected } from '../live';
 import { go, href, parts } from '../route';
-import { choose, chosen, device, devices, followNumber, helpAt, id, may, me, signOut, speak } from '../state';
+import { choose, chosen, device, devices, followNumber, helpAt, id, isApart, may, me, signOut, speak } from '../state';
 import type { Device } from '../types';
 import { alerts, followUnread, turnAlerts, unread } from '../unread';
 import { clock, phone } from '../words';
@@ -285,10 +285,12 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
             )}
           </For>
           <hr />
-          <button type="button" onClick={() => setAsksLanguage(true)}>
-            <Icon name="globe" />
-            Language
-          </button>
+          <Show when={!isApart}>
+            <button type="button" onClick={() => setAsksLanguage(true)}>
+              <Icon name="globe" />
+              Language
+            </button>
+          </Show>
           <Show when={may('read')}>
             <button type="button" onClick={turnAlerts}>
               <Icon name="bell" />

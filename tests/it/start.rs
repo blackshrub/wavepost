@@ -324,7 +324,12 @@ fn the_settings_in_use_are_listed_without_a_secret() {
 #[tokio::test]
 async fn warnings_can_be_read_without_a_terminal_and_a_cut_run_is_told() {
     let (dir, port) = (tempfile::tempdir().unwrap(), free_port());
-    let settings = [("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:a-long-password"), ("WIGWAG_LISTNE", "x")];
+    let settings = [
+        ("PORT", port.as_str()),
+        ("WIGWAG_BASIC_AUTH", "ana:a-long-password"),
+        ("WIGWAG_LISTNE", "x"),
+        ("WIGWAG_KEY", "mine"),
+    ];
     let log = async || -> Vec<String> {
         let ask = reqwest::Client::new().get(format!("http://127.0.0.1:{port}/v1/server/log"));
         let answer = ask.basic_auth("ana", Some("a-long-password")).send().await.unwrap();
@@ -334,6 +339,8 @@ async fn warnings_can_be_read_without_a_terminal_and_a_cut_run_is_told() {
     let (child, _) = started(dir.path(), &settings);
     let first = log().await;
     assert!(first.iter().any(|l| l.contains("There is no setting WIGWAG_LISTNE")), "{first:?}");
+    assert!(first.iter().any(|l| l.contains("WIGWAG_KEY is for `wigwag mcp`")), "{first:?}");
+    assert!(!first.iter().any(|l| l.contains("mine")), "{first:?}");
     assert!(!first.iter().any(|l| l.contains("was cut off")), "{first:?}");
     // Killed, as a machine without memory does it.
     drop(child);

@@ -489,16 +489,26 @@ async fn invite_admin(client: &Client, a: crate::ops::whatsapp::ChannelInviteAdm
 }
 
 /// The phone tells this among its settings. WhatsApp's servers do not know it.
-fn who_sees_statuses(client: &Client) -> Option<t::PrivacyValue> {
+/// Who sees the statuses, and the people that this names.
+fn who_sees_statuses(told: &wa::sync_action_value::StatusPrivacyAction) -> (Option<t::PrivacyValue>, Vec<String>) {
     use wa::sync_action_value::status_privacy_action::StatusDistributionMode as Mode;
-    let device = client.persistence_manager().get_device_snapshot();
-    Some(match device.status_privacy.as_ref()?.mode?.as_known()? {
-        Mode::ALLOW_LIST => t::PrivacyValue::ChosenContacts,
-        Mode::DENY_LIST => t::PrivacyValue::ContactsExcept,
-        Mode::CONTACTS => t::PrivacyValue::Contacts,
+    let Some(mode) = told.mode.and_then(|m| m.as_known()) else { return (None, Vec::new()) };
+    match mode {
+        Mode::ALLOW_LIST => (Some(t::PrivacyValue::ChosenContacts), told.user_jid.clone()),
+        Mode::DENY_LIST => (Some(t::PrivacyValue::ContactsExcept), told.user_jid.clone()),
+        Mode::CONTACTS => (Some(t::PrivacyValue::Contacts), Vec::new()),
         // Close friends, a list of one's own, and what a later phone may add.
-        _ => t::PrivacyValue::ChosenList,
-    })
+        _ => {
+            let chosen = told.custom_lists.iter().filter(|l| l.is_selected == Some(true));
+            let mut people: Vec<String> = chosen.flat_map(|l| l.user_jid.iter().cloned()).collect();
+            if people.is_empty() {
+                people.clone_from(&told.user_jid);
+            }
+            people.sort_unstable();
+            people.dedup();
+            (Some(t::PrivacyValue::ChosenList), people)
+        }
+    }
 }
 
 async fn picture(client: &Arc<Client>, target: ProfilePictureTarget<'_>, small: bool) -> Answer {
@@ -1309,6 +1319,8 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
                 privacy_value(found.value.as_str())
             };
             use t::PrivacySetting as S;
+            let audience = client.persistence_manager().get_device_snapshot().status_privacy.clone();
+            let (status, status_people) = audience.map(|told| who_sees_statuses(&told)).unwrap_or_default();
             answer(t::Privacy {
                 last_seen: read(S::LastSeen),
                 online: read(S::Online),
@@ -1320,7 +1332,8 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
                 messages: read(S::Messages),
                 defense: read(S::Defense),
                 stickers: read(S::Stickers),
-                status: who_sees_statuses(client),
+                status,
+                status_people,
             })
         }),
         A::PrivacyChange(a) => Box::pin(async move {
@@ -1553,6 +1566,32 @@ mod tests {
             let value: t::PrivacyValue = serde_json::from_value(value.into()).unwrap();
             assert!(PRIVACY.iter().any(|(ours, _)| *ours == value), "{value:?} has no word at WhatsApp");
         }
+    }
+
+    #[test]
+    fn who_can_see_a_status_comes_with_the_people_on_the_list() {
+        use wa::sync_action_value::StatusPrivacyAction;
+        use wa::sync_action_value::status_privacy_action::{CustomList, StatusDistributionMode as Mode};
+        let (ana, budi) = ("6281200000001@s.whatsapp.net".to_owned(), "6281200000002@s.whatsapp.net".to_owned());
+        let told = |mode: Mode, people: &[&String], lists: Vec<CustomList>| {
+            let mut out = StatusPrivacyAction::default();
+            out.mode = Some(mode.into());
+            out.user_jid = people.iter().copied().cloned().collect();
+            out.custom_lists = lists;
+            who_sees_statuses(&out)
+        };
+        let list = |selected: bool, who: &String| {
+            let mut out = CustomList::default();
+            (out.is_selected, out.user_jid) = (Some(selected), vec![who.clone()]);
+            out
+        };
+        use t::PrivacyValue as V;
+        assert_eq!(told(Mode::CONTACTS, &[&ana], vec![]), (Some(V::Contacts), vec![]));
+        assert_eq!(told(Mode::ALLOW_LIST, &[&ana], vec![]), (Some(V::ChosenContacts), vec![ana.clone()]));
+        assert_eq!(told(Mode::DENY_LIST, &[&budi], vec![]), (Some(V::ContactsExcept), vec![budi.clone()]));
+        let lists = vec![list(true, &budi), list(false, &ana)];
+        assert_eq!(told(Mode::CUSTOM_LIST, &[], lists), (Some(V::ChosenList), vec![budi]));
+        assert_eq!(who_sees_statuses(&StatusPrivacyAction::default()), (None, vec![]), "the phone told nothing yet");
     }
 
     #[test]

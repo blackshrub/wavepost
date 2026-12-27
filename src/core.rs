@@ -309,6 +309,8 @@ pub struct Core {
     /// What was done and is not written down yet.
     pub(crate) audit: Mutex<Vec<crate::audit::Entry>>,
     pub(crate) audit_waits: Arc<Notify>,
+    /// Held while lines of the log are on their way to the database.
+    pub(crate) audit_writing: tokio::sync::Mutex<()>,
     pub(crate) bots: crate::bot::Desk,
     pub media: MediaStore,
     pub mirror: Option<Arc<crate::mirror::Mirror>>,
@@ -319,6 +321,8 @@ pub struct Core {
     pub again: Arc<Notify>,
     /// Held while an update is fetched and tried.
     pub(crate) renewing: tokio::sync::Mutex<()>,
+    /// The requests with a key of their own that are being worked on, each with its turn.
+    pub(crate) repeating: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     pub(crate) name_on_phone: String,
     engine: Arc<dyn Engine>,
     lines: RwLock<HashMap<String, Arc<Line>>>,
@@ -418,11 +422,13 @@ impl Core {
             update: Default::default(),
             audit: Mutex::default(),
             audit_waits: Arc::default(),
+            audit_writing: tokio::sync::Mutex::default(),
             bots: crate::bot::Desk::default(),
             proxies,
             bucket_troubles: Default::default(),
             again: Arc::default(),
             renewing: tokio::sync::Mutex::default(),
+            repeating: Mutex::default(),
             name_on_phone,
             engine,
             lines: RwLock::default(),

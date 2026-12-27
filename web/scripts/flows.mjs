@@ -2,10 +2,11 @@
 //   node scripts/flows.mjs http://127.0.0.1:3000 KEY [word of a flow]
 // Meant for a practice gateway, `wigwag --demo`. The tests run it too, tests/it/browser.rs.
 import assert from 'node:assert/strict';
-import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createServer, request } from 'node:http';
 import { find, launch, wait } from './chrome.mjs';
 
-const [, , at, key, only] = process.argv;
+const [, , at, key, only, folder] = process.argv;
 const DESKTOP = { width: 1280, height: 900 };
 const PHONE = { width: 390, height: 844, phone: true, dark: true };
 
@@ -335,6 +336,44 @@ const FLOWS = {
     // Names, and what the gateway answers, stay as they are.
     for (const left of ['This server', 'Disk space', 'Copy details for support', 'Restart'])
       assert.ok(!said.includes(left), `"${left}" is still English`);
+  },
+
+  /** The files of `wigwag dashboard FOLDER` on a server of somebody else, which passes everything but them on. */
+  async apart(browser) {
+    if (!folder) return 'left out, it needs the files of "wigwag dashboard FOLDER"';
+    const kinds = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
+    const server = createServer(async (asked, reply) => {
+      const { pathname } = new URL(asked.url, at);
+      if (!pathname.startsWith('/dashboard/')) {
+        const on = request(at + asked.url, { method: asked.method, headers: asked.headers }, (said) => {
+          reply.writeHead(said.statusCode, said.headers);
+          said.pipe(reply);
+        });
+        on.on('error', () => reply.destroy());
+        reply.on('close', () => on.destroy());
+        return asked.pipe(on);
+      }
+      const name = /\.\w+$/.test(pathname) ? pathname : '/dashboard/index.html';
+      const file = await readFile(folder + name).catch(() => null);
+      reply.writeHead(file ? 200 : 404, { 'content-type': kinds[name.split('.').at(-1)] ?? 'application/json' }).end(file);
+    });
+    await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+    server.unref();
+    const there = `http://127.0.0.1:${server.address().port}`;
+    const page = await browser.page(DESKTOP);
+    await page.open(`${there}/dashboard/`);
+    assert.equal(await page.run(() => document.title), 'Kios Sejahtera');
+    await page.write('API key', key);
+    await page.press('Sign in');
+    await until('the inbox is there', () => page.run(() => document.querySelector('h1')?.textContent === 'Inbox'));
+    page.faults.length = 0;
+    await page.open(`${there}/dashboard/n/shop/outbox`);
+    await ask('POST', 'devices/shop/messages/text', { to: '6281299990007', text: 'From the other side' });
+    await until('live news come through', () => page.run(() => document.body.innerText.includes('From the other side')));
+    await page.press('Your sign-in and the look of this page');
+    const menu = await page.run(() => document.body.innerText);
+    assert.ok(/Sign out/.test(menu) && !/Language/.test(menu), 'a language needs the pages of the gateway');
+    server.closeAllConnections();
   },
 
   /** A key gets other limits, and stays the same key. */

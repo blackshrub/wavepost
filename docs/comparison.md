@@ -2,7 +2,7 @@
 
 Wigwag is the lightest of nine self-hosted WhatsApp gateways, the first to answer after a start, and the only one that finishes a plain
 send after a crash. This page is the proof. The facts about the others were read in their source code on 25 and 26 December 2026, and
-the numbers were measured on one machine with a script you can run. Something out of date? Open an issue and it gets corrected.
+the numbers were measured on one machine with a script you can run. [Every route of seven of them](routes.md) stands next to ours. Something out of date? Open an issue and it gets corrected.
 
 ## Only in Wigwag
 

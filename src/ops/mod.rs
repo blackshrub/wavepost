@@ -36,6 +36,7 @@ use serde_json::{Map, Value};
 use crate::audit::Entry;
 use crate::core::{ApiError, Core, now};
 use crate::limits::Bound;
+use crate::repeat::{Request, digest};
 
 /// What a key may do. A key holds any set of these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, JsonSchema)]
@@ -374,7 +375,22 @@ impl Registry {
                 device = core.device_for(&caller, named.as_deref().filter(|d| !d.is_empty() && *d != "default"))?;
             }
             let device = device.clone();
-            (op.run)(Context { core, caller, device, idempotency_key }, Value::Object(input)).await
+            // What sends keeps the key with its message.
+            let reads = matches!(op.verb, Verb::Get);
+            let request = idempotency_key.as_deref().filter(|_| !reads && !op.keeps_limits).map(|key| {
+                let input = Value::Object(input.clone()).to_string();
+                Request {
+                    name: hex::encode(digest(&[caller.id.as_deref().unwrap_or_default(), op.name, &device, key])),
+                    asked: digest(&[&input]),
+                    secret: (op.name == "keys.create").then_some("secret"),
+                }
+            });
+            let once = core.clone();
+            let work = (op.run)(Context { core, caller, device, idempotency_key }, Value::Object(input));
+            match request {
+                Some(request) => once.once(request, work).await,
+                None => work.await,
+            }
         }
         .await;
         // Reading changes nothing. Somebody who may not read it and tried is worth a line.

@@ -1,0 +1,28 @@
+Polls of versions 5 and 6 keep their secret, so their votes can be read.
+
+diff --git a/vendor/wacore/src/history_sync.rs b/vendor/wacore/src/history_sync.rs
+index 262a4f8..7aa16fb 100644
+--- a/vendor/wacore/src/history_sync.rs
++++ b/vendor/wacore/src/history_sync.rs
+@@ -2251,6 +2251,8 @@ fn message_is_poll_or_event(message: &wa::Message) -> bool {
+     base.poll_creation_message.as_option().is_some()
+         || base.poll_creation_message_v2.as_option().is_some()
+         || base.poll_creation_message_v3.as_option().is_some()
++        || base.poll_creation_message_v5.as_option().is_some()
++        || base.poll_creation_message_v6.as_option().is_some()
+         || base.event_message.as_option().is_some()
+ }
+ 
+diff --git a/vendor/wacore/src/msg_secret.rs b/vendor/wacore/src/msg_secret.rs
+index a4596dc..7a533f3 100644
+--- a/vendor/wacore/src/msg_secret.rs
++++ b/vendor/wacore/src/msg_secret.rs
+@@ -157,6 +157,8 @@ fn message_is_poll_or_event(msg: &wa::Message) -> bool {
+     base.poll_creation_message.as_option().is_some()
+         || base.poll_creation_message_v2.as_option().is_some()
+         || base.poll_creation_message_v3.as_option().is_some()
++        || base.poll_creation_message_v5.as_option().is_some()
++        || base.poll_creation_message_v6.as_option().is_some()
+         || base.event_message.as_option().is_some()
+ }
+ 

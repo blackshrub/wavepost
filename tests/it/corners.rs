@@ -34,6 +34,41 @@ fn made(api: &Api, name: &str, input: &[&str]) -> Value {
     json!({ "base64": BASE64_STANDARD.encode(std::fs::read(path).unwrap()), "name": name })
 }
 
+/// A program that lost the answer asks again. Without this it would have two webhooks, two groups or two keys.
+#[tokio::test]
+async fn a_request_that_comes_again_with_its_key_is_done_once() {
+    let api = Api::linked().await;
+    let ask = async |key: &str, method: &str, path: &str, body: Value| {
+        let request = api.http.request(method.parse().unwrap(), format!("{}/v1{path}", api.base));
+        let answer = request.bearer_auth("owner").header("idempotency-key", key).json(&body).send().await.unwrap();
+        (answer.status().as_u16(), answer.json::<Value>().await.unwrap())
+    };
+    let hook = |port: u16| json!({ "url": format!("http://127.0.0.1:{port}/hook") });
+    let first = ask("k1", "POST", "/webhooks", hook(9)).await;
+    assert_eq!(first.0, 201, "{first:?}");
+    assert_eq!(ask("k1", "POST", "/webhooks", hook(9)).await, first, "the first answer comes again");
+    let (status, other) = ask("k1", "POST", "/webhooks", hook(10)).await;
+    assert_eq!((status, code(&other)), (409, "IDEMPOTENCY_KEY_REUSED"), "{other}");
+    // The same key for another operation has nothing to do with it.
+    let group = json!({ "name": "Team", "participants": [FRIEND] });
+    let both = tokio::join!(
+        ask("k1", "POST", "/devices/shop/groups", group.clone()),
+        ask("k1", "POST", "/devices/shop/groups", group.clone())
+    );
+    assert_eq!((both.0.0, &both.0), (200, &both.1), "the second waits for the first");
+    assert_ne!(ask("k2", "POST", "/devices/shop/groups", group).await.1["id"], both.0.1["id"]);
+    // What failed can be tried again, and a secret is told once.
+    assert_eq!(ask("k3", "POST", "/webhooks", json!({ "url": "nowhere" })).await.0, 400);
+    assert_eq!(ask("k3", "POST", "/webhooks", hook(11)).await.0, 201);
+    let new = json!({ "name": "Till", "permissions": ["send"] });
+    let (_, made) = ask("k4", "POST", "/keys", new.clone()).await;
+    let (status, again) = ask("k4", "POST", "/keys", new).await;
+    assert_eq!((status, &again["id"]), (201, &made["id"]), "{again}");
+    assert!(made["secret"].is_string() && again["secret"].is_null(), "{again}");
+    let count = async |path: &str| ask("", "GET", path, Value::Null).await.1.as_array().map(Vec::len);
+    assert_eq!((count("/webhooks").await, count("/keys").await), (Some(2), Some(1)));
+}
+
 #[tokio::test]
 async fn nothing_empty_is_sent() {
     let mut api = Api::linked().await;
