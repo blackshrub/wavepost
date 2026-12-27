@@ -7,7 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
-use std::sync::{Arc, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::Duration;
 
 use anyhow::{Context, Result, bail, ensure};
@@ -18,6 +18,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value};
 
+use crate::former;
 use crate::moves::Address;
 use crate::moves::postgres::Server;
 use crate::store::Store;
@@ -46,6 +47,8 @@ const BYTES: usize = 4 << 20;
 const OFTEN: Duration = Duration::from_secs(1);
 /// The table that says whose copy it is and how far it is.
 const OWN: &str = "wavepost_copy";
+/// The schema in PostgreSQL when the settings name none.
+const USUAL: &str = "wavepost";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -254,13 +257,14 @@ impl Table {
     }
 
     /// What makes it there.
-    fn made(&self, schema: &str) -> String {
+    fn made(&self, schema: &str, own: &str) -> String {
         let columns: Vec<_> = self.columns.iter().map(|c| format!("{} {}", c.0, c.2.there())).collect();
         let (name, key) = (self.name, self.names(self.key));
         let mut sql =
             format!("CREATE TABLE IF NOT EXISTS {schema}.{name} ({}, PRIMARY KEY ({key}));", columns.join(", "));
+        let ours = own.trim_end_matches("_copy");
         for (n, index) in self.indexes.iter().enumerate() {
-            let _ = write!(sql, "CREATE INDEX IF NOT EXISTS {name}_wavepost_{n} ON {schema}.{name} ({index});");
+            let _ = write!(sql, "CREATE INDEX IF NOT EXISTS {name}_{ours}_{n} ON {schema}.{name} ({index});");
         }
         sql
     }
@@ -449,18 +453,57 @@ impl Link {
 /// A schema in PostgreSQL.
 #[derive(Debug, Clone)]
 pub struct Place {
-    pub address: Address,
-    pub schema: String,
+    address: Address,
+    /// The schema that the settings name.
+    wish: Option<String>,
+    /// The schema and the table that says how far the copy is, once the server was asked.
+    names: OnceLock<(String, &'static str)>,
 }
 
 impl Place {
-    fn schema(&self) -> String {
-        format!("\"{}\"", self.schema.replace('"', "\"\""))
+    pub fn new(address: Address, wish: Option<String>) -> Self {
+        Self { address, wish, names: OnceLock::new() }
+    }
+
+    fn names(&self) -> (&str, &'static str) {
+        let usual = (self.wish.as_deref().unwrap_or(USUAL), OWN);
+        self.names.get().map_or(usual, |(schema, own)| (schema, own))
+    }
+
+    /// The schema as it stands in SQL, and the table of its own.
+    fn inside(&self) -> (String, &'static str) {
+        let (schema, own) = self.names();
+        (format!("\"{}\"", schema.replace('"', "\"\"")), own)
+    }
+
+    /// Reports ask for a copy under its name, so one that 1.2 or before made keeps the names it has there.
+    fn find(&self, server: &mut Server) -> Result<()> {
+        if self.names.get().is_some() {
+            return Ok(());
+        }
+        let mut has = |schema: &str, table: &str| {
+            let sql = format!(
+                "SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = {} AND c.relname = {}",
+                quoted(schema),
+                quoted(table)
+            );
+            server.list(&sql).map(|found| !found.is_empty())
+        };
+        let schema = match self.wish.as_deref() {
+            Some(schema) => schema,
+            None if !has(USUAL, OWN)? && has(former::SCHEMA, former::COPY)? => former::SCHEMA,
+            None => USUAL,
+        };
+        let own = if !has(schema, OWN)? && has(schema, former::COPY)? { former::COPY } else { OWN };
+        self.names.get_or_init(|| (schema.to_owned(), own));
+        Ok(())
     }
 
     /// Makes what is missing there, and says how far the copy is. None when it has to begin.
     fn enter(&self, server: &mut Server, gateway: Option<&str>) -> Result<Option<(String, i64)>> {
-        let (schema, plain) = (self.schema(), quoted(&self.schema));
+        self.find(server)?;
+        let ((name, _), (schema, own)) = (self.names(), self.inside());
+        let plain = quoted(name);
         // Asked first, because making one takes a right that is not needed when it is there.
         if server.list(&format!("SELECT 1 FROM pg_namespace WHERE nspname = {plain}"))?.is_empty() {
             server.list(&format!("CREATE SCHEMA {schema}"))?;
@@ -470,41 +513,41 @@ impl Place {
              WHERE n.nspname = {plain} AND c.relkind IN ('r', 'p', 'v', 'm', 'f')"
         ))?;
         let has = |name: &str| there.iter().any(|t| t == name);
-        let ours = has(OWN);
+        let ours = has(own);
         if let Some(table) = TABLES.iter().find(|t| !ours && has(t.name)) {
             bail!(
                 "the schema {} already has a table {} of something else. Name another schema in WAVEPOST_POSTGRES_SCHEMA",
-                self.schema,
+                name,
                 table.name
             );
         }
         let whole = ours && TABLES.iter().all(|t| has(t.name));
         if !whole {
             let mut sql = format!(
-                "CREATE TABLE IF NOT EXISTS {schema}.{OWN}
+                "CREATE TABLE IF NOT EXISTS {schema}.{own}
                  (gateway text NOT NULL, run text NOT NULL, upto bigint NOT NULL, copied_at timestamptz);"
             );
-            TABLES.iter().for_each(|t| sql.push_str(&t.made(&schema)));
+            TABLES.iter().for_each(|t| sql.push_str(&t.made(&schema, own)));
             server.list(&sql)?;
         }
-        let lines = server.list(&format!("SELECT concat_ws(' ', gateway, upto, run) FROM {schema}.{OWN}"))?;
-        let known = state(lines, gateway, ("schema", &self.schema), "WAVEPOST_POSTGRES_SCHEMA")?;
+        let lines = server.list(&format!("SELECT concat_ws(' ', gateway, upto, run) FROM {schema}.{own}"))?;
+        let known = state(lines, gateway, ("schema", name), "WAVEPOST_POSTGRES_SCHEMA")?;
         Ok(known.filter(|_| whole))
     }
 
     fn begin(&self, gateway: &str, run: &str, upto: i64) -> String {
-        let schema = self.schema();
+        let (schema, own) = self.inside();
         let all: Vec<_> = TABLES.iter().map(|t| format!("{schema}.{}", t.name)).collect();
         format!(
-            "BEGIN; TRUNCATE {}; DELETE FROM {schema}.{OWN};
-             INSERT INTO {schema}.{OWN} (gateway, run, upto) VALUES ({}, '{run}', {upto}); COMMIT",
+            "BEGIN; TRUNCATE {}; DELETE FROM {schema}.{own};
+             INSERT INTO {schema}.{own} (gateway, run, upto) VALUES ({}, '{run}', {upto}); COMMIT",
             all.join(", "),
             quoted(gateway)
         )
     }
 
     fn trip(&self, changes: Changes, last: i64) -> String {
-        let schema = self.schema();
+        let (schema, own) = self.inside();
         let mut sql = String::from("BEGIN;");
         for (n, (gone, here)) in changes {
             if !gone.is_empty() {
@@ -514,7 +557,7 @@ impl Place {
                 sql.push_str(&TABLES[n].arrival(&schema, &here));
             }
         }
-        let _ = write!(sql, "UPDATE {schema}.{OWN} SET upto = {last}, copied_at = now(); COMMIT");
+        let _ = write!(sql, "UPDATE {schema}.{own} SET upto = {last}, copied_at = now(); COMMIT");
         sql
     }
 
@@ -720,7 +763,7 @@ mod tests {
     async fn opened(dir: &std::path::Path, on: bool) -> (Store, Option<Arc<Mirror>>) {
         let store = Store::open(&dir.join("t.db")).unwrap();
         let address = Address::parse("postgres://nobody@localhost:1/none").unwrap();
-        let place = on.then(|| Target::Postgres(Place { address, schema: "a\"b".into() }));
+        let place = on.then(|| Target::Postgres(Place::new(address, Some("a\"b".into()))));
         let mirror = Mirror::open(place, &store).await.unwrap();
         (store, mirror)
     }
@@ -835,8 +878,8 @@ mod tests {
         let address = std::env::var("WAVEPOST_TEST_POSTGRES").expect("WAVEPOST_TEST_POSTGRES names a server");
         let address = Address::parse(&format!("{address}/postgres")).unwrap();
         let schema = format!("Copy '\"{}", uuid::Uuid::new_v4().simple());
-        let place = Place { address: address.clone(), schema: schema.clone() };
-        let inside = place.schema();
+        let place = Place::new(address.clone(), Some(schema.clone()));
+        let inside = place.inside().0;
         let ask =
             |sql: String| Server::connect(&address).unwrap().list(&sql).unwrap_or_else(|e| panic!("{sql}: {e:#}"));
         let until = async |sql: &str, wanted: &str| {
@@ -915,6 +958,22 @@ mod tests {
         assert!(why(&mirror).contains("already has a table messages of something else"));
         assert_eq!(ask(format!("SELECT count(*) FROM {inside}.messages")), ["0"]);
         ask(format!("DROP SCHEMA {inside} CASCADE"));
+
+        // Without a schema in the settings: a copy that 1.2 made keeps its names, and a new one gets those of today.
+        let names = || {
+            let place = Place::new(address.clone(), None);
+            place.try_it(Some("shop")).unwrap();
+            let (schema, own) = place.names();
+            format!("{schema}.{own}")
+        };
+        let old = format!("{}.{}", former::SCHEMA, former::COPY);
+        assert_eq!(names(), "wavepost.wavepost_copy");
+        ask(format!(
+            "CREATE SCHEMA {}; CREATE TABLE {old} (gateway text NOT NULL, run text NOT NULL, upto bigint NOT NULL, copied_at timestamptz)",
+            former::SCHEMA
+        ));
+        assert_eq!(names(), old);
+        ask(format!("DROP SCHEMA {} CASCADE", former::SCHEMA));
     }
 
     /// Runs with a server: WAVEPOST_TEST_MYSQL=mysql://root:password@127.0.0.1:3306, once with MySQL and once with MariaDB.

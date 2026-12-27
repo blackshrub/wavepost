@@ -159,7 +159,7 @@ fn given(headers: &HeaderMap) -> impl Iterator<Item = Cow<'_, str>> {
     });
     let page = text("sec-websocket-protocol").and_then(|list| {
         let (name, key) = list.split_once(',')?;
-        (name.trim() == crate::http::PROTOCOL).then(|| Cow::Borrowed(key.trim()))
+        crate::http::PROTOCOLS.contains(&name.trim()).then(|| Cow::Borrowed(key.trim()))
     });
     own.into_iter().chain(page).chain(["x-api-key", "apikey", "token"].into_iter().filter_map(text).map(Cow::Borrowed))
 }

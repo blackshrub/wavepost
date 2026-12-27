@@ -457,7 +457,8 @@ impl Store {
         conn.execute_batch("BEGIN IMMEDIATE")?;
         upgrade(&conn, STEPS, fresh)?;
         // 1.3 is the first that makes this table.
-        if !fresh && !conn.table_exists(None, "key_paces")? {
+        let of_before = !fresh && !conn.table_exists(None, "key_paces")?;
+        if of_before {
             conn.execute_batch(QUESTIONS_BEFORE_A_MAILING)?;
         }
         conn.execute_batch(&format!(
@@ -483,6 +484,9 @@ impl Store {
             crate::relay::SCHEMA,
             crate::plugins::SCHEMA
         ))?;
+        if of_before {
+            former::queues(&conn)?;
+        }
         let seal = Seal::begin(&conn, key)?;
         conn.execute_batch("COMMIT")?;
         if let Err(e) = seal::clean(&conn) {

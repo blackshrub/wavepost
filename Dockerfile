@@ -19,7 +19,8 @@ WORKDIR /src
 COPY . .
 COPY --from=web /web/dist web/dist
 RUN --mount=type=cache,target=/usr/local/cargo/registry --mount=type=cache,target=/src/target \
-    ./scripts/build.sh $BUILD && cp target/release/wavepost /wavepost
+    ./scripts/build.sh $BUILD && mkdir /programs && cp target/release/wavepost /programs/ \
+    && ln -s wavepost /programs/wigwag # compose files and scripts for 1.2 call it by its former-name
 
 # The files that need a command to make them. They are the same for every kind of processor, so an image for ARM is made
 # on an Intel server without imitating one.
@@ -57,10 +58,12 @@ COPY --from=files /etc/passwd /etc/group /etc/shadow /etc/
 COPY --from=files --chown=1000:1000 --chmod=700 /data /data
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=ffmpeg / /
-COPY --from=build /wavepost /usr/local/bin/wavepost
+COPY --from=build /programs /usr/local/bin/
 USER wavepost
 # A hosting panel may give another PORT.
-ENV WAVEPOST_DATA=/data PORT=3000
+ENV PORT=3000
+# The data folder is `data` in here, unless a setting names another one.
+WORKDIR /
 VOLUME /data
 EXPOSE 3000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s CMD ["wavepost", "health"]

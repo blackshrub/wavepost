@@ -216,7 +216,8 @@ pub fn load(data: &Path) -> Result<()> {
     for name in KNOWN {
         let Some(file) = former::var(&format!("{name}_FILE")) else { continue };
         let value = std::fs::read_to_string(&file).with_context(|| format!("{name}_FILE names {file}"))?;
-        kept.insert((*name).to_owned(), value.trim_end_matches(['\r', '\n']).to_owned());
+        let value = former::from_file(name, value.trim_end_matches(['\r', '\n']).to_owned());
+        kept.insert((*name).to_owned(), value);
     }
     let _ = KEPT.set(kept);
     Ok(())
@@ -506,8 +507,8 @@ pub fn copy() -> Result<Option<crate::mirror::Target>> {
     }
     let Some(address) = postgres else { return Ok(None) };
     let address = crate::moves::Address::parse(address.trim()).context("WAVEPOST_POSTGRES")?;
-    let schema = env(&["WAVEPOST_POSTGRES_SCHEMA"]).map_or_else(|| "wavepost".into(), |s| s.trim().to_owned());
-    Ok(Some(Target::Postgres(Place { address, schema })))
+    let schema = env(&["WAVEPOST_POSTGRES_SCHEMA"]).map(|s| s.trim().to_owned());
+    Ok(Some(Target::Postgres(Place::new(address, schema))))
 }
 
 /// The names that GOWA uses for it, which work here as they are.

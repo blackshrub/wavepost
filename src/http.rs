@@ -24,6 +24,7 @@ use tracing::Instrument;
 
 use crate::core::{ApiError, Core};
 use crate::events::Filter;
+use crate::former;
 use crate::guard;
 use crate::ops::{Caller, Registry, Scope};
 use crate::talk::Kind;
@@ -102,7 +103,7 @@ fn others(allowed: &[HeaderValue]) -> CorsLayer {
         .allow_origin(AllowOrigin::predicate(fits))
         .allow_methods(AllowMethods::mirror_request())
         .allow_headers(AllowHeaders::mirror_request())
-        .expose_headers([HeaderName::from_static("x-wavepost-version"), REQUEST, header::RETRY_AFTER])
+        .expose_headers([HeaderName::from_static("x-wavepost-version"), VERSION, REQUEST, header::RETRY_AFTER])
         .max_age(Duration::from_secs(3600))
 }
 
@@ -152,7 +153,8 @@ fn routes(core: Arc<Core>) -> Router {
                     let mut answer = next.run(request).await;
                     // Only for somebody with a key. To others it would tell which holes to look for.
                     let version = HeaderValue::from_static(env!("CARGO_PKG_VERSION"));
-                    answer.headers_mut().insert("x-wavepost-version", version);
+                    answer.headers_mut().insert("x-wavepost-version", version.clone());
+                    answer.headers_mut().insert(VERSION, version);
                     return answer;
                 }
                 // A browser would open its own login window, over the one of the dashboard.
@@ -297,7 +299,7 @@ fn call_socket(
     let live = core.talk(device, call).map_err(|e| if trusted { e } else { core.access.refusal(headers) })?;
     Ok(socket
         .max_message_size(LARGEST_FRAME)
-        .protocols([PROTOCOL])
+        .protocols(PROTOCOLS)
         .on_upgrade(move |s| live.attach(kind, s, trusted, buffer_ms, caller)))
 }
 
@@ -339,7 +341,7 @@ async fn gowa_sound(
     let live = crate::gowa::calls::socket(&core, &caller, &q.device_id, &q.call_id)?;
     Ok(socket
         .max_message_size(LARGEST_FRAME)
-        .protocols([PROTOCOL])
+        .protocols(PROTOCOLS)
         .on_upgrade(move |s| live.attach(Kind::Sound, s, false, None, Some(caller))))
 }
 
@@ -352,7 +354,7 @@ async fn gowa_pictures(
     let live = crate::gowa::calls::socket(&core, &caller, &q.device_id, &q.call_id)?;
     Ok(socket
         .max_message_size(LARGEST_FRAME)
-        .protocols([PROTOCOL])
+        .protocols(PROTOCOLS)
         .on_upgrade(move |s| live.attach(Kind::Pictures, s, false, None, Some(caller))))
 }
 
@@ -365,8 +367,10 @@ struct Follow {
     events: Option<String>,
 }
 
-/// A page in a browser cannot send headers with a WebSocket. It names this protocol, and its key after it.
-pub(crate) const PROTOCOL: &str = "wavepost";
+/// A page in a browser cannot send headers with a WebSocket. It names one of these protocols, and its key after it.
+pub(crate) const PROTOCOLS: [&str; 2] = ["wavepost", former::PROTOCOL];
+/// Programs that were written for 1.2 look for the version here.
+const VERSION: HeaderName = HeaderName::from_static(former::VERSION);
 
 /// Questions of one socket that are worked on at the same time.
 const AT_ONCE: usize = 16;
@@ -439,7 +443,7 @@ async fn events(
         // Proxies such as nginx would otherwise collect events before passing them on.
         return Ok(([("x-accel-buffering", "no")], sse).into_response());
     };
-    Ok(socket.protocols([PROTOCOL]).on_upgrade(async move |socket| {
+    Ok(socket.protocols(PROTOCOLS).on_upgrade(async move |socket| {
         let (mut to, mut from) = socket.split();
         let mut stream = std::pin::pin!(stream);
         let mut beat = tokio::time::interval(Duration::from_secs(25));

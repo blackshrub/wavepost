@@ -121,6 +121,33 @@ pub fn is_one(url: &str) -> bool {
     url.split_once("://").is_some_and(|(scheme, _)| SCHEMES.contains(&scheme))
 }
 
+/// The same addresses with this place in those to a queue server that name none.
+pub(crate) fn placed(urls: &str, place: &str) -> String {
+    if !urls.split(',').any(|url| is_one(url.trim())) {
+        return urls.to_owned();
+    }
+    let one = |url: &str| {
+        let Some((scheme, login, rest)) = parts(url).filter(|_| is_one(url)) else { return url.to_owned() };
+        let (at, wishes) = rest.split_once('?').unwrap_or((rest, ""));
+        let has = |name: &str| wishes.split('&').any(|wish| wish.split('=').next() == Some(name));
+        let wished = |name: &str| (!has(name)).then(|| (at.to_owned(), format!("{name}={place}")));
+        let (host, path) = at.split_once('/').unwrap_or((at, ""));
+        let missing = match scheme.split('+').next() {
+            Some("amqp" | "amqps") => wished("exchange"),
+            Some("pusher") => wished("channel"),
+            Some("nats" | "kafka") if path.trim_matches('/').is_empty() => {
+                Some((format!("{host}/{place}"), String::new()))
+            }
+            _ => None,
+        };
+        let Some((at, wish)) = missing else { return url.to_owned() };
+        let login = login.map(|login| format!("{login}@")).unwrap_or_default();
+        let wishes = [wishes, &wish].into_iter().filter(|w| !w.is_empty()).collect::<Vec<_>>().join("&");
+        format!("{scheme}://{login}{at}{}{wishes}", if wishes.is_empty() { "" } else { "?" })
+    };
+    urls.split(',').map(|url| one(url.trim())).collect::<Vec<_>>().join(",")
+}
+
 /// Why an address cannot be used.
 pub fn fault(url: &str) -> Option<String> {
     Address::read(url).err()

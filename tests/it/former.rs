@@ -6,7 +6,9 @@ use std::path::Path;
 use std::process::{Command, Output};
 
 use serde_json::Value;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
+use crate::common::Api;
 use crate::start::{free_port, started, wavepost};
 
 /// Makes a folder and gives its files the names that 1.2 used.
@@ -87,5 +89,20 @@ fn two_databases_in_one_folder_are_not_guessed_about() {
     assert!(why.contains("has two databases, wigwag.db of version 1.2 or before and wavepost.db."), "{why}");
     for name in ["wigwag.db", "wavepost.db"] {
         assert_eq!(std::fs::metadata(dir.path().join(name)).unwrap().len(), 0, "{name} was not touched");
+    }
+}
+
+#[tokio::test]
+async fn programs_written_for_1_2_find_what_they_know() {
+    let api = Api::start().await;
+    let answer = api.http.get(format!("{}/v1/devices", api.base)).bearer_auth("owner").send().await.unwrap();
+    assert_eq!(answer.headers()["x-wigwag-version"], answer.headers()["x-wavepost-version"]);
+    let stranger = api.http.get(format!("{}/v1/devices", api.base)).send().await.unwrap();
+    assert!(!stranger.headers().contains_key("x-wigwag-version"));
+    for word in ["wigwag", "wavepost"] {
+        let mut request = format!("{}/v1/events", api.base.replace("http", "ws")).into_client_request().unwrap();
+        request.headers_mut().insert("sec-websocket-protocol", format!("{word}, owner").parse().unwrap());
+        let (_, answer) = tokio_tungstenite::connect_async(request).await.unwrap();
+        assert_eq!(answer.headers()["sec-websocket-protocol"], word);
     }
 }
