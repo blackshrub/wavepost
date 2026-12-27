@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes what people download, for Intel, AMD and ARM: the program files, and one Docker image for all of them.
+# Makes what people download, for Intel, AMD and ARM, also 32-bit ARM: the program files, and one Docker image for all of them.
 #   scripts/release.sh            builds everything and tries it, publishes nothing
 #   scripts/release.sh publish    then pushes the image and makes the release on GitHub, for the commit you are on
 # Needs cargo-zigbuild with zig, Docker and trivy, and for publishing gh and the key that signs. OUT is a folder with a few
@@ -9,6 +9,7 @@ cd "$(dirname "$0")/.."
 root=$(pwd)
 image=ghcr.io/blackshrub/wigwag
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+case $version in *-*) echo "Cargo.toml says $version. Give the release its number first." >&2; exit 1 ;; esac
 out=${OUT:-$root/target/release-files}
 target=${CARGO_TARGET_DIR:-$root/target}
 key=${KEY:-$HOME/.config/wigwag/release-key}
@@ -25,25 +26,29 @@ if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.htm
   (cd web && npx --yes pnpm@12.23.0 install --frozen-lockfile --silent && npx pnpm@12.23.0 run --silent build)
 fi
 make() {
-  CARGO_TARGET_DIR="$target/$2" cargo zigbuild --release --quiet --target "$1-unknown-linux-gnu.2.28" || return 1
-  mkdir -p "$out/$2/etc/ssl/certs" && cp "$target/$2/$1-unknown-linux-gnu/release/wigwag" "$out/$2/wigwag"
+  CARGO_TARGET_DIR="$target/$2" cargo zigbuild --release --quiet --target "$1.2.28" || return 1
+  mkdir -p "$out/$2/etc/ssl/certs" && cp "$target/$2/$1/release/wigwag" "$out/$2/wigwag"
   cp /etc/ssl/certs/ca-certificates.crt "$out/$2/etc/ssl/certs/"
 }
-make x86_64 amd64 & intel=$!
-make aarch64 arm64 & arm=$!
+make x86_64-unknown-linux-gnu amd64 & intel=$!
+make aarch64-unknown-linux-gnu arm64 & arm=$!
 # In the meantime Docker builds the commit from nothing, as somebody does who has only the code.
 scripts/try-release.sh source & source=$!
 wait $intel
 wait $arm
+# This one after the others, so that no more than two compile at once.
+make armv7-unknown-linux-gnueabihf armv7
 
+# The name Docker has for it.
+platform() { if [ "$1" = armv7 ]; then echo linux/arm/v7; else echo "linux/$1"; fi; }
 files=""
-for kind in amd64 arm64; do
+for kind in amd64 arm64 armv7; do
   name="wigwag-$version-linux-$kind"
   rm -rf "${out:?}/$name" && mkdir "$out/$name" && cp "$out/$kind/wigwag" LICENSE README.md "$out/$name/"
   tar -C "$out" --owner=0 --group=0 --sort=name -czf "$out/$name.tar.gz" "$name"
   files="$files $name.tar.gz"
   # The folder takes the place of the stage that compiles, so the image holds the very same program.
-  docker buildx build --quiet --provenance=false --platform "linux/$kind" --build-context "build=$out/$kind" --load -t "wigwag-try:$kind" . >/dev/null
+  docker buildx build --quiet --provenance=false --platform "$(platform "$kind")" --build-context "build=$out/$kind" --load -t "wigwag-try:$kind" . >/dev/null
 done
 # Every part of others inside, with its version, in the CycloneDX format.
 trivy fs --quiet --format cyclonedx --output "$out/wigwag-$version-parts.json" Cargo.lock
@@ -65,10 +70,10 @@ wait $source
 
 [ "${1:-}" = publish ] || exit 0
 gh auth token | docker login ghcr.io --username blackshrub --password-stdin >/dev/null
-for kind in amd64 arm64; do
+for kind in amd64 arm64 armv7; do
   docker tag "wigwag-try:$kind" "$image:$version-$kind" && docker push --quiet "$image:$version-$kind"
 done
-docker buildx imagetools create --tag "$image:$version" --tag "$image:latest" "$image:$version-amd64" "$image:$version-arm64"
+docker buildx imagetools create --tag "$image:$version" --tag "$image:latest" "$image:$version-amd64" "$image:$version-arm64" "$image:$version-armv7"
 # Who pulls without a version must get this one.
 digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}'; }
 [ "$(digest latest)" = "$(digest "$version")" ] || { echo "latest is not $version in the registry" >&2; exit 1; }
@@ -78,3 +83,4 @@ rm -f "$out/SHA256SUMS.sig" && ssh-keygen -q -Y sign -f "$key" -n file "$out/SHA
 (cd "$out" && gh release create "v$version" $files SHA256SUMS SHA256SUMS.sig --repo blackshrub/wigwag --target "$(git -C "$root" rev-parse HEAD)" \
   --title "Wigwag $version" --notes-file "$root/docs/releases/$version.md")
 scripts/try-release.sh published "$version"
+echo "Now set the version in Cargo.toml to the next one with -dev, so a build from the code is not taken for this release."

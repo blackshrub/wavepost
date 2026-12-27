@@ -406,13 +406,19 @@ fn a_release_is_tried_before_it_goes_out() {
         "scripts/try-release.sh published",
     ];
     assert!(steps.map(at).is_sorted(), "the steps of a release are out of order");
-    for words in
-        ["debian:10-slim ubuntu:20.04", "-cpu qemu64", "linux/arm64", "--no-cache --pull", "ssh-keygen -Y verify"]
-    {
+    for words in [
+        "debian:10-slim ubuntu:20.04",
+        "-cpu qemu64",
+        "linux/arm64",
+        "linux/arm/v7",
+        "--no-cache --pull",
+        "ssh-keygen -Y verify",
+    ] {
         assert!(tries.contains(words), "try-release.sh lacks {words}");
     }
     // Nobody can put another image in the place of one that is named with its digest.
-    let of_others = image.lines().filter(|l| l.starts_with("FROM ") || l.contains("--from=mwader"));
+    let ours = |l: &str| l.starts_with("FROM scratch ") || l.starts_with("FROM ffmpeg-");
+    let of_others = image.lines().filter(|l| l.starts_with("FROM ") && !ours(l));
     assert!(of_others.clone().count() >= 5 && of_others.clone().all(|l| l.contains("@sha256:")));
     assert_eq!(read("docs/release-signers").lines().count(), 1);
 }

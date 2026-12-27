@@ -4460,7 +4460,7 @@ dependencies = [
 
 [[package]]
 name = "wigwag"
-version = "1.1.0"
+version = "1.2.0-dev"
 dependencies = [
  "anyhow",
  "async-channel",
@@ -4476,6 +4476,7 @@ dependencies = [
  "jiff",
  "jsonschema",
  "md-5",
+ "opusic-sys",
  "parking_lot 0.12.5",
  "percent-encoding",
  "qrcode",

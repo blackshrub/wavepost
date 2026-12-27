@@ -64,11 +64,20 @@ programs() {
     docker build --quiet --tag wigwag-emulator - >/dev/null
   answers "a processor without SSE4 and AVX" docker run --detach --volume "$folder/amd64/wigwag:/wigwag:ro" \
     --env WIGWAG_DATA=/tmp/data wigwag-emulator qemu-x86_64 -cpu qemu64 /wigwag --demo
-  arm=$(docker create --platform linux/arm64 wigwag-try:arm64)
-  boxes="$boxes $arm"
-  mkdir "$work/arm" && docker export "$arm" | tar -x -C "$work/arm" --exclude='dev/*'
-  answers "the image for ARM" docker run --detach --volume "$work/arm:/arm:ro" --env WIGWAG_DATA=/tmp/data \
-    wigwag-emulator qemu-aarch64 -L /arm /arm/usr/local/bin/wigwag --demo
+  arm arm64 linux/arm64 qemu-aarch64
+  arm armv7 linux/arm/v7 qemu-arm
+}
+
+# The image for an ARM processor: the program answers, and its ffmpeg makes a voice note.
+arm() {
+  made=$(docker create --platform "$2" "wigwag-try:$1")
+  boxes="$boxes $made"
+  mkdir "$work/$1" && docker export "$made" | tar -x -C "$work/$1" --exclude='dev/*'
+  docker run --rm --volume "$work/$1:/arm:ro" --env "PLAY=$3" wigwag-emulator sh -c '
+    for file in /arm/usr/local/bin/ffmpeg /arm/usr/bin/ffmpeg; do [ ! -f $file ] || ffmpeg=$file; done
+    $PLAY -L /arm $ffmpeg -v error -f lavfi -i sine=duration=1 -c:a libopus /tmp/voice.ogg && head -c 4 /tmp/voice.ogg | grep -q OggS'
+  answers "the image for $1" docker run --detach --volume "$work/$1:/arm:ro" --env WIGWAG_DATA=/tmp/data \
+    wigwag-emulator "$3" -L /arm /arm/usr/local/bin/wigwag --demo
 }
 
 source() {
@@ -88,15 +97,15 @@ published() {
   version=$1
   digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}'; }
   [ "$(digest latest)" = "$(digest "$version")" ] || { echo "latest is not $version" >&2; return 1; }
-  # As a stranger: without a login, for both processors.
+  # As a stranger: without a login, for each processor.
   mkdir "$work/nobody"
-  for kind in amd64 arm64; do
+  for kind in amd64 arm64 arm/v7; do
     DOCKER_CONFIG="$work/nobody" docker pull --quiet --platform "linux/$kind" "$image:$version" >/dev/null
   done
   got=$(docker run --rm --platform linux/amd64 "$image:$version" --version)
   case "$got" in *"$version"*) ;; *) echo "The image says $got" >&2 && return 1 ;; esac
   site=https://github.com/blackshrub/wigwag/releases/download/v$version
-  for file in "wigwag-$version-linux-amd64.tar.gz" "wigwag-$version-linux-arm64.tar.gz" \
+  for file in "wigwag-$version-linux-amd64.tar.gz" "wigwag-$version-linux-arm64.tar.gz" "wigwag-$version-linux-armv7.tar.gz" \
     "wigwag-$version-parts.json" SHA256SUMS SHA256SUMS.sig; do
     curl -sfL --retry 3 --speed-limit 10000 --speed-time 20 -o "$work/$file" "$site/$file"
   done
