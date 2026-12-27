@@ -171,11 +171,12 @@ pub(super) fn translate(event: &Event) -> Option<LinkEvent> {
             let data = json!({ "id": plain(&n.new_jid), "old_id": plain(&n.old_jid) });
             LinkEvent::Person { event: "contact.number_changed", data }
         }
-        Event::StarUpdate(s) if !s.from_full_sync => {
-            let starred = s.action.starred.unwrap_or(false);
-            let data = json!({ "id": s.message_id, "chat_id": plain(&s.chat_jid), "starred": starred });
-            LinkEvent::Person { event: "message.starred", data }
-        }
+        Event::StarUpdate(s) => LinkEvent::Starred {
+            chat: plain(&s.chat_jid),
+            id: s.message_id.to_string(),
+            on: s.action.starred.unwrap_or(false),
+            news: !s.from_full_sync,
+        },
         Event::HistorySync(h) => return Some(past(h).map_or(LinkEvent::PastLost, LinkEvent::Past)),
         _ => return None,
     })

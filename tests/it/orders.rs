@@ -56,8 +56,9 @@ async fn a_message_of_a_member_is_read_and_deleted_under_the_name_of_the_writer(
     assert_eq!(read_orders(&api), [group, (FRIEND.to_owned(), None, vec!["P1".to_owned()])]);
 
     api.call("messages.revoke", json!({ "id": "G1" })).await;
-    let asked = api.whatsapp.asked.lock().last().cloned();
-    let Some(Action::Revoke(order)) = asked else { panic!("{asked:?}") };
+    let asked = api.whatsapp.asked.lock().clone();
+    let order =
+        asked.iter().find_map(|a| if let Action::Revoke(order) = a { Some(order) } else { None }).expect("asked");
     assert_eq!((order.key.chat.as_str(), order.key.sender.as_deref()), (TEAM, Some(ANA)));
     assert!(!order.key.from_me && order.key.id == "G1");
     assert!(api.call("messages.get", json!({ "id": "G1" })).await["deleted_at"].is_i64());

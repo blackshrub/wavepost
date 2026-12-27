@@ -190,6 +190,56 @@ struct CreateKey {
     expires_at: Option<i64>,
     /// For a script or an AI agent: whom it may write to, how much, when, and whether a person approves each message.
     limits: Option<Limits>,
+    /// The only addresses it works from, such as `203.0.113.7` or `10.0.0.0/8`. All when left out.
+    #[serde(default)]
+    addresses: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ChangeKey {
+    id: String,
+    /// Everything that is left out stays as it is.
+    name: Option<String>,
+    /// What the key may do from now on.
+    permissions: Option<Vec<Scope>>,
+    /// An empty list means all devices.
+    devices: Option<Vec<String>>,
+    /// Unix time in seconds. 0 takes the end away.
+    expires_at: Option<i64>,
+    /// An empty object takes the limits away.
+    limits: Option<Limits>,
+    /// An empty list means all addresses.
+    addresses: Option<Vec<String>>,
+}
+
+/// Whether the one who asks may give a key like this away. Nobody can make a key that does more than their own.
+fn may_give(caller: &super::Caller, key: &mut Key) -> Result<(), ApiError> {
+    let wrong = |text: String| Err(ApiError::new(400, "VALIDATION_ERROR", text));
+    if key.permissions.is_empty() {
+        return wrong("permissions: give the key at least one permission.".into());
+    }
+    for scope in &key.permissions {
+        caller.may(*scope)?;
+    }
+    if key.devices.is_empty() && !caller.devices.is_empty() {
+        let text = "devices: your own key is limited to some devices, so name the devices of the new key.";
+        return Err(ApiError::new(403, "DEVICE_NOT_ALLOWED", text));
+    }
+    for device in &key.devices {
+        caller.may_use(device)?;
+    }
+    if let Some(limits) = &mut key.limits {
+        limits.check()?;
+        if key.permissions.iter().any(|p| !matches!(p, Scope::Read | Scope::Send | Scope::Files)) {
+            let text = "limits: such a key can only read and send. Other permissions would lead around the limits.";
+            return wrong(text.into());
+        }
+    }
+    if let Some(bad) = key.addresses.iter().find(|a| crate::access::Network::read(a).is_none()) {
+        return wrong(format!("addresses: \"{bad}\" is no address. Write it like 203.0.113.7 or 10.0.0.0/8."));
+    }
+    Ok(())
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -698,6 +748,14 @@ fn messages() -> Vec<Op> {
             |cx, i: Which| async move { cx.core.messages(&cx.device, i).await },
         ),
         op(
+            "messages.everywhere",
+            Get,
+            "/messages",
+            Read,
+            "List or search the messages of all your devices at once, newest first.",
+            |cx, i: Which| async move { cx.core.messages_of_all(&cx.core.devices_of(&cx.caller), &i).await },
+        ),
+        op(
             "messages.get",
             Get,
             "/devices/{device}/messages/{id}",
@@ -898,7 +956,8 @@ fn files_and_keys() -> Vec<Op> {
                 Ok(Stored { id: i.file.id.unwrap_or_default(), mime: i.file.mime.unwrap_or_default(), size })
             },
         )
-        .keeps_limits().status(201),
+        .keeps_limits()
+        .status(201),
         op("media.get", Get, "/media/{id}", Read, "Download a stored file.", |cx, i: OneFile| async move {
             if !cx.core.may_open(&cx.caller.devices, &i.id).await? {
                 return Err(ApiError::new(404, "MEDIA_NOT_FOUND", "There is no such file."));
@@ -922,39 +981,54 @@ fn files_and_keys() -> Vec<Op> {
             Admin,
             "Create an API key with its own permissions and devices.",
             |cx, i: CreateKey| async move {
-                if i.permissions.is_empty() {
-                    return Err(ApiError::new(
-                        400,
-                        "VALIDATION_ERROR",
-                        "permissions: give the key at least one permission.",
-                    ));
-                }
-                for scope in &i.permissions {
-                    cx.caller.may(*scope)?;
-                }
-                if i.devices.is_empty() && !cx.caller.devices.is_empty() {
-                    let text = "devices: your own key is limited to some devices, so name the devices of the new key.";
-                    return Err(ApiError::new(403, "DEVICE_NOT_ALLOWED", text));
-                }
-                for device in &i.devices {
-                    cx.caller.may_use(device)?;
-                }
                 let id = format!("key_{}", &uuid::Uuid::new_v4().simple().to_string()[..12]);
-                let CreateKey { name, permissions, devices, expires_at, mut limits } = i;
-                if let Some(limits) = &mut limits {
-                    limits.check()?;
-                    if permissions.iter().any(|p| !matches!(p, Scope::Read | Scope::Send)) {
-                        let text = "limits: such a key can only read and send. Other permissions would lead around the limits.";
-                        return Err(ApiError::new(400, "VALIDATION_ERROR", text));
-                    }
-                }
-                let key = Key { id, name, permissions, devices, created_at: now(), expires_at, limits, last_used_at: None };
+                let CreateKey { name, permissions, devices, expires_at, limits, addresses } = i;
+                let mut key = Key {
+                    id,
+                    name,
+                    permissions,
+                    devices,
+                    created_at: now(),
+                    expires_at,
+                    limits,
+                    addresses,
+                    last_used_at: None,
+                };
+                may_give(&cx.caller, &mut key)?;
                 cx.core.access.create(&cx.core.store, key).await as Result<NewKey, _>
             },
         )
         .status(201)
         // The secret of the new key would stand in the conversation.
         .not_a_tool(),
+        op(
+            "keys.change",
+            Verb::Patch,
+            "/keys/{id}",
+            Admin,
+            "Change the name, permissions, devices, end, limits or addresses of an API key. Its secret stays.",
+            |cx, i: ChangeKey| async move {
+                let all = cx.core.access.list(&cx.core.store).await?;
+                let mut key = all.into_iter().find(|k| k.id == i.id).ok_or_else(|| crate::access::missing(&i.id))?;
+                // A key for some devices must not reach one that belongs to others.
+                for device in &key.devices {
+                    cx.caller.may_use(device)?;
+                }
+                // Nor may a key take something away from one that can do more.
+                may_give(&cx.caller, &mut key.clone())?;
+                key.name = i.name.unwrap_or(key.name);
+                key.permissions = i.permissions.unwrap_or(key.permissions);
+                key.devices = i.devices.unwrap_or(key.devices);
+                key.expires_at = i.expires_at.map_or(key.expires_at, |at| (at > 0).then_some(at));
+                key.limits = match i.limits {
+                    Some(limits) => Some(limits).filter(|l| *l != Limits::default()),
+                    None => key.limits,
+                };
+                key.addresses = i.addresses.unwrap_or(key.addresses);
+                may_give(&cx.caller, &mut key)?;
+                cx.core.access.change(&cx.core.store, key).await as Result<Key, _>
+            },
+        ),
         op(
             "keys.revoke",
             Delete,

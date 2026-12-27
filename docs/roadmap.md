@@ -48,7 +48,8 @@ how Wigwag stands beside the other gateways is in [comparison.md](comparison.md)
 - [ ] A second server that takes over
 - [x] Rules for how long messages, events and files stay
 - [x] A path in front of every address, for a server behind a shared proxy
-- [ ] Log of who did what, request limits, metrics
+- [x] Log of who did what, and metrics
+- [ ] Request limits
 
 ## AI agents that can be trusted
 

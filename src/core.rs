@@ -288,6 +288,9 @@ pub struct Core {
     pub(crate) live_due: Arc<Notify>,
     pub(crate) health: Health,
     pub(crate) update: crate::update::Known,
+    /// What was done and is not written down yet.
+    pub(crate) audit: Mutex<Vec<crate::audit::Entry>>,
+    pub(crate) audit_waits: Arc<Notify>,
     pub(crate) bots: crate::bot::Desk,
     pub media: MediaStore,
     pub mirror: Option<Arc<crate::mirror::Mirror>>,
@@ -373,6 +376,8 @@ impl Core {
             live_due: Arc::default(),
             health: Health::default(),
             update: Default::default(),
+            audit: Mutex::default(),
+            audit_waits: Arc::default(),
             bots: crate::bot::Desk::default(),
             proxies,
             name_on_phone,
@@ -415,6 +420,7 @@ impl Core {
         guard::lasting(core.me.clone(), crate::live::run);
         guard::lasting(core.me.clone(), crate::keep::run);
         guard::lasting(core.me.clone(), crate::access::run);
+        guard::lasting(core.me.clone(), crate::audit::run);
         guard::lasting(core.me.clone(), crate::condition::run);
         if core.settings.guests > 0 {
             guard::lasting(core.me.clone(), crate::guests::clean);
@@ -509,6 +515,14 @@ impl Core {
         };
         let device = self.pick_device(named.or_else(only))?;
         caller.may_use(&device).map(|()| device)
+    }
+
+    /// Every device this caller may use.
+    pub fn devices_of(&self, caller: &crate::ops::Caller) -> Vec<String> {
+        let mut all: Vec<String> = self.lines.read().keys().cloned().collect();
+        all.retain(|d| caller.may_use(d).is_ok());
+        all.sort();
+        all
     }
 
     pub fn is_online(&self, id: &str) -> bool {
@@ -1365,6 +1379,13 @@ impl Core {
                     self.picture_changed(device, whose, data["removed"] == true).await?;
                 }
                 self.device_event(device, event, data).await?;
+            }
+            LinkEvent::Starred { chat, id, on, news } => {
+                self.star(device, &id, on).await?;
+                if news {
+                    let data = json!({ "id": id, "chat_id": chat, "starred": on });
+                    self.device_event(device, "message.starred", data).await?;
+                }
             }
             LinkEvent::LabelsRead => line.labels.lock().stale(),
             LinkEvent::Label { event, mut data } => {

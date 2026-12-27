@@ -35,7 +35,7 @@ const NEVER: i64 = 253_402_300_799;
 /// Waiting messages shown at once, the oldest first.
 const SHOWN: i64 = 200;
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Limits {
     /// The only people and groups this key may write to. Everyone when left out.

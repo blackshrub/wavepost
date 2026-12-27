@@ -30,6 +30,8 @@ pub(crate) type Hash = [u8; 32];
 struct Known {
     id: Option<String>,
     caller: Caller,
+    /// The only networks it works from.
+    places: Vec<Network>,
     expires_at: Option<i64>,
     /// When it was used last, in seconds. 0 for never.
     used: AtomicI64,
@@ -172,6 +174,9 @@ pub struct Key {
     pub expires_at: Option<i64>,
     /// What it may send, for a key that may not send everything.
     pub limits: Option<Limits>,
+    /// The only addresses it works from, such as `203.0.113.7` or `10.0.0.0/8`. Empty means all.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub addresses: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_used_at: Option<i64>,
 }
@@ -199,9 +204,59 @@ fn key(r: &rusqlite::Row) -> rusqlite::Result<(Hash, Key)> {
         created_at: r.get(5)?,
         expires_at: r.get(6)?,
         limits: None,
+        addresses: Vec::new(),
         last_used_at: r.get(7)?,
     };
     Ok((r.get(0)?, found))
+}
+
+pub(crate) fn missing(id: &str) -> ApiError {
+    ApiError::new(404, "KEY_NOT_FOUND", format!("There is no API key \"{id}\"."))
+}
+
+/// An address with the number of its bits that count, all of them for one address alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Network(IpAddr, u32);
+
+impl Network {
+    pub fn read(text: &str) -> Option<Self> {
+        let (ip, bits) = text.trim().split_once('/').map_or((text.trim(), None), |(ip, bits)| (ip, Some(bits)));
+        let ip: IpAddr = ip.parse().ok()?;
+        let most = if ip.is_ipv4() { 32 } else { 128 };
+        let bits = bits.map_or(Some(most), |b| b.parse().ok())?;
+        (bits <= most).then_some(Self(ip, bits))
+    }
+
+    fn has(self, ip: IpAddr) -> bool {
+        let same = |a: u128, b: u128, width: u32| self.1 == 0 || (a ^ b) >> (width - self.1) == 0;
+        match (self.0, ip.to_canonical()) {
+            (IpAddr::V4(a), IpAddr::V4(b)) => same(u32::from(a).into(), u32::from(b).into(), 32),
+            (IpAddr::V6(a), IpAddr::V6(b)) => same(a.into(), b.into(), 128),
+            _ => false,
+        }
+    }
+}
+
+fn places(c: &rusqlite::Connection, id: &str) -> rusqlite::Result<Vec<String>> {
+    let sql = "SELECT addresses FROM key_places WHERE key_id = ?1";
+    let found: Option<String> = c.prepare_cached(sql)?.query_row([id], |r| r.get(0)).optional()?;
+    // A row that cannot be read must not open the key to everybody.
+    Ok(found.map_or_else(Vec::new, |text| serde_json::from_str(&text).unwrap_or_else(|_| vec!["0.0.0.0/32".into()])))
+}
+
+/// What a key has besides its row: limits and addresses.
+fn keep_more(c: &rusqlite::Connection, key: &Key) -> rusqlite::Result<()> {
+    c.execute("DELETE FROM key_limits WHERE key_id = ?1", [&key.id])?;
+    c.execute("DELETE FROM key_places WHERE key_id = ?1", [&key.id])?;
+    if let Some(limits) = &key.limits {
+        let limits = serde_json::to_string(limits).unwrap_or_else(|_| "{}".into());
+        c.execute("INSERT INTO key_limits (key_id, limits) SELECT id, ?2 FROM keys WHERE id = ?1", [&key.id, &limits])?;
+    }
+    if !key.addresses.is_empty() {
+        let all = serde_json::json!(key.addresses).to_string();
+        c.execute("INSERT INTO key_places (key_id, addresses) SELECT id, ?2 FROM keys WHERE id = ?1", [&key.id, &all])?;
+    }
+    Ok(())
 }
 
 const KEY: &str = "hash, id, name, scopes, devices, created_at, expires_at";
@@ -213,7 +268,8 @@ impl Access {
         // An empty secret would let in everybody who sends no password.
         for secret in owner.iter().filter(|s| !s.trim().is_empty() && !s.ends_with(':')) {
             let used = AtomicI64::new(0);
-            let known = Known { id: None, caller: Caller::owner(), expires_at: None, used, _here: None };
+            let known =
+                Known { id: None, caller: Caller::owner(), places: Vec::new(), expires_at: None, used, _here: None };
             access.known.write().insert(hash(secret), known);
         }
         for (hash, key) in Self::rows(store).await? {
@@ -232,6 +288,7 @@ impl Access {
                     .collect::<rusqlite::Result<_>>()?;
                 for (_, key) in &mut found {
                     key.limits = limits::of(c, &key.id)?;
+                    key.addresses = places(c, &key.id)?;
                 }
                 Ok(found)
             })
@@ -242,14 +299,18 @@ impl Access {
         let bound = |limits| Arc::new(Bound { key: key.id.clone(), name: key.name.clone(), limits });
         let (here, seen) = watch::channel(());
         let caller = Caller {
+            id: Some(key.id.clone()),
             name: key.name.clone(),
+            address: None,
             scopes: key.permissions.clone(),
             devices: key.devices.clone(),
             bound: key.limits.clone().map(bound),
             key: Some((seen, key.expires_at)),
         };
         let used = AtomicI64::new(key.last_used_at.unwrap_or(0));
-        let known = Known { id: Some(key.id.clone()), caller, expires_at: key.expires_at, used, _here: Some(here) };
+        let places = key.addresses.iter().filter_map(|a| Network::read(a)).collect();
+        let known =
+            Known { id: Some(key.id.clone()), caller, places, expires_at: key.expires_at, used, _here: Some(here) };
         self.known.write().insert(hash, known);
     }
 
@@ -306,11 +367,26 @@ impl Access {
             let secret = one.split_once(':').map_or(&*one, |(_, password)| password);
             match self.try_secret(secret, from, || self.find_any(&one)) {
                 Ok(None) => {}
-                Ok(found) => return Ok(found),
+                Ok(Some(mut found)) => {
+                    let address = from.map(|f| f.named.unwrap_or(f.peer));
+                    if !self.works_from(&one, address) {
+                        continue;
+                    }
+                    found.address = address;
+                    return Ok(Some(found));
+                }
                 Err(wait) => answer = Err(wait),
             }
         }
         answer
+    }
+
+    /// Whether the key behind this secret may be used at this address.
+    fn works_from(&self, secret: &str, address: Option<IpAddr>) -> bool {
+        let known = self.known.read();
+        let hashes = [Some(secret), secret.split_once(':').map(|(_, password)| password)];
+        let Some(found) = hashes.into_iter().flatten().find_map(|s| known.get(&hash(s))) else { return true };
+        found.places.is_empty() || address.is_some_and(|ip| found.places.iter().any(|n| n.has(ip)))
     }
 
     /// Why a request without a caller is refused. That a key has ended is told only to somebody who has it.
@@ -320,10 +396,15 @@ impl Access {
             return ApiError::new(401, "UNAUTHORIZED", "Send your API key as \"Authorization: Bearer <key>\".");
         }
         let known = self.known.read();
-        let mut ends = given.filter_map(|secret| known.get(&hash(&secret))?.expires_at);
-        if let Some(end) = ends.next() {
+        let here: Vec<&Known> = given.filter_map(|secret| known.get(&hash(&secret))).collect();
+        let over = |known: &&Known| known.expires_at.filter(|end| *end <= now());
+        if let Some(end) = here.iter().find_map(over) {
             let text = format!("This API key ended at {}. Make a new one.", crate::webhook::rfc3339(end));
             return ApiError::new(401, "KEY_EXPIRED", text);
+        }
+        if here.iter().any(|known| !known.places.is_empty()) {
+            let text = "This API key does not work from your address. Its settings name the addresses it works from.";
+            return ApiError::new(403, "ADDRESS_NOT_ALLOWED", text);
         }
         ApiError::new(401, "UNKNOWN_KEY", "This API key is not known here. Check that you copied all of it.")
     }
@@ -382,15 +463,31 @@ impl Access {
                         row.expires_at,
                     ],
                 )?;
-                if let Some(limits) = &row.limits {
-                    let sql = "INSERT INTO key_limits (key_id, limits) VALUES (?1, ?2)";
-                    c.execute(sql, params![row.id, list(serde_json::to_string(limits))])?;
-                }
-                Ok(())
+                keep_more(c, &row)
             })
             .await?;
         self.learn(hash, &new);
         Ok(())
+    }
+
+    /// Gives a key other settings. Its secret stays, and what was open for it closes, so that nothing goes on with the old ones.
+    pub async fn change(&self, store: &Store, key: Key) -> Result<Key, ApiError> {
+        let row = key.clone();
+        let found = store
+            .write(move |c| {
+                let sql = "UPDATE keys SET name = ?2, scopes = ?3, devices = ?4, expires_at = ?5 WHERE id = ?1
+                    RETURNING hash";
+                let list = |v: serde_json::Result<String>| v.unwrap_or_else(|_| "[]".into());
+                let scopes = list(serde_json::to_string(&row.permissions));
+                let devices = list(serde_json::to_string(&row.devices));
+                let hash = c
+                    .query_row(sql, params![row.id, row.name, scopes, devices, row.expires_at], |r| r.get::<_, Hash>(0))
+                    .optional()?;
+                keep_more(c, &row).map(|()| hash)
+            })
+            .await?;
+        self.learn(found.ok_or_else(|| missing(&key.id))?, &key);
+        Ok(key)
     }
 
     pub async fn revoke(&self, store: &Store, id: String) -> Result<(), ApiError> {
@@ -401,7 +498,7 @@ impl Access {
             })
             .await?;
         self.known.write().retain(|_, known| known.id.as_deref() != Some(&id));
-        gone.map(drop).ok_or_else(|| ApiError::new(404, "KEY_NOT_FOUND", format!("There is no API key \"{id}\".")))
+        gone.map(drop).ok_or_else(|| missing(&id))
     }
 }
 

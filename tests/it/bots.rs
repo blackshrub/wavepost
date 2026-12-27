@@ -972,13 +972,13 @@ async fn a_bot_starts_a_chat_and_can_be_tried_without_whatsapp() {
     let start = json!({ "id": id, "chat": FRIEND, "text": "Ana", "variables": { "order": "A-7" } });
     let talk = api.call("bots.start", start).await;
     assert_eq!((&talk["chat"], &talk["variables"]["order"]), (&json!(FRIEND_JID), &json!("A-7")));
+    assert_eq!(answers(&api, 1).await, ["Hi Ana, choose:\n\n1. Prices\n2. Hours"]);
     api.call("contacts.save", json!({ "contact": FRIEND, "name": "Ana of the bakery" })).await;
     let all = api.call("bots.conversations", json!({})).await;
     assert_eq!(all[0]["name"], "Ana of the bakery", "a list of chats says who they are: {all}");
     assert_eq!(all[0]["bot_name"], "Helper", "and which bot is there: {all}");
     assert_eq!(api.call("bots.conversations", json!({ "chat": FRIEND })).await, all);
     assert_eq!(api.call("bots.conversations", json!({ "chat": "6281999999999" })).await, json!([]));
-    assert_eq!(answers(&api, 1).await, ["Hi Ana, choose:\n\n1. Prices\n2. Hours"]);
     let given =
         program.all().into_iter().rfind(|a| a.path.ends_with("startChat")).unwrap().body["prefilledVariables"].clone();
     assert_eq!((&given["order"], &given["phone"]), (&json!("A-7"), &json!(FRIEND)));

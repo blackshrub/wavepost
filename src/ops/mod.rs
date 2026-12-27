@@ -17,6 +17,7 @@ pub mod words;
 
 use std::collections::HashMap;
 use std::future::Future;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -27,6 +28,7 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::audit::Entry;
 use crate::core::{ApiError, Core, now};
 use crate::limits::Bound;
 
@@ -46,13 +48,15 @@ pub enum Scope {
     Delete,
     /// Link, restart and log out devices.
     Session,
-    /// API keys, server settings and the audit log.
+    /// API keys, server settings and the log of who did what.
     Admin,
+    /// Download files and nothing else, for a page or a program that shows them. `read` can do that too.
+    Files,
 }
 
 impl Scope {
-    pub const ALL: [Self; 7] =
-        [Self::Read, Self::Send, Self::Manage, Self::Privacy, Self::Delete, Self::Session, Self::Admin];
+    pub const ALL: [Self; 8] =
+        [Self::Read, Self::Send, Self::Manage, Self::Privacy, Self::Delete, Self::Session, Self::Admin, Self::Files];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -63,6 +67,7 @@ impl Scope {
             Self::Delete => "delete",
             Self::Session => "session",
             Self::Admin => "admin",
+            Self::Files => "files",
         }
     }
 }
@@ -70,7 +75,11 @@ impl Scope {
 /// Who is calling: one API key, or the owner's login.
 #[derive(Debug, Clone)]
 pub struct Caller {
+    /// The id of the API key. Nothing for the owner's login.
+    pub id: Option<String>,
     pub name: String,
+    /// Where this request comes from, when that is known.
+    pub address: Option<IpAddr>,
     pub scopes: Vec<Scope>,
     /// The only devices this caller may use. Empty means all of them.
     pub devices: Vec<String>,
@@ -82,7 +91,8 @@ pub struct Caller {
 
 impl Caller {
     pub fn owner() -> Self {
-        Self { name: "owner".into(), scopes: Scope::ALL.into(), devices: Vec::new(), bound: None, key: None }
+        let scopes = Scope::ALL.into();
+        Self { id: None, name: "owner".into(), address: None, scopes, devices: Vec::new(), bound: None, key: None }
     }
 
     /// Comes back when the API key is removed or its time is up. What stays open for it has to close then.
@@ -114,6 +124,9 @@ impl Caller {
     }
 
     pub fn may_run(&self, op: &Op) -> Result<(), ApiError> {
+        if op.is_file && op.scope == Scope::Read && self.scopes.contains(&Scope::Files) {
+            return Ok(());
+        }
         self.may(op.scope)?;
         if op.scope == Scope::Send && !op.keeps_limits { self.is_free() } else { Ok(()) }
     }
@@ -339,12 +352,22 @@ impl Registry {
         idempotency_key: Option<String>,
         mut input: Map<String, Value>,
     ) -> Result<Value, ApiError> {
-        caller.may_run(op)?;
+        let entry = Entry::of(op, &caller, &input);
         let mut device = String::new();
-        if op.takes_device() {
-            let named = input.remove("device").and_then(|v| v.as_str().map(str::to_owned));
-            device = core.device_for(&caller, named.as_deref().filter(|d| !d.is_empty() && *d != "default"))?;
+        let core_too = core.clone();
+        let answer = async {
+            caller.may_run(op)?;
+            if op.takes_device() {
+                let named = input.remove("device").and_then(|v| v.as_str().map(str::to_owned));
+                device = core.device_for(&caller, named.as_deref().filter(|d| !d.is_empty() && *d != "default"))?;
+            }
+            let device = device.clone();
+            (op.run)(Context { core, caller, device, idempotency_key }, Value::Object(input)).await
         }
-        (op.run)(Context { core, caller, device, idempotency_key }, Value::Object(input)).await
+        .await;
+        if let Some(entry) = entry {
+            core_too.note_done(entry.ended(&device, &answer, |e: &ApiError| e.code));
+        }
+        answer
     }
 }

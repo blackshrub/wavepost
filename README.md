@@ -254,7 +254,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-297 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 293 of them are tools for AI agents too.
+302 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 298 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
@@ -267,13 +267,19 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 | **Calls** (15) | Play a file, record both sides, or connect a voice program over a WebSocket |
 | **Contacts, chats, labels** (43) | Notes and your own fields on people, which come with every event. Who is blocked, who is online. One person under all their ids. Everything about one person in one answer or erased, as many days of old messages as you want when a number is linked, older ones on request, disappearing messages, unread, archive |
 | **Webhooks and events** (10) | Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](#into-a-queue) |
-| **Devices and keys** (31) | QR, code or passkey. A proxy per device. Health in words and a test message to the number itself. API keys limited to devices, to kinds of work, in time, to some chats, to a number of messages a day and to hours |
+| **Devices and keys** (33) | QR, code or passkey. A proxy per device. Health in words and a test message to the number itself. API keys limited to devices, to kinds of work, in time, to some chats, to a number of messages a day, to hours and to addresses |
 
 **Why did this message not arrive?** `GET /v1/devices/{device}/messages/{id}/story` answers with every step and its time, what your webhooks
 were told, and what you can do now.
 
 **Who read it?** `GET /v1/devices/{device}/messages/{id}/receipts` names every person who got, read and played a message, with the times: each
 member of a group, each viewer of a status. The event `message.ack` comes once for each of them.
+
+**How much is written?** `GET /v1/server/stats` counts the messages of all your numbers, and `/v1/devices/{device}/stats` those of one number,
+one chat or one group: by day or hour in your time zone, by kind, by hour of the day, the busiest chats and who writes most.
+
+**Where was that message?** `GET /v1/messages` searches all your numbers at once. Lists take a chat, a sender, kinds, a time and words, and give
+only the starred messages or those with a link when you ask for them.
 
 **A customer links their own number.** `POST /v1/devices/{device}/link-page` gives you a link to send them. The page shows a QR code on a
 computer and a code to type on a phone, and says so the moment the number is linked. It needs no key and shows nothing of your gateway. The
@@ -475,6 +481,12 @@ Add `limits` when you do not want to trust it with the whole number:
   }
 }
 ```
+
+`addresses` limits a key to where it may come from, such as `["203.0.113.7", "10.0.0.0/8"]`, and a key with the permission `files` downloads
+files and does nothing else. `PATCH /v1/keys/{id}` changes a key that is in use, and its secret stays.
+
+**Who did what?** `GET /v1/server/audit` lists each request that changed something in the last 90 days: when, with which key, from which
+address, on which device, and whether it was refused.
 
 With `approval`, each message waits until a person looks at it. Your webhook gets `message.needs_approval`, `GET /v1/approvals` lists what
 waits, and `approve` or `refuse` on the message decides. Such a key cannot approve its own messages, start blasts or make calls, and an agent

@@ -121,7 +121,10 @@ impl Core {
         let own = Address(jid.to_owned());
         if !self.store.read_now(|c| c.query_row(sql, [device], |r| r.get::<_, bool>(0)))? {
             let me = self.act(device, crate::ops::whatsapp::ContactInfo { contact: own.clone() }).await?;
-            self.keep_about(device, me.about.unwrap_or_default()).await?;
+            // Whoever set a new one while WhatsApp was answering has the last word.
+            let (device, about) = (device.to_owned(), me.about.unwrap_or_default());
+            let sql = "INSERT OR IGNORE INTO abouts VALUES (?1, ?2)";
+            self.store.write(move |c| c.execute(sql, [device, about]).map(drop)).await?;
         }
         if self.store.read_now(|c| known(c, device, jid))?.is_none() {
             let _: Picture = self.act(device, ContactPicture { contact: own, small: true }).await?;

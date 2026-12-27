@@ -591,6 +591,7 @@ impl Core {
                 created_at: now(),
                 expires_at: None,
                 limits: None,
+                addresses: Vec::new(),
                 last_used_at: None,
             };
             Access::default().keep(&self.store, key, token).await?;

@@ -226,7 +226,7 @@ impl State {
 }
 
 /// Which messages to list.
-#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[derive(Debug, Clone, Default, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Which {
     #[schemars(with = "Option<Address>")]
@@ -244,6 +244,16 @@ pub struct Which {
     pub state: Option<State>,
     /// Only pictures, videos, sounds, documents and stickers.
     pub with_files: bool,
+    /// Only these kinds, such as `text`, `image`, `video`, `voice`, `document`, `location`, `contact` or `poll`.
+    pub kinds: Vec<String>,
+    /// Only messages with a link in them.
+    pub with_links: bool,
+    /// Only starred messages.
+    pub starred: bool,
+    /// Only what this person wrote, in a group for example.
+    #[schemars(with = "Option<Address>")]
+    #[serde(deserialize_with = "address_text")]
+    pub sender: Option<String>,
     /// Unix seconds.
     pub since: Option<i64>,
     /// Unix seconds.
@@ -269,7 +279,7 @@ fn add_reactions(c: &Connection, device: rusqlite::types::Value, rows: &mut [Mes
     Ok(())
 }
 
-#[derive(Debug, Serialize, JsonSchema)]
+#[derive(Debug, Default, Serialize, JsonSchema)]
 pub struct Found {
     pub messages: Vec<Message>,
     pub next_before: Option<i64>,
@@ -280,18 +290,19 @@ pub struct Found {
 }
 
 /// The name to show for each chat and sender of `rows`, for those that have one.
-pub(crate) fn names(
-    c: &Connection,
-    device: rusqlite::types::Value,
-    rows: &[Message],
-) -> rusqlite::Result<BTreeMap<String, String>> {
+pub(crate) fn names(c: &Connection, device: &str, rows: &[Message]) -> rusqlite::Result<BTreeMap<String, String>> {
     let of = |m: &Message| [Some(m.chat.clone()), m.sender.clone()];
     let ids: BTreeSet<String> = rows.iter().flat_map(of).flatten().collect();
+    names_of(c, device, &json!(ids).to_string())
+}
+
+/// The name to show for each of these addresses, given as a list in JSON.
+pub(crate) fn names_of(c: &Connection, device: &str, ids: &str) -> rusqlite::Result<BTreeMap<String, String>> {
     // The outer SELECT is needed: beside `chats`, "name IS NOT NULL" would ask for the column chats.name.
     let sql = "SELECT id, shown FROM (SELECT j.value AS id, coalesce(p.saved_name, c.name, p.own_name) AS shown
         FROM json_each(?2) j LEFT JOIN people p ON p.device_id = ?1 AND p.id = j.value
         LEFT JOIN chats c ON c.device_id = ?1 AND c.chat = j.value) WHERE shown IS NOT NULL";
-    c.prepare_cached(sql)?.query_map(params![device, json!(ids).to_string()], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    c.prepare_cached(sql)?.query_map([device, ids], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
 fn address_text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Option<String>, D::Error> {
@@ -545,11 +556,25 @@ impl Core {
         if which.with_files {
             and("kind IN (SELECT value FROM json_each(?))", json!(WITH_FILES).to_string().into());
         }
-        if let Some(query) = which.query.filter(|q| !q.trim().is_empty()) {
+        if !which.kinds.is_empty() {
+            and("kind IN (SELECT value FROM json_each(?))", json!(which.kinds).to_string().into());
+        }
+        if which.starred {
+            and("id IN (SELECT message FROM stars WHERE device_id = ?)", device.to_owned().into());
+        }
+        if let Some(sender) = which.sender {
+            let ids = json!(self.ids_of(device, &sender)?);
+            and("sender IN (SELECT value FROM json_each(?))", ids.to_string().into());
+        }
+        // An address is written with one of these words, and the search index has every word.
+        let links = which.with_links.then_some("(\"http\" OR \"https\" OR \"www\")");
+        let query = which.query.as_deref().map(people::words).filter(|q| !q.is_empty());
+        let query = [query.as_deref(), links].into_iter().flatten().collect::<Vec<_>>().join(" AND ");
+        if !query.is_empty() {
             // The search index gives its rows in the order of arrival, so a common word stops at the end of the page.
             (from, row) = ("words CROSS JOIN messages ON seq = words.rowid", "words.rowid");
             (order, below) = ("words.rowid DESC", "words.rowid < ?");
-            and("words MATCH ?", people::words(&query).into());
+            and("words MATCH ?", query.into());
         }
         let count = which.count.then(|| (format!("SELECT count(*) FROM {from} WHERE {fits}"), values.clone()));
         let mut and = |condition: &str, value: i64| {
@@ -567,13 +592,13 @@ impl Core {
             "SELECT {MESSAGE} FROM messages WHERE seq IN (SELECT {row} FROM {from} WHERE {fits}) ORDER BY {}",
             order.replace("words.rowid", "seq")
         );
+        let own = device.to_owned();
         let read = move |c: &Connection| {
             let mut found = c.prepare_cached(&sql)?;
-            let device = values[0].clone();
             let mut rows =
                 found.query_map(params_from_iter(values), message)?.collect::<rusqlite::Result<Vec<Message>>>()?;
-            add_reactions(c, device.clone(), &mut rows)?;
-            let names = names(c, device, &rows)?;
+            add_reactions(c, own.clone().into(), &mut rows)?;
+            let names = names(c, &own, &rows)?;
             let total = match count {
                 Some((sql, values)) => Some(c.prepare_cached(&sql)?.query_row(params_from_iter(values), |r| r.get(0))?),
                 None => None,
@@ -584,6 +609,39 @@ impl Core {
         rows.iter_mut().filter_map(|m| m.content.as_mut()).for_each(Content::lighten);
         let next_before = (rows.len() as i64 == limit).then(|| rows.last().map(|m| m.seq)).flatten();
         Ok(Found { messages: rows, next_before, total, names })
+    }
+
+    /// The same over several numbers. The places in the list are the same for all of them, so one cursor is enough.
+    pub async fn messages_of_all(&self, devices: &[String], which: &Which) -> Result<Found, ApiError> {
+        let limit = which.limit.unwrap_or(50).clamp(1, 200);
+        let mut all = Found::default();
+        for device in devices {
+            let found = self.messages(device, Which { limit: Some(limit), offset: 0, ..which.clone() }).await?;
+            all.messages.extend(found.messages);
+            all.names.extend(found.names);
+            all.total = found.total.map(|n| n + all.total.unwrap_or_default());
+        }
+        // A search comes in the order of arrival, and a plain list by time.
+        if which.with_links || which.query.as_deref().is_some_and(|q| !q.trim().is_empty()) {
+            all.messages.sort_by_key(|m| std::cmp::Reverse(m.seq));
+        } else {
+            all.messages.sort_by_key(|m| std::cmp::Reverse((m.created_at, m.seq)));
+        }
+        let more = all.messages.len() as i64 >= limit;
+        all.messages.truncate(usize::try_from(limit).unwrap_or(50));
+        all.next_before = all.messages.last().map(|m| m.seq).filter(|_| more);
+        Ok(all)
+    }
+
+    /// Remembers which messages are starred, so that they can be listed.
+    pub(crate) async fn star(&self, device: &str, id: &str, on: bool) -> anyhow::Result<()> {
+        let sql = if on {
+            "INSERT OR IGNORE INTO stars VALUES (?1, ?2)"
+        } else {
+            "DELETE FROM stars WHERE device_id = ?1 AND message = ?2"
+        };
+        let row = [device.to_owned(), id.to_owned()];
+        self.store.write(move |c| c.prepare_cached(sql)?.execute(row).map(drop)).await
     }
 
     /// Takes back a message that is still waiting.
@@ -612,8 +670,10 @@ impl Core {
         self.message(device, id).await
     }
 
-    /// The file of a message, fetched from WhatsApp the first time someone asks for it.
+    /// The file of a message, fetched from WhatsApp the first time someone asks for it. Whoever asks meanwhile waits for it.
     pub async fn message_file(&self, device: &str, id: &str) -> Result<Media, ApiError> {
+        let turn = self.media.turn(device, id);
+        let _turn = turn.lock().await;
         let mut found = self.message(device, id).await?;
         let none = || ApiError::new(404, "NO_FILE", "This message has no file.");
         let mut media = found.content.as_ref().and_then(Content::file).cloned().ok_or_else(none)?;

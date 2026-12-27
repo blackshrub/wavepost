@@ -222,7 +222,7 @@ impl Core {
     }
 
     /// The person under every id this device knows them by.
-    fn ids_of(&self, device: &str, contact: &str) -> Result<Vec<String>, ApiError> {
+    pub(crate) fn ids_of(&self, device: &str, contact: &str) -> Result<Vec<String>, ApiError> {
         let sql = "SELECT id, lid FROM people WHERE device_id = ?1 AND (id = ?2 OR lid = ?2)";
         let known: Option<(String, Option<String>)> = self.store.read_now(|c| {
             c.prepare_cached(sql)?.query_row([device, contact], |r| Ok((r.get(0)?, r.get(1)?))).optional()
@@ -344,6 +344,7 @@ impl Core {
                 gone("DELETE FROM receipts WHERE person IN (?2, ?3, ?4)
                     AND message IN (SELECT seq FROM messages WHERE device_id = ?1)")?;
                 let calls = gone("DELETE FROM calls WHERE device_id = ?1 AND (caller IN (?2, ?3, ?4) OR creator IN (?2, ?3, ?4))")?;
+                gone("UPDATE audit SET about = NULL WHERE device_id = ?1 AND about IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM chats WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM people_more WHERE device_id = ?1 AND id IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM pictures WHERE device_id = ?1 AND id IN (?2, ?3, ?4)")?;

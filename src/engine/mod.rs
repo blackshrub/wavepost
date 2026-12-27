@@ -154,7 +154,14 @@ pub enum LinkEvent {
         event: &'static str,
         data: Value,
     },
-    /// A person changed something about themselves, or a message was starred on the phone.
+    /// A message was starred on another device. It is no news when WhatsApp only tells how things are.
+    Starred {
+        chat: String,
+        id: String,
+        on: bool,
+        news: bool,
+    },
+    /// A person changed something about themselves.
     Person {
         event: &'static str,
         data: Value,

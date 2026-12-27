@@ -233,6 +233,7 @@ pub(crate) enum Echo {
     Chat(String, ChatChange),
     Timer(String, u32),
     Person(Known),
+    Star(String, bool),
     /// WhatsApp tells the other devices about a label, but not the one that changed it.
     Label(&'static str, Value),
 }
@@ -244,6 +245,7 @@ pub(crate) fn echo(action: &Action) -> Option<Echo> {
         Some(Echo::Label("label.association", data))
     };
     match action {
+        Action::Star(a) => Some(Echo::Star(a.key.id.clone(), a.on)),
         Action::LabelAdd(a) => on(&a.label, &a.chat, true),
         Action::LabelTake(a) => on(&a.label, &a.chat, false),
         Action::LabelSave(a) => {
@@ -330,6 +332,9 @@ impl Core {
             // Named by its hidden id, a chat is still the one that is kept under the phone number.
             *id = self.known_as(device, std::mem::take(id)).map_err(|e| anyhow::anyhow!(e.message))?;
         }
+        if let Echo::Star(id, on) = &echo {
+            return self.star(device, id, *on).await;
+        }
         if let Echo::Label(event, data) = echo {
             return self.device_event(device, event, data).await;
         }
@@ -358,7 +363,7 @@ impl Core {
                 Echo::Chat(chat, change) => set_chat(c, &device, chat, change),
                 Echo::Timer(chat, seconds) => set_timer(c, &device, chat, *seconds),
                 Echo::Person(known) => learn(c, &device, known),
-                Echo::Label(..) => Ok(()),
+                Echo::Label(..) | Echo::Star(..) => Ok(()),
             })
             .await
     }

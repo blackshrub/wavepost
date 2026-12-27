@@ -1,6 +1,6 @@
 //! Files that are sent or received, stored once by the hash of their content.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
@@ -10,6 +10,7 @@ use axum::body::Bytes;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD_NO_PAD;
 use futures_util::{Stream, StreamExt};
+use parking_lot::Mutex;
 use reqwest::dns::{Addrs, Name, Resolve, Resolving};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
@@ -153,15 +154,26 @@ pub struct MediaStore {
     pub(crate) pages: crate::preview::Pages,
     /// Where files stay when they are not kept on this disk.
     pub bucket: Option<Arc<Bucket>>,
+    /// The files of messages that are asked for now, so that nobody fetches one twice.
+    turns: Mutex<HashMap<(String, String), Turn>>,
 }
+
+type Turn = Arc<tokio::sync::Mutex<()>>;
 
 impl MediaStore {
     /// Files are never fetched from inside the own network, except from the hosts named in `trusted`.
     pub fn open(folder: PathBuf, trusted: Vec<String>, bucket: Option<Bucket>) -> anyhow::Result<Self> {
         std::fs::create_dir_all(&folder)?;
         let trusted = Arc::new(trusted);
-        let (http, home, pages) = Default::default();
-        Ok(Self { folder, http, home, trusted, pages, bucket: bucket.map(Arc::new) })
+        let (http, home, pages, turns) = Default::default();
+        Ok(Self { folder, http, home, trusted, pages, bucket: bucket.map(Arc::new), turns })
+    }
+
+    /// The turn at the file of one message: one asks WhatsApp, the others wait and find it here.
+    pub(crate) fn turn(&self, device: &str, id: &str) -> Turn {
+        let mut turns = self.turns.lock();
+        turns.retain(|_, turn| Arc::strong_count(turn) > 1);
+        turns.entry((device.to_owned(), id.to_owned())).or_default().clone()
     }
 
     fn http(&self) -> &reqwest::Client {

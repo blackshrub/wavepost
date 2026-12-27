@@ -308,6 +308,15 @@ CREATE TABLE IF NOT EXISTS live_channels (
     error TEXT,
     PRIMARY KEY (device_id, channel)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS stars (
+    device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    message TEXT NOT NULL,
+    PRIMARY KEY (device_id, message)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS key_places (
+    key_id TEXT PRIMARY KEY REFERENCES keys(id) ON DELETE CASCADE,
+    addresses TEXT NOT NULL
+) STRICT;
 CREATE TABLE IF NOT EXISTS keys (
     id TEXT PRIMARY KEY,
     hash BLOB NOT NULL UNIQUE,
@@ -384,7 +393,7 @@ impl Store {
         conn.execute_batch("BEGIN IMMEDIATE")?;
         upgrade(&conn, STEPS, fresh)?;
         conn.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} COMMIT;",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} {} COMMIT;",
             crate::story::SCHEMA,
             crate::receipts::SCHEMA,
             crate::limits::SCHEMA,
@@ -397,7 +406,8 @@ impl Store {
             crate::link_page::SCHEMA,
             crate::person::SCHEMA,
             crate::pictures::SCHEMA,
-            crate::late_votes::SCHEMA
+            crate::late_votes::SCHEMA,
+            crate::audit::SCHEMA
         ))?;
         let (writer, jobs) = mpsc::channel();
         std::thread::Builder::new().name("store-writer".into()).spawn(move || write_loop(&conn, &jobs))?;

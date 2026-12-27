@@ -2,6 +2,7 @@
 #![recursion_limit = "512"]
 
 pub mod access;
+pub mod audit;
 mod away;
 pub mod backup;
 pub mod blast;
@@ -52,6 +53,7 @@ pub mod schedule;
 mod sealed;
 pub mod session;
 pub mod settings;
+pub mod stats;
 pub mod store;
 pub mod story;
 pub mod talk;

@@ -13,6 +13,7 @@ mod common;
 mod condition;
 mod content;
 mod corners;
+mod counting;
 mod dashboard;
 mod devices;
 mod docs;

@@ -244,7 +244,16 @@ async fn every_operation_answers() {
     api.core.access.remember(&api.core.store).await.unwrap();
     let again = wigwag::access::Access::open(&api.core.store, &[]).await.unwrap();
     assert!(again.list(&api.core.store).await.unwrap()[0].last_used_at.is_some(), "a restart keeps the last use");
+    let changed = json!({ "id": key["id"], "permissions": ["read", "send"] });
+    assert_eq!(api.call("keys.change", changed).await["permissions"], json!(["read", "send"]));
     api.call("keys.revoke", json!({ "id": key["id"] })).await;
+    let found = api.call("messages.everywhere", json!({ "limit": 1 })).await;
+    assert_eq!(found["messages"].as_array().unwrap().len(), 1);
+    for stats in ["devices.stats", "server.stats"] {
+        assert!(api.call(stats, json!({})).await["sent"].as_i64().unwrap() > 0);
+    }
+    let done = api.call("server.audit", json!({ "operation": "keys" })).await;
+    assert!(!done["entries"].as_array().unwrap().is_empty());
     crate::limits::every_operation(&mut api).await;
     crate::automation::every_operation(&mut api).await;
     crate::bots::every_operation(&mut api).await;
