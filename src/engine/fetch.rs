@@ -3,7 +3,9 @@
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use whatsapp_rust::download::{ClientDownloadError, DownloadCause, DownloadLimits, DownloadParams, Downloadable};
+use whatsapp_rust::download::{
+    ClientDownloadError, DownloadCause, DownloadLimits, DownloadParams, Downloadable, MediaType,
+};
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::wacore::media_retry::MediaRetryResult;
 use whatsapp_rust::wacore::proto_helpers::MessageExt;
@@ -18,6 +20,8 @@ use crate::ops::types::Key;
 enum Missed {
     /// WhatsApp's servers have it no longer, or only a damaged copy. Its writer's phone or ours may still have it.
     AskThePhone(String),
+    /// It came, and does not open with the kind that the message names.
+    Closed,
     /// Something that passes, such as a line that broke.
     Later(String),
 }
@@ -32,7 +36,7 @@ macro_rules! missed {
                 Missed::AskThePhone("WhatsApp's servers no longer have it".into())
             }
             $Kind::Preparation(_) => Missed::AskThePhone("the message does not say where it is".into()),
-            _ if damaged => Missed::AskThePhone("it came damaged from WhatsApp's servers".into()),
+            _ if damaged => Missed::Closed,
             other => Missed::Later(other.to_string()),
         }
     }};
@@ -126,6 +130,8 @@ async fn fetch(source: &dyn Source, raw: &[u8], of: Option<Key>, to: &Path) -> R
         Ok(()) => return Ok(()),
         Err(Missed::Later(why)) => return Err(later(why)),
         Err(Missed::AskThePhone(why)) => why,
+        Err(Missed::Closed) if as_another_kind(source, file, to).await => return Ok(()),
+        Err(Missed::Closed) => "it came damaged from WhatsApp's servers".into(),
     };
     let gone = |phone: &str| ApiError::new(410, "MEDIA_GONE", format!("This file is lost: {why}, and {phone}."));
     let key: Option<&[u8; 32]> = file.media_key().and_then(|k| k.try_into().ok());
@@ -137,12 +143,35 @@ async fn fetch(source: &dyn Source, raw: &[u8], of: Option<Key>, to: &Path) -> R
             let again = again.map_err(|e| gone(&e.to_string()))?;
             source.bring(&again, to).await.map_err(|e| match e {
                 Missed::Later(why) => later(why),
-                Missed::AskThePhone(_) => gone("the copy that the phone sent cannot be opened"),
+                _ => gone("the copy that the phone sent cannot be opened"),
             })
         }
         MediaRetryResult::NotFound => Err(gone("the phone does not have it either")),
         _ => Err(gone("the phone could not send it again")),
     }
+}
+
+/// Some programs lock a picture as a picture and send it on as a document. The kind is part of the lock, so the others are
+/// tried as well.
+async fn as_another_kind(source: &dyn Source, file: &dyn Downloadable, to: &Path) -> bool {
+    let (Some(path), Some(key), Some(hash), Some(size)) =
+        (file.direct_path(), file.media_key(), file.file_sha256(), file.file_length())
+    else {
+        return false;
+    };
+    let Ok(key) = <&[u8; 32]>::try_from(key) else { return false };
+    for kind in [MediaType::Image, MediaType::Document, MediaType::Video, MediaType::Audio] {
+        if kind == file.app_info() {
+            continue;
+        }
+        let Ok(other) = DownloadParams::reupload(path.to_owned(), key, hash, size, kind) else { return false };
+        match source.bring(&other, to).await {
+            Ok(()) => return true,
+            Err(Missed::Closed) => {}
+            Err(_) => return false,
+        }
+    }
+    false
 }
 
 #[cfg(test)]
@@ -152,7 +181,7 @@ mod tests {
 
     use parking_lot::Mutex;
     use whatsapp_rust::TokioRuntime;
-    use whatsapp_rust::download::{MediaDownloadError, MediaDownloader, MediaType};
+    use whatsapp_rust::download::{MediaDownloadError, MediaDownloader};
     use whatsapp_rust::http::{HttpClient, HttpError, HttpRequest, HttpResponse};
     use whatsapp_rust::wacore::upload::{encrypt_media, encrypt_media_with_key};
 
@@ -253,6 +282,21 @@ mod tests {
         let mut words = wa::Message::default();
         words.conversation = Some("Hi".into());
         assert_eq!(fetch(&world, &words.encode_to_vec(), None, &to).await.unwrap_err().code, "NO_FILE");
+    }
+
+    /// A picture that another program sent on as a document, without locking it anew.
+    #[tokio::test]
+    async fn a_file_that_was_locked_as_another_kind_still_opens() {
+        let (dir, bytes) = (tempfile::tempdir().unwrap(), b"the bytes of a photo".to_vec());
+        for kind in [MediaType::Image, MediaType::Video, MediaType::Audio] {
+            let (to, up) = (dir.path().join("file"), encrypt_media(&bytes, kind).unwrap());
+            let world = world(MediaRetryResult::NotFound);
+            world.servers.files.lock().insert("/v/photo".into(), up.data_to_upload.clone());
+            let raw = with_file!(document_message, DocumentMessage, ("/v/photo", &up, bytes.len()));
+            fetch(&world, &raw, of_a_group(), &to).await.unwrap_or_else(|e| panic!("{}", e.message));
+            assert_eq!(std::fs::read(&to).unwrap(), bytes);
+            assert!(world.asked.lock().is_empty(), "nobody has to send it again");
+        }
     }
 
     /// Weeks later the servers have dropped the file. The phone sends it up again with other bytes under a new path.

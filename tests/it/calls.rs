@@ -10,7 +10,7 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
-use wigwag::engine::{CallNews, LinkEvent};
+use wigwag::engine::{CallNews, Known, LinkEvent};
 
 use crate::common::Api;
 use crate::people::{ring, told};
@@ -239,6 +239,22 @@ async fn one_call_at_a_time_and_the_other_side_can_end_it() {
     assert_eq!((&row["state"], &row["reason"]), (&json!("unanswered"), &json!("hung_up")));
     let made = api.call("calls.list", json!({ "direction": "outgoing" })).await;
     assert_eq!(made["total"], 1);
+}
+
+/// The offer names the caller by the hidden id only. Who has written before is known by that, and the event has the number.
+#[tokio::test]
+async fn a_caller_with_a_hidden_id_is_the_person_we_know() {
+    let mut api = Api::linked().await;
+    let friend = format!("{FRIEND}@s.whatsapp.net");
+    let known = Known { id: friend.clone(), lid: Some("77@lid".into()), ..Known::default() };
+    api.whatsapp.tell("shop", LinkEvent::People(vec![known])).await;
+    for (from, wanted) in [("77@lid", friend.as_str()), ("78@lid", "78@lid")] {
+        let call = CallNews { from: from.into(), ..ring(from, "offer") };
+        api.whatsapp.tell("shop", LinkEvent::Call(call)).await;
+        let calls = api.call("calls.list", json!({})).await["calls"].clone();
+        let call = calls.as_array().unwrap().iter().find(|c| c["id"] == from).unwrap();
+        assert_eq!(call["from"], wanted, "{call:#}");
+    }
 }
 
 /// Every operation once, for the test that none is forgotten.

@@ -567,7 +567,13 @@ impl Wish {
                 let sections = vec![ListSection { title: String::new(), rows }];
                 Some(Content::List { text: above, button: "≡".into(), sections, title: None, footer: None })
             }
-            Choices::Poll => Some(Content::Poll { question: above, options: labels().collect(), choices: 1 }),
+            Choices::Poll => Some(Content::Poll {
+                question: above,
+                options: labels().collect(),
+                choices: 1,
+                ends_at: None,
+                hidden_voters: false,
+            }),
         };
         // WhatsApp cuts long labels, so those go out as numbers.
         if let Some(shown) = shown.filter(|s| s.check().is_ok()) {

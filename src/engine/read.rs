@@ -58,7 +58,14 @@ fn poll(m: &part::PollCreationMessage) -> Content {
     let question = m.name.clone().unwrap_or_default();
     match m.correct_answer.as_option().and_then(|a| a.option_name.clone()) {
         Some(correct) => Content::Quiz { question, options, correct },
-        None => Content::Poll { question, choices: m.selectable_options_count.unwrap_or_default(), options },
+        None => Content::Poll {
+            question,
+            options,
+            choices: m.selectable_options_count.unwrap_or_default(),
+            // Some apps write milliseconds.
+            ends_at: m.end_time.filter(|t| *t > 0).map(|t| if t > 100_000_000_000 { t / 1000 } else { t }),
+            hidden_voters: m.hide_participant_name.unwrap_or(false),
+        },
     }
 }
 
@@ -309,7 +316,13 @@ pub(super) fn content(whole: &wa::Message) -> Content {
     if let Some(c) = m.contacts_array_message.as_option() {
         return Content::Contacts { contacts: c.contacts.iter().map(contact).collect() };
     }
-    let polls = [&m.poll_creation_message, &m.poll_creation_message_v2, &m.poll_creation_message_v3];
+    let polls = [
+        &m.poll_creation_message,
+        &m.poll_creation_message_v2,
+        &m.poll_creation_message_v3,
+        &m.poll_creation_message_v5,
+        &m.poll_creation_message_v6,
+    ];
     if let Some(p) = polls.into_iter().find_map(|p| p.as_option()) {
         return poll(p);
     }
@@ -670,6 +683,30 @@ mod tests {
     }
 
     /// A tap on a button or a row comes back in one of four forms.
+    #[test]
+    fn newer_forms_of_a_poll_say_when_they_end() {
+        use part::poll_creation_message::Option as Choice;
+        let choice = |name: &str| made!(Choice { option_name: Some(name.into()) });
+        let poll = made!(part::PollCreationMessage {
+            name: Some("Lunch?".into()),
+            options: vec![choice("Rice"), choice("Soup")],
+            selectable_options_count: Some(1),
+            end_time: Some(1_900_000_000_000),
+            hide_participant_name: Some(true),
+        });
+        let mut wrapped = wa::message::FutureProofMessage::default();
+        wrapped.message = Some(made!(wa::Message { poll_creation_message_v3: Some(poll.clone()).into() })).into();
+        for whole in [
+            made!(wa::Message { poll_creation_message_v5: Some(poll.clone()).into() }),
+            made!(wa::Message { poll_creation_message_v6: Some(poll.clone()).into() }),
+            made!(wa::Message { poll_creation_message_v4: Some(wrapped).into() }),
+        ] {
+            let told = json!(content(&whole));
+            assert_eq!(told["options"], json!(["Rice", "Soup"]), "{told:#}");
+            assert_eq!((&told["ends_at"], &told["hidden_voters"]), (&json!(1_900_000_000), &json!(true)), "{told:#}");
+        }
+    }
+
     #[test]
     fn every_kind_of_tap_says_what_was_chosen() {
         use part::buttons_response_message::Response;

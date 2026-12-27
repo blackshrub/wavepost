@@ -157,6 +157,8 @@ fn message_is_poll_or_event(msg: &wa::Message) -> bool {
     base.poll_creation_message.as_option().is_some()
         || base.poll_creation_message_v2.as_option().is_some()
         || base.poll_creation_message_v3.as_option().is_some()
+        || base.poll_creation_message_v5.as_option().is_some()
+        || base.poll_creation_message_v6.as_option().is_some()
         || base.event_message.as_option().is_some()
 }
 

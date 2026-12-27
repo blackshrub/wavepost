@@ -102,7 +102,7 @@ pub fn parts(device: &str, m: &Inbound) -> Map<String, Value> {
                 put("contacts_array", cards.into());
             }
         }
-        Content::Poll { question, options, choices } => {
+        Content::Poll { question, options, choices, .. } => {
             put(
                 "poll",
                 json!({

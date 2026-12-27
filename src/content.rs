@@ -434,6 +434,12 @@ kinds! {
         /// How many answers one person may pick. One when left out.
         #[serde(default = "one")]
         choices: u32,
+        /// When the voting ends, in seconds since 1970. Only in polls that came in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        ends_at: Option<i64>,
+        /// The people in the chat do not see who voted for what. Only in polls that came in.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        hidden_voters: bool,
     }
     /// Send a quiz: a poll with one right answer.
     "quiz" "messages.send_quiz" "/devices/{device}/messages/quiz" Quiz SendQuiz {
@@ -714,6 +720,9 @@ impl Content {
                     Self::Poll { choices, .. } if *choices == 0 || *choices as usize > options.len() => {
                         Err(wrong(format!("choices: give 1 to {}.", options.len())))
                     }
+                    Self::Poll { ends_at: Some(_), .. } | Self::Poll { hidden_voters: true, .. } => {
+                        Err(wrong("ends_at and hidden_voters stand in polls that came in. They cannot be sent yet."))
+                    }
                     Self::Quiz { correct, .. } if !options.contains(correct) => {
                         Err(wrong("correct: write the right answer exactly like in options."))
                     }
@@ -789,12 +798,24 @@ mod tests {
 
     #[test]
     fn stored_content_reads_back_the_same() {
-        let content = Content::Poll { question: "Lunch?".into(), options: vec!["Yes".into(), "No".into()], choices: 1 };
+        let content = Content::Poll {
+            question: "Lunch?".into(),
+            options: vec!["Yes".into(), "No".into()],
+            choices: 1,
+            ends_at: None,
+            hidden_voters: false,
+        };
         content.check().unwrap();
         let text = serde_json::to_string(&content).unwrap();
         assert!(text.starts_with(r#"{"type":"poll""#), "{text}");
         assert_eq!(serde_json::from_str::<Content>(&text).unwrap().kind(), "poll");
-        let twice = Content::Poll { question: "?".into(), options: vec!["A".into(), "A".into()], choices: 1 };
+        let twice = Content::Poll {
+            question: "?".into(),
+            options: vec!["A".into(), "A".into()],
+            choices: 1,
+            ends_at: None,
+            hidden_voters: false,
+        };
         assert!(twice.check().unwrap_err().message.contains("twice"));
     }
 }

@@ -95,6 +95,17 @@ impl Town {
         panic!("the phone {phone} never showed {text:?}: {shows:?}, closed: {:?}", self.realm.closed(phone));
     }
 
+    /// What this phone shows under an id.
+    async fn shown(&self, phone: &str, id: &str) -> crate::content::Content {
+        for _ in 0..1000 {
+            if let Some(there) = self.realm.shows(phone).into_iter().find(|s| s.id == id) {
+                return super::super::read::content(&there.message);
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{phone} never showed {id}");
+    }
+
     /// What these people have in their role in a group: `owner`, `admin`, `member`, or nothing when they are not in it.
     async fn roles(&self, device: &str, group: &str, want: &[(&str, &str)]) {
         let role = |a: &Value, who: &str| {

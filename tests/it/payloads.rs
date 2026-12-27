@@ -94,7 +94,13 @@ fn everything() -> Vec<Content> {
             picture: None,
         },
         serde_json::from_value(json!({ "type": "live_location", "latitude": 1.5, "longitude": 2.5 })).unwrap(),
-        Content::Poll { question: "Tea?".into(), options: vec!["Yes".into(), "No".into()], choices: 1 },
+        Content::Poll {
+            question: "Tea?".into(),
+            options: vec!["Yes".into(), "No".into()],
+            choices: 1,
+            ends_at: None,
+            hidden_voters: false,
+        },
         Content::Choice { id: "a".into(), text: "Tea".into(), description: text("Hot"), from: "list".into() },
         Content::Order {
             order: "77".into(),

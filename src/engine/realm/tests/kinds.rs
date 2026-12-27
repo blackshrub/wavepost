@@ -116,6 +116,11 @@ async fn every_kind_of_message_says_the_same_on_the_other_side() {
                 .until("ana", "messages.get", of, |m| !["queued", "sending"].contains(&m["state"].as_str().unwrap()))
                 .await;
             wrong.extend(differs(&format!("{kind} to {to}"), &sent["content"], &back["content"]));
+            // The phone of the other side and the own phone show it too, once, with everything in it.
+            for phone in [ANA, BUDI] {
+                let shown = town.shown(phone, &id).await;
+                wrong.extend(differs(&format!("{kind} to {to} on {phone}"), &sent["content"], &json!(shown)));
+            }
             assert_eq!(sent["text"], back["text"], "{kind}");
             if sent["content"]["file"].is_object() {
                 let one = |device: &'static str| {
@@ -130,7 +135,8 @@ async fn every_kind_of_message_says_the_same_on_the_other_side() {
     // Everything has arrived by now, so what a phone could not open would stand here.
     for phone in [ANA, BUDI] {
         assert_eq!(town.realm.closed(phone).len(), 0, "{phone} could not open {:?}", town.realm.closed(phone));
-        assert!(town.realm.shows(phone).len() >= kinds.len() * 2);
+        let shown = town.realm.shows(phone);
+        assert_eq!(shown.iter().filter(|s| s.message.protocol_message.is_unset()).count(), kinds.len() * 2);
     }
 }
 

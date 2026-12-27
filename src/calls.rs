@@ -81,6 +81,9 @@ impl Core {
                 decline = false;
             }
         }
+        if let Ok(known) = self.known_as(device, news.from.clone()) {
+            news.from = known;
+        }
         let name = self.shown(device, &news.from);
         let (row, hooks) = (device.to_owned(), self.webhooks.clone());
         let told = self

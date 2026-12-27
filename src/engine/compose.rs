@@ -549,7 +549,7 @@ pub(super) async fn compose(
                 out.contacts_array_message = MessageField::some(many);
             }
         }
-        Content::Poll { question, options, choices } => {
+        Content::Poll { question, options, choices, .. } => {
             let mut poll = poll(question, options, *choices, None);
             poll.context_info = with.context();
             if *choices == 1 {
@@ -901,7 +901,8 @@ mod tests {
         let client = client(dir.path()).await;
         let (author, voter) = ("6281200000001@s.whatsapp.net", "6281234567890@s.whatsapp.net");
         let options: Vec<String> = vec!["Rice".into(), "Noodles".into()];
-        let ask = Content::Poll { question: "Lunch?".into(), options: options.clone(), choices: 1 };
+        let ask: Content =
+            serde_json::from_value(json!({ "type": "poll", "question": "Lunch?", "options": options })).unwrap();
         let whole = compose(&client, &Uploaded::default(), &outgoing(ask)).await.unwrap();
         let secret = whole.message_context_info.as_option().unwrap().message_secret.clone().unwrap();
         assert_eq!(hex::encode(&secret), "ab".repeat(32));

@@ -295,6 +295,9 @@ async fn forward(cx: &Context, i: Forward) -> Result<Message, ApiError> {
         }
         _ => {}
     }
+    if let Content::Poll { ends_at, hidden_voters, .. } = &mut content {
+        (*ends_at, *hidden_voters) = (None, false);
+    }
     if content.file().is_some() {
         let media = cx.core.message_file(&cx.device, &i.id).await?;
         if let Some(file) = content.files().into_iter().next() {

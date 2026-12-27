@@ -306,7 +306,13 @@ mod tests {
             picture: None,
         };
         assert_eq!(about(&place), "Location\nShop\nhttps://maps.google.com/?q=-6.2,106.8");
-        let poll = Content::Poll { question: "When?".into(), options: vec!["Now".into(), "Later".into()], choices: 1 };
+        let poll = Content::Poll {
+            question: "When?".into(),
+            options: vec!["Now".into(), "Later".into()],
+            choices: 1,
+            ends_at: None,
+            hidden_voters: false,
+        };
         assert_eq!(about(&poll), "Poll: When?\n- Now\n- Later");
         let card = |name: &str, phone: &str| crate::content::ContactCard {
             name: name.into(),
