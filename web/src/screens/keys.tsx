@@ -19,14 +19,25 @@ const MAY: [Scope, string, string][] = [
   ['admin', 'Everything of the server', 'Keys and webhooks. Whoever has this can give out more keys.'],
 ];
 
-const NewSheet = (p: { onClose: () => void; done: (key: NewKey) => void }) => {
-  const [may, setMay] = createSignal<Scope[]>(['read', 'send']);
-  const [all, setAll] = createSignal(true);
-  const [only, setOnly] = createSignal<string[]>([]);
-  const [asks, setAsks] = createSignal(false);
-  const [hours, setHours] = createSignal(false);
-  const [days, setDays] = createSignal([1, 2, 3, 4, 5]);
-  const [typed, setTyped] = createSignal<Record<string, string>>({});
+/** The day of a moment as a date field wants it, in the time of this browser. */
+const dateOf = (at: number) => new Date((at - new Date(at * 1000).getTimezoneOffset() * 60) * 1000).toISOString().slice(0, 10);
+
+/** Makes a key, or changes `of`. A change counts at once, and the program that uses the key notices nothing else. */
+const KeySheet = (p: { of?: Key; onClose: () => void; made?: (key: NewKey) => void; changed?: () => void }) => {
+  const was = p.of;
+  const had = was?.limits;
+  const [may, setMay] = createSignal<Scope[]>(was?.permissions ?? ['read', 'send']);
+  const [all, setAll] = createSignal(!was?.devices.length);
+  const [only, setOnly] = createSignal<string[]>(was?.devices ?? []);
+  const [asks, setAsks] = createSignal(!!had?.approval);
+  const [hours, setHours] = createSignal(!!had?.hours);
+  const [days, setDays] = createSignal(had?.hours ? (had.hours.days ?? []) : [1, 2, 3, 4, 5]);
+  const [typed, setTyped] = createSignal<Record<string, string>>({
+    most: String(had?.messages_per_day ?? ''),
+    to: had?.only_to?.map((x) => x.replace('@s.whatsapp.net', '')).join('\n') ?? '',
+    ends: was?.expires_at ? dateOf(was.expires_at) : '',
+  });
+  const zone = had?.hours?.timezone ?? here;
   const type = (e: { currentTarget: HTMLInputElement | HTMLTextAreaElement }) =>
     setTyped({ ...typed(), [e.currentTarget.name]: e.currentTarget.value.trim() });
   const limited = () =>
@@ -53,31 +64,39 @@ const NewSheet = (p: { onClose: () => void; done: (key: NewKey) => void }) => {
       approval: asks() || undefined,
       messages_per_day: Number(value('most')) || undefined,
       only_to: to.length ? to : undefined,
-      hours: hours() ? { days: days(), from: value('from'), until: value('until'), timezone: here } : undefined,
+      hours: hours() ? { days: days(), from: value('from'), until: value('until'), timezone: zone } : undefined,
     };
-    const key = await ask('POST /keys', {
+    const wish = {
       name: value('name'),
       permissions: may(),
-      devices: all() ? undefined : only(),
-      expires_at: value('ends') ? Math.floor(new Date(`${value('ends')}T23:59`).getTime() / 1000) : undefined,
-      limits: Object.values(limits).some((x) => x !== undefined) ? limits : undefined,
-    });
+      devices: all() ? [] : only(),
+      // 0 takes an end away that was there.
+      expires_at: value('ends') ? Math.floor(new Date(`${value('ends')}T23:59`).getTime() / 1000) : was?.expires_at ? 0 : undefined,
+      limits: was || Object.values(limits).some((x) => x !== undefined) ? limits : undefined,
+    };
+    if (was) {
+      await ask('PATCH /keys/{id}', { id: was.id, ...wish });
+      p.onClose();
+      p.changed?.();
+      return tell('Saved. The key itself stays the same.');
+    }
+    const key = await ask('POST /keys', wish);
     p.onClose();
-    p.done(key);
+    p.made?.(key);
   };
   return (
     <Sheet
-      title="New key"
+      title={was ? 'Change the key' : 'New key'}
       onClose={p.onClose}
       foot={
         <Act class="go" run={save}>
-          Make the key
+          {was ? 'Save' : 'Make the key'}
         </Act>
       }
     >
       <div class="form" ref={form}>
         <Field label="Who uses it" hint="A person or a program, so you know which key to end later.">
-          <input class="in" name="name" maxlength="60" placeholder="Web shop" />
+          <input class="in" name="name" maxlength="60" placeholder="Web shop" value={was?.name ?? ''} />
         </Field>
         <div class="folds">
           <Fold
@@ -130,23 +149,23 @@ const NewSheet = (p: { onClose: () => void; done: (key: NewKey) => void }) => {
               />
               <div class="two">
                 <Field label="Messages each day" hint="Empty means no limit.">
-                  <input class="in num" name="most" type="number" min="1" onInput={type} />
+                  <input class="in num" name="most" type="number" min="1" value={typed().most} onInput={type} />
                 </Field>
                 <Field label="Ends on" hint="Empty means never.">
-                  <input class="in num" name="ends" type="date" onInput={type} />
+                  <input class="in num" name="ends" type="date" value={typed().ends} onInput={type} />
                 </Field>
               </div>
               <Field label="Only to" hint="Numbers or groups, one on each line. Empty means anyone.">
-                <textarea class="in num" name="to" rows="2" onInput={type} />
+                <textarea class="in num" name="to" rows="2" value={typed().to} onInput={type} />
               </Field>
               <Tick on={hours()} set={setHours} label="Only at certain hours" />
               <Show when={hours()}>
                 <div class="two">
                   <Field label="From">
-                    <input class="in num" name="from" type="time" value="08:00" />
+                    <input class="in num" name="from" type="time" value={had?.hours?.from ?? '08:00'} />
                   </Field>
-                  <Field label="Until" hint={here}>
-                    <input class="in num" name="until" type="time" value="20:00" />
+                  <Field label="Until" hint={zone}>
+                    <input class="in num" name="until" type="time" value={had?.hours?.until ?? '20:00'} />
                   </Field>
                 </div>
                 <Days on={days()} set={setDays} />
@@ -182,6 +201,7 @@ export const Keys = () => (
 );
 const All = () => {
   const [making, setMaking] = createSignal(false);
+  const [changing, setChanging] = createSignal<Key>();
   const list = reading<Key>(
     () => ask('GET /keys', {}, { quiet: true }),
     () => 1,
@@ -264,9 +284,14 @@ const All = () => {
                       {k.last_used_at ? `Last used ${inText(k.last_used_at)}.` : 'Not used yet.'}
                     </p>
                   </div>
-                  <Act class="no plain" run={end(k)}>
-                    End it
-                  </Act>
+                  <div class="row">
+                    <button type="button" class="btn plain" onClick={() => setChanging(k)}>
+                      Change
+                    </button>
+                    <Act class="no plain" run={end(k)}>
+                      End it
+                    </Act>
+                  </div>
                 </li>
               )}
             </For>
@@ -274,7 +299,10 @@ const All = () => {
         </Listing>
       </div>
       <Show when={making()}>
-        <NewSheet onClose={() => setMaking(false)} done={(k) => (setFresh(k), void list.read())} />
+        <KeySheet onClose={() => setMaking(false)} made={(k) => (setFresh(k), void list.read())} />
+      </Show>
+      <Show when={changing()} keyed>
+        {(k) => <KeySheet of={k} onClose={() => setChanging()} changed={() => void list.read()} />}
       </Show>
     </>
   );

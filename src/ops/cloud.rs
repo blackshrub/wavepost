@@ -223,6 +223,9 @@ struct NewCloudTemplate {
     /// Let Meta put it into another category in place of refusing it.
     #[serde(default)]
     allow_category_change: bool,
+    /// `NAMED` when the fields have names, such as `{{order}}`. Numbers, such as `{{1}}`, when left out.
+    #[serde(default)]
+    parameter_format: Option<String>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -800,10 +803,13 @@ fn templates() -> Vec<Op> {
             "Hand a new message template to Meta for approval. The event `cloud.news` tells the outcome.",
             |cx, i: NewCloudTemplate| async move {
                 let (graph, account) = cx.core.graph(&cx.device)?;
-                let asked = json!({
+                let mut asked = json!({
                     "name": i.name, "language": i.language, "category": i.category, "components": i.components,
                     "allow_category_change": i.allow_category_change,
                 });
+                if let Some(format) = i.parameter_format {
+                    asked["parameter_format"] = format.into();
+                }
                 shape::<CloudMade>(graph.post(&format!("{}/message_templates", account.account_id), &asked).await?)
             },
         )

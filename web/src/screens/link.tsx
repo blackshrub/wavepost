@@ -1,12 +1,14 @@
 // Linking a number. The code on the screen is always one that still works.
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
-import { ask, type Out, Refusal, root } from '../api';
+import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { ask, miss, type Out, Refusal, root } from '../api';
 import { listen } from '../live';
 import { go, href, parts } from '../route';
 import { devices, readDevices } from '../state';
+import { Icon, type IconName } from '../ui/icons';
 import { Act, copy, Field, Head, Note, Sheet, tell, wrong } from '../ui/parts';
 import { PairSteps, ScanSteps } from '../ui/steps';
 import { inText, many } from '../words';
+import { connectMeta, connectProgram, keepSecret, MetaFields, ProgramFields, reader } from './way';
 
 type Page = Out<'GET /devices/{device}/link-page'>;
 
@@ -101,7 +103,16 @@ const Elsewhere = (p: { device: string }) => {
   );
 };
 
+type How = 'phone' | 'cloud' | 'relay';
+const HOW: [How, IconName, string, string][] = [
+  ['phone', 'number', 'A phone with WhatsApp', 'Scan a code, as for WhatsApp Web. Free, and ready in a minute.'],
+  ['cloud', 'cloud', 'Meta’s official API', 'For a number you registered at Meta. Meta charges for some messages.'],
+  ['relay', 'code', 'Your own program', 'It carries the messages, for example for a web chat or SMS.'],
+];
+
 export const Link = () => {
+  const [how, setHow] = createSignal<How>('phone');
+  let form!: HTMLFormElement;
   const [device, setDevice] = createSignal(parts()[1] ?? '');
   const [picture, setPicture] = createSignal('');
   const [code, setCode] = createSignal('');
@@ -154,12 +165,25 @@ export const Link = () => {
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, '-')
       .replace(/^-+|-+$/g, '');
-    if (!id) return setError('Give it a short name, such as shop.');
-    if (devices.some((d) => d.id === id)) return setError(`There is a number with the name ${id} already.`);
+    if (!id) throw miss('id', 'Give it a short name, such as shop.');
+    if (devices.some((d) => d.id === id)) throw miss('id', `There is a number with the name ${id} already.`);
     await ask('POST /devices', { id });
-    setDevice(id);
-    go(href('link', id), true);
-    scan();
+    if (how() === 'phone') {
+      setDevice(id);
+      go(href('link', id), true);
+      return scan();
+    }
+    const read = reader(() => form);
+    try {
+      if (how() === 'cloud') await connectMeta(id, read);
+      else keepSecret(id, await connectProgram(id, read));
+    } catch (e) {
+      // Nothing half done stays behind, so the same name can be tried again.
+      await ask('DELETE /devices/{device}', { device: id }, { quiet: true }).catch(() => {});
+      throw e;
+    }
+    await readDevices();
+    go(href('n', id, 'number'), true);
   };
   const type = async () => {
     const digits = number.value.replace(/\D/g, '');
@@ -172,19 +196,44 @@ export const Link = () => {
     <div class="page narrow">
       <Head
         title="Link a number"
-        about="Your phone stays the owner of the number. Wigwag becomes one of its linked devices, like WhatsApp Web."
+        about={
+          device()
+            ? 'Your phone stays the owner of the number. Wigwag becomes one of its linked devices, like WhatsApp Web.'
+            : 'Choose how its messages come in and go out. You can link as many numbers as you like.'
+        }
       />
       <Show
         when={device()}
         fallback={
-          <form class="form" onSubmit={(e) => (e.preventDefault(), make().catch(wrong))}>
-            <Field label="Name" hint="Only for you and your programs. It stands in every address of the API." wrong={error()}>
-              <input class="in" ref={name} maxlength="40" placeholder="shop" autocapitalize="none" onInput={() => setError('')} />
+          <form class="form" ref={form} onSubmit={(e) => e.preventDefault()}>
+            <fieldset class="ways">
+              <legend class="hidden">How it connects</legend>
+              <For each={HOW}>
+                {([value, icon, word, what]) => (
+                  <label>
+                    <input type="radio" name="how" value={value} checked={how() === value} onChange={() => setHow(value)} />
+                    <Icon name={icon} />
+                    <span>
+                      <b>{word}</b>
+                      <small class="quiet">{what}</small>
+                    </span>
+                  </label>
+                )}
+              </For>
+            </fieldset>
+            <Field label="Name" hint="Only for you and your programs. It stands in every address of the API.">
+              <input class="in" ref={name} name="id" maxlength="40" placeholder="shop" autocapitalize="none" autocomplete="off" />
             </Field>
+            <Show when={how() === 'cloud'}>
+              <MetaFields />
+            </Show>
+            <Show when={how() === 'relay'}>
+              <ProgramFields />
+            </Show>
             <div class="row">
-              <button class="btn go" type="submit">
-                Continue
-              </button>
+              <Act class="go" submit run={make}>
+                {how() === 'phone' ? 'Continue' : 'Connect'}
+              </Act>
             </div>
           </form>
         }

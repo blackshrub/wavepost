@@ -8,6 +8,8 @@ your own and the dashboard work as before. One gateway can hold both kinds side 
 
 ## Connect a number
 
+In the dashboard, press **Link a number** and choose **Meta's official API**. With the API it goes like this.
+
 You need four things from [Meta's dashboard](https://developers.facebook.com/apps): the token of a system user with the rights
 `whatsapp_business_messaging` and `whatsapp_business_management`, the id of the phone number, the id of the WhatsApp Business account, and the
 secret of your app. Make a device, then give it the account:
@@ -28,7 +30,7 @@ curl -X PUT http://localhost:3000/v1/devices/support/cloud -H "Authorization: Be
 
 Wigwag asks Meta about the number before it keeps anything, so a wrong token is refused at once. `gateway` is the address where Meta reaches this
 gateway from the internet. With it, Wigwag points the webhook of this one number here by itself. Without it, enter `webhook` and `verify_token` from
-the answer in Meta's dashboard. The field `todo` in the answer says what is left to do.
+the answer in Meta's dashboard. The field `todo` in the answer says what is left to do, and `connection` of the device is `cloud`.
 
 All numbers share one address, `/cloud/webhook`. Every call has to carry the signature made with your app secret, and Meta gets its 200 only when
 the message is on the disk. When Wigwag is down, Meta keeps the message and knocks again.

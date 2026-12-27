@@ -17,7 +17,9 @@ const ICONS: [Icon, string][] = [
   ['windows', 'Windows'],
 ];
 
-export const Settings = (p: { device: string; may: boolean }) => {
+export const Settings = (p: { device: string; way: string; may: boolean }) => {
+  /** Some things only a linked phone has. */
+  const byPhone = () => p.way === 'phone';
   const [s, set] = createStore({} as DeviceSettings);
   const [ready] = createResource(
     () => p.device,
@@ -77,10 +79,12 @@ export const Settings = (p: { device: string; may: boolean }) => {
   /** What counts while the fields are empty. */
   const byServer = () => {
     const info = server();
+    if (!byPhone()) return p.way === 'cloud' ? 'The limit that Meta gives this number' : 'No limit';
     if (!info) return 'The limit of the server';
+    if (info.new_chats_per_day === 0 && !info.new_chats_per_minute) return 'No limit';
     const day =
       info.new_chats_per_day === null ? '20 on the first day, more each week' : `${info.new_chats_per_day || 'any number'} each day`;
-    return `At most ${day}, and ${info.new_chats_per_minute} each minute`;
+    return `At most ${day}${info.new_chats_per_minute ? `, and ${info.new_chats_per_minute} each minute` : ''}`;
   };
   const newPeople = () => {
     const most = (n: number | null | undefined, word: string) => (n == null ? '' : n === 0 ? `No limit ${word}` : `At most ${n} ${word}`);
@@ -120,12 +124,14 @@ export const Settings = (p: { device: string; may: boolean }) => {
               set={(on) => save({ read_on_answer: on })}
             />
           </Show>
-          <Switch
-            label="Show this number as online all the time"
-            hint="Its phone stays silent for new messages then."
-            on={!!s.show_online}
-            set={(on) => save({ show_online: on })}
-          />
+          <Show when={byPhone()}>
+            <Switch
+              label="Show this number as online all the time"
+              hint="Its phone stays silent for new messages then."
+              on={!!s.show_online}
+              set={(on) => save({ show_online: on })}
+            />
+          </Show>
         </Fold>
         <Fold title="What is kept here" now={keeps()}>
           <Switch
@@ -144,7 +150,7 @@ export const Settings = (p: { device: string; may: boolean }) => {
           />
           <Switch
             label="Only send from this number"
-            hint="What people write to it stays on the phone. It is not stored here, not told to your programs, and no reply goes out by itself."
+            hint={`What people write to it ${byPhone() ? 'stays on the phone. It is' : 'is'} not stored here, not told to your programs, and no reply goes out by itself.`}
             on={!!s.only_send}
             set={(on) => save({ only_send: on })}
           />
@@ -163,13 +169,15 @@ export const Settings = (p: { device: string; may: boolean }) => {
               onChange={(e) => save({ refused_files: e.currentTarget.value.split(/[\s,]+/).filter(Boolean) })}
             />
           </Field>
-          <Amount
-            label="Days of old messages to load when you link again"
-            hint="It counts when you link the number again. Empty lets WhatsApp choose, 0 loads none."
-            most={1095}
-            value={s.history_days}
-            set={(n) => save({ history_days: n })}
-          />
+          <Show when={byPhone()}>
+            <Amount
+              label="Days of old messages to load when you link again"
+              hint="It counts when you link the number again. Empty lets WhatsApp choose, 0 loads none."
+              most={1095}
+              value={s.history_days}
+              set={(n) => save({ history_days: n })}
+            />
+          </Show>
         </Fold>
         <Fold title="Sending hours" now={s.send_hours ? `${s.send_hours.from} to ${s.send_hours.until}` : 'At any time'}>
           <Switch
@@ -250,46 +258,52 @@ export const Settings = (p: { device: string; may: boolean }) => {
               : 'As usual'
           }
         >
-          <Field label="Name on the phone" hint="What WhatsApp shows under Linked devices. It counts the next time you link the number.">
-            <input
-              class="in"
-              maxlength="40"
-              placeholder="Wigwag"
-              value={s.name_on_phone ?? ''}
-              onChange={(e) => save({ name_on_phone: e.currentTarget.value.trim() || null })}
-            />
-          </Field>
-          <Field
-            label="Picture beside that name"
-            hint={
-              (s.history_days ?? 0) > 90
-                ? 'It is the one of Windows, because only that gets more than 90 days of old messages.'
-                : 'It counts the next time you link the number.'
-            }
-          >
-            <select
-              class="in"
-              disabled={(s.history_days ?? 0) > 90}
-              onChange={(e) => save({ icon_on_phone: e.currentTarget.value as Icon })}
+          <Show when={byPhone()}>
+            <Field label="Name on the phone" hint="What WhatsApp shows under Linked devices. It counts the next time you link the number.">
+              <input
+                class="in"
+                maxlength="40"
+                placeholder="Wigwag"
+                value={s.name_on_phone ?? ''}
+                onChange={(e) => save({ name_on_phone: e.currentTarget.value.trim() || null })}
+              />
+            </Field>
+            <Field
+              label="Picture beside that name"
+              hint={
+                (s.history_days ?? 0) > 90
+                  ? 'It is the one of Windows, because only that gets more than 90 days of old messages.'
+                  : 'It counts the next time you link the number.'
+              }
             >
-              <For each={ICONS}>
-                {([name, word]) => (
-                  <option value={name} selected={(s.icon_on_phone ?? 'chrome') === name}>
-                    {word}
-                  </option>
-                )}
-              </For>
-            </select>
-          </Field>
-          <Switch
-            label="Let another number take over this device"
-            hint="It gets the chats that are here. Without this, another number that scans the code is unlinked again."
-            on={!!s.allow_other_number}
-            set={(on) => save({ allow_other_number: on })}
-          />
+              <select
+                class="in"
+                disabled={(s.history_days ?? 0) > 90}
+                onChange={(e) => save({ icon_on_phone: e.currentTarget.value as Icon })}
+              >
+                <For each={ICONS}>
+                  {([name, word]) => (
+                    <option value={name} selected={(s.icon_on_phone ?? 'chrome') === name}>
+                      {word}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </Field>
+            <Switch
+              label="Let another number take over this device"
+              hint="It gets the chats that are here. Without this, another number that scans the code is unlinked again."
+              on={!!s.allow_other_number}
+              set={(on) => save({ allow_other_number: on })}
+            />
+          </Show>
           <Amount
             label="Test this number every so many hours"
-            hint="It sends a message to itself and deletes it. Without an answer it connects again. Empty or 0 means never."
+            hint={
+              byPhone()
+                ? 'It sends a message to itself and deletes it. Without an answer it connects again. Empty or 0 means never.'
+                : `It asks ${p.way === 'cloud' ? 'Meta' : 'your program'} whether all is well, and sends no message. Empty or 0 means never.`
+            }
             most={168}
             value={s.self_test_hours || null}
             set={(n) => save({ self_test_hours: n ?? 0 })}

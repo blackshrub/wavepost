@@ -36,6 +36,9 @@
   display: grid;
   gap: 14px;
 }
+.health + * {
+  margin-top: 16px;
+}
 .health li {
   display: grid;
   grid-template-columns: 18px 150px minmax(0, 1fr);
@@ -294,6 +297,40 @@ button.tag:hover {
   background: var(--chosen);
   color: var(--text);
 }
+/* One of a few ways, each with a line about it. */
+.ways {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.ways label {
+  display: grid;
+  grid-template-columns: auto auto 1fr;
+  gap: 14px;
+  align-items: center;
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel);
+  cursor: pointer;
+  transition:
+    background 0.16s,
+    border-color 0.16s;
+}
+.ways label:hover {
+  background: var(--hover);
+}
+.ways label:has(:checked) {
+  border-color: var(--link);
+  background: var(--chosen);
+}
+.ways small {
+  display: block;
+  font-size: 0.875rem;
+}
 .secret {
   display: flex;
   gap: 10px;
@@ -440,6 +477,11 @@ pre {
 /* On a phone the menu stays beside the name instead of on a line of its own. */
 .one-number > .head {
   flex-wrap: nowrap;
+}
+/* The connection and the settings read as one list. */
+.one-number > .folds + .folds {
+  margin-top: -24px;
+  border-top: 0;
 }
 .note .row {
   margin-top: 12px;

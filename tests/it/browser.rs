@@ -101,6 +101,26 @@ async fn saving_a_webhook_in_the_browser_leaves_its_headers_alone() {
 }
 
 #[tokio::test]
+async fn a_program_is_connected_in_the_browser_and_its_secret_is_shown_once() {
+    look(&gateway().await, "flows", "program").await;
+}
+
+#[tokio::test]
+async fn a_number_at_meta_is_connected_in_the_browser_and_sends_a_template() {
+    look(&gateway().await, "flows", "meta").await;
+}
+
+#[tokio::test]
+async fn a_message_is_edited_and_forwarded_in_the_browser() {
+    look(&gateway().await, "flows", "again").await;
+}
+
+#[tokio::test]
+async fn a_key_is_changed_in_the_browser() {
+    look(&gateway().await, "flows", "key").await;
+}
+
+#[tokio::test]
 async fn five_thousand_chats_can_be_scrolled_and_pressed() {
     let mut api = gateway().await;
     link(&mut api, "many").await;

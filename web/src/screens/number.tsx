@@ -10,6 +10,7 @@ import { phone } from '../words';
 import { Chatwoot } from './chatwoot';
 import { Health } from './health';
 import { Settings } from './settings';
+import { Way } from './way';
 
 export const NumberScreen = () => (
   <Show
@@ -30,15 +31,20 @@ export const NumberScreen = () => (
       const leave = async () => {
         if (
           !(await sure(
-            `Log out ${nameOf(d)}?`,
-            'Chats stay here. To use the number again, somebody has to scan a new code with the phone.',
-            'Log out',
+            d.connection === 'phone' ? `Log out ${nameOf(d)}?` : `Disconnect ${nameOf(d)}?`,
+            {
+              cloud:
+                'Chats stay here. New messages no longer come in from Meta. To use the number again, connect it with a token once more.',
+              relay: 'Chats stay here. Your program gets no more messages. To use the number again, connect the program once more.',
+            }[d.connection as string] ?? 'Chats stay here. To use the number again, somebody has to scan a new code with the phone.',
+            d.connection === 'phone' ? 'Log out' : 'Disconnect',
           ))
         )
           return;
         const { todo } = await ask('POST /devices/{device}/logout', { device: d.id });
         await readDevices();
-        tell(todo ? `Logged out here, but the phone still lists it. ${todo}` : 'Logged out.');
+        if (todo) return tell(`Logged out here, but the phone still lists it. ${todo}`);
+        tell(d.connection === 'phone' ? 'Logged out.' : 'Disconnected.');
       };
       const remove = async () => {
         if (
@@ -100,7 +106,7 @@ export const NumberScreen = () => (
                 <Show when={d.jid}>
                   <button type="button" class="no" onClick={() => leave().catch(wrong)}>
                     <Icon name="out" />
-                    Log out
+                    {d.connection === 'phone' ? 'Log out' : 'Disconnect'}
                   </button>
                 </Show>
                 <button type="button" class="no" onClick={() => remove().catch(wrong)}>
@@ -111,10 +117,11 @@ export const NumberScreen = () => (
             </Show>
           </Head>
           <Show when={may('read')}>
-            <Health device={d.id} linked={!!d.jid} />
+            <Health device={d.id} linked={!!d.jid} way={d.connection} />
           </Show>
+          <Way of={d} />
           <Show when={may('read')}>
-            <Settings device={d.id} may={may('manage')} />
+            <Settings device={d.id} way={d.connection} may={may('manage')} />
           </Show>
           <Show when={d.jid && may('admin')}>
             <Chatwoot device={d.id} />

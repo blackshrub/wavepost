@@ -123,6 +123,8 @@ pub struct Device {
     pub name: Option<String>,
     /// The number uses WhatsApp Business.
     pub is_business: bool,
+    /// How its messages travel: `phone` for a linked phone, `cloud` for Meta's official API, `relay` for a program of yours.
+    pub connection: &'static str,
     /// `logged_in` when it works, `connecting` while a QR code waits, `stopped` when somebody stopped it, otherwise `disconnected`.
     pub state: &'static str,
     pub restricted_until: Option<i64>,
@@ -917,7 +919,9 @@ impl Core {
                         business, (SELECT lid FROM people p WHERE p.device_id = d.id AND p.id = d.jid),
                         (SELECT nullif(about, '') FROM abouts a WHERE a.device_id = d.id),
                         (SELECT url FROM pictures p WHERE p.device_id = d.id AND p.id = d.jid AND p.until > unixepoch()),
-                        d.settings ->> 'tags'
+                        d.settings ->> 'tags',
+                        EXISTS (SELECT 1 FROM cloud_accounts a WHERE a.device_id = d.id),
+                        EXISTS (SELECT 1 FROM relays r WHERE r.device_id = d.id)
                      FROM devices d ORDER BY created_at, id",
             )?
             .query_map([], |r| {
@@ -931,6 +935,11 @@ impl Core {
                     created_at: r.get(5)?,
                     waiting: r.get(6)?,
                     is_business: r.get(7)?,
+                    connection: match (r.get(12)?, r.get(13)?) {
+                        (true, _) => "cloud",
+                        (_, true) => "relay",
+                        _ => "phone",
+                    },
                     lid: r.get(8)?,
                     about: r.get(9)?,
                     picture_url: r.get(10)?,

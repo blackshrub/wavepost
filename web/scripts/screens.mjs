@@ -34,6 +34,7 @@ const SHEETS = [
   ['webhooks/_/_', 'Change'],
   ['webhooks/_/_', 'More for this webhook'],
   ['keys', 'New key'],
+  ['keys', 'Change'],
 ];
 /** Only a phone has a menu with the other screens. */
 const ON_A_PHONE = [['n/_/inbox', 'More screens']];
@@ -198,10 +199,7 @@ async function walk(browser, look, told) {
     for (const what of await page.run(judge, look.width)) tell(where, what);
     for (const what of await page.nameless()) tell(where, what);
     if (!pictures) return;
-    await writeFile(
-      `${pictures}/${look.name} ${where}`.replace(/[^\w/.: -]+/g, '-').replace(/\/(?=[^/]*$)/, '/') + '.png',
-      await page.picture(),
-    );
+    await writeFile(`${pictures}/${`${look.name} ${where}`.replace(/[^\w.: -]+/g, '-')}.png`, await page.picture());
   };
   const unfold = async (where) => {
     const folds = await page.run(() => {

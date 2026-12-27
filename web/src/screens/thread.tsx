@@ -13,8 +13,10 @@ import { copy, Empty, Face, Mast, Menu, sure, tell, Waiting, wrong } from '../ui
 import { clock, dayInText, dayOf, isGroup, kind, phone, titleOf } from '../words';
 import { BotHere } from './bothere';
 import { type Extra, ExtraSheet } from './extras';
+import { Forward } from './forward';
 import { Person } from './person';
 import { StoryPanel } from './story';
+import { Closed, SendTemplate } from './templates';
 
 const PAGE = 50;
 const FACES = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
@@ -27,6 +29,10 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
   const [before, setBefore] = createSignal<number | null>();
   const [sending, setSending] = createSignal<{ key: string; text: string; at: number }[]>([]);
   const [reply, setReply] = createSignal<Message>();
+  /** One of our own that is being written again. */
+  const [editing, setEditing] = createSignal<Message>();
+  const [forward, setForward] = createSignal<Message>();
+  const [template, setTemplate] = createSignal(false);
   const [files, setFiles] = createSignal<File[]>([]);
   const [extra, setExtra] = createSignal<Extra>();
   const [person, setPerson] = createSignal(false);
@@ -120,7 +126,33 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
     field.value = text;
     keep(device, p.chat, text);
   };
+  const change = async (m: Message) => {
+    const text = field.value.trim();
+    if (!text) return;
+    try {
+      if (text !== m.text) await ask('PUT /devices/{device}/messages/{id}', { device, id: m.id, text });
+      stopEditing();
+      refresh();
+    } catch (e) {
+      wrong(e);
+    }
+  };
+  /** What was being written before comes back. */
+  let aside = '';
+  const edit = (m: Message) => {
+    aside = editing() ? aside : field.value;
+    setReply();
+    setEditing(m);
+    field.value = m.text ?? '';
+    field.focus();
+  };
+  const stopEditing = () => {
+    setEditing();
+    write(aside);
+  };
   const send = async () => {
+    const again = editing();
+    if (again) return change(again);
     const text = field.value.trim();
     const chosen = files();
     const answer = reply()?.id;
@@ -167,6 +199,7 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
   };
   let told = 0;
   const typing = () => {
+    if (editing()) return;
     keep(device, p.chat, field.value);
     if (Date.now() - told < 8000 || !field.value.trim()) return;
     told = Date.now();
@@ -177,7 +210,8 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
       e.preventDefault();
       send();
     } else if (e.key === 'Escape') {
-      if (reply()) setReply();
+      if (editing()) stopEditing();
+      else if (reply()) setReply();
       else field.blur();
     }
   };
@@ -362,6 +396,25 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                                   Copy the text
                                 </button>
                               </Show>
+                              {/* WhatsApp takes a new text for 15 minutes, and only from a linked phone. */}
+                              <Show
+                                when={
+                                  m.from_me &&
+                                  m.kind === 'text' &&
+                                  number()?.connection === 'phone' &&
+                                  ['accepted', 'delivered', 'read'].includes(m.state) &&
+                                  m.created_at > Date.now() / 1000 - 900
+                                }
+                              >
+                                <button type="button" onClick={() => edit(m)}>
+                                  <Icon name="edit" />
+                                  Edit
+                                </button>
+                              </Show>
+                              <button type="button" onClick={() => setForward(m)}>
+                                <Icon name="send" />
+                                Forward
+                              </button>
                               <button type="button" onClick={() => story(m)}>
                                 <Icon name="info" />
                                 What happened to it
@@ -425,6 +478,18 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
         <Show when={may('send')} fallback={<p class="readonly quiet small">Your key may read, not send.</p>}>
           <BotHere device={device} chat={p.chat} />
           <form class="write" onSubmit={(e) => (e.preventDefault(), send())}>
+            <Show when={number()?.connection === 'cloud' && ready()}>
+              <Closed at={messages.findLast((m) => !m.from_me)?.created_at} choose={() => setTemplate(true)} />
+            </Show>
+            <Show when={editing()}>
+              <div class="over">
+                <Icon name="edit" size={18} />
+                <span class="cut">Write the message again. WhatsApp shows that it was edited.</span>
+                <button type="button" class="icon" aria-label="Leave it as it was" onClick={stopEditing}>
+                  <Icon name="x" size={18} />
+                </button>
+              </div>
+            </Show>
             <Show when={reply()}>
               {(m) => (
                 <div class="over">
@@ -470,6 +535,12 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                 <Icon name="person" />
                 Contact
               </button>
+              <Show when={number()?.connection === 'cloud'}>
+                <button type="button" onClick={() => setTemplate(true)}>
+                  <Icon name="file" />
+                  Template
+                </button>
+              </Show>
               <button type="button" onClick={() => setExtra('later')}>
                 <Icon name="clock" />
                 Text at a later time
@@ -492,8 +563,8 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
               onInput={typing}
               onPaste={(e) => add(e.clipboardData?.files)}
             />
-            <button type="submit" class="icon go" aria-label="Send">
-              <Icon name="send" />
+            <button type="submit" class="icon go" aria-label={editing() ? 'Save' : 'Send'}>
+              <Icon name={editing() ? 'check' : 'send'} />
             </button>
           </form>
         </Show>
@@ -512,6 +583,12 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
       </Show>
       <Show when={extra()} keyed>
         {(which) => <ExtraSheet which={which} chat={p.chat} onClose={() => setExtra()} sent={() => (refresh(), p.changed())} />}
+      </Show>
+      <Show when={forward()} keyed>
+        {(m) => <Forward message={m} onClose={() => setForward()} />}
+      </Show>
+      <Show when={template()}>
+        <SendTemplate chat={p.chat} onClose={() => setTemplate(false)} sent={() => (refresh(), p.changed())} />
       </Show>
       <Show when={person()}>
         <Person chat={about()} onClose={() => setPerson(false)} />

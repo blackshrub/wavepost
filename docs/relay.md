@@ -6,7 +6,7 @@ gateway holds both kinds side by side.
 
 ## Connect your program
 
-Make a device, then tell it where your program listens and which phone number the device stands for:
+In the dashboard, press **Link a number** and choose **Your own program**. With the API, make a device, then tell it where your program listens and which phone number the device stands for:
 
 ```sh
 curl -X POST http://localhost:3000/v1/devices -H "Authorization: Bearer $KEY" \

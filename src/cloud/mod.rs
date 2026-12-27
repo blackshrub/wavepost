@@ -129,6 +129,9 @@ pub struct CloudAccount {
     pub account_id: String,
     pub catalog_id: Option<String>,
     pub version: String,
+    /// The address in place of Meta's own, when `cloud.connect` got one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub server: Option<String>,
     /// Where Meta has to send its webhooks. Without `gateway` it is only the path.
     pub webhook: String,
     /// Meta asks for this word when you enter the address of the webhook in its dashboard.
@@ -192,6 +195,13 @@ fn accounts(c: &Connection) -> rusqlite::Result<Vec<Account>> {
 /// Whether a device is on the official API.
 pub(crate) fn is_official(c: &Connection, device: &str) -> rusqlite::Result<bool> {
     let sql = "SELECT EXISTS (SELECT 1 FROM cloud_accounts WHERE device_id = ?1)";
+    c.prepare_cached(sql)?.query_row([device], |r| r.get(0))
+}
+
+/// Whether nobody told Meta where this gateway is, as far as can be seen from here: no address was given, and nothing came in.
+pub(crate) fn is_deaf(c: &Connection, device: &str) -> rusqlite::Result<bool> {
+    let sql = "SELECT EXISTS (SELECT 1 FROM cloud_accounts a WHERE a.device_id = ?1 AND a.config ->> 'gateway' IS NULL
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.device_id = ?1 AND m.from_me = 0 AND m.created_at >= a.since))";
     c.prepare_cached(sql)?.query_row([device], |r| r.get(0))
 }
 
@@ -395,7 +405,7 @@ impl Core {
         let asleep = number.as_ref().is_some_and(|n| n.platform_type.as_deref().is_some_and(|p| p != "CLOUD_API"));
         let todo = if asleep {
             Some("The number is not registered yet. cloud.register does that, with a PIN of 6 digits.".into())
-        } else if account.wish.gateway.is_none() {
+        } else if self.store.read_now(|c| is_deaf(c, device))? {
             Some("Enter the address of the webhook and the verify_token in Meta's dashboard, or send gateway with cloud.connect.".into())
         } else {
             None
@@ -405,6 +415,7 @@ impl Core {
             phone_number_id: account.wish.phone_number_id,
             account_id: account.wish.account_id,
             catalog_id: account.wish.catalog_id,
+            server: account.wish.server,
             version: account.wish.version.unwrap_or_else(|| graph::VERSION.into()),
             verify_token: account.verify_token,
             since: account.since,

@@ -122,7 +122,9 @@ export const copy = (text: string, what = 'Copied') =>
   );
 
 /** A button that says when its work goes on, cannot be pressed twice, and shows what went wrong. */
-export const Act = (p: ParentProps<{ run: () => unknown; class?: string; icon?: IconName; disabled?: boolean; title?: string }>) => {
+type Press = { run: () => unknown; class?: string; icon?: IconName; disabled?: boolean; title?: string; submit?: boolean };
+/** With `submit` the Enter key in a field of its form presses it too. */
+export const Act = (p: ParentProps<Press>) => {
   const [busy, setBusy] = createSignal(false);
   let button!: HTMLButtonElement;
   const press = async () => {
@@ -144,7 +146,7 @@ export const Act = (p: ParentProps<{ run: () => unknown; class?: string; icon?: 
   };
   return (
     <button
-      type="button"
+      type={p.submit ? 'submit' : 'button'}
       ref={button}
       class={`btn ${p.class ?? ''}`}
       onClick={press}

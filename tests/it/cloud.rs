@@ -430,6 +430,29 @@ async fn an_official_number_is_a_device_like_any_other() {
 }
 
 #[tokio::test]
+async fn a_number_that_meta_cannot_reach_says_so_until_a_message_comes_in() {
+    let (_meta, home) = meta().await;
+    let mut api = Api::start().await;
+    api.call("devices.create", json!({ "id": "shop" })).await;
+    let mut wish = account(&home);
+    wish.as_object_mut().unwrap().remove("gateway");
+    let made = api.call("cloud.connect", wish).await;
+    assert!(made["todo"].as_str().unwrap().contains("verify_token"), "{made}");
+    assert_eq!((&made["server"], &made["webhook"]), (&json!(home), &json!("/cloud/webhook")));
+    online(&mut api).await;
+    assert_eq!(api.call("devices.get", json!({})).await["connection"], "cloud");
+    let incoming = |health: &Value| health["facts"].as_array().unwrap().iter().any(|f| f["about"] == "incoming");
+    let health = api.call("devices.health", json!({})).await;
+    assert!(incoming(&health), "{health}");
+    assert!(health["facts"].as_array().unwrap().iter().any(|f| f["text"] == "Connected to Meta."), "{health}");
+
+    let hello = json!({ "messages": [{ "from": FRIEND, "id": "H1", "timestamp": wigwag::core::now().to_string(), "type": "text", "text": { "body": "Hello" } }] });
+    assert_eq!(knock(&api, SECRET, "messages", hello).await, 200);
+    assert!(!incoming(&api.call("devices.health", json!({})).await));
+    assert_eq!(api.call("cloud.get", json!({})).await["todo"], Value::Null);
+}
+
+#[tokio::test]
 async fn one_knock_with_many_people_keeps_each_apart() {
     let (_, mut api) = start().await;
     let one =

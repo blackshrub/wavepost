@@ -740,3 +740,10 @@ a.doc:hover .cut {
 .try-bot svg:last-child {
   margin-left: auto;
 }
+.over.closed {
+  flex-wrap: wrap;
+  padding: 8px 8px 8px 12px;
+}
+.over.closed span {
+  flex: 1 1 220px;
+}

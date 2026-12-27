@@ -10,6 +10,7 @@ import { inText } from '../words';
 
 export const TITLES: Record<string, string> = {
   connection: 'Connection',
+  incoming: 'Incoming messages',
   restriction: 'Restriction',
   queue: 'Waiting to go out',
   messages: 'Last 24 hours',
@@ -79,7 +80,7 @@ export const Checked = (
   );
 };
 
-export const Health = (p: { device: string; linked: boolean }) => {
+export const Health = (p: { device: string; linked: boolean; way: string }) => {
   const list = reading<Seen>(
     async () => {
       const found = await ask('GET /devices/{device}/health', { device: p.device }, { quiet: true });
@@ -89,10 +90,12 @@ export const Health = (p: { device: string; linked: boolean }) => {
     (e) => e.device === p.device && (e.event.startsWith('device.') || e.event === 'message.failed'),
     'about',
   );
+  const asked = () => ({ cloud: 'Meta', relay: 'Your program' })[p.way as string] ?? 'WhatsApp';
   const test = async () => {
     const said = await ask('POST /devices/{device}/test', { device: p.device });
-    if (said.ok) tell(`WhatsApp took the message in ${said.took_ms} ms.`);
-    else tell(said.error ?? 'WhatsApp gave no answer.', { bad: true });
+    if (said.ok)
+      tell(p.way === 'phone' ? `WhatsApp took the message in ${said.took_ms} ms.` : `${asked()} answered in ${said.took_ms} ms.`);
+    else tell(said.error ?? `${asked()} gave no answer.`, { bad: true });
     await list.read();
   };
   return (
@@ -106,7 +109,11 @@ export const Health = (p: { device: string; linked: boolean }) => {
               <Act icon="send" run={test}>
                 Test this number
               </Act>
-              <span class="quiet small">Sends a message to the number itself and deletes it again.</span>
+              <span class="quiet small">
+                {p.way === 'phone'
+                  ? 'Sends a message to the number itself and deletes it again.'
+                  : `${asked()} is asked, and no message goes out.`}
+              </span>
             </div>
           </Show>
         }

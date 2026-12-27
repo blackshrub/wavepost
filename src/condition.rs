@@ -104,6 +104,10 @@ impl Condition {
 /// Read from the database in one go.
 #[derive(Default)]
 struct Numbers {
+    /// `cloud` or `relay`, and nothing for a linked phone.
+    way: &'static str,
+    /// Meta does not know where to bring new messages.
+    deaf: bool,
     linked: bool,
     linked_at: Option<i64>,
     restricted: Option<(i64, String)>,
@@ -154,6 +158,11 @@ fn read(c: &Connection, device: &str) -> rusqlite::Result<Numbers> {
         .query_row([device, event], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
     };
+    if crate::cloud::is_official(c, device)? {
+        (n.way, n.deaf) = ("cloud", crate::cloud::is_deaf(c, device)?);
+    } else if crate::relay::has_own_way(c, device)? {
+        n.way = "relay";
+    }
     n.connected_at = last("device.connected")?.map(|(at, _)| at);
     n.lost_at = last("device.disconnected")?.map(|(at, _)| at);
     n.logged_out = last("device.logged_out")?;
@@ -256,7 +265,16 @@ fn facts(n: Numbers, limit: Option<i64>) -> Vec<Fact> {
             n.connected_at,
         );
     } else {
-        add("connection", Good, "Connected to WhatsApp.".into(), None, n.connected_at);
+        let text = match n.way {
+            "cloud" => "Connected to Meta.",
+            "relay" => "Your program carries the messages.",
+            _ => "Connected to WhatsApp.",
+        };
+        add("connection", Good, text.into(), None, n.connected_at);
+    }
+    if n.deaf {
+        let next = "Enter the callback URL and the verify token in your app at Meta, or connect it again with the address of this gateway.";
+        add("incoming", Attention, "New messages cannot reach this number yet.".into(), Some(next), None);
     }
     if let Some((until, why)) = n.restricted {
         if why.starts_with("temporary ban") {
@@ -297,7 +315,11 @@ fn facts(n: Numbers, limit: Option<i64>) -> Vec<Fact> {
         None => add(
             "new_chats",
             Good,
-            format!("{} started today. This number has no limit.", many(n.today, "new chat")),
+            format!(
+                "{} started today. {}",
+                many(n.today, "new chat"),
+                if n.way == "cloud" { "Meta has a limit of its own." } else { "This number has no limit." }
+            ),
             None,
             None,
         ),

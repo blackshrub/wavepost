@@ -1,5 +1,5 @@
 // Chats on the left, the open one beside it. On a phone one of the two is on the screen.
-import { batch, createEffect, createMemo, createSignal, For, on, onCleanup, Show } from 'solid-js';
+import { batch, createEffect, createMemo, createSelector, createSignal, For, on, onCleanup, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { ask } from '../api';
 import { draft } from '../drafts';
@@ -55,6 +55,9 @@ export const Inbox = () => {
   const [making, setMaking] = createSignal(false);
   let search!: HTMLInputElement;
   const open = createMemo(() => parts()[3]);
+  /** Only the row that was open and the one that opens hear of it, however long the list is. */
+  const isOpen = createSelector(open);
+  const places = createMemo(() => new Map(chats.map((c, at) => [c.id, at])));
   let turn = 0;
   /** So many were asked for the last time that all of it came. */
   let held = 0;
@@ -125,7 +128,7 @@ export const Inbox = () => {
   const keys = (e: KeyboardEvent) => {
     const field = (e.target as Element).closest('input, textarea, select, dialog, [popover]');
     if (field || e.metaKey || e.ctrlKey || e.altKey) return;
-    const at = chats.findIndex((c) => c.id === open());
+    const at = places().get(open() ?? '') ?? -1;
     if (e.key === '/') search.focus();
     else if (e.key === 'n' && may('send')) setMaking(true);
     else if ((e.key === 'j' || e.key === 'k') && chats.length)
@@ -145,7 +148,7 @@ export const Inbox = () => {
   );
   onCleanup(() => watch.disconnect());
 
-  const chosen = () => chats.find((c) => c.id === open());
+  const chosen = () => chats[places().get(open() ?? '') ?? -1] as Chat | undefined;
   return (
     <div class="inbox" data-open={open() ? '' : undefined}>
       <section class="list" aria-label="Chats">
@@ -218,7 +221,7 @@ export const Inbox = () => {
         </Show>
         <Show when={total() !== undefined} fallback={<Waiting rows={8} high={64} />}>
           <ul class="chats">
-            <Show when={!query() && !only() && view() === 'all' && !chats.some((c) => c.id === open()) && open()}>
+            <Show when={!query() && !only() && view() === 'all' && !chosen() && open()}>
               {(chat) => (
                 <li>
                   <a href={href('n', id(), 'inbox', chat())} aria-current="true">
@@ -237,7 +240,7 @@ export const Inbox = () => {
                 <li>
                   <a
                     href={href('n', id(), 'inbox', c.id)}
-                    aria-current={c.id === open() ? 'true' : undefined}
+                    aria-current={isOpen(c.id) ? 'true' : undefined}
                     classList={{ unread: c.unread > 0 }}
                   >
                     <Face id={c.id} name={c.name} group={isGroup(c.id)} />
@@ -247,7 +250,7 @@ export const Inbox = () => {
                     <time class="num">{c.last_at ? when(c.last_at) : ''}</time>
                     <span class="cut quiet" dir="auto">
                       <Show
-                        when={c.id !== open() && draft(id(), c.id)}
+                        when={!isOpen(c.id) && draft(id(), c.id)}
                         fallback={
                           <>
                             <Show when={c.last_state}>{(state) => <Mast state={state()} />}</Show>

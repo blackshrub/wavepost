@@ -2,6 +2,7 @@
 //   node scripts/flows.mjs http://127.0.0.1:3000 KEY [word of a flow]
 // Meant for a practice gateway, `wigwag --demo`. The tests run it too, tests/it/browser.rs.
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { find, launch, wait } from './chrome.mjs';
 
 const [, , at, key, only] = process.argv;
@@ -32,6 +33,22 @@ async function enter(browser, look, path = '', before) {
   page.faults.length = 0;
   await page.open(`${at}/dashboard/${path}`);
   return page;
+}
+
+/** A server that keeps what it is asked. `answer` gets the method, the path and the body, and gives a status and an answer. */
+async function pretend(answer) {
+  const got = [];
+  const server = createServer(async (asked, reply) => {
+    let body = '';
+    for await (const piece of asked) body += piece;
+    const one = { method: asked.method, path: asked.url, token: asked.headers.authorization, body: body ? JSON.parse(body) : null };
+    got.push(one);
+    const [status, said] = answer(one);
+    reply.writeHead(status, { 'content-type': 'application/json' }).end(JSON.stringify(said));
+  });
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+  server.unref();
+  return { got, at: `http://127.0.0.1:${server.address().port}`, end: () => server.closeAllConnections() };
 }
 
 const FLOWS = {
@@ -148,6 +165,161 @@ const FLOWS = {
     const wrong = await page.run(() => document.querySelector('dialog[open]')?.innerText);
     assert.match(wrong ?? '', /Write the value of X-Shop again/);
     assert.equal(await page.run(() => window.sent.length), 1);
+  },
+
+  /** A program of the owner gets a number of its own, and its secret is shown once. */
+  async program(browser) {
+    const mine = await pretend(() => [200, {}]);
+    const page = await enter(browser, DESKTOP, 'link');
+    await page.press('Your own program', false);
+    await page.press('Connect');
+    assert.equal((await ask('GET', 'devices')).length, 1, 'an empty form makes nothing');
+    await page.write('Name', 'webchat');
+    await page.write('Address of your program', `${mine.at}/wigwag`);
+    await page.write('Phone number', '62 811 5555 0001');
+    await page.press('Connect');
+    const secret = await until('the secret is shown', () => page.run(() => document.querySelector('.secret code')?.textContent));
+    assert.match(secret, /^[0-9a-f]{32}$/);
+    await page.press('I have it');
+    assert.equal(await page.run(() => !!document.querySelector('.secret')), false);
+    assert.equal((await ask('GET', 'devices/webchat')).connection, 'relay');
+    await ask('POST', 'devices/webchat/messages/text', { to: '6281299990001', text: 'Hello' });
+    await until('the program has the message', () => mine.got.some((one) => one.body.type === 'message'));
+    mine.end();
+  },
+
+  /** A number at Meta: a wrong token leaves nothing behind, a right one works, and a template goes to who did not write. */
+  async meta(browser) {
+    const templates = [
+      {
+        id: '501',
+        name: 'order_ready',
+        language: 'id',
+        status: 'APPROVED',
+        category: 'UTILITY',
+        components: [{ type: 'BODY', text: 'Hello {{1}}, your order {{2}} is ready.' }],
+      },
+      {
+        id: '502',
+        name: 'sale',
+        language: 'id',
+        status: 'REJECTED',
+        category: 'MARKETING',
+        rejected_reason: 'INVALID_FORMAT',
+        components: [],
+      },
+    ];
+    const meta = await pretend(({ method, path, token, body }) => {
+      if (!token?.endsWith(' right-token')) return [401, { error: { message: 'Invalid OAuth access token.', code: 190 } }];
+      if (path.includes('/message_templates')) return [200, method === 'GET' ? { data: templates } : { id: '503', status: 'PENDING' }];
+      if (path.endsWith('/messages') && body.to) return [200, { messages: [{ id: 'wamid.1' }] }];
+      if (method === 'GET')
+        return [
+          200,
+          {
+            id: '106540352242922',
+            display_phone_number: '+62 811-2222-222',
+            verified_name: 'Harbour Bakery',
+            quality_rating: 'GREEN',
+            platform_type: 'CLOUD_API',
+            messaging_limit_tier: 'TIER_10K',
+          },
+        ];
+      return [200, { success: true }];
+    });
+    // The form has no field for another server, so the page asks for it here.
+    const page = await enter(browser, DESKTOP, 'link', () => {
+      const fetched = window.fetch;
+      window.fetch = (to, how) => {
+        if (how?.method === 'PUT' && window.name) how.body = JSON.stringify({ ...JSON.parse(how.body), server: window.name });
+        return fetched(to, how);
+      };
+    });
+    await page.run((server) => {
+      window.name = server;
+    }, meta.at);
+    await page.press('Meta’s official API', false);
+    await page.write('Name Only for you', 'support');
+    await page.write('Phone number ID', '106540352242922');
+    await page.write('WhatsApp Business account ID', '102290129340398');
+    await page.write('Access token', 'wrong-token');
+    await page.write('App secret', 'secret');
+    await page.press('Connect');
+    await until('Meta refused', () => page.run(() => /token/i.test(document.querySelector('.toast, [role=alert]')?.textContent ?? '')));
+    await until('nothing is left behind', async () => !(await ask('GET', 'devices')).some((d) => d.id === 'support'));
+    page.faults.length = 0;
+    await page.write('Access token', 'right-token');
+    await page.press('Connect');
+    await until('its page is there', () => page.run(() => document.querySelector('h1')?.textContent === 'Harbour Bakery'));
+    const shown = await page.run(() => document.querySelector('.one-number').innerText);
+    assert.match(shown, /New messages cannot reach this number yet/);
+    assert.match(shown, /10,000 people in 24 hours/);
+    assert.match(shown, /Verify token/);
+    await page.press('Templates', false);
+    assert.match(await page.run(() => document.querySelector('.templates').innerText), /Why: invalid format/);
+    await page.press('New template');
+    await page.write('Name Small letters', 'Opening Hours');
+    await page.write('Text Write', 'Hello {{1}}, we open at 8.');
+    await page.press('Send it to Meta');
+    assert.match(await page.run(() => document.querySelector('dialog[open] .wrong')?.textContent ?? ''), /example/);
+    await page.write('Example for {{1}}', 'Ana');
+    await page.press('Send it to Meta');
+    const made = await until('Meta has it', () => meta.got.find((one) => one.method === 'POST' && one.path.includes('/message_templates')));
+    assert.deepEqual([made.body.name, made.body.category], ['opening_hours', 'UTILITY']);
+    assert.deepEqual(made.body.components, [{ type: 'BODY', text: 'Hello {{1}}, we open at 8.', example: { body_text: [['Ana']] } }]);
+
+    await page.open(`${at}/dashboard/n/support/inbox/6281299990002@s.whatsapp.net`);
+    await page.press('Choose a template');
+    await page.press('order_ready', false);
+    await page.write('Field 1', 'Ana');
+    await page.write('Field 2', '1042');
+    await page.press('Send');
+    const sent = await until('Meta has the message', () => meta.got.find((one) => one.body?.type === 'template'));
+    assert.deepEqual(
+      sent.body.template.components[0].parameters.map((one) => one.text),
+      ['Ana', '1042'],
+    );
+    meta.end();
+  },
+
+  /** One's own message is written again, and goes on to another chat. */
+  async again(browser) {
+    const [ana, budi] = ['6281311110001', '6281311110002'];
+    const write = (to, text) => ask('POST', 'devices/shop/messages/text', { to, text });
+    await write(budi, 'Hello Budi');
+    const first = await write(ana, 'We open at 9.');
+    await until('it went out', async () =>
+      ['accepted', 'delivered', 'read'].includes((await ask('GET', `devices/shop/messages/${first.id}`)).state),
+    );
+    const page = await enter(browser, DESKTOP, `n/shop/inbox/${ana}@s.whatsapp.net`);
+    await page.press('More for this message');
+    await page.press('Edit');
+    await page.write('Write a message', 'We open at 8.');
+    await page.press('Save');
+    await until('it is changed', async () => (await ask('GET', `devices/shop/messages/${first.id}`)).text === 'We open at 8.');
+    assert.equal(await page.run(() => document.querySelector('form.write textarea').value), '');
+    await page.press('More for this message');
+    await page.press('Forward');
+    await page.write('Find a chat', budi);
+    await page.run(() => document.querySelector('dialog[open] .people button').click());
+    await until('the other chat has it', async () =>
+      (await ask('GET', `devices/shop/messages?chat=${budi}&limit=5`)).messages.some((m) => m.text === 'We open at 8.'),
+    );
+  },
+
+  /** A key gets other limits, and stays the same key. */
+  async key(browser) {
+    const made = await ask('POST', 'keys', { name: 'Web shop', permissions: ['read', 'send'], limits: { messages_per_day: 50 } });
+    const page = await enter(browser, DESKTOP, 'keys');
+    await page.press('Change');
+    await page.press('Limits', false);
+    assert.equal(await page.run(() => document.querySelector('[name=most]').value), '50');
+    await page.write('Messages each day', '80');
+    await page.press('Save');
+    const now = await until('it is saved', async () =>
+      (await ask('GET', 'keys')).find((k) => k.id === made.id && k.limits?.messages_per_day === 80),
+    );
+    assert.deepEqual([now.name, now.permissions], ['Web shop', ['read', 'send']]);
   },
 
   /** Thousands of chats: the first ones come at once, the last ones can be reached, and a press still answers fast. */
