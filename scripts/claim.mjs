@@ -46,6 +46,8 @@ const nameOf = (name) => {
   return found.length === 1 ? found[0] : undefined;
 };
 const ok = (name) => results.get(name) === 'ok';
+// An answer to a complaint carries only the name of its test. When two tests share that name, both have to pass.
+const bothOk = (name) => byEnd.get(name)?.every(ok) ?? false;
 
 // The operations, under the names that the program and its tests use: messages.send_text.
 const { areas } = JSON.parse(read('site/public/operations.json'));
@@ -150,7 +152,7 @@ else {
   for (const { id, state, answer, tests: named = [] } of troubles) {
     if (state !== 'done' && state !== 'outside') fail('docs/complaints.json', id, `is ${state}`);
     else if (!answer) fail('docs/complaints.json', id, `is ${state} without a reason`);
-    for (const name of named) if (!ok(nameOf(name))) fail('docs/complaints.json', id, `no "ok" in the logs for ${name}`);
+    for (const name of named) if (!bothOk(name)) fail('docs/complaints.json', id, `no "ok" in the logs for ${name}`);
   }
 }
 
