@@ -20,12 +20,12 @@ try() {
     echo "$told" | grep -q '^test result: ok. 1 passed' || failed=1
 }
 for port in 25418 25412; do
-    at=WIGWAG_TEST_POSTGRES=postgres://postgres:made-up@127.0.0.1:$port
+    at=WAVEPOST_TEST_POSTGRES=postgres://postgres:made-up@127.0.0.1:$port
     try "PostgreSQL on $port, the copy" "$at" a_real_server_holds_the_same_rows
     try "PostgreSQL on $port, keys of other gateways" "$at" keys_from_postgres_open_messages_here
 done
 for port in 23308 23311; do
-    try "MySQL on $port, the copy" "WIGWAG_TEST_MYSQL=mysql://root:made-up@127.0.0.1:$port" a_real_mysql_holds_the_same_rows
+    try "MySQL on $port, the copy" "WAVEPOST_TEST_MYSQL=mysql://root:made-up@127.0.0.1:$port" a_real_mysql_holds_the_same_rows
 done
-try "S3" "WIGWAG_TEST_S3=http://shop:made-up-secret@127.0.0.1:29000/wigwag" bucket::tests::a_real_server_takes_a_file
+try "S3" "WAVEPOST_TEST_S3=http://shop:made-up-secret@127.0.0.1:29000/wavepost" bucket::tests::a_real_server_takes_a_file
 exit $failed

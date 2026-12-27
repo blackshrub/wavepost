@@ -20,8 +20,8 @@ export interface Follow {
 }
 
 /** The gateway refused or failed. `code` is a fixed word such as `DEVICE_NOT_FOUND`. */
-export class WigwagError extends Error {
-  override name = 'WigwagError';
+export class WavePostError extends Error {
+  override name = 'WavePostError';
   readonly status: number;
   readonly code: string;
   constructor(status: number, code: string, message: string) {
@@ -34,8 +34,8 @@ export class WigwagError extends Error {
 type Fields = Record<string, unknown>;
 
 // The groups and their methods are put on the object from the list of operations, and `Api` holds their types.
-export interface Wigwag extends Api {}
-export class Wigwag {
+export interface WavePost extends Api {}
+export class WavePost {
   #url: string;
   #key: string;
 
@@ -83,7 +83,7 @@ export class Wigwag {
         }
       } catch (error) {
         if (signal?.aborted) return;
-        if (!open || (error instanceof WigwagError && error.status < 500)) throw error;
+        if (!open || (error instanceof WavePostError && error.status < 500)) throw error;
       } finally {
         clearTimeout(timer);
         dead.abort();
@@ -139,7 +139,7 @@ export class Wigwag {
     } catch {
       // A proxy in front of the gateway answers with a page of its own.
     }
-    throw new WigwagError(answer.status, error.code ?? `HTTP_${answer.status}`, error.message ?? (text.slice(0, 200) || answer.statusText));
+    throw new WavePostError(answer.status, error.code ?? `HTTP_${answer.status}`, error.message ?? (text.slice(0, 200) || answer.statusText));
   }
 }
 

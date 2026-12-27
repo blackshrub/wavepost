@@ -13,10 +13,10 @@ use hmac::{Hmac, KeyInit, Mac};
 use parking_lot::Mutex;
 use serde_json::json;
 use sha2::{Digest, Sha256};
-use wigwag::bucket::Place;
-use wigwag::core::now;
-use wigwag::engine::fake::Fake;
-use wigwag::keep::Keep;
+use wavepost::bucket::Place;
+use wavepost::core::now;
+use wavepost::engine::fake::Fake;
+use wavepost::keep::Keep;
 
 use crate::common::Api;
 
@@ -192,9 +192,9 @@ async fn files_from_before_the_bucket_go_there_and_old_copies_leave_the_disk() {
     let (server, place) = start().await;
     let dir = tempfile::tempdir().unwrap();
     let open = async |bucket: Option<Place>| {
-        let store = wigwag::store::Store::open(&dir.path().join("wigwag.db")).unwrap();
-        let settings = wigwag::core::Settings { bucket, ..Default::default() };
-        wigwag::core::Core::start(store, Arc::<Fake>::default(), settings).await.unwrap()
+        let store = wavepost::store::Store::open(&dir.path().join("wavepost.db")).unwrap();
+        let settings = wavepost::core::Settings { bucket, ..Default::default() };
+        wavepost::core::Core::start(store, Arc::<Fake>::default(), settings).await.unwrap()
     };
     let core = open(None).await;
     let id = core.media.put(b"from before").await.unwrap();

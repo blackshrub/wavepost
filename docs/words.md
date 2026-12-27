@@ -19,7 +19,7 @@ WhatsApp does not let this number start new chats for now. It answers people who
 
 1. Do not link again. It does not lift the limit.
 2. Answer whoever writes. Those chats stay open.
-3. Wait until the time in `restricted_until`, which `GET /v1/devices/{device}` shows when WhatsApp names one. Wigwag holds new chats back until then
+3. Wait until the time in `restricted_until`, which `GET /v1/devices/{device}` shows when WhatsApp names one. WavePost holds new chats back until then
    and tries one after that.
 4. Read [Keep your number](keep-your-number.md) before you write to strangers again.
 
@@ -30,13 +30,13 @@ Give a phone number with its country code wherever a request wants a person. The
 | Address | What it is |
 | --- | --- |
 | `6281200000001@s.whatsapp.net` | A person |
-| `6281200000001@c.us` | The same person in the old spelling. Wigwag takes it |
+| `6281200000001@c.us` | The same person in the old spelling. WavePost takes it |
 | `120363041234567890@g.us` | A group |
 | `123456789012345@lid` | A person whose number WhatsApp hides, mostly in groups. The digits are no phone number |
 | `120363041234567890@newsletter` | A channel |
 | `status@broadcast` | Status updates |
 
-One person can have a number and a hidden id. Wigwag keeps both together as soon as it learns that they belong to each other, so a chat does not
+One person can have a number and a hidden id. WavePost keeps both together as soon as it learns that they belong to each other, so a chat does not
 split in two.
 
 ## Files

@@ -11,8 +11,8 @@ export const plugin = {
   ],
 };
 
-export async function on({ data }, wigwag) {
-  const { words, group, groups_too } = wigwag.settings;
+export async function on({ data }, wavepost) {
+  const { words, group, groups_too } = wavepost.settings;
   // What is written in the group itself would go round in a circle.
   if (data.is_from_me || !data.body || data.chat_id === group) return;
   if (data.chat_id.endsWith("@g.us") && !groups_too) return;
@@ -23,5 +23,5 @@ export async function on({ data }, wigwag) {
 
   const number = data.from.split("@")[0];
   const who = data.sender_display_name || number;
-  await wigwag.call("messages.send_text", { to: group, text: `${who} (${number}):\n${data.body}` });
+  await wavepost.call("messages.send_text", { to: group, text: `${who} (${number}):\n${data.body}` });
 }

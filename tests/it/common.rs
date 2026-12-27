@@ -6,10 +6,10 @@ use std::sync::{Arc, LazyLock, Mutex};
 use jsonschema::Validator;
 use serde_json::{Value, json};
 use tempfile::TempDir;
-use wigwag::core::{Core, Settings};
-use wigwag::engine::fake::Fake;
-use wigwag::http::router;
-use wigwag::store::Store;
+use wavepost::core::{Core, Settings};
+use wavepost::engine::fake::Fake;
+use wavepost::http::router;
+use wavepost::store::Store;
 
 /// What a gateway of these tests is set to.
 pub fn settings() -> Settings {
@@ -41,12 +41,12 @@ impl Api {
     }
 
     pub async fn set(whatsapp: Arc<Fake>, wish: impl FnOnce(&mut Settings)) -> Self {
-        wigwag::system::more_open_files();
-        wigwag::pdf::PROGRAM.get_or_init(|| env!("CARGO_BIN_EXE_wigwag").into());
+        wavepost::system::more_open_files();
+        wavepost::pdf::PROGRAM.get_or_init(|| env!("CARGO_BIN_EXE_wavepost").into());
         let dir = tempfile::tempdir().unwrap();
         let mut settings = settings();
         wish(&mut settings);
-        let store = Store::open(&dir.path().join("wigwag.db")).unwrap();
+        let store = Store::open(&dir.path().join("wavepost.db")).unwrap();
         Self::over(dir, store, whatsapp, settings).await
     }
 
@@ -92,7 +92,7 @@ impl Api {
 
     /// Calls an operation by name, with the route taken from the registry.
     pub async fn call(&mut self, name: &str, mut input: Value) -> Value {
-        let registry = wigwag::ops::all();
+        let registry = wavepost::ops::all();
         let op = registry.find(name).unwrap_or_else(|| panic!("no operation {name}"));
         let mut path = format!("/v1{}", op.path.replace("{device}", "shop"));
         let mut body = input.as_object_mut().map(std::mem::take).unwrap_or_default();
@@ -131,11 +131,11 @@ impl Api {
 
 /// Every answer in these tests is compared with what the published description promises for it.
 pub fn fits_its_description(name: &str, answer: &Value) {
-    static DESCRIPTION: LazyLock<Value> = LazyLock::new(|| wigwag::ops::openapi::document(&wigwag::ops::all(), ""));
+    static DESCRIPTION: LazyLock<Value> = LazyLock::new(|| wavepost::ops::openapi::document(&wavepost::ops::all(), ""));
     static READY: LazyLock<Mutex<HashMap<String, Arc<Validator>>>> = LazyLock::new(Mutex::default);
     let ready = READY.lock().unwrap().get(name).cloned();
     let promised = ready.unwrap_or_else(|| {
-        let registry = wigwag::ops::all();
+        let registry = wavepost::ops::all();
         let op = registry.find(name).unwrap();
         let described = &DESCRIPTION["paths"][format!("/v1{}", op.path)][op.verb.name()]["responses"];
         let mut schema = described[op.status.to_string()]["content"]["application/json"]["schema"].clone();

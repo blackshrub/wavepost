@@ -1,5 +1,5 @@
 // Makes the short film of the README, from the start command to the first message: docs/images/first-message.webp and the dark one.
-//   node web/scripts/film.mjs target/release/wigwag [folder for the frames] [light or dark]
+//   node web/scripts/film.mjs target/release/wavepost [folder for the frames] [light or dark]
 // It starts the program with practice numbers, walks through the dashboard in a real browser and keeps a picture of each step. The
 // terminal prints what the program printed. Only waiting times are shortened or stretched, and the pointer is drawn on top.
 // The program answers on port 3000 like the Docker image, so the port must be free. On Linux `unshare --net` gives it one of its own.
@@ -19,7 +19,7 @@ const TICK = 50;
 // The dashboard is 880 wide and stands in the film at nine tenths, and both are drawn at the size the file has.
 const [LEFT, TOP, SMALL, SHARP] = [20, 98, 0.9, 2];
 const LOOK = { width: 880, height: 600, scale: SMALL * SHARP };
-const START = 'docker run -d --name wigwag -p 127.0.0.1:3000:3000 -v wigwag:/data ghcr.io/blackshrub/wigwag --demo';
+const START = 'docker run -d --name wavepost -p 127.0.0.1:3000:3000 -v wavepost:/data ghcr.io/blackshrub/wavepost --demo';
 const TITLE = 'From the start command to the first message';
 const MESSAGE = 'Hello Ana, your order is ready. You can pick it up until 18:00.';
 
@@ -94,7 +94,7 @@ const readies = () => {
 /** Starts the program in a new folder and waits for the link it prints. */
 async function start(folder) {
   const data = await mkdtemp(join(folder, 'data-'));
-  const env = { ...process.env, WIGWAG_DATA: data, WIGWAG_UPDATE_CHECK: 'no', PORT: '3000' };
+  const env = { ...process.env, WAVEPOST_DATA: data, WAVEPOST_UPDATE_CHECK: 'no', PORT: '3000' };
   const gate = spawn(program, ['--demo'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   // Also when something here goes wrong on the way.
   process.on('exit', () => gate.kill());
@@ -188,7 +188,7 @@ async function film(browser, dark, folder) {
   // Docker answers with the id of the container, 64 random digits.
   now.lines.push(['', randomBytes(32).toString('hex')], ['$', '']);
   play(350);
-  type('docker logs wigwag', 600);
+  type('docker logs wavepost', 600);
   play(250);
   now.lines.push(...log.map((line) => ['', line]), ['$', '']);
   play(700);
@@ -225,7 +225,7 @@ async function film(browser, dark, folder) {
     console.log('the phone was faster than the page, once more');
     await page.run(async () => {
       window.goOn?.();
-      await fetch('/v1/devices/shop', { method: 'DELETE', headers: { 'x-wigwag': '1' } });
+      await fetch('/v1/devices/shop', { method: 'DELETE', headers: { 'x-wavepost': '1' } });
     });
     await page.open(new URL('/dashboard/link', link).href);
     await page.write('Name', 'shop');
@@ -315,8 +315,8 @@ async function film(browser, dark, folder) {
   console.log(`${out}: ${(frames.length * TICK) / 1000} s, ${parts.length} pictures, ${(await stat(out)).size} bytes`);
 }
 
-if (!program) throw new Error('usage: node web/scripts/film.mjs <the program wigwag> [folder for the frames] [light or dark]');
-const work = given ?? (await mkdtemp(join(tmpdir(), 'wigwag-film-')));
+if (!program) throw new Error('usage: node web/scripts/film.mjs <the program wavepost> [folder for the frames] [light or dark]');
+const work = given ?? (await mkdtemp(join(tmpdir(), 'wavepost-film-')));
 const browser = await launch(await find());
 try {
   for (const look of only ? [only] : ['light', 'dark']) await film(browser, look === 'dark', join(work, look));

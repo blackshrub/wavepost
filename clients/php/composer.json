@@ -1,6 +1,6 @@
 {
-  "name": "blackshrub/wigwag",
-  "description": "Client for Wigwag, the self-hosted WhatsApp gateway",
+  "name": "blackshrub/wavepost",
+  "description": "Client for WavePost, the self-hosted WhatsApp gateway",
   "type": "library",
   "license": "MIT",
   "require": {
@@ -9,6 +9,6 @@
     "ext-json": "*"
   },
   "autoload": {
-    "psr-4": { "Wigwag\\": "src/" }
+    "psr-4": { "WavePost\\": "src/" }
   }
 }

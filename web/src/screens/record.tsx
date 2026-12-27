@@ -244,7 +244,7 @@ const Troubles = (p: { device: string }) => {
   };
   return (
     <Fold title="Last warnings" now={now()}>
-      <Show when={lines()?.length} fallback={<p class="hint">Problems with this number are listed here until Wigwag restarts.</p>}>
+      <Show when={lines()?.length} fallback={<p class="hint">Problems with this number are listed here until WavePost restarts.</p>}>
         <Warnings of={lines()!} />
       </Show>
     </Fold>

@@ -1,9 +1,9 @@
 <?php
 // Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.
 
-namespace Wigwag\Api;
+namespace WavePost\Api;
 
-use Wigwag\{File, Gateway, NotGiven, Types};
+use WavePost\{File, Gateway, NotGiven, Types};
 
 /**
  * @phpstan-import-type Content from Types

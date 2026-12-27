@@ -316,7 +316,7 @@ mod tests {
     #[test]
     fn a_very_large_file_goes_to_the_disk_and_not_to_memory() {
         const SIZE: u64 = 100 * 1024 * 1024;
-        const AGAIN: &str = "WIGWAG_TEST_LARGE_FILE";
+        const AGAIN: &str = "WAVEPOST_TEST_LARGE_FILE";
         let raw_of = |up: &whatsapp_rust::wacore::upload::EncryptedMediaInfo| {
             with_file!(document_message, DocumentMessage, ("/v/large", up, SIZE))
         };

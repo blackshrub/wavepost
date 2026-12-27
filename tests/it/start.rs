@@ -9,19 +9,19 @@ use std::time::{Duration, Instant};
 
 const NOBODY: u32 = 65534;
 
-pub fn wigwag(data: &Path, settings: &[(&str, &str)]) -> Command {
-    let mut program = Command::new(env!("CARGO_BIN_EXE_wigwag"));
+pub fn wavepost(data: &Path, settings: &[(&str, &str)]) -> Command {
+    let mut program = Command::new(env!("CARGO_BIN_EXE_wavepost"));
     // Only what a test sets, so the environment of whoever runs it changes nothing.
     program.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());
-    program.env("WIGWAG_DATA", data).envs(settings.iter().copied()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    program.env("WAVEPOST_DATA", data).envs(settings.iter().copied()).stdout(Stdio::piped()).stderr(Stdio::piped());
     // macOS asks the person at the computer about a program that listens for others, so there the tests stay inside. The
     // certificates come from the file of the system, and nobody's keychain is asked.
     #[cfg(target_os = "macos")]
     {
         program.env("SSL_CERT_FILE", "/etc/ssl/cert.pem");
         let set = |name: &str| settings.iter().find(|(n, _)| *n == name).map(|(_, value)| *value);
-        if let (Some(port), None) = (set("PORT").filter(|p| p.parse::<u16>().is_ok()), set("WIGWAG_LISTEN")) {
-            program.env("WIGWAG_LISTEN", format!("127.0.0.1:{port}"));
+        if let (Some(port), None) = (set("PORT").filter(|p| p.parse::<u16>().is_ok()), set("WAVEPOST_LISTEN")) {
+            program.env("WAVEPOST_LISTEN", format!("127.0.0.1:{port}"));
         }
     }
     program
@@ -48,7 +48,7 @@ impl Drop for Running {
 /// Starts it and reads its log up to the line with the dashboard.
 pub fn started(data: &Path, settings: &[(&str, &str)]) -> (Running, String) {
     for wait in [1, 3, 0] {
-        let mut child = wigwag(data, settings).arg("--demo").spawn().unwrap();
+        let mut child = wavepost(data, settings).arg("--demo").spawn().unwrap();
         let mut log = String::new();
         for line in BufReader::new(child.stdout.take().unwrap()).lines() {
             log += &line.unwrap();
@@ -89,8 +89,8 @@ async fn a_good_day_leaves_a_quiet_log() {
         let dir = tempfile::tempdir().unwrap();
         let (port, log) = (free_port(), dir.path().join("log"));
         let mut settings = vec![("PORT", port.as_str())];
-        settings.extend((!level.is_empty()).then_some(("WIGWAG_LOG", level)));
-        let mut program = wigwag(dir.path(), &settings);
+        settings.extend((!level.is_empty()).then_some(("WAVEPOST_LOG", level)));
+        let mut program = wavepost(dir.path(), &settings);
         let child = Running(program.arg("--demo").stdout(std::fs::File::create(&log).unwrap()).spawn().unwrap());
         let from = Instant::now();
         while !health(dir.path(), &settings) {
@@ -124,11 +124,11 @@ async fn a_good_day_leaves_a_quiet_log() {
         assert!(!line.contains("WARN") && !line.contains("ERROR"), "{line}");
         assert!(!line.contains("/chats"), "a line for every request: {line}");
     }
-    assert!(logs[0].contains(concat!("Wigwag ", env!("CARGO_PKG_VERSION"), " is ready")), "{}", logs[0]);
+    assert!(logs[0].contains(concat!("WavePost ", env!("CARGO_PKG_VERSION"), " is ready")), "{}", logs[0]);
 }
 
 fn health(data: &Path, settings: &[(&str, &str)]) -> bool {
-    wigwag(data, settings).arg("health").output().unwrap().status.success()
+    wavepost(data, settings).arg("health").output().unwrap().status.success()
 }
 
 #[test]
@@ -146,7 +146,7 @@ fn it_listens_where_the_settings_say_and_ends_in_order() {
     // Nobody has opened the link yet, so the next start shows a new one. Its own setting is stronger than the one of
     // the panel.
     let own = format!("127.0.0.1:{own}");
-    let both = [("PORT", panel.as_str()), ("WIGWAG_LISTEN", own.as_str()), ("WIGWAG_BASE_PATH", "/wa")];
+    let both = [("PORT", panel.as_str()), ("WAVEPOST_LISTEN", own.as_str()), ("WAVEPOST_BASE_PATH", "/wa")];
     let (child, log) = started(&data, &both);
     assert!(log.contains(&format!("{own}/wa/dashboard/#start=")), "{log}");
     assert!(health(&data, &both) && !health(&data, &port));
@@ -158,9 +158,9 @@ fn a_secret_can_stand_in_a_file() {
     let dir = tempfile::tempdir().unwrap();
     let (login, data, port) = (dir.path().join("login"), dir.path().join("data"), free_port());
     std::fs::write(&login, "ana:from-a-file\n").unwrap();
-    let settings = [("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH_FILE", login.to_str().unwrap())];
+    let settings = [("PORT", port.as_str()), ("WAVEPOST_BASIC_AUTH_FILE", login.to_str().unwrap())];
     let (child, log) = started(&data, &settings);
-    assert!(!log.contains("WIGWAG_BASIC_AUTH_FILE"), "it is a setting that is known: {log}");
+    assert!(!log.contains("WAVEPOST_BASIC_AUTH_FILE"), "it is a setting that is known: {log}");
     let ask = |login: &str| {
         let url = format!("http://{login}@127.0.0.1:{port}/v1/devices");
         let code = Command::new("curl").args(["-s", "-o", "/dev/null", "-w", "%{http_code}", &url]).output().unwrap();
@@ -169,9 +169,9 @@ fn a_secret_can_stand_in_a_file() {
     assert_eq!((ask("ana:from-a-file").as_str(), ask("ana:wrong").as_str()), ("200", "401"));
     stop(child);
 
-    let gone = [("WIGWAG_BASIC_AUTH_FILE", "/not/there")];
-    let refused = wigwag(&data, &gone).arg("--demo").output().unwrap();
-    assert!(!refused.status.success() && told(&refused).contains("WIGWAG_BASIC_AUTH_FILE names /not/there"));
+    let gone = [("WAVEPOST_BASIC_AUTH_FILE", "/not/there")];
+    let refused = wavepost(&data, &gone).arg("--demo").output().unwrap();
+    assert!(!refused.status.success() && told(&refused).contains("WAVEPOST_BASIC_AUTH_FILE names /not/there"));
 }
 
 /// A setting that is changed over the API counts after a restart that is asked for the same way.
@@ -190,11 +190,11 @@ async fn it_starts_again_with_the_settings_it_was_given() {
         let answer = http.request(method, to).bearer_auth(key.trim()).json(&body).send().await.ok()?;
         Some((answer.status().as_u16(), answer.json::<Value>().await.unwrap_or_default()))
     };
-    let change = json!({ "settings": { "WIGWAG_NEW_CHATS_PER_MINUTE": "3" } });
+    let change = json!({ "settings": { "WAVEPOST_NEW_CHATS_PER_MINUTE": "3" } });
     let (status, after) = ask(reqwest::Method::PATCH, "/server/settings", change).await.unwrap();
-    let changed = after.as_array().unwrap().iter().find(|s| s["name"] == "WIGWAG_NEW_CHATS_PER_MINUTE").unwrap();
+    let changed = after.as_array().unwrap().iter().find(|s| s["name"] == "WAVEPOST_NEW_CHATS_PER_MINUTE").unwrap();
     assert_eq!((status, &changed["from"]), (200, &json!("file")), "{changed}");
-    let data = json!({ "settings": { "WIGWAG_DATA": "/elsewhere" } });
+    let data = json!({ "settings": { "WAVEPOST_DATA": "/elsewhere" } });
     assert_eq!(ask(reqwest::Method::PATCH, "/server/settings", data).await.unwrap().0, 422);
     let limit =
         async || Some(ask(reqwest::Method::GET, "/server", Value::Null).await?.1["new_chats_per_minute"].clone());
@@ -213,14 +213,14 @@ async fn it_starts_again_with_the_settings_it_was_given() {
 #[test]
 fn the_look_for_updates_is_yes_or_no() {
     let dir = tempfile::tempdir().unwrap();
-    let refused = wigwag(dir.path(), &[("WIGWAG_UPDATE_CHECK", "never")]).arg("--demo").output().unwrap();
+    let refused = wavepost(dir.path(), &[("WAVEPOST_UPDATE_CHECK", "never")]).arg("--demo").output().unwrap();
     assert!(!refused.status.success());
-    assert!(told(&refused).contains("WIGWAG_UPDATE_CHECK is yes or no, not \"never\""), "{}", told(&refused));
+    assert!(told(&refused).contains("WAVEPOST_UPDATE_CHECK is yes or no, not \"never\""), "{}", told(&refused));
     let port = free_port();
-    let settings = [("PORT", port.as_str()), ("WIGWAG_UPDATE_CHECK", "No")];
+    let settings = [("PORT", port.as_str()), ("WAVEPOST_UPDATE_CHECK", "No")];
     let (child, log) = started(dir.path(), &settings);
     assert!(
-        health(dir.path(), &settings) && !log.contains("WIGWAG_UPDATE_CHECK"),
+        health(dir.path(), &settings) && !log.contains("WAVEPOST_UPDATE_CHECK"),
         "it is a setting that is known: {log}"
     );
     stop(child);
@@ -235,23 +235,23 @@ fn it_says_why_it_cannot_start() {
     std::fs::create_dir(&theirs).unwrap();
     std::fs::set_permissions(&theirs, open(0o555)).unwrap();
     // A volume that belongs to another user. The owner of a computer may write everywhere, so this one is nobody.
-    let mut program = wigwag(&theirs, &[]);
+    let mut program = wavepost(&theirs, &[]);
     if rustix::process::geteuid().is_root() {
         program.uid(NOBODY).gid(NOBODY).current_dir("/");
         let refused = told(&program.arg("--demo").output().unwrap());
         assert!(refused.contains("cannot use the data folder") && refused.contains("theirs"), "{refused}");
-        assert!(refused.contains("Give it to user 65534") && refused.contains("WIGWAG_DATA"), "{refused}");
+        assert!(refused.contains("Give it to user 65534") && refused.contains("WAVEPOST_DATA"), "{refused}");
     }
 
     let taken = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let at = taken.local_addr().unwrap().to_string();
     let data = dir.path().join("own");
-    let refused = wigwag(&data, &[("WIGWAG_LISTEN", at.as_str())]).arg("--demo").output().unwrap();
+    let refused = wavepost(&data, &[("WAVEPOST_LISTEN", at.as_str())]).arg("--demo").output().unwrap();
     assert!(!refused.status.success() && told(&refused).contains(&at), "{}", told(&refused));
 
-    let refused = wigwag(&data, &[("PORT", "eighty")]).arg("--demo").output().unwrap();
+    let refused = wavepost(&data, &[("PORT", "eighty")]).arg("--demo").output().unwrap();
     assert!(!refused.status.success() && told(&refused).contains("PORT is a number"), "{}", told(&refused));
-    let refused = wigwag(&data, &[]).arg("--dmeo").output().unwrap();
+    let refused = wavepost(&data, &[]).arg("--dmeo").output().unwrap();
     assert!(refused.status.code() == Some(2) && told(&refused).contains("does not know \"--dmeo\""));
 }
 
@@ -268,7 +268,7 @@ fn an_empty_password_opens_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let (data, port) = (dir.path().join("data"), free_port());
     // A comma at the end is easily left behind.
-    let settings = [("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:secret, budi:one,two, ")];
+    let settings = [("PORT", port.as_str()), ("WAVEPOST_BASIC_AUTH", "ana:secret, budi:one,two, ")];
     let (child, _) = started(&data, &settings);
     let as_user = |login: &str| curl(&port, "/v1/devices", &["-u", login]);
     assert_eq!(
@@ -279,10 +279,10 @@ fn an_empty_password_opens_nothing() {
     assert_eq!(curl(&port, "/v1/devices", &["-H", "Authorization: Bearer "]), "401");
     stop(child);
 
-    let refused = wigwag(&data, &[("WIGWAG_BASIC_AUTH", "ana:")]).arg("--demo").output().unwrap();
+    let refused = wavepost(&data, &[("WAVEPOST_BASIC_AUTH", "ana:")]).arg("--demo").output().unwrap();
     assert!(!refused.status.success() && told(&refused).contains("a user without a password"), "{}", told(&refused));
     std::fs::write(data.join("api-key"), "\n").unwrap();
-    let refused = wigwag(&data, &[]).arg("--demo").output().unwrap();
+    let refused = wavepost(&data, &[]).arg("--demo").output().unwrap();
     assert!(!refused.status.success() && told(&refused).contains("api-key is empty"), "{}", told(&refused));
 }
 
@@ -290,7 +290,7 @@ fn an_empty_password_opens_nothing() {
 fn a_password_cannot_be_guessed_one_after_another() {
     let dir = tempfile::tempdir().unwrap();
     let (data, port) = (dir.path().join("data"), free_port());
-    let (child, _) = started(&data, &[("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:secret")]);
+    let (child, _) = started(&data, &[("PORT", port.as_str()), ("WAVEPOST_BASIC_AUTH", "ana:secret")]);
     let key = std::fs::read_to_string(data.join("api-key")).unwrap();
     let ask = |login: &str, by: &str| {
         curl(&port, "/v1/devices", &["-u", login, "-H", &format!("X-Forwarded-For: 1.2.3.4, {by}")])
@@ -316,19 +316,19 @@ fn the_settings_in_use_are_listed_without_a_secret() {
     let dir = tempfile::tempdir().unwrap();
     let (data, port) = (dir.path().join("data"), free_port());
     std::fs::create_dir(&data).unwrap();
-    std::fs::write(data.join("settings.env"), "WIGWAG_KEEP_EVENTS_DAYS=9\n").unwrap();
+    std::fs::write(data.join("settings.env"), "WAVEPOST_KEEP_EVENTS_DAYS=9\n").unwrap();
     let hook = "https://ana:pass@hooks.example.com/in?token=abc";
-    let settings = [("PORT", port.as_str()), ("WIGWAG_WEBHOOK", hook), ("WIGWAG_WEBHOOK_SECRET", "shh")];
+    let settings = [("PORT", port.as_str()), ("WAVEPOST_WEBHOOK", hook), ("WAVEPOST_WEBHOOK_SECRET", "shh")];
     let (child, _) = started(&data, &settings);
     let key = std::fs::read_to_string(data.join("api-key")).unwrap();
     let url = format!("http://127.0.0.1:{port}/v1/server/settings");
     let answer = Command::new("curl").args(["-s", "-H", &format!("X-Api-Key: {key}"), &url]).output().unwrap();
     let all: serde_json::Value = serde_json::from_slice(&answer.stdout).unwrap();
     let one = |name: &str| all.as_array().unwrap().iter().find(|s| s["name"] == name).cloned().unwrap_or_default();
-    assert_eq!(one("WIGWAG_WEBHOOK")["value"], "https://hooks.example.com/in", "{all}");
-    let secret = one("WIGWAG_WEBHOOK_SECRET");
+    assert_eq!(one("WAVEPOST_WEBHOOK")["value"], "https://hooks.example.com/in", "{all}");
+    let secret = one("WAVEPOST_WEBHOOK_SECRET");
     assert_eq!((&secret["value"], &secret["from"]), (&serde_json::Value::Null, &serde_json::json!("environment")));
-    let days = one("WIGWAG_KEEP_EVENTS_DAYS");
+    let days = one("WAVEPOST_KEEP_EVENTS_DAYS");
     assert_eq!((&days["value"], &days["from"]), (&serde_json::json!("9"), &serde_json::json!("file")));
     assert!(!String::from_utf8_lossy(&answer.stdout).contains("shh"));
     stop(child);
@@ -339,9 +339,9 @@ async fn warnings_can_be_read_without_a_terminal_and_a_cut_run_is_told() {
     let (dir, port) = (tempfile::tempdir().unwrap(), free_port());
     let settings = [
         ("PORT", port.as_str()),
-        ("WIGWAG_BASIC_AUTH", "ana:a-long-password"),
-        ("WIGWAG_LISTNE", "x"),
-        ("WIGWAG_KEY", "mine"),
+        ("WAVEPOST_BASIC_AUTH", "ana:a-long-password"),
+        ("WAVEPOST_LISTNE", "x"),
+        ("WAVEPOST_KEY", "mine"),
     ];
     let log = async || -> Vec<String> {
         let ask = reqwest::Client::new().get(format!("http://127.0.0.1:{port}/v1/server/log"));
@@ -351,8 +351,8 @@ async fn warnings_can_be_read_without_a_terminal_and_a_cut_run_is_told() {
     };
     let (child, _) = started(dir.path(), &settings);
     let first = log().await;
-    assert!(first.iter().any(|l| l.contains("There is no setting WIGWAG_LISTNE")), "{first:?}");
-    assert!(first.iter().any(|l| l.contains("WIGWAG_KEY is for `wigwag mcp`")), "{first:?}");
+    assert!(first.iter().any(|l| l.contains("There is no setting WAVEPOST_LISTNE")), "{first:?}");
+    assert!(first.iter().any(|l| l.contains("WAVEPOST_KEY is for `wavepost mcp`")), "{first:?}");
     assert!(!first.iter().any(|l| l.contains("mine")), "{first:?}");
     assert!(!first.iter().any(|l| l.contains("was cut off")), "{first:?}");
     // Killed, as a machine without memory does it.
@@ -388,10 +388,10 @@ fn a_quiet_start_writes_no_warning() {
 #[tokio::test]
 async fn a_page_of_a_named_host_may_call_the_api_and_another_may_not() {
     let (dir, port) = (tempfile::tempdir().unwrap(), free_port());
-    let wrong = wigwag(dir.path(), &[("WIGWAG_CORS_ORIGINS", "app.example.com")]).arg("--demo").output().unwrap();
+    let wrong = wavepost(dir.path(), &[("WAVEPOST_CORS_ORIGINS", "app.example.com")]).arg("--demo").output().unwrap();
     assert!(told(&wrong).contains("is no origin"), "{}", told(&wrong));
 
-    let (_child, _) = started(dir.path(), &[("PORT", &port), ("WIGWAG_CORS_ORIGINS", "https://app.example.com")]);
+    let (_child, _) = started(dir.path(), &[("PORT", &port), ("WAVEPOST_CORS_ORIGINS", "https://app.example.com")]);
     let preflight = async |origin: &str| {
         let ask =
             reqwest::Client::new().request(reqwest::Method::OPTIONS, format!("http://127.0.0.1:{port}/v1/devices"));
@@ -462,7 +462,7 @@ async fn a_certificate_of_an_own_authority_is_trusted() {
     let own = dir.path().join("ca.pem");
     let own = own.to_str().unwrap();
     let mut told = Vec::new();
-    for settings in [vec![], vec![("WIGWAG_CA_FILE", own)]] {
+    for settings in [vec![], vec![("WAVEPOST_CA_FILE", own)]] {
         let (data, port) = (tempfile::tempdir().unwrap(), free_port());
         let (_running, _) = started(data.path(), &[settings, vec![("PORT", port.as_str())]].concat());
         let key = std::fs::read_to_string(data.path().join("api-key")).unwrap();
@@ -476,17 +476,17 @@ async fn a_certificate_of_an_own_authority_is_trusted() {
             told.push(post(&format!("/{}/test", id.as_str().unwrap()), json!({})).await);
         }
     }
-    assert!(told[0]["error"].as_str().unwrap().contains("WIGWAG_CA_FILE"), "{}", told[0]);
+    assert!(told[0]["error"].as_str().unwrap().contains("WAVEPOST_CA_FILE"), "{}", told[0]);
     assert!(told[1]["error"].as_str().unwrap().contains("speaks plain HTTP"), "{}", told[1]);
     assert_eq!((&told[2]["ok"], &told[2]["status"]), (&json!(true), &json!(200)), "{}", told[2]);
 
     let (data, port) = (tempfile::tempdir().unwrap(), free_port());
-    let wrong = wigwag(data.path(), &[("PORT", &port), ("WIGWAG_CA_FILE", "/nowhere.pem")]).output().unwrap();
-    assert!(!wrong.status.success() && self::told(&wrong).contains("WIGWAG_CA_FILE names /nowhere.pem"));
+    let wrong = wavepost(data.path(), &[("PORT", &port), ("WAVEPOST_CA_FILE", "/nowhere.pem")]).output().unwrap();
+    assert!(!wrong.status.success() && self::told(&wrong).contains("WAVEPOST_CA_FILE names /nowhere.pem"));
 }
 
 /// The dashboard sends it with every request.
-const OURS: &str = "x-wigwag: 1";
+const OURS: &str = "x-wavepost: 1";
 
 /// Two settings and no proxy. What asks from this computer itself finds the way too.
 #[test]
@@ -496,7 +496,7 @@ fn it_speaks_https_by_itself() {
     certificate(dir.path(), "own", "localhost");
     let at = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
     let (data, port, cert, key) = (dir.path().join("data"), free_port(), at("own.pem"), at("own.key"));
-    let settings = [("PORT", port.as_str()), ("WIGWAG_TLS_CERT", &cert), ("WIGWAG_TLS_KEY", &key)];
+    let settings = [("PORT", port.as_str()), ("WAVEPOST_TLS_CERT", &cert), ("WAVEPOST_TLS_KEY", &key)];
     let (_running, log) = started(&data, &settings);
     assert!(log.contains(&format!("https://localhost:{port}/dashboard/#start=")), "{log}");
 
@@ -531,11 +531,11 @@ fn it_speaks_https_by_itself() {
     let plain = ask(&format!("http://localhost:{port}/health"), &[]);
     assert!(plain.starts_with("HTTP/1.1 400") && plain.contains("Write https:// in front of it"), "{plain}");
 
-    assert!(wigwag(&data, &settings).arg("health").status().unwrap().success());
-    let doctor = wigwag(&data, &settings).args(["doctor", "--offline"]).output().unwrap();
+    assert!(wavepost(&data, &settings).arg("health").status().unwrap().success());
+    let doctor = wavepost(&data, &settings).args(["doctor", "--offline"]).output().unwrap();
     let doctor = String::from_utf8_lossy(&doctor.stdout).into_owned();
-    assert!(doctor.contains(&format!("Wigwag answers on https://127.0.0.1:{port}.")), "{doctor}");
-    let mut tools = wigwag(&data, &settings).arg("mcp").stdin(Stdio::piped()).spawn().unwrap();
+    assert!(doctor.contains(&format!("WavePost answers on https://127.0.0.1:{port}.")), "{doctor}");
+    let mut tools = wavepost(&data, &settings).arg("mcp").stdin(Stdio::piped()).spawn().unwrap();
     std::io::Write::write_all(
         &mut tools.stdin.take().unwrap(),
         b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n",
@@ -545,28 +545,28 @@ fn it_speaks_https_by_itself() {
     assert!(tools.contains("\"result\""), "{tools}");
 
     let refused = |settings: &[(&str, &str)]| {
-        let done = wigwag(&dir.path().join("other"), settings).arg("--demo").output().unwrap();
+        let done = wavepost(&dir.path().join("other"), settings).arg("--demo").output().unwrap();
         assert!(!done.status.success());
         told(&done)
     };
     let free = free_port();
-    let half = refused(&[("PORT", &free), ("WIGWAG_TLS_CERT", &cert)]);
+    let half = refused(&[("PORT", &free), ("WAVEPOST_TLS_CERT", &cert)]);
     assert!(half.contains("go together"), "{half}");
-    let gone = refused(&[("PORT", &free), ("WIGWAG_TLS_CERT", "/nowhere.pem"), ("WIGWAG_TLS_KEY", &key)]);
-    assert!(gone.contains("WIGWAG_TLS_CERT names /nowhere.pem"), "{gone}");
+    let gone = refused(&[("PORT", &free), ("WAVEPOST_TLS_CERT", "/nowhere.pem"), ("WAVEPOST_TLS_KEY", &key)]);
+    assert!(gone.contains("WAVEPOST_TLS_CERT names /nowhere.pem"), "{gone}");
     certificate(dir.path(), "other", "localhost");
-    let mixed = refused(&[("PORT", &free), ("WIGWAG_TLS_CERT", &cert), ("WIGWAG_TLS_KEY", &at("other.key"))]);
+    let mixed = refused(&[("PORT", &free), ("WAVEPOST_TLS_CERT", &cert), ("WAVEPOST_TLS_KEY", &at("other.key"))]);
     assert!(mixed.contains("do not work together"), "{mixed}");
     // Written into the setting itself, the key may not come back in the answer.
     let inside = std::fs::read_to_string(&key).unwrap();
-    let inside = refused(&[("PORT", &free), ("WIGWAG_TLS_CERT", &cert), ("WIGWAG_TLS_KEY", &inside)]);
+    let inside = refused(&[("PORT", &free), ("WAVEPOST_TLS_CERT", &cert), ("WAVEPOST_TLS_KEY", &inside)]);
     assert!(inside.contains("the path of a file") && !inside.contains("BEGIN"), "{inside}");
 }
 
 /// certbot writes new files, and nobody starts the gateway again for them. Half of a change breaks nothing.
 #[tokio::test]
 async fn a_renewed_certificate_is_taken_without_a_restart() {
-    use wigwag::https::{Files, Listener};
+    use wavepost::https::{Files, Listener};
     let dir = tempfile::tempdir().unwrap();
     authority(dir.path());
     for name in ["first", "second"] {
@@ -611,7 +611,8 @@ async fn a_renewed_certificate_is_taken_without_a_restart() {
 fn what_a_proxy_says_of_a_visitor_counts() {
     let dir = tempfile::tempdir().unwrap();
     let (data, port) = (dir.path().join("data"), free_port());
-    let settings = [("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:secret"), ("WIGWAG_BASE_PATH", "/whatsapp")];
+    let settings =
+        [("PORT", port.as_str()), ("WAVEPOST_BASIC_AUTH", "ana:secret"), ("WAVEPOST_BASE_PATH", "/whatsapp")];
     let (_running, _) = started(&data, &settings);
     let cookie = |how: &str| {
         let (how, url) = (format!("X-Forwarded-Proto: {how}"), format!("http://127.0.0.1:{port}/whatsapp/v1/session"));
@@ -637,7 +638,7 @@ fn what_a_proxy_says_of_a_visitor_counts() {
 fn it_runs_without_ffmpeg() {
     let dir = tempfile::tempdir().unwrap();
     let port = free_port();
-    let settings = [("PATH", "/nowhere"), ("WIGWAG_LISTEN", &*format!("127.0.0.1:{port}"))];
+    let settings = [("PATH", "/nowhere"), ("WAVEPOST_LISTEN", &*format!("127.0.0.1:{port}"))];
     let (_running, _) = started(dir.path(), &settings);
     let key = std::fs::read_to_string(dir.path().join("api-key")).unwrap();
     let key = format!("Authorization: Bearer {}", key.trim());
@@ -664,13 +665,13 @@ fn it_runs_without_ffmpeg() {
     assert!(voice.contains("Install ffmpeg"), "{voice}");
 }
 
-/// `wigwag call`: the names of the API, from a shell.
+/// `wavepost call`: the names of the API, from a shell.
 #[test]
 fn every_operation_can_be_run_from_the_command_line() {
     let (dir, port) = (tempfile::tempdir().unwrap(), free_port());
     let call = |args: &[&str]| {
-        let mut program = Command::new(env!("CARGO_BIN_EXE_wigwag"));
-        program.env_clear().env("WIGWAG_DATA", dir.path()).env("PORT", &port).arg("call").args(args);
+        let mut program = Command::new(env!("CARGO_BIN_EXE_wavepost"));
+        program.env_clear().env("WAVEPOST_DATA", dir.path()).env("PORT", &port).arg("call").args(args);
         let done = program.output().unwrap();
         let text = |bytes: Vec<u8>| String::from_utf8(bytes).unwrap();
         (done.status.code(), text(done.stdout), text(done.stderr))

@@ -59,7 +59,7 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
     let conversations = stores.conversations.as_ref().unwrap_or(keys);
     let numbers = numbers(keys, conversations, history, &mut left).with_context(|| match newer.is_empty() {
         true => format!("could not read {}", keys.name),
-        false => format!("{} Look for an update of Wigwag", newer.join(" ")),
+        false => format!("{} Look for an update of WavePost", newer.join(" ")),
     })?;
     if keys.server && history.is_none() {
         left.push(
@@ -80,7 +80,7 @@ pub(super) fn newer(name: &str, parts: &[Version]) -> Result<Vec<String>> {
         let found: i64 = db.query_row(&format!("SELECT coalesce(max({column}), 0) FROM {table}"), [], |r| r.get(0))?;
         if found > tested {
             new.push(format!(
-                "{name} keeps {what} in version {found} of its tables. Wigwag was tested up to version {tested}."
+                "{name} keeps {what} in version {found} of its tables. WavePost was tested up to version {tested}."
             ));
         }
     }
@@ -465,12 +465,12 @@ fn settings(env: &HashMap<String, String>) -> (Vec<(&'static str, String)>, Vec<
     let on = |name: &str| get(name).is_some_and(|v| v == "true" || v == "1");
     let mut ours = Vec::new();
     for (theirs, name) in [
-        ("APP_BASIC_AUTH", "WIGWAG_BASIC_AUTH"),
-        ("WHATSAPP_WEBHOOK", "WIGWAG_WEBHOOK"),
-        ("WHATSAPP_WEBHOOK_SECRET", "WIGWAG_WEBHOOK_SECRET"),
-        ("WHATSAPP_WEBHOOK_EVENTS", "WIGWAG_WEBHOOK_EVENTS"),
-        ("WHATSAPP_PROXY", "WIGWAG_PROXY"),
-        ("APP_BASE_PATH", "WIGWAG_BASE_PATH"),
+        ("APP_BASIC_AUTH", "WAVEPOST_BASIC_AUTH"),
+        ("WHATSAPP_WEBHOOK", "WAVEPOST_WEBHOOK"),
+        ("WHATSAPP_WEBHOOK_SECRET", "WAVEPOST_WEBHOOK_SECRET"),
+        ("WHATSAPP_WEBHOOK_EVENTS", "WAVEPOST_WEBHOOK_EVENTS"),
+        ("WHATSAPP_PROXY", "WAVEPOST_PROXY"),
+        ("APP_BASE_PATH", "WAVEPOST_BASE_PATH"),
     ] {
         ours.extend(get(theirs).map(|value| (name, value.clone())));
     }
@@ -479,7 +479,7 @@ fn settings(env: &HashMap<String, String>) -> (Vec<(&'static str, String)>, Vec<
     }
     if get("APP_PORT").is_some() || get("APP_HOST").is_some() {
         let host = get("APP_HOST").map_or("0.0.0.0", String::as_str);
-        ours.push(("WIGWAG_LISTEN", format!("{host}:{}", get("APP_PORT").map_or("3000", String::as_str))));
+        ours.push(("WAVEPOST_LISTEN", format!("{host}:{}", get("APP_PORT").map_or("3000", String::as_str))));
     }
     let mut left = Vec::new();
     let mut say = |yes: bool, what: &str| yes.then(|| left.push(what.to_owned()));

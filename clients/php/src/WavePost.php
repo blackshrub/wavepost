@@ -1,14 +1,14 @@
 <?php
 
-namespace Wigwag;
+namespace WavePost;
 
 /**
- * Client for Wigwag, the self-hosted WhatsApp gateway: `$wigwag->messages->sendText(...)`.
+ * Client for WavePost, the self-hosted WhatsApp gateway: `$wavepost->messages->sendText(...)`.
  *
  * @phpstan-import-type Event from Types
  * @phpstan-import-type WebhookEvent from Types
  */
-final class Wigwag extends Api
+final class WavePost extends Api
 {
     public function __construct(string $url, string $key, int $timeout = 120)
     {

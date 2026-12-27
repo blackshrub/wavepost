@@ -165,7 +165,7 @@ export const Settings = (p: { device: string; way: string; may: boolean }) => {
             value={s.fetch_files_mb || null}
             set={(n) => save({ fetch_files_mb: n ?? 0 })}
           />
-          <Field label="Files that nobody may open" hint="By ending, such as exe or apk. Wigwag never downloads them.">
+          <Field label="Files that nobody may open" hint="By ending, such as exe or apk. WavePost never downloads them.">
             <input
               class="in mono"
               value={(s.refused_files ?? []).join(', ')}
@@ -278,7 +278,7 @@ export const Settings = (p: { device: string; way: string; may: boolean }) => {
               <input
                 class="in"
                 maxlength="40"
-                placeholder="Wigwag"
+                placeholder="WavePost"
                 value={s.name_on_phone ?? ''}
                 onChange={(e) => save({ name_on_phone: e.currentTarget.value.trim() || null })}
               />

@@ -1,7 +1,7 @@
 // What the panel says. English when the browser speaks none of the others.
 const WORDS = {
   en: {
-    label: 'Passkey helper for Wigwag',
+    label: 'Passkey helper for WavePost',
     ask: 'WhatsApp asks for your passkey',
     what: (who, host) => `${who} wants to link your WhatsApp number through ${host}. It will be able to read your chats and send messages as you.`,
     trust: 'Go on only if you started this yourself and know who asks. Your browser then asks for your fingerprint, face or PIN.',
@@ -27,7 +27,7 @@ const WORDS = {
     close: 'Close',
   },
   es: {
-    label: 'Asistente de llave de acceso para Wigwag',
+    label: 'Asistente de llave de acceso para WavePost',
     ask: 'WhatsApp pide tu llave de acceso',
     what: (who, host) => `${who} quiere vincular tu número de WhatsApp a través de ${host}. Podrá leer tus chats y enviar mensajes en tu nombre.`,
     trust: 'Sigue solo si lo empezaste tú y sabes quién lo pide. El navegador te pedirá la huella, el rostro o el PIN.',
@@ -53,7 +53,7 @@ const WORDS = {
     close: 'Cerrar',
   },
   id: {
-    label: 'Pembantu kunci sandi untuk Wigwag',
+    label: 'Pembantu kunci sandi untuk WavePost',
     ask: 'WhatsApp meminta kunci sandi Anda',
     what: (who, host) => `${who} ingin menautkan nomor WhatsApp Anda lewat ${host}. Mereka akan bisa membaca chat Anda dan mengirim pesan atas nama Anda.`,
     trust: 'Lanjutkan hanya jika Anda sendiri yang memulai dan tahu siapa yang meminta. Browser lalu meminta sidik jari, wajah, atau PIN Anda.',
@@ -79,7 +79,7 @@ const WORDS = {
     close: 'Tutup',
   },
   pt: {
-    label: 'Assistente de chave de acesso para o Wigwag',
+    label: 'Assistente de chave de acesso para o WavePost',
     ask: 'O WhatsApp pede a sua chave de acesso',
     what: (who, host) => `${who} quer conectar o seu número do WhatsApp por ${host}. Vai poder ler as suas conversas e enviar mensagens em seu nome.`,
     trust: 'Continue só se foi você que começou e se sabe quem está pedindo. O navegador vai pedir a sua digital, o seu rosto ou o PIN.',
@@ -105,7 +105,7 @@ const WORDS = {
     close: 'Fechar',
   },
   zh: {
-    label: 'Wigwag 通行密钥助手',
+    label: 'WavePost 通行密钥助手',
     ask: 'WhatsApp 要求使用您的通行密钥',
     what: (who, host) => `${who} 想通过 ${host} 关联您的 WhatsApp 号码。对方将可以读取您的聊天，并以您的名义发送消息。`,
     trust: '只有在您自己发起并且知道是谁在请求时才继续。随后浏览器会要求您验证指纹、面容或 PIN。',

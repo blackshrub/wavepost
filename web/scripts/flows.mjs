@@ -1,6 +1,6 @@
 // Does in a real browser what people do most on the dashboard, and looks at what the gateway then knows.
 //   node scripts/flows.mjs http://127.0.0.1:3000 KEY [word of a flow]
-// Meant for a practice gateway, `wigwag --demo`. The tests run it too, tests/it/browser.rs.
+// Meant for a practice gateway, `wavepost --demo`. The tests run it too, tests/it/browser.rs.
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -70,7 +70,7 @@ const FLOWS = {
     await until('the inbox is there', () => page.run(() => document.querySelector('h1')?.textContent === 'Inbox'));
     await page.press('Your sign-in and the look of this page');
     await page.press('Sign out');
-    await until('the door is there again', () => page.run(() => document.querySelector('h1')?.textContent === 'Sign in to Wigwag'));
+    await until('the door is there again', () => page.run(() => document.querySelector('h1')?.textContent === 'Sign in to WavePost'));
   },
 
   /** The menu and the title count what is new, and the browser tells about it when somebody wants that. */
@@ -180,7 +180,7 @@ const FLOWS = {
     await page.press('Connect');
     assert.equal((await ask('GET', 'devices')).length, 1, 'an empty form makes nothing');
     await page.write('Name', 'webchat');
-    await page.write('Address of your program', `${mine.at}/wigwag`);
+    await page.write('Address of your program', `${mine.at}/wavepost`);
     await page.write('Phone number', '62 811 5555 0001');
     await page.press('Connect');
     const secret = await until('the secret is shown', () => page.run(() => document.querySelector('.secret code')?.textContent));
@@ -316,7 +316,7 @@ const FLOWS = {
   async language(browser) {
     const page = await enter(browser, DESKTOP, 'n/shop/inbox');
     const name = await page.run(() => document.title);
-    assert.ok(name.endsWith('Kios Sejahtera') && !/Wigwag/.test(name), name);
+    assert.ok(name.endsWith('Kios Sejahtera') && !/WavePost/.test(name), name);
     await page.press('Your sign-in and the look of this page');
     await page.press('Dark');
     await page.press('Your sign-in and the look of this page');
@@ -340,9 +340,9 @@ const FLOWS = {
       assert.ok(!said.includes(left), `"${left}" is still English`);
   },
 
-  /** The files of `wigwag dashboard FOLDER` on a server of somebody else, which passes everything but them on. */
+  /** The files of `wavepost dashboard FOLDER` on a server of somebody else, which passes everything but them on. */
   async apart(browser) {
-    if (!folder) return 'left out, it needs the files of "wigwag dashboard FOLDER"';
+    if (!folder) return 'left out, it needs the files of "wavepost dashboard FOLDER"';
     const kinds = { html: 'text/html', js: 'text/javascript', css: 'text/css', svg: 'image/svg+xml', woff2: 'font/woff2' };
     const server = createServer(async (asked, reply) => {
       const { pathname } = new URL(asked.url, at);
@@ -491,14 +491,16 @@ const FLOWS = {
     const shown = () => page.run(() => document.querySelector('.code pre')?.innerText ?? '');
     const start = (program, ...args) =>
       new Promise((done) =>
-        execFile(program, args, { env: { ...process.env, WIGWAG_KEY: key }, timeout: 20000 }, (error, out, said) => done(error ? `${error} ${said}` : out)),
+        execFile(program, args, { env: { ...process.env, WAVEPOST_KEY: key }, timeout: 20000 }, (error, out, said) =>
+          done(error ? `${error} ${said}` : out),
+        ),
       );
     for (let again = 0; again < 2; again += 1) {
       await page.write('Search the operations', 'send text');
       await page.press('Send a text', false);
       await page.press('curl');
       const curl = await until('the code is there', async () => (await shown()).startsWith('curl') && shown());
-      assert.ok(curl.includes('Bearer $WIGWAG_KEY') && !curl.includes(key), curl);
+      assert.ok(curl.includes('Bearer $WAVEPOST_KEY') && !curl.includes(key), curl);
       const sent = JSON.parse(await start('bash', '-c', curl.replace(/^curl/, 'curl -s')));
       assert.ok(sent.id, `${curl}\n${JSON.stringify(sent)}`);
       await page.press('TypeScript');
@@ -546,10 +548,10 @@ const FLOWS = {
     const words = () => page.run(() => document.body.innerText);
     await page.press('Startup settings', false);
     await page.press('Add a setting');
-    await page.write('Setting', 'WIGWAG_NOTHING');
+    await page.write('Setting', 'WAVEPOST_NOTHING');
     await page.press('Only save');
-    await until('the name is refused', async () => /There is no setting WIGWAG_NOTHING/.test(await words()));
-    await page.write('Setting', 'WIGWAG_THREADS');
+    await until('the name is refused', async () => /There is no setting WAVEPOST_NOTHING/.test(await words()));
+    await page.write('Setting', 'WAVEPOST_THREADS');
     await page.write('Value', 'plenty');
     await page.press('Only save');
     await until('the value is refused', async () => /Nothing was changed/.test(await words()));
@@ -588,9 +590,9 @@ const FLOWS = {
     await page.press('Disk space', false);
     await page.press('Let them go after some days');
     await page.press('Save and start again', false);
-    await until('it started again', () => page.run(() => /Wigwag started again/.test(document.body.innerText)));
+    await until('it started again', () => page.run(() => /WavePost started again/.test(document.body.innerText)));
     const kept = await ask('GET', 'server/settings');
-    assert.deepEqual(kept.find((s) => s.name === 'WIGWAG_KEEP_FILES_DAYS')?.value, '30');
+    assert.deepEqual(kept.find((s) => s.name === 'WAVEPOST_KEEP_FILES_DAYS')?.value, '30');
     await until('the page knows it', () => page.run(() => /Files go after 30 days/.test(document.body.innerText)));
     // While it was away the page asked in vain, and that is no fault.
     page.faults.length = 0;
@@ -605,7 +607,7 @@ const FLOWS = {
     await page.press('Update now');
     await page.press('Update', true, 60_000);
     await until('the new version runs', () =>
-      page.run(() => /Wigwag 99\.0\.0/.test(document.body.innerText) && !/Update now/.test(document.body.innerText)),
+      page.run(() => /WavePost 99\.0\.0/.test(document.body.innerText) && !/Update now/.test(document.body.innerText)),
     );
     page.faults.length = 0;
   },
@@ -649,7 +651,7 @@ const FLOWS = {
 
 const program = await find();
 if (!program) {
-  console.log('No browser here. Name one in WIGWAG_BROWSER.');
+  console.log('No browser here. Name one in WAVEPOST_BROWSER.');
   process.exit(3);
 }
 const browser = await launch(program);

@@ -6,7 +6,7 @@ import field from '../parts/field.json';
 interface Props { title: string; about: string; at: string; early?: string }
 const { title, about, at, early } = Astro.props;
 const url = new URL(at, Astro.site).href;
-const code = 'https://github.com/blackshrub/wigwag';
+const code = 'https://github.com/blackshrub/wavepost';
 ---
 <!doctype html>
 <html lang="en">
@@ -32,7 +32,7 @@ const code = 'https://github.com/blackshrub/wigwag';
     <div class="art" set:html={flag} />
     <header>
       <nav class="wrap" aria-label="Main">
-        <a class="name" href="/"><img src="/icon.svg" width="32" height="32" alt="" />Wigwag</a>
+        <a class="name" href="/"><img src="/icon.svg" width="32" height="32" alt="" />WavePost</a>
         <a href="/#cases">Hard cases</a>
         {field.rounds > 1 && <a href="/#compare">Compare</a>}
         <a href="/#run">Install</a>

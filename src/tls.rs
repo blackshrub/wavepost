@@ -28,15 +28,15 @@ static TRUSTING: LazyLock<ClientConfig> = LazyLock::new(|| {
 
 static OWN: OnceLock<Vec<CertificateDer<'static>>> = OnceLock::new();
 
-/// Certificates that the owner trusts besides those of the system, from the file in `WIGWAG_CA_FILE`. Called once, before
+/// Certificates that the owner trusts besides those of the system, from the file in `WAVEPOST_CA_FILE`. Called once, before
 /// the first HTTPS request.
 pub fn trust(file: &str) -> anyhow::Result<usize> {
     let read = CertificateDer::pem_file_iter(file).and_then(Iterator::collect::<Result<Vec<_>, _>>);
-    let own = read.map_err(|e| anyhow::anyhow!("WIGWAG_CA_FILE names {file}, and that cannot be read: {e}"))?;
+    let own = read.map_err(|e| anyhow::anyhow!("WAVEPOST_CA_FILE names {file}, and that cannot be read: {e}"))?;
     let (good, bad) = RootCertStore::empty().add_parsable_certificates(own.iter().cloned());
     anyhow::ensure!(
         good > 0 && bad == 0,
-        "WIGWAG_CA_FILE names {file}, and that holds no certificate that can be used."
+        "WAVEPOST_CA_FILE names {file}, and that holds no certificate that can be used."
     );
     let _ = OWN.set(own);
     Ok(good)

@@ -1,5 +1,5 @@
 {
-  "name": "wigwag-bench-dashboard",
+  "name": "wavepost-bench-dashboard",
   "private": true,
   "type": "module",
   "scripts": { "start": "node run.mjs" },

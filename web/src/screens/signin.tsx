@@ -62,7 +62,7 @@ export const SignIn = (p: { why?: string }) => {
       >
         <form onSubmit={enter} class="form" novalidate>
           <img src="icon.svg" alt="" width="56" height="56" />
-          <h1>Sign in to Wigwag</h1>
+          <h1>Sign in to WavePost</h1>
           <Show when={login()}>
             <Field label="User name">
               <input class="in" ref={user} name="username" autocomplete="username" autocapitalize="none" spellcheck={false} />

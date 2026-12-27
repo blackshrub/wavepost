@@ -53,8 +53,8 @@ async function fill(row: HTMLDetailsElement) {
   const inputs = op.in.map((f) => ({ f, box: make('input', { value: known[`${area}/${f.name}`] ?? f.sample ?? '', placeholder: f.about.slice(0, 60) }) }));
   const asks = op.query.slice(0, 12);
   const query = asks.length ? make('input', { placeholder: asks.map((f) => `${f.name}=`).join('&').slice(0, 60) }) : undefined;
-  const text = op.body ? make('textarea', { value: sessionStorage.getItem(`wigwag-body-${op.id}`) ?? JSON.stringify(op.body, null, 2), spellcheck: false, rows: 6 }) : undefined;
-  text?.addEventListener('input', () => sessionStorage.setItem(`wigwag-body-${op.id}`, text.value));
+  const text = op.body ? make('textarea', { value: sessionStorage.getItem(`wavepost-body-${op.id}`) ?? JSON.stringify(op.body, null, 2), spellcheck: false, rows: 6 }) : undefined;
+  text?.addEventListener('input', () => sessionStorage.setItem(`wavepost-body-${op.id}`, text.value));
   const [answer, said, then] = [make('pre', { hidden: true }), make('output'), make('p', { className: 'then', hidden: true })];
   let turn = 0;
   const run = make('button', { type: 'button', className: 'go' }, 'Run');

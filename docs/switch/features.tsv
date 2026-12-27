@@ -6,7 +6,7 @@
 # wppconnect: version 2.10.117, commit 00a0e57, 2026-12-25
 # wuzapi: commit a44a408, 2026-12-22
 # gowa: commit 88ccf69, 2026-12-25
-area	feature	gateways	kind	wigwag	test	note
+area	feature	gateways	kind	wavepost	test	note
 Devices	Many numbers on one server	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	devices.create,devices.list	away::many_numbers_connect_one_after_another_when_the_program_starts,ops::every_operation_answers	
 Devices	QR pairing	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	devices.qr	away::a_number_can_be_linked_again_after_every_kind_of_goodbye	
 Devices	QR code as an SVG	waxum	op	devices.qr	ops::a_path_goes_in_front_of_every_address	
@@ -24,7 +24,7 @@ Devices	Tags or free metadata on a device	waxum,waha	op	devices.tags	fleet::devi
 Devices	Proxy per device	openwa,waha,evolution,gowa,wuzapi,evo-go	op	devices.set_proxy	fleet::proxies_are_shared_through_the_api	
 Devices	Proxy check: connect, exit IP, WebSocket	waha,gowa	op	devices.check_proxy	ops::every_operation_answers	Reaches WhatsApp through the proxy and tells the address and country it leaves from
 Devices	Settings per device: read, presence, calls, ignore groups	openwa,evolution,evo-go	op	devices.change_settings	people::calls_are_kept_and_declined_when_asked,ops::every_operation_answers	The fields mark_read, show_online, reject_calls and ignore_groups
-Devices	Own name in the linked devices list	waha,gowa,wuzapi,evo-go	way	WIGWAG_DEVICE_NAME	condition::phones_list_the_name_that_was_chosen	Per device: name_on_phone in devices.change_settings
+Devices	Own name in the linked devices list	waha,gowa,wuzapi,evo-go	way	WAVEPOST_DEVICE_NAME	condition::phones_list_the_name_that_was_chosen	Per device: name_on_phone in devices.change_settings
 Devices	History at pairing, with days	gowa,openwa,waha,evolution	op	devices.change_settings	history::only_as_many_days_as_you_want_come_from_the_phone	The field history_days, up to 1095
 Devices	Older history on request	gowa,wuzapi,evo-go	op	chats.load_history	people::what_the_phone_remembers_is_older_than_what_came_since	
 Devices	Restriction on new chats, as state or event	openwa,waha,gowa,wuzapi	op	devices.new_chat_limit	condition::a_number_says_how_it_is_doing	
@@ -38,7 +38,7 @@ Devices	Resync or reset app state	waxum,wuzapi	op	devices.resync	ops::every_oper
 Devices	Connection log per device	evo-go	op	devices.log	fleet::a_device_that_may_not_try_again_stays_stopped	
 Devices	Slow start for many devices	waha,wuzapi	way	always	away::many_numbers_connect_one_after_another_when_the_program_starts	
 Devices	Daily online pulse	gowa	way	always	away::a_number_shows_once_a_day_that_it_is_in_use	
-Devices	Screenshot of the browser engine	waha,wppconnect	inner			Shows the browser that gateway runs WhatsApp in. Wigwag runs none
+Devices	Screenshot of the browser engine	waha,wppconnect	inner			Shows the browser that gateway runs WhatsApp in. WavePost runs none
 Devices	Choice of engine	waha,openwa	inner			Chooses between the WhatsApp libraries that gateway is built on
 Devices	Wait in one request until connected	waxum	op	devices.get	devices::one_request_waits_until_the_number_is_connected	The parameter wait_seconds
 Devices	Hosted passkey page behind a one-time token	evo-go	way	/link/passkey,docs/passkey.md	link_page::a_link_goes_through_the_passkey_step_and_a_used_one_does_not,link_page::the_helper_signs_on_whatsapp_web_and_ends_with_a_linked_number	The page that a customer gets, with a small extension for the browser. No account was asked for a passkey here, so a real one was not tried
@@ -221,21 +221,21 @@ Webhooks and events	NATS	waxum,evolution,evo-go	op	webhooks.create	queues::nats_
 Webhooks and events	Kafka, Amazon SQS, Pusher	evolution	op	webhooks.create	queues::kafka_gets_the_events_of_a_chat_in_one_partition,queues::sqs_and_pusher_take_events_with_a_signature	
 Integrations	Chatwoot	openwa,waha,evolution,wppconnect,gowa	op	chatwoot.connect	chatwoot::a_person_becomes_a_conversation_with_all_they_write,chatwoot::an_agent_answers_and_sees_what_became_of_it	
 Integrations	Import history into Chatwoot	evolution,gowa	op	chatwoot.bring_history	chatwoot::the_messages_from_before_come_along_once	
-Integrations	MCP server	openwa,waha,gowa	way	/mcp,wigwag mcp	mcp::an_agent_is_told_which_devices_there_are,mcp::a_program_that_starts_others_gets_the_tools	
+Integrations	MCP server	openwa,waha,gowa	way	/mcp,wavepost mcp	mcp::an_agent_is_told_which_devices_there_are,mcp::a_program_that_starts_others_gets_the_tools	
 Integrations	MCP with OAuth, scopes and a device list	gowa	way	/oauth/register,/oauth/token,/v1/oauth/allow	oauth::an_agent_finds_the_way_in_and_gets_the_key_that_was_chosen,browser::a_program_is_let_in_from_the_browser	
 Integrations	n8n nodes	openwa,gowa	way	integrations/n8n	docs::the_site_and_the_readme_know_every_operation	Unproven: no test runs the nodes. integrations/n8n/try.mjs is called by no script in scripts/
 Integrations	SDKs	openwa,gowa	way	clients/typescript,clients/python	docs::a_release_is_tried_before_it_goes_out	tried by clients/try.sh. openwa also has Go, Java and PHP
-Integrations	Command line	gowa,wppconnect	way	wigwag call	start::every_operation_can_be_run_from_the_command_line	
+Integrations	Command line	gowa,wppconnect	way	wavepost call	start::every_operation_can_be_run_from_the_command_line	
 Integrations	Plugins with a catalog and own config page	openwa	op	plugins.install,plugins.catalog,plugins.update	plugins::one_from_the_catalog_copies_messages_to_a_group,plugins::settings_have_a_kind,browser::a_plugin_is_installed_changed_and_deleted_in_the_browser	
 Integrations	Incoming webhooks from other systems	openwa	op	incoming.create	incoming::an_order_and_a_form_become_messages,incoming::only_signed_calls_pass	
-Integrations	JSON-RPC over stdio	wuzapi	way	wigwag mcp	mcp::a_program_that_starts_others_gets_the_tools	every operation is a tool there
-Storage and media	PostgreSQL	waxum,openwa,waha,evolution,gowa,wuzapi,evo-go	way	WIGWAG_POSTGRES	mirror::tests::a_real_server_holds_the_same_rows_whatever_happens_to_it	A live copy for reports. The data itself stays in the folder of the gateway on purpose, so no database server is needed. Runs with scripts/try-servers.sh: PostgreSQL 18 and 12
+Integrations	JSON-RPC over stdio	wuzapi	way	wavepost mcp	mcp::a_program_that_starts_others_gets_the_tools	every operation is a tool there
+Storage and media	PostgreSQL	waxum,openwa,waha,evolution,gowa,wuzapi,evo-go	way	WAVEPOST_POSTGRES	mirror::tests::a_real_server_holds_the_same_rows_whatever_happens_to_it	A live copy for reports. The data itself stays in the folder of the gateway on purpose, so no database server is needed. Runs with scripts/try-servers.sh: PostgreSQL 18 and 12
 Storage and media	SQLite	waxum,openwa,waha,gowa,wuzapi	way	always	start::it_listens_where_the_settings_say_and_ends_in_order	
-Storage and media	MySQL	waxum,evolution	way	WIGWAG_MYSQL	mirror::tests::a_real_mysql_holds_the_same_rows_whatever_happens_to_it	A live copy for reports, as with PostgreSQL. Runs with scripts/try-servers.sh: MySQL 8.4 and MariaDB 11
-Storage and media	S3 media	openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go,waxum	way	WIGWAG_S3_BUCKET	bucket::a_file_moves_to_the_bucket_and_comes_back,bucket::tests::a_real_server_takes_a_file_and_gives_it_back	
+Storage and media	MySQL	waxum,evolution	way	WAVEPOST_MYSQL	mirror::tests::a_real_mysql_holds_the_same_rows_whatever_happens_to_it	A live copy for reports, as with PostgreSQL. Runs with scripts/try-servers.sh: MySQL 8.4 and MariaDB 11
+Storage and media	S3 media	openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go,waxum	way	WAVEPOST_S3_BUCKET	bucket::a_file_moves_to_the_bucket_and_comes_back,bucket::tests::a_real_server_takes_a_file_and_gives_it_back	
 Storage and media	S3 per device, with a test	wuzapi	op	devices.set_bucket,devices.test_bucket	bucket::a_number_has_a_bucket_of_its_own	
-Storage and media	Delete old messages or files	openwa,waha	way	WIGWAG_KEEP_MESSAGES_DAYS,WIGWAG_KEEP_FILES_DAYS	keep::old_things_go_and_what_is_planned_stays	
-Storage and media	Export and import all data	openwa	way	wigwag backup,wigwag restore,wigwag export	backup::a_backup_brings_everything_back_and_repeats_nothing,backup::an_export_holds_every_table_and_no_key	
+Storage and media	Delete old messages or files	openwa,waha	way	WAVEPOST_KEEP_MESSAGES_DAYS,WAVEPOST_KEEP_FILES_DAYS	keep::old_things_go_and_what_is_planned_stays	
+Storage and media	Export and import all data	openwa	way	wavepost backup,wavepost restore,wavepost export	backup::a_backup_brings_everything_back_and_repeats_nothing,backup::an_export_holds_every_table_and_no_key	
 Storage and media	Download only some media types	waha	op	devices.change_settings	choices::a_kind_of_file_can_be_refused	refused_files leaves types out, fetch_files_mb sets a size
 Security and keys	Token per device	evolution,wppconnect,wuzapi,evo-go	op	keys.create	counting::a_key_gets_other_settings_and_keeps_its_secret	
 Security and keys	Several keys, revoke one	waxum,openwa,waha	op	keys.create,keys.revoke	ops::every_operation_answers,calls::a_removed_key_no_longer_hears_the_call	
@@ -244,17 +244,17 @@ Security and keys	Key limited to some chats	openwa	op	keys.create	limits::a_key_
 Security and keys	Read-only role, IP allowlist	openwa	op	keys.create	counting::a_key_gets_other_settings_and_keeps_its_secret	
 Security and keys	Audit log	openwa	op	server.audit	counting::the_log_says_which_key_did_what	
 Security and keys	Rate limits	openwa	op	keys.create	limits::a_key_sends_only_so_many_requests_a_minute	
-Security and keys	Block webhooks to private networks	waxum,openwa,gowa	way	WIGWAG_CALL_INSIDE	hooks::nothing_calls_an_address_in_the_own_network_when_told_so	
-Security and keys	Do not store contacts	wuzapi	way	WIGWAG_KEEP_CONTACTS	choices::names_are_told_and_not_kept_when_asked	
-Security and keys	Secrets encrypted in the database	wuzapi	way	WIGWAG_SEAL_KEY	seal::the_first_start_with_a_key_seals_every_secret_of_an_older_folder,seal::a_gateway_with_a_key_works_and_writes_no_secret_readable	
+Security and keys	Block webhooks to private networks	waxum,openwa,gowa	way	WAVEPOST_CALL_INSIDE	hooks::nothing_calls_an_address_in_the_own_network_when_told_so	
+Security and keys	Do not store contacts	wuzapi	way	WAVEPOST_KEEP_CONTACTS	choices::names_are_told_and_not_kept_when_asked	
+Security and keys	Secrets encrypted in the database	wuzapi	way	WAVEPOST_SEAL_KEY	seal::the_first_start_with_a_key_seals_every_secret_of_an_older_folder,seal::a_gateway_with_a_key_works_and_writes_no_secret_readable	
 Operations and monitoring	Health	waxum,openwa,waha,wppconnect,gowa,wuzapi	op	server.health	hooks::the_server_does_not_call_itself_well_while_calls_and_messages_fail	
 Operations and monitoring	Prometheus	waxum,openwa,waha,evolution,wppconnect,gowa	way	/metrics	faults::requests_are_counted_by_route_and_no_number_is_in_the_text	
 Operations and monitoring	Message and session statistics	openwa,waxum	op	server.stats,devices.stats	counting::messages_are_counted_by_day_kind_and_writer	
 Operations and monitoring	CPU profile and heap snapshot	waha	inner			for finding faults in its own Node.js process
 Operations and monitoring	Check for an update	openwa	op	server.info	update::a_newer_version_is_told_and_an_older_one_is_not	
-Operations and monitoring	Another server takes over a session	openwa	way	WIGWAG_STANDBY	takeover::after_a_crash_the_other_one_goes_on_with_the_same_numbers	a second server waits and takes over all numbers of the first
+Operations and monitoring	Another server takes over a session	openwa	way	WAVEPOST_STANDBY	takeover::after_a_crash_the_other_one_goes_on_with_the_same_numbers	a second server waits and takes over all numbers of the first
 Operations and monitoring	Sessions assigned to named workers	waha	way	docs/several-machines.md	fleet::one_number_moves_to_another_gateway_in_one_file	each gateway holds its own numbers, and a number moves by export and import. No shared database, so no worker has to be named
-Operations and monitoring	Path prefix behind a proxy	gowa	way	WIGWAG_BASE_PATH	dashboard::the_dashboard_is_there_also_behind_a_path,ops::a_path_goes_in_front_of_every_address	
+Operations and monitoring	Path prefix behind a proxy	gowa	way	WAVEPOST_BASE_PATH	dashboard::the_dashboard_is_there_also_behind_a_path,ops::a_path_goes_in_front_of_every_address	
 Dashboard	Web dashboard	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi	way	/dashboard	browser::every_screen_reads_well_on_a_desktop_in_light,browser::every_screen_reads_well_on_a_phone_in_the_dark	
 Dashboard	Try requests per session	waxum	way	/dashboard	browser::every_screen_reads_well_on_a_desktop_in_light	Unproven: no test in tests/it/browser.rs presses Run
 Dashboard	OpenAPI or Swagger page	waxum,openwa,waha,wppconnect,gowa,wuzapi,evo-go	way	/v1/openapi.json	docs::the_site_and_the_readme_know_every_operation	

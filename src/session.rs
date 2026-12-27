@@ -33,7 +33,7 @@ const STAYS: i64 = 30 * 86_400;
 /// How long the link of the first start works.
 const LINK_STAYS: i64 = 3600;
 /// Another site can make a browser send a request here, and never with this header.
-const OURS: &str = "x-wigwag";
+const OURS: &str = "x-wavepost";
 
 /// How somebody wants the dashboard. It belongs to their key, so every browser they sign in with has it.
 #[derive(Clone, Default, Serialize, Deserialize)]
@@ -74,7 +74,7 @@ pub(crate) fn random() -> String {
 impl Sessions {
     pub(crate) async fn open(&mut self, store: &Store) -> anyhow::Result<()> {
         let folder = store.folder.canonicalize().unwrap_or_else(|_| store.folder.clone());
-        self.cookie = format!("wigwag_{}", hex::encode(&hash(&folder.to_string_lossy())[..4]));
+        self.cookie = format!("wavepost_{}", hex::encode(&hash(&folder.to_string_lossy())[..4]));
         let rows: Vec<(Hash, Hash, i64)> = store
             .read(|c| {
                 c.prepare("SELECT hash, key_hash, expires_at FROM sessions WHERE expires_at > ?1")?

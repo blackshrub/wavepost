@@ -64,12 +64,12 @@ impl Face {
     pub fn new(wish: Wish, data: Option<&Path>) -> Result<Self> {
         let given = |text: Option<String>| text.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
         let name = given(wish.name);
-        ensure!(name.as_ref().is_none_or(|n| n.chars().count() <= 40), "WIGWAG_BRAND_NAME has room for 40 letters");
+        ensure!(name.as_ref().is_none_or(|n| n.chars().count() <= 40), "WAVEPOST_BRAND_NAME has room for 40 letters");
         let help = given(wish.help);
         let whole =
             |text: &String| reqwest::Url::parse(text).is_ok_and(|u| matches!(u.scheme(), "http" | "https" | "mailto"));
-        ensure!(help.as_ref().is_none_or(whole), "WIGWAG_BRAND_HELP is an address such as https://example.com/help");
-        let logo = given(wish.logo).map(|text| logo(&text, data)).transpose().context("WIGWAG_BRAND_LOGO")?;
+        ensure!(help.as_ref().is_none_or(whole), "WAVEPOST_BRAND_HELP is an address such as https://example.com/help");
+        let logo = given(wish.logo).map(|text| logo(&text, data)).transpose().context("WAVEPOST_BRAND_LOGO")?;
 
         let mut words: BTreeMap<String, Map<String, Value>> = crate::web::words()
             .filter_map(|(code, text)| Some((code.to_owned(), serde_json::from_slice(text).ok()?)))
@@ -85,7 +85,7 @@ impl Face {
             let here = wished == AUTO || words.contains_key(wished);
             ensure!(
                 here,
-                "WIGWAG_LANGUAGE is auto or one of {known}. For another one put words/{wished}.json into the data folder"
+                "WAVEPOST_LANGUAGE is auto or one of {known}. For another one put words/{wished}.json into the data folder"
             );
         }
         let script = |(code, words): (String, Map<String, Value>)| {

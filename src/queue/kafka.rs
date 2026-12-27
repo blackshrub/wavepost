@@ -126,7 +126,7 @@ impl Server {
 
     async fn ask(&mut self, (what, version): (i16, i16), question: Out) -> Done<In> {
         self.asked += 1;
-        let head = Out::default().i16(what).i16(version).i32(self.asked).text("wigwag");
+        let head = Out::default().i16(what).i16(version).i32(self.asked).text("wavepost");
         let size = (head.0.len() + question.0.len()) as i32;
         self.wire.write_all(&[&size.to_be_bytes()[..], &head.0, &question.0].concat()).await?;
         self.wire.flush().await?;
@@ -163,9 +163,10 @@ impl Server {
             "PLAIN" => self.prove(format!("\0{}\0{}", to.user, to.password)).await.map(drop),
             "SCRAM-SHA-256" => self.scram(to, hmac256, |key| Sha256::digest(key).to_vec()).await,
             "SCRAM-SHA-512" => self.scram(to, hmac512, |key| Sha512::digest(key).to_vec()).await,
-            _ => {
-                Err(Trouble::Broken(format!("Wigwag does not know the login {wanted}. It knows {}.", ways.join(", "))))
-            }
+            _ => Err(Trouble::Broken(format!(
+                "WavePost does not know the login {wanted}. It knows {}.",
+                ways.join(", ")
+            ))),
         }
     }
 
@@ -304,7 +305,7 @@ pub struct Line {
 
 impl Line {
     pub async fn open(to: &Address, any_certificate: bool) -> Done<Self> {
-        let topic = if to.path.is_empty() { "wigwag".to_owned() } else { to.path.clone() };
+        let topic = if to.path.is_empty() { "wavepost".to_owned() } else { to.path.clone() };
         let mut line = Self {
             to: to.clone(),
             any_certificate,

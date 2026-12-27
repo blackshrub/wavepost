@@ -10,7 +10,7 @@ use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
-use wigwag::engine::{CallNews, Known, LinkEvent};
+use wavepost::engine::{CallNews, Known, LinkEvent};
 
 use crate::common::Api;
 use crate::people::{ring, told};

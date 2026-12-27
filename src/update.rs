@@ -1,4 +1,4 @@
-//! Whether a newer Wigwag is out. It is looked up once a day, and never when `WIGWAG_UPDATE_CHECK` says no.
+//! Whether a newer WavePost is out. It is looked up once a day, and never when `WAVEPOST_UPDATE_CHECK` says no.
 
 use std::sync::{LazyLock, Weak};
 use std::time::Duration;
@@ -12,7 +12,7 @@ use crate::core::{Core, now};
 
 /// Leads to the page of the newest release. The API of GitHub answers an address 60 times an hour and then no more, which a
 /// host shared by many reaches. This page has no such limit.
-pub const RELEASES: &str = "https://github.com/blackshrub/wigwag/releases/latest";
+pub const RELEASES: &str = "https://github.com/blackshrub/wavepost/releases/latest";
 /// A program that ends again right after its start asks nobody.
 const FIRST: Duration = Duration::from_secs(10);
 const DAY: Duration = Duration::from_secs(86_400);
@@ -52,7 +52,7 @@ pub async fn newest(releases: &str) -> Result<Release> {
     let client = crate::tls::client(crate::tls::trusting())
         .redirect(reqwest::redirect::Policy::none())
         .timeout(Duration::from_secs(20))
-        .user_agent("Wigwag")
+        .user_agent("WavePost")
         .build()?;
     let mut at: reqwest::Url = releases.parse()?;
     for _ in 0..HOPS {
@@ -79,7 +79,7 @@ impl Core {
                 let before = self.update.lock().replace((now(), found.clone()));
                 if newer(&found.version, running()) && before.is_none_or(|(_, known)| known != found) {
                     tracing::info!(
-                        "Wigwag {} is out, this is {}. What is new: {}",
+                        "WavePost {} is out, this is {}. What is new: {}",
                         found.version,
                         running(),
                         found.page

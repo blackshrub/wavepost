@@ -5,9 +5,9 @@ import { createHmac } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
-const image = process.argv[2] ?? 'ghcr.io/blackshrub/wigwag';
+const image = process.argv[2] ?? 'ghcr.io/blackshrub/wavepost';
 const docker = (...args) => execFileSync('docker', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
-const name = `wigwag-try-n8n-${process.pid}`;
+const name = `wavepost-try-n8n-${process.pid}`;
 const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
 const until = async (what, ask, seconds = 90) => {
   for (let n = 0; n < seconds * 4; n++) {
@@ -34,14 +34,14 @@ const chain = (...nodes) => Object.fromEntries(nodes.slice(0, -1).map((n, i) => 
 
 try {
   docker('network', 'create', name);
-  const settings = ['-e', 'WIGWAG_DATA=/data', '-e', 'WIGWAG_LISTEN=0.0.0.0:3000', '--tmpfs', '/data', '--entrypoint', '/wigwag'];
-  const program = existsSync(image) ? ['-v', `${realpathSync(image)}:/wigwag:ro`, ...settings, 'debian:trixie-slim'] : [image];
+  const settings = ['-e', 'WAVEPOST_DATA=/data', '-e', 'WAVEPOST_LISTEN=0.0.0.0:3000', '--tmpfs', '/data', '--entrypoint', '/wavepost'];
+  const program = existsSync(image) ? ['-v', `${realpathSync(image)}:/wavepost:ro`, ...settings, 'debian:trixie-slim'] : [image];
   docker('run', '-d', '--name', `${name}-gateway`, '--network', name, '--network-alias', 'gateway', ...program, '--demo');
   const env = ['N8N_DIAGNOSTICS_ENABLED=false', 'N8N_VERSION_NOTIFICATIONS_ENABLED=false', 'N8N_SECURE_COOKIE=false', 'WEBHOOK_URL=http://n8n:5678/'];
   docker('run', '-d', '--name', `${name}-n8n`, '--network', name, '--network-alias', 'n8n', '-p', '127.0.0.1::5678', ...env.flatMap((e) => ['-e', e]), '--entrypoint', 'sleep', 'n8nio/n8n', 'infinity');
   const pack = readdirSync('.').find((f) => f.endsWith('.tgz'));
-  docker('cp', pack, `${name}-n8n:/tmp/wigwag.tgz`);
-  docker('exec', `${name}-n8n`, 'sh', '-c', 'mkdir -p ~/.n8n/nodes && cd ~/.n8n/nodes && npm i --silent --legacy-peer-deps /tmp/wigwag.tgz');
+  docker('cp', pack, `${name}-n8n:/tmp/wavepost.tgz`);
+  docker('exec', `${name}-n8n`, 'sh', '-c', 'mkdir -p ~/.n8n/nodes && cd ~/.n8n/nodes && npm i --silent --legacy-peer-deps /tmp/wavepost.tgz');
   docker('exec', '-d', `${name}-n8n`, 'sh', '-c', 'n8n start > /tmp/n8n.log 2>&1');
   at = `http://${docker('port', `${name}-n8n`, '5678')}`;
   await until('n8n starts', () => n8n('GET', '/rest/settings'));
@@ -54,12 +54,12 @@ try {
   gateway('GET', '/devices/shop/qr');
   await until('the practice phone links', async () => gateway('GET', '/devices/shop').state === 'logged_in');
 
-  const made = await n8n('POST', '/rest/credentials', { name: 'Wigwag', type: 'wigwagApi', data: { url: 'http://gateway:3000/', key } });
-  const tested = await n8n('POST', '/rest/credentials/test', { credentials: { id: made.id, name: 'Wigwag', type: 'wigwagApi', data: { url: 'http://gateway:3000/', key } } });
+  const made = await n8n('POST', '/rest/credentials', { name: 'WavePost', type: 'wavepostApi', data: { url: 'http://gateway:3000/', key } });
+  const tested = await n8n('POST', '/rest/credentials/test', { credentials: { id: made.id, name: 'WavePost', type: 'wavepostApi', data: { url: 'http://gateway:3000/', key } } });
   assert.equal(tested.status, 'OK', JSON.stringify(tested));
-  const credentials = { wigwagApi: { id: made.id, name: 'Wigwag' } };
-  const wigwag = (name, operation, parameters = {}) =>
-    node(name, 'n8n-nodes-wigwag.wigwag', { resource: operation.split('_')[0], operation, device: { __rl: true, mode: 'id', value: 'shop' }, ...parameters }, { credentials });
+  const credentials = { wavepostApi: { id: made.id, name: 'WavePost' } };
+  const wavepost = (name, operation, parameters = {}) =>
+    node(name, 'n8n-nodes-wavepost.wavepost', { resource: operation.split('_')[0], operation, device: { __rl: true, mode: 'id', value: 'shop' }, ...parameters }, { credentials });
   const start = async (name, nodes) => {
     const flow = await n8n('POST', '/rest/workflows', { name, nodes, connections: chain(...nodes), settings: { executionOrder: 'v1' } });
     await n8n('POST', `/rest/workflows/${flow.id}/activate`, { versionId: flow.versionId });
@@ -68,7 +68,7 @@ try {
   const runs = async (id) => (await n8n('GET', `/rest/executions?filter=${encodeURIComponent(JSON.stringify({ workflowId: id }))}`)).results;
 
   const heard = await start('Hears', [
-    node('Trigger', 'n8n-nodes-wigwag.wigwagTrigger', { events: ['message'], device: { __rl: true, mode: 'id', value: 'shop' }, options: { skip_own: true } }, { credentials, webhookId: crypto.randomUUID() }),
+    node('Trigger', 'n8n-nodes-wavepost.wavepostTrigger', { events: ['message'], device: { __rl: true, mode: 'id', value: 'shop' }, options: { skip_own: true } }, { credentials, webhookId: crypto.randomUUID() }),
     node('End', 'n8n-nodes-base.noOp', {}),
   ]);
   const hook = await until('the trigger registers itself', async () => gateway('GET', '/webhooks')[0], 15);
@@ -78,7 +78,7 @@ try {
   const asks = async (called, to, parameters) => {
     const id = await start(called, [
       node('Start', 'n8n-nodes-base.webhook', { path: called }, { typeVersion: 2, webhookId: crypto.randomUUID() }),
-      wigwag('Ask', 'messages_ask', { to, text: 'Which day suits you?', ...parameters }),
+      wavepost('Ask', 'messages_ask', { to, text: 'Which day suits you?', ...parameters }),
       node('After', 'n8n-nodes-base.noOp', {}),
     ]);
     await until(`the workflow ${called} starts`, async () => (await fetch(`${at}/webhook/${called}`)).ok);
@@ -119,14 +119,14 @@ try {
   const picture = readFileSync('../../site/public/og.png', 'base64');
   const sends = await start('Sends', [
     node('Start', 'n8n-nodes-base.webhook', { path: 'go', responseMode: 'lastNode', responseData: 'allEntries' }, { typeVersion: 2, webhookId: crypto.randomUUID() }),
-    wigwag('Text', 'messages_send_text', { to: '6281200000001', text: 'Hello from n8n', more: { wait_seconds: 5, metadata: '{"order": 7}', extra_json: '{"link_preview": false}' } }),
-    wigwag('Later', 'messages_send_text', { to: '6281200000001', text: 'Later', more: { send_at: later } }),
-    wigwag('Poll', 'messages_send_poll', { to: '6281200000001', question: 'Which day?', options: ['Friday', 'Saturday, late'] }),
-    wigwag('Any', 'messages_send', { body: '{"type": "text", "to": "6281200000001", "text": "Any kind"}' }),
+    wavepost('Text', 'messages_send_text', { to: '6281200000001', text: 'Hello from n8n', more: { wait_seconds: 5, metadata: '{"order": 7}', extra_json: '{"link_preview": false}' } }),
+    wavepost('Later', 'messages_send_text', { to: '6281200000001', text: 'Later', more: { send_at: later } }),
+    wavepost('Poll', 'messages_send_poll', { to: '6281200000001', question: 'Which day?', options: ['Friday', 'Saturday, late'] }),
+    wavepost('Any', 'messages_send', { body: '{"type": "text", "to": "6281200000001", "text": "Any kind"}' }),
     node('Make', 'n8n-nodes-base.code', { jsCode: `return [{ json: {}, binary: { data: await this.helpers.prepareBinaryData(Buffer.from('${picture}', 'base64'), 'picture.png') } }];` }, { typeVersion: 2 }),
-    wigwag('Picture', 'messages_send_image', { to: '6281200000001', file: 'data', more: { caption: 'A picture' } }),
-    wigwag('Back', 'messages_file', { in_id: '={{ $json.id }}' }),
-    wigwag('Many', 'messages_list', { more: { from_me: true } }),
+    wavepost('Picture', 'messages_send_image', { to: '6281200000001', file: 'data', more: { caption: 'A picture' } }),
+    wavepost('Back', 'messages_file', { in_id: '={{ $json.id }}' }),
+    wavepost('Many', 'messages_list', { more: { from_me: true } }),
   ]);
   const answer = await until('the workflow answers', async () => {
     const found = await fetch(`${at}/webhook/go`);

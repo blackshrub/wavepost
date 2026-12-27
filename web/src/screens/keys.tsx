@@ -214,7 +214,7 @@ export const Keys = () => (
       <Empty icon="key" title="Only for whoever runs the gateway">
         <p>
           {me()?.demo
-            ? 'The playground has none. In your own Wigwag you make them here.'
+            ? 'The playground has none. In your own WavePost you make them here.'
             : 'Your key may not see them. Ask for one that may do everything.'}
         </p>
       </Empty>

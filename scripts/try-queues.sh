@@ -4,12 +4,12 @@
 # The servers listen on this computer only and are gone afterwards.
 set -eu
 cd "$(dirname "$0")/.."
-names="wigwag-try-rabbit wigwag-try-nats wigwag-try-sqs wigwag-try-kafka"
+names="wavepost-try-rabbit wavepost-try-nats wavepost-try-sqs wavepost-try-kafka"
 clean() { docker rm -f $names >/dev/null 2>&1 || true; }
 trap clean EXIT INT TERM
 clean
 
-run() { name=$1; shift; docker run -d --rm --name "wigwag-try-$name" "$@" >/dev/null; }
+run() { name=$1; shift; docker run -d --rm --name "wavepost-try-$name" "$@" >/dev/null; }
 run rabbit -p 127.0.0.1:25672:5672 -e RABBITMQ_DEFAULT_USER=shop -e RABBITMQ_DEFAULT_PASS=p/w@d rabbitmq:4-alpine &
 run nats -p 127.0.0.1:24222:4222 nats:2-alpine --jetstream --user shop --pass p/w@d &
 run sqs -p 127.0.0.1:29324:9324 softwaremill/elasticmq-native &
@@ -22,7 +22,7 @@ wait
 
 ready() {
     for _ in $(seq 60); do
-        docker logs "wigwag-try-$1" 2>&1 | grep -q "$2" && return
+        docker logs "wavepost-try-$1" 2>&1 | grep -q "$2" && return
         sleep 1
     done
     echo "$1 did not start"
@@ -31,7 +31,7 @@ ready() {
 ready rabbit "Server startup complete"
 ready kafka "Kafka Server started"
 
-WIGWAG_TEST_QUEUES="amqp://shop:p/w@d@127.0.0.1:25672/?queue=orders
+WAVEPOST_TEST_QUEUES="amqp://shop:p/w@d@127.0.0.1:25672/?queue=orders
 nats://shop:p/w@d@127.0.0.1:24222/
 sqs+http://KEY:SECRET@127.0.0.1:29324/000000000000/orders
 kafka://127.0.0.1:29092/sales" cargo test --test it real_queue_servers -- --ignored --nocapture

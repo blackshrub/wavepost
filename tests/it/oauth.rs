@@ -83,7 +83,7 @@ async fn an_agent_finds_the_way_in_and_gets_the_key_that_was_chosen() {
     let refuse = who["refuse"].as_str().unwrap();
     assert!(refuse.starts_with(&format!("{BACK}?error=access_denied&state=x+y%26z&iss=")), "{refuse}");
 
-    let end = wigwag::core::now() + 3600;
+    let end = wavepost::core::now() + 3600;
     let key = json!({ "name": "Helper", "permissions": ["read"], "devices": ["shop"], "expires_at": end });
     let code = allowed(&api, &wish, key).await;
     let (status, got) = token(&api, &client, BACK, &code, PROOF).await;

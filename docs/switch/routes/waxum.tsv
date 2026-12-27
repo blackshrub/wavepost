@@ -4,7 +4,7 @@
 # commit: cc08112
 # date: 2026-12-24
 # counted: every route in its route files
-route	kind	wigwag	note
+route	kind	wavepost	note
 DELETE /{session_id}	op	devices.delete	
 DELETE /{session_id}/business/cover-photo/{photo_id}	op	business.remove_cover	
 DELETE /{session_id}/chats/{jid}	op	chats.delete	
@@ -27,7 +27,7 @@ DELETE /{session_id}/settings/new-chat-limit	op	devices.change_settings
 DELETE /{session_id}/tags/{tag}	op	devices.change_settings	The field `tags`
 DELETE /{session_id}/tctoken/expired	inner		Clears old privacy tokens in the store of its protocol library
 DELETE /{session_id}/webhooks/{webhook_id}	op	webhooks.delete	
-GET /	op	devices.list	Its console starts here too. The dashboard of Wigwag is at `/dashboard/`
+GET /	op	devices.list	Its console starts here too. The dashboard of WavePost is at `/dashboard/`
 GET /api/v1/info	op	server.info	
 GET /assets/art/{name}	inner		Picture file of its console
 GET /assets/console.css	inner		Style file of its console
@@ -210,7 +210,7 @@ POST /{session_id}/cloud/qr-codes	op	cloud.create_qr_code
 POST /{session_id}/cloud/qr-codes/{code}	op	cloud.change_qr_code	
 POST /{session_id}/cloud/register	op	cloud.register	
 POST /{session_id}/cloud/request-code	op	cloud.request_code	
-POST /{session_id}/cloud/subscribed-apps	op	cloud.connect	Wigwag does this by itself when you give the field `gateway`
+POST /{session_id}/cloud/subscribed-apps	op	cloud.connect	WavePost does this by itself when you give the field `gateway`
 POST /{session_id}/cloud/templates	op	cloud.create_template	
 POST /{session_id}/cloud/templates/{template_id}	op	cloud.change_template	
 POST /{session_id}/cloud/two-step-pin	op	cloud.set_pin	
@@ -248,11 +248,11 @@ POST /{session_id}/messages/contact	op	messages.send_contacts
 POST /{session_id}/messages/cta-url	op	messages.send_buttons	
 POST /{session_id}/messages/decline-payment	op	messages.answer_payment	
 POST /{session_id}/messages/delete-for-me	op	messages.delete_for_me	
-POST /{session_id}/messages/document	op	messages.send_document	Wigwag does not quote messages that never existed (`fake_reply`)
+POST /{session_id}/messages/document	op	messages.send_document	WavePost does not quote messages that never existed (`fake_reply`)
 POST /{session_id}/messages/edit	op	messages.edit	
 POST /{session_id}/messages/forward	op	messages.forward	
 POST /{session_id}/messages/highly-structured	op	messages.send_raw	
-POST /{session_id}/messages/image	op	messages.send_image	Wigwag does not quote messages that never existed (`fake_reply`)
+POST /{session_id}/messages/image	op	messages.send_image	WavePost does not quote messages that never existed (`fake_reply`)
 POST /{session_id}/messages/interactive	op	messages.send_buttons	A button of the kind `other`
 POST /{session_id}/messages/interactive-response	op	messages.press	
 POST /{session_id}/messages/invoice	op	messages.send_invoice	
@@ -283,8 +283,8 @@ POST /{session_id}/messages/star	op	messages.star,messages.unstar
 POST /{session_id}/messages/sticker	op	messages.send_sticker	
 POST /{session_id}/messages/template	op	messages.send_raw	
 POST /{session_id}/messages/template-button-reply	op	messages.press	
-POST /{session_id}/messages/text	op	messages.send_text	Wigwag does not quote messages that never existed (`fake_reply`)
-POST /{session_id}/messages/video	op	messages.send_video	Wigwag does not quote messages that never existed (`fake_reply`)
+POST /{session_id}/messages/text	op	messages.send_text	WavePost does not quote messages that never existed (`fake_reply`)
+POST /{session_id}/messages/video	op	messages.send_video	WavePost does not quote messages that never existed (`fake_reply`)
 POST /{session_id}/mex/mutate	op	whatsapp.query	
 POST /{session_id}/mex/query	op	whatsapp.query	
 POST /{session_id}/newsletters	op	channels.create,channels.set_picture	

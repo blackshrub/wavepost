@@ -4,7 +4,7 @@
 # commit: 985aa2d
 # date: 2026-12-02
 # counted: every route in its controllers
-route	kind	wigwag	note
+route	kind	wavepost	note
 DELETE /api/{session}/channels/{id}	op	channels.delete	
 DELETE /api/{session}/chats/{chatId}	op	chats.delete	
 DELETE /api/{session}/chats/{chatId}/messages	op	chats.clear	
@@ -17,7 +17,7 @@ DELETE /api/apps/{id}	op	chatwoot.disconnect
 DELETE /api/files/{session}/*parts	op	media.delete	
 DELETE /api/keys/{id}	op	keys.revoke	
 DELETE /api/sessions/{session}	op	devices.delete	
-GET /	way	/dashboard/	The dashboard of Wigwag
+GET /	way	/dashboard/	The dashboard of WavePost
 GET /api/{session}/auth/passkey/challenge	op	devices.passkey	
 GET /api/{session}/auth/passkey/confirmation	op	devices.passkey	
 GET /api/{session}/auth/qr	op	devices.qr	

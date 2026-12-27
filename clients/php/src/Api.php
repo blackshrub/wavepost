@@ -1,7 +1,7 @@
 <?php
 // Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.
 
-namespace Wigwag;
+namespace WavePost;
 
 /**
  * Every operation of the gateway, in groups. A group is loaded when it is first used.

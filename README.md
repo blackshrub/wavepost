@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  <a href="https://wigwag.tesarg.com"><b>Try it live</b></a> ·
+  <a href="https://wavepost.dev"><b>Try it live</b></a> ·
   <a href="#switch-without-starting-over"><b>Switch</b></a> ·
   <a href="#what-you-can-build-with-it"><b>Features</b></a> ·
   <a href="#ai-agents"><b>AI agents</b></a> ·
@@ -21,7 +21,7 @@
 
 # 10,000 messages. 100 crashes. 0 lost.
 
-Wigwag is the most reliable WhatsApp gateway you can run yourself. Of nine, only Wigwag finishes a send after a crash. It is also the
+WavePost is the most reliable WhatsApp gateway you can run yourself. Of nine, only WavePost finishes a send after a crash. It is also the
 lightest, and the first to answer after a start. We tried to break it:
 
 | What we did to it | What it lost |
@@ -30,9 +30,9 @@ lightest, and the first to answer after a start. We tried to break it:
 | Asked for each of 10,000 messages three times at the same moment, and killed it 20 times | **0 duplicates.** 30,000 requests became 10,000 messages |
 | Broke 6,422 webhook calls on purpose and took the receiver away ten times | **0 events.** A repeat has the same id, so your app can tell |
 
-[Repeat it on your machine](docs/comparison.md#we-tried-to-break-it). One line starts each test, on the practice numbers that come with Wigwag.
+[Repeat it on your machine](docs/comparison.md#we-tried-to-break-it). One line starts each test, on the practice numbers that come with WavePost.
 
-**Your gateway says OK, and your customer gets nothing?** Wigwag never says accepted before WhatsApp has answered. It follows each message
+**Your gateway says OK, and your customer gets nothing?** WavePost never says accepted before WhatsApp has answered. It follows each message
 until somebody reads it, and gives you the reason when it fails. 100% of your messages are accounted for.
 
 **You keep your numbers.** Those of GOWA, WuzAPI and Evolution Go move in without a new QR code. Your apps get REST, webhooks, live events
@@ -40,7 +40,7 @@ and MCP from a single Rust program.
 
 We read the source of the eight other gateways and measured all nine on one machine:
 
-| | Wigwag | The other eight |
+| | WavePost | The other eight |
 | --- | --- | --- |
 | The server dies during a send | **The message goes out** | Seven lose it, one marks it as failed |
 | Memory at rest | **21 MB, the lightest** | 27 to 574 MB |
@@ -52,7 +52,7 @@ We read the source of the eight other gateways and measured all nine on one mach
 
 Every value, and how to measure it yourself, is in [the comparison](docs/comparison.md).
 
-**Try it now.** [wigwag.tesarg.com](https://wigwag.tesarg.com) gives you a gateway of your own for an hour, with the whole API and [the dashboard](https://wigwag.tesarg.com/dashboard/). No account, no phone.
+**Try it now.** [wavepost.dev](https://wavepost.dev) gives you a gateway of your own for an hour, with the whole API and [the dashboard](https://wavepost.dev/dashboard/). No account, no phone.
 
 **Plug it into what you run.** [Thirteen kinds of bot](#bots), [n8n](#n8n) for workflows, [Chatwoot](#chatwoot) for a team that answers together, [PostgreSQL or MySQL](#a-copy-in-postgresql-or-mysql) for reports, an S3 bucket for files, and [AI agents](#ai-agents) over MCP.
 
@@ -65,14 +65,14 @@ Every value, and how to measure it yourself, is in [the comparison](docs/compari
 
 > [!NOTE]
 > **Version 1.1, December 2026.** Every three hours our build connects to the live WhatsApp servers and makes its protocol tables from the
-> WhatsApp Web of that moment, so Wigwag keeps up when WhatsApp changes.
+> WhatsApp Web of that moment, so WavePost keeps up when WhatsApp changes.
 
 ## The faults people leave their gateway for, solved
 
-We went through all 5,348 issues that people filed at the eight other gateways and build the answers into Wigwag, each with a test. These
+We went through all 5,348 issues that people filed at the eight other gateways and build the answers into WavePost, each with a test. These
 are the ones that hurt most. The links are to people who ran into them.
 
-| What goes wrong elsewhere | What Wigwag does |
+| What goes wrong elsewhere | What WavePost does |
 | --- | --- |
 | The API said OK, but nothing arrived. [1](https://github.com/evolution-foundation/evolution-api/issues/2404) [2](https://github.com/evolution-foundation/evolution-api/issues/2613) | A message is `queued`, `sending`, `accepted`, `delivered`, `read` or `failed` with a reason. It never says accepted before WhatsApp has answered. |
 | The server restarts and messages are lost, or sent twice. | Messages are on disk before you get an answer. After a restart they go out again under the same id, and WhatsApp drops a repeat. |
@@ -81,31 +81,31 @@ are the ones that hurt most. The links are to people who ran into them.
 | What we send ourselves never reaches the webhook, or nobody can tell a program from a person. [1](https://github.com/devlikeapro/waha/issues/426) [2](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/91) | `message.sent` tells about each one, and `source` says whether a program, a Chatwoot agent or somebody on the phone wrote it. |
 | "Waiting for this message", and the program never hears of it. [1](https://github.com/devlikeapro/waha/issues/554) | `message.unreadable` tells you at once. When the words arrive later, the normal event follows. |
 | One message that cannot be read brings the whole server down. | A fault stays with its message, its number or its request. Everything else goes on, and `GET /v1/server/metrics` counts it. |
-| After linking, the phone no longer rings for new messages. [1](https://github.com/evolution-foundation/evolution-api/issues/1734) [2](https://github.com/devlikeapro/waha/issues/28) | WhatsApp keeps a phone silent while a linked device shows as online. Wigwag stays offline until you ask for the opposite. |
-| A number drops after some hours and stays away until somebody restarts it. [1](https://github.com/devlikeapro/waha/issues/1159) [2](https://github.com/rmyndharis/OpenWA/issues/1580) | Wigwag looks after every linked number. It checks whether WhatsApp can be reached, connects again, and shows the reason and the time of the next try. |
+| After linking, the phone no longer rings for new messages. [1](https://github.com/evolution-foundation/evolution-api/issues/1734) [2](https://github.com/devlikeapro/waha/issues/28) | WhatsApp keeps a phone silent while a linked device shows as online. WavePost stays offline until you ask for the opposite. |
+| A number drops after some hours and stays away until somebody restarts it. [1](https://github.com/devlikeapro/waha/issues/1159) [2](https://github.com/rmyndharis/OpenWA/issues/1580) | WavePost looks after every linked number. It checks whether WhatsApp can be reached, connects again, and shows the reason and the time of the next try. |
 | After a logout no new QR code comes, and only deleting the session helps. [1](https://github.com/evolution-foundation/evolution-api/issues/271) [2](https://github.com/asternic/wuzapi/issues/133) | The device keeps its name, settings, webhooks and chats, and asks for a new code at once. |
 | A session that was stopped starts again by itself. [1](https://github.com/devlikeapro/waha/issues/491) | `POST /v1/devices/{device}/stop` keeps the number linked and stopped, also after a restart. Messages wait until you start it. |
-| WhatsApp logs the device out as unused, although it works every day. [1](https://github.com/devlikeapro/waha/issues/1584) | A linked device that never shows as online looks forgotten. Wigwag shows each number for a few seconds once a day. |
-| It says connected, and nothing goes out or comes in. | `GET /v1/devices/{device}/health` says in words what is wrong and what to do. A number can also send itself a message every few hours, and without an answer Wigwag opens a new connection. |
-| "Client outdated", and then waiting for a release. [1](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/733) | Wigwag reads the version WhatsApp Web serves right now and reconnects by itself. |
+| WhatsApp logs the device out as unused, although it works every day. [1](https://github.com/devlikeapro/waha/issues/1584) | A linked device that never shows as online looks forgotten. WavePost shows each number for a few seconds once a day. |
+| It says connected, and nothing goes out or comes in. | `GET /v1/devices/{device}/health` says in words what is wrong and what to do. A number can also send itself a message every few hours, and without an answer WavePost opens a new connection. |
+| "Client outdated", and then waiting for a release. [1](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/733) | WavePost reads the version WhatsApp Web serves right now and reconnects by itself. |
 | The phone scans the code, and then nothing, without a reason. [1](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/457) [2](https://github.com/devlikeapro/waha/issues/1936) | The dashboard and the event `device.link_failed` say why no link came of it and what to do. |
 | Logging out says it worked, and the phone goes on listing the device. [1](https://github.com/devlikeapro/waha/issues/2388) [2](https://github.com/rmyndharis/OpenWA/issues/993) | The answer has `still_on_phone`. It is true when WhatsApp did not confirm, and then it tells where to remove the device by hand. |
 | A new number is refused with error 463. [1](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/777) [2](https://github.com/devlikeapro/waha/issues/1904) | New chats are paced from the first message, and a number may start more of them the longer it has been linked. After a 463 it stops by itself and says until when. |
 | The number is restricted, and nobody saw it coming. [1](https://github.com/devlikeapro/waha/issues/1536) [2](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/628) | `GET /v1/devices/{device}/new-chat-limit` asks WhatsApp itself how many new chats are allowed, used and left, whether it has warned the number, and until when it refuses. |
-| Links to YouTube, Shopee or X arrive without title and picture. [1](https://github.com/evolution-foundation/evolution-api/issues/2812) [2](https://github.com/devlikeapro/waha/issues/302) | Wigwag reads the page under a name these sites answer, sends the sharp picture, and reads a page once for a whole blast. |
-| Messages from the API stay in a chat where messages should disappear. [1](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/142) [2](https://github.com/asternic/wuzapi/issues/459) | What Wigwag sends follows the timer of the chat, also when somebody changes it on the phone. |
-| The customer reads "Waiting for this message" and never gets the text. [1](https://github.com/evolution-foundation/evolution-api/issues/1548) [2](https://github.com/devlikeapro/waha/issues/1116) | A phone asks again for what it could not open. Wigwag keeps each sent message two weeks for that, also after a restart. |
+| Links to YouTube, Shopee or X arrive without title and picture. [1](https://github.com/evolution-foundation/evolution-api/issues/2812) [2](https://github.com/devlikeapro/waha/issues/302) | WavePost reads the page under a name these sites answer, sends the sharp picture, and reads a page once for a whole blast. |
+| Messages from the API stay in a chat where messages should disappear. [1](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/142) [2](https://github.com/asternic/wuzapi/issues/459) | What WavePost sends follows the timer of the chat, also when somebody changes it on the phone. |
+| The customer reads "Waiting for this message" and never gets the text. [1](https://github.com/evolution-foundation/evolution-api/issues/1548) [2](https://github.com/devlikeapro/waha/issues/1116) | A phone asks again for what it could not open. WavePost keeps each sent message two weeks for that, also after a restart. |
 | The bot goes on talking after a person took over. [1](https://github.com/evolution-foundation/evolution-api/issues/873) [2](https://github.com/evolution-foundation/evolution-api/issues/2109) | As soon as somebody on your side writes, the bot leaves them the chat, and an answer it was still working on is not sent. |
 | The bot loses the first message, so the customer has to write twice. [1](https://github.com/evolution-foundation/evolution-api/issues/129) [2](https://github.com/evolution-foundation/evolution-api/issues/729) | The first message starts the conversation and gets its answer, also when the gateway restarts in between. |
-| Changing gateway means asking every customer to scan again. | `wigwag move` brings the keys, chats, contacts, webhooks and logins here. |
+| Changing gateway means asking every customer to scan again. | `wavepost move` brings the keys, chats, contacts, webhooks and logins here. |
 
 ## Try it without a phone
 
 `--demo` starts the complete gateway with a pretend WhatsApp behind it.
 
 ```sh
-docker run -d --name wigwag -p 127.0.0.1:3000:3000 -v wigwag:/data ghcr.io/blackshrub/wigwag --demo
-docker logs wigwag            # shows a link that opens the dashboard
+docker run -d --name wavepost -p 127.0.0.1:3000:3000 -v wavepost:/data ghcr.io/blackshrub/wavepost --demo
+docker logs wavepost            # shows a link that opens the dashboard
 ```
 
 <p align="center">
@@ -118,21 +118,21 @@ docker logs wigwag            # shows a link that opens the dashboard
 <details>
 <summary>Without Docker</summary>
 
-The [release page](https://github.com/blackshrub/wigwag/releases/latest) has the program for Linux on Intel, AMD and ARM, also for 32-bit ARM such as an older Raspberry Pi, for
-[Windows](docs/install.md#windows) and for [macOS](docs/install.md#macos). Unpack it and start `./wigwag --demo`. Voice notes and video need `ffmpeg`.
+The [release page](https://github.com/blackshrub/wavepost/releases/latest) has the program for Linux on Intel, AMD and ARM, also for 32-bit ARM such as an older Raspberry Pi, for
+[Windows](docs/install.md#windows) and for [macOS](docs/install.md#macos). Unpack it and start `./wavepost --demo`. Voice notes and video need `ffmpeg`.
 
 </details>
 
 <details>
 <summary>Build it yourself</summary>
 
-`docker build -t wigwag .` makes the image. For the program alone you need Rust 1.95 or later, CMake, a C++ compiler, and Node.js 22 or later for the dashboard. `ffmpeg` is only used to convert sound
+`docker build -t wavepost .` makes the image. For the program alone you need Rust 1.95 or later, CMake, a C++ compiler, and Node.js 22 or later for the dashboard. `ffmpeg` is only used to convert sound
 and video.
 
 ```sh
-git clone https://github.com/blackshrub/wigwag && cd wigwag
+git clone https://github.com/blackshrub/wavepost && cd wavepost
 ./scripts/build.sh            # or: ./scripts/build.sh quick
-./target/release/wigwag --demo        # shows a link that opens the dashboard
+./target/release/wavepost --demo        # shows a link that opens the dashboard
 ```
 
 </details>
@@ -140,13 +140,13 @@ git clone https://github.com/blackshrub/wigwag && cd wigwag
 Open the link from the log. It works once, within an hour; after that you
 sign in with the API key.
 
-Ready for a real number? [Install Wigwag](docs/install.md) has the compose file, hosting panels, nginx, Caddy, Traefik, updates and a service
+Ready for a real number? [Install WavePost](docs/install.md) has the compose file, hosting panels, nginx, Caddy, Traefik, updates and a service
 for Linux without Docker. [Kubernetes, Swarm and several gateways](docs/several-machines.md) have a page of their own.
 
 <p align="center">
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/dashboard-dark.webp">
-  <img src="docs/images/dashboard.webp" width="100%" alt="The inbox of Wigwag. A chat is open, and next to it stands each step one message took">
+  <img src="docs/images/dashboard.webp" width="100%" alt="The inbox of WavePost. A chat is open, and next to it stands each step one message took">
 </picture>
 </p>
 
@@ -156,7 +156,7 @@ set them. [Languages, words and logo](docs/dashboard.md).
 Everything you do there is a request you can copy as curl, TypeScript, Python, PHP or Go, on its API page. The same from a terminal:
 
 ```sh
-KEY=$(docker exec wigwag cat /data/api-key)   # without Docker: KEY=$(cat data/api-key)
+KEY=$(docker exec wavepost cat /data/api-key)   # without Docker: KEY=$(cat data/api-key)
 curl -X POST localhost:3000/v1/devices -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{"id": "shop"}'
 
@@ -191,44 +191,44 @@ code to type and passkeys are there as well. For a program it is `GET /v1/device
 
 ## Switch without starting over
 
-A gateway keeps the keys of your numbers. `wigwag move` reads them from a copy, checks that it understands every one, and shows you what
+A gateway keeps the keys of your numbers. `wavepost move` reads them from a copy, checks that it understands every one, and shows you what
 would come along before it changes anything.
 
 | Coming from | Numbers without a new QR code | Your app |
 | --- | --- | --- |
 | GOWA, with SQLite or PostgreSQL | Today | Change the address. All 146 of its paths answer here with the same fields |
-| WuzAPI, with SQLite or PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to the paths of Wigwag |
-| Evolution Go | Today | Tokens and webhook addresses stay. Its requests change to the paths of Wigwag |
+| WuzAPI, with SQLite or PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
+| Evolution Go | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
 | Evolution API, OpenWA, WAHA | After that, depending on the engine you use | Next |
 
 [Every route of seven gateways](docs/routes.md), 1,318 in all, with the one to call here and the few that have no counterpart.
 
 ```sh
-wigwag move /path/to/gowa/storages --dry-run    # shows what would come along, changes nothing
-wigwag move /path/to/gowa/storages              # then does it
+wavepost move /path/to/gowa/storages --dry-run    # shows what would come along, changes nothing
+wavepost move /path/to/gowa/storages              # then does it
 ```
 
 Is the old gateway in PostgreSQL? Name the folder that holds its `.env`, or the database itself. Evolution Go has two, and so
-has GOWA when `DB_KEYS_URI` is set. Wigwag only reads there.
+has GOWA when `DB_KEYS_URI` is set. WavePost only reads there.
 
 ```sh
-PGPASSWORD=... wigwag move postgres://user@localhost:5432/evogo_auth postgres://user@localhost:5432/evogo_users --dry-run
+PGPASSWORD=... wavepost move postgres://user@localhost:5432/evogo_auth postgres://user@localhost:5432/evogo_users --dry-run
 ```
 
 <details>
 <summary>With Docker</summary>
 
 ```sh
-docker run --rm -it -v /path/to/gowa/storages:/gowa:ro -v wigwag-real:/data ghcr.io/blackshrub/wigwag move /gowa --dry-run
-docker run --rm -it -v /path/to/gowa/storages:/gowa:ro -v wigwag-real:/data ghcr.io/blackshrub/wigwag move /gowa
-docker run -d --name wigwag-real -p 127.0.0.1:3000:3000 -v wigwag-real:/data ghcr.io/blackshrub/wigwag
+docker run --rm -it -v /path/to/gowa/storages:/gowa:ro -v wavepost-real:/data ghcr.io/blackshrub/wavepost move /gowa --dry-run
+docker run --rm -it -v /path/to/gowa/storages:/gowa:ro -v wavepost-real:/data ghcr.io/blackshrub/wavepost move /gowa
+docker run -d --name wavepost-real -p 127.0.0.1:3000:3000 -v wavepost-real:/data ghcr.io/blackshrub/wavepost
 ```
 
-This uses its own volume, so the demo from above does not get mixed in. Remove that one first with `docker rm -f wigwag`.
+This uses its own volume, so the demo from above does not get mixed in. Remove that one first with `docker rm -f wavepost`.
 
 </details>
 
-Stop the old gateway first, and never run a number in both. Its folder stays as it was, but once Wigwag has used a number, going back
+Stop the old gateway first, and never run a number in both. Its folder stays as it was, but once WavePost has used a number, going back
 needs a new QR code, so begin with one number. What comes along:
 
 - the keys of every number and the session of every conversation
@@ -243,14 +243,14 @@ A move stops when the old gateway is newer than the versions we tested, or when 
 A new link brings only the part of the history that WhatsApp hands over. The rest is in the backup that the phone makes. On the phone,
 open Settings, Chats, Chat backup, End-to-end encrypted backup, choose the 64-digit key and write it down. Make a backup, then copy
 `Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt15` to the server. WhatsApp Business keeps
-it in `Android/media/com.whatsapp.w4b/WhatsApp Business/Databases`. Stop Wigwag and run:
+it in `Android/media/com.whatsapp.w4b/WhatsApp Business/Databases`. Stop WavePost and run:
 
 ```bash
-wigwag history shop msgstore.db.crypt15 --dry-run    # shows what the backup holds, changes nothing
-wigwag history shop msgstore.db.crypt15              # puts it into the history of the number "shop"
+wavepost history shop msgstore.db.crypt15 --dry-run    # shows what the backup holds, changes nothing
+wavepost history shop msgstore.db.crypt15              # puts it into the history of the number "shop"
 ```
 
-Wigwag asks for the key, or reads it from `WIGWAG_BACKUP_KEY`. It takes over chats with people and groups, and their messages with time,
+WavePost asks for the key, or reads it from `WAVEPOST_BACKUP_KEY`. It takes over chats with people and groups, and their messages with time,
 sender, the message they answer and the caption of a file. The link with WhatsApp stays as it is, and a second run adds nothing twice.
 
 What stays out: the photos, videos and documents themselves, which are not in this file; the names in your address book; reactions, places,
@@ -260,25 +260,25 @@ cannot be read. The file is opened in memory, so a backup of 1 GB needs about th
 ## Everything in one file
 
 ```sh
-wigwag backup /backups          # numbers, messages, settings and files, sealed with a password
-wigwag restore /backups/wigwag-2026-12-26-0400.tar.gz.age    # on a new server, without a new QR code
-wigwag call messages.send_text to=6281234567890 text="Good morning"   # every operation from a shell
-wigwag export                   # messages, chats and contacts as JSON Lines, for other programs
+wavepost backup /backups          # numbers, messages, settings and files, sealed with a password
+wavepost restore /backups/wavepost-2026-12-26-0400.tar.gz.age    # on a new server, without a new QR code
+wavepost call messages.send_text to=6281234567890 text="Good morning"   # every operation from a shell
+wavepost export                   # messages, chats and contacts as JSON Lines, for other programs
 ```
 
-The gateway keeps running while a backup is made. For one every night, set `WIGWAG_BACKUP_PASSWORD` and let cron run the first line.
-`wigwag restore <file> --look` opens a backup and checks all of it without changing anything.
+The gateway keeps running while a backup is made. For one every night, set `WAVEPOST_BACKUP_PASSWORD` and let cron run the first line.
+`wavepost restore <file> --look` opens a backup and checks all of it without changing anything.
 
-A backup is an [age](https://age-encryption.org) file with a `tar.gz` inside, so you can open it without Wigwag too. What was still
+A backup is an [age](https://age-encryption.org) file with a `tar.gz` inside, so you can open it without WavePost too. What was still
 waiting to go out when it was made is not sent by itself after a restore, because the old server may have sent it since. Every
 conversation starts with new keys, so no phone takes a message for a repeat and drops it.
 
 ## The lightest of nine, and the first to answer
 
-<p align="center"><picture><source media="(max-width: 600px)" srcset="docs/images/numbers-narrow.svg"><img src="docs/images/numbers.svg" width="100%" alt="Memory before a number is linked: Wigwag 21 MB, WuzAPI 27, waxum 31, GOWA 35, Evolution Go with PostgreSQL 90, WPPConnect Server 148, OpenWA 183, Evolution API with PostgreSQL and Redis 310, WAHA with its GOWS engine 528, WAHA as it comes 574"></picture></p>
+<p align="center"><picture><source media="(max-width: 600px)" srcset="docs/images/numbers-narrow.svg"><img src="docs/images/numbers.svg" width="100%" alt="Memory before a number is linked: WavePost 21 MB, WuzAPI 27, waxum 31, GOWA 35, Evolution Go with PostgreSQL 90, WPPConnect Server 148, OpenWA 183, Evolution API with PostgreSQL and Redis 310, WAHA with its GOWS engine 528, WAHA as it comes 574"></picture></p>
 
-Nine gateways, five starts each, on the same busy machine, each with the database it needs. Wigwag is ready 0.42 seconds after the start.
-The slowest takes 27. Under load Wigwag answers more than 112,000 requests a second, 99 of 100 within 1.2 milliseconds, and stays at 22 MB. Every value and all features side by side
+Nine gateways, five starts each, on the same busy machine, each with the database it needs. WavePost is ready 0.42 seconds after the start.
+The slowest takes 27. Under load WavePost answers more than 112,000 requests a second, 99 of 100 within 1.2 milliseconds, and stays at 22 MB. Every value and all features side by side
 are in [docs/comparison.md](docs/comparison.md). Run it yourself with `bench/gateways/field.mjs`.
 
 **The next step is our own storage engine.** In the trial it confirmed 27,043 writes per second, 2.6 times the best of four well-known
@@ -289,7 +289,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 <p align="center">
 <picture>
   <source media="(max-width: 600px)" srcset="docs/images/overview-narrow.svg">
-  <img src="docs/images/overview.svg" width="100%" alt="Apps, GOWA clients, AI agents, live events and webhooks connect to one Wigwag program, which talks to WhatsApp as a linked device">
+  <img src="docs/images/overview.svg" width="100%" alt="Apps, GOWA clients, AI agents, live events and webhooks connect to one WavePost program, which talks to WhatsApp as a linked device">
 </picture>
 </p>
 
@@ -303,7 +303,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 | **Messages** (55) | Text, files, albums, voice notes, stickers, polls, quizzes, events, buttons, lists, carousels, live location, products. Edit, react, forward, star, pin, take back, count votes, search. Send to a phone number or to an `@username`. A location with your own picture. Typing shown before a message, for as long as you ask. Approve or refuse what a key wants to send |
 | **Blasts and schedules** (14) | A CSV with `{{name}}` in the text, a preview before sending, a result for each person, a list of people who opted out. Repeats by day, week or month in your time zone. Sending hours for a number: first messages wait for the morning, answers go out at any time |
 | **Bots** (13) | [Thirteen services](#bots) answer the people who write, and step aside when a person does. Try one without WhatsApp, start one by the clock, take a chat over |
-| **Plugins** (7) | [One JavaScript file](docs/plugins.md) that runs inside Wigwag, hears the events it names and uses only the operations and devices you allow. Three come with it: away calendar, order status and forward to a group |
+| **Plugins** (7) | [One JavaScript file](docs/plugins.md) that runs inside WavePost, hears the events it names and uses only the operations and devices you allow. Three come with it: away calendar, order status and forward to a group |
 | **Rules and templates** (11) | Automatic replies by words, by kind of message (a voice note gets its own answer), hours and person. They stop when another robot answers them. Try a text on them and see which one answers, and why the others do not |
 | **Groups, communities, channels** (58) | Create, invite, approve, roles, settings. Channels with statistics and live updates |
 | **Shop** (11) | Products with pictures, a price, a sale price and your own code. Hide one, sort them into collections, switch the cart on or off, read what somebody ordered |
@@ -339,7 +339,7 @@ The rest covers status updates, profile, privacy, files and server metrics.
 Files arrive in a form WhatsApp can show: WebP becomes JPEG, WebM becomes MP4, and any sound becomes a voice note with its waveform. A file is
 converted and uploaded once, however many people get it.
 
-**Only in Wigwag.** We read the routes and documents of GOWA, WAHA, Evolution API, Evolution Go, OpenWA, WuzAPI, WPPConnect and waxum
+**Only in WavePost.** We read the routes and documents of GOWA, WAHA, Evolution API, Evolution Go, OpenWA, WuzAPI, WPPConnect and waxum
 in December 2026. None of them has these:
 
 - live location that starts, moves and stops, for couriers ([asked for at WAHA](https://github.com/devlikeapro/waha/issues/2203))
@@ -402,16 +402,16 @@ Somebody with a WhatsApp username and no visible number comes with `from_usernam
 
 ### Into a queue
 
-Write the address of a queue server where the address of a webhook stands, also in `WIGWAG_WEBHOOK`. The events wait on the same disk, in the same
+Write the address of a queue server where the address of a webhook stands, also in `WAVEPOST_WEBHOOK`. The events wait on the same disk, in the same
 order, with the same log and the same button to send them again. One counts as delivered when the server has confirmed that it holds it.
 
 | Server | Address | Where an event goes |
 | --- | --- | --- |
-| RabbitMQ | `amqp://user:password@host/vhost?queue=orders` | Into the exchange `wigwag` with the key `{device}.{event}`, and from there into your queue. Wigwag makes both when they are missing. `exchange=` and `key=` choose others |
-| NATS | `nats://user:password@host/wigwag` | To the subject `wigwag.{device}.{event}`. JetStream keeps it, in a stream that Wigwag makes when none takes the subject |
+| RabbitMQ | `amqp://user:password@host/vhost?queue=orders` | Into the exchange `wavepost` with the key `{device}.{event}`, and from there into your queue. WavePost makes both when they are missing. `exchange=` and `key=` choose others |
+| NATS | `nats://user:password@host/wavepost` | To the subject `wavepost.{device}.{event}`. JetStream keeps it, in a stream that WavePost makes when none takes the subject |
 | Kafka, Redpanda | `kafka://user:password@host/topic` | Into the topic, with the chat as its key, so one chat stays in order. Login with SCRAM or PLAIN, chosen by itself |
 | Amazon SQS | `sqs://KEYID:SECRET@sqs.eu-west-1.amazonaws.com/ACCOUNT/orders` | Into the queue. One that ends with `.fifo` keeps the order of each number |
-| Pusher, Soketi | `pusher://KEY:SECRET@api-eu.pusher.com/APP?channel=wigwag` | To the channel, under the name of the event |
+| Pusher, Soketi | `pusher://KEY:SECRET@api-eu.pusher.com/APP?channel=wavepost` | To the channel, under the name of the event |
 
 `amqps://`, `nats+tls://` and `kafka+tls://` are the encrypted ways, `sqs+http://` and `pusher+http://` the plain ones for a server of your own. A
 wrong password, a missing virtual host or an exchange that no queue listens to comes back in words from `POST /v1/webhooks/{id}/test`. Every
@@ -420,7 +420,7 @@ Docker and sends 200 events through each: 0.7 seconds with NATS, 1.3 with Rabbit
 
 ## Incoming webhooks
 
-Your shop, form or monitor calls an address, and Wigwag sends a WhatsApp message with what stood in the call.
+Your shop, form or monitor calls an address, and WavePost sends a WhatsApp message with what stood in the call.
 
 ```sh
 curl -X POST localhost:3000/v1/devices/shop/incoming -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
@@ -445,7 +445,7 @@ curl -X PATCH localhost:3000/v1/devices/shop/chatwoot -H "Authorization: Bearer 
   -d '{"url": "https://chat.example.com", "account_id": 1, "token": "your access token", "gateway": "https://whatsapp.example.com"}'
 ```
 
-Wigwag makes the inbox and points it at `gateway`, the address where Chatwoot reaches this server. Chatwoot refuses addresses in a private
+WavePost makes the inbox and points it at `gateway`, the address where Chatwoot reaches this server. Chatwoot refuses addresses in a private
 network unless its own setting `SAFE_FETCH_ALLOW_PRIVATE_NETWORK` is `true`.
 
 - Every person and every group becomes one conversation, with files, replies, edits and deleted messages.
@@ -470,7 +470,7 @@ The `CHATWOOT_` settings of GOWA work here too, so an `.env` that you already ha
 
 ## Bots
 
-Bring the bot you have. Wigwag talks to it in its own form, and it answers the people who write to your number.
+Bring the bot you have. WavePost talks to it in its own form, and it answers the people who write to your number.
 
 | Your bot | How it connects |
 | --- | --- |
@@ -505,12 +505,12 @@ curl -X POST localhost:3000/v1/devices/shop/bots -H "Authorization: Bearer $KEY"
 
 ## AI agents
 
-Wigwag is an MCP server. Point any MCP client at it:
+WavePost is an MCP server. Point any MCP client at it:
 
 ```json
 {
   "mcpServers": {
-    "wigwag": {
+    "wavepost": {
       "url": "http://localhost:3000/mcp",
       "headers": { "Authorization": "Bearer YOUR_KEY" }
     }
@@ -524,10 +524,10 @@ own, which stands with the others under API keys and stops working the moment yo
 does all of it by itself.
 
 A program that only starts others on the same computer gets the tools with a command. It takes the address and the key of
-this installation, or `WIGWAG_KEY` and the address of another one:
+this installation, or `WAVEPOST_KEY` and the address of another one:
 
 ```json
-{ "mcpServers": { "wigwag": { "command": "wigwag", "args": ["mcp", "https://wa.example.com"], "env": { "WIGWAG_KEY": "YOUR_KEY" } } } }
+{ "mcpServers": { "wavepost": { "command": "wavepost", "args": ["mcp", "https://wa.example.com"], "env": { "WAVEPOST_KEY": "YOUR_KEY" } } } }
 ```
 
 Behind the address you choose what the agent gets: `/mcp?areas=messages,contacts` gives it fewer tools, and `&timezone=Asia/Jakarta` writes
@@ -573,47 +573,47 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 
 | Setting | Default | What it does |
 | --- | --- | --- |
-| `WIGWAG_LISTEN` | `127.0.0.1:3000` | Address and port. Without it, a `PORT` from a hosting panel is used on every address |
-| `WIGWAG_TLS_CERT`, `WIGWAG_TLS_KEY` | none | The paths of a certificate and its key, for [HTTPS without a proxy](docs/install.md#https-without-a-proxy) |
-| `WIGWAG_BASE_PATH` | none | A path in front of every address, such as `/whatsapp`, for a server behind a proxy that shares its name |
-| `WIGWAG_CALL_INSIDE` | `yes` | Whether webhooks, bots, Chatwoot and other services may have an address inside your own network. `no` allows public addresses and the hosts in `WIGWAG_MEDIA_HOSTS`, for a server that others have keys for. Those calls then go out without a proxy from the environment |
-| `WIGWAG_DATA` | `data` | The folder everything is kept in |
-| `WIGWAG_WEBHOOK` | none | Where events go: a web address or [a queue server](#into-a-queue), more than one with commas between them |
-| `WIGWAG_WEBHOOK_EVENTS` | all | Only these events. A name that is no event is reported in the log with the right one |
-| `WIGWAG_WEBHOOK_SECRET` | made at first start | Signs every webhook |
-| `WIGWAG_SEAL_KEY` | none | Seals the secrets in the database, such as the keys of webhooks, the tokens of Chatwoot and Meta, and the passwords of proxies. 12 characters or more. [What to know before you set it](docs/install.md#seal-the-secrets) |
-| `WIGWAG_BASIC_AUTH` | none | `name:password` logins, for programs that cannot send a key. Several with commas between them: `ana:secret,budi:other` |
-| `WIGWAG_NEW_CHATS_PER_MINUTE` | `6` | How fast a number may start new chats. 0 means no limit |
-| `WIGWAG_NEW_CHATS_PER_DAY` | by age of the link | A fixed limit instead. 0 means no limit |
-| `WIGWAG_MEDIA_HOSTS` | none | Hosts in your own network that files may come from, and that webhooks may reach with `WIGWAG_CALL_INSIDE=no` |
-| `WIGWAG_CORS_ORIGINS` | none | Web pages that may call the API from a browser, such as `https://app.example.com`. A key in a page can be read by everybody who opens it, so give it one that may do little |
-| `WIGWAG_GUESTS` | `0` | With `--demo`: how many visitors may each get a device and key of their own for an hour, from `POST /v1/guests` |
-| `WIGWAG_BRAND_NAME` | `Wigwag` | The name on the dashboard, on the page where customers link their number and in the description of the API |
-| `WIGWAG_BRAND_LOGO` | the flag | A picture in the data folder, such as `logo.svg`, or `data:image/png;base64,...`. SVG, PNG, JPEG or WebP, at most 1 MB |
-| `WIGWAG_BRAND_HELP` | our pages | Where the links to help lead, such as `https://example.com/help` |
-| `WIGWAG_LANGUAGE` | `en` | The language of the dashboard and of the page for customers: `en`, `es`, `id`, `pt`, `zh`, one of [your own](docs/dashboard.md#language), or `auto` to follow each browser |
-| `WIGWAG_DEVICE_NAME` | `Wigwag` | The name phones show under Linked devices. A device can have its own, `name_on_phone` in its settings |
-| `WIGWAG_PROXY` | none | A proxy for everything that goes to WhatsApp: the connection, the files and the question for its version. A number can have its own. Several with commas between them share the numbers |
-| `WIGWAG_KEEP_EVENTS_DAYS` | `30` | How long events and finished webhook deliveries stay. `0` means forever, here and below |
-| `WIGWAG_KEEP_MESSAGES_DAYS` | `0` | How long messages stay. One that still has to go out is never removed |
-| `WIGWAG_KEEP_FILES_DAYS` | as messages | How long a file stays after its last use. Templates, schedules, rules and blasts keep theirs |
-| `WIGWAG_KEEP_CONTENT` | `yes` | With `no`, texts and files are erased ten minutes after a message was sent or received. Its id, chat and state stay |
-| `WIGWAG_KEEP_CONTACTS` | `yes` | With `no`, names of people and chats are told in events and never stored. Those that were stored are erased at the next start |
-| `WIGWAG_OPEN_REFERENCE` | `yes` | With `no`, the description of the API at `/v1/openapi.json` needs a key |
-| `WIGWAG_BACKUP_KEY` | asked for | The 64-digit key of an Android backup, for `wigwag history` |
-| `WIGWAG_BACKUP_PASSWORD` | asked for | The password of `wigwag backup` and `wigwag restore`, and of the copy that `WIGWAG_STANDBY` keeps. Keep it outside this server too |
-| `WIGWAG_CA_FILE` | none | A PEM file with the certificates of your own authority. They count for webhooks, files, bots and everything else over HTTPS |
-| `WIGWAG_KEY` | the file `api-key` | The key that `wigwag mcp` and `wigwag call` use. The gateway itself does not read it |
-| `WIGWAG_THREADS` | up to 8 | Worker threads |
-| `WIGWAG_LOG` | `wigwag=info,warn` | How much is logged |
-| `WIGWAG_UPDATE_CHECK` | `yes` | Looks once a day whether a newer version is out. The question goes to GitHub and says nothing about your server. `no` turns it off |
+| `WAVEPOST_LISTEN` | `127.0.0.1:3000` | Address and port. Without it, a `PORT` from a hosting panel is used on every address |
+| `WAVEPOST_TLS_CERT`, `WAVEPOST_TLS_KEY` | none | The paths of a certificate and its key, for [HTTPS without a proxy](docs/install.md#https-without-a-proxy) |
+| `WAVEPOST_BASE_PATH` | none | A path in front of every address, such as `/whatsapp`, for a server behind a proxy that shares its name |
+| `WAVEPOST_CALL_INSIDE` | `yes` | Whether webhooks, bots, Chatwoot and other services may have an address inside your own network. `no` allows public addresses and the hosts in `WAVEPOST_MEDIA_HOSTS`, for a server that others have keys for. Those calls then go out without a proxy from the environment |
+| `WAVEPOST_DATA` | `data` | The folder everything is kept in |
+| `WAVEPOST_WEBHOOK` | none | Where events go: a web address or [a queue server](#into-a-queue), more than one with commas between them |
+| `WAVEPOST_WEBHOOK_EVENTS` | all | Only these events. A name that is no event is reported in the log with the right one |
+| `WAVEPOST_WEBHOOK_SECRET` | made at first start | Signs every webhook |
+| `WAVEPOST_SEAL_KEY` | none | Seals the secrets in the database, such as the keys of webhooks, the tokens of Chatwoot and Meta, and the passwords of proxies. 12 characters or more. [What to know before you set it](docs/install.md#seal-the-secrets) |
+| `WAVEPOST_BASIC_AUTH` | none | `name:password` logins, for programs that cannot send a key. Several with commas between them: `ana:secret,budi:other` |
+| `WAVEPOST_NEW_CHATS_PER_MINUTE` | `6` | How fast a number may start new chats. 0 means no limit |
+| `WAVEPOST_NEW_CHATS_PER_DAY` | by age of the link | A fixed limit instead. 0 means no limit |
+| `WAVEPOST_MEDIA_HOSTS` | none | Hosts in your own network that files may come from, and that webhooks may reach with `WAVEPOST_CALL_INSIDE=no` |
+| `WAVEPOST_CORS_ORIGINS` | none | Web pages that may call the API from a browser, such as `https://app.example.com`. A key in a page can be read by everybody who opens it, so give it one that may do little |
+| `WAVEPOST_GUESTS` | `0` | With `--demo`: how many visitors may each get a device and key of their own for an hour, from `POST /v1/guests` |
+| `WAVEPOST_BRAND_NAME` | `WavePost` | The name on the dashboard, on the page where customers link their number and in the description of the API |
+| `WAVEPOST_BRAND_LOGO` | the flag | A picture in the data folder, such as `logo.svg`, or `data:image/png;base64,...`. SVG, PNG, JPEG or WebP, at most 1 MB |
+| `WAVEPOST_BRAND_HELP` | our pages | Where the links to help lead, such as `https://example.com/help` |
+| `WAVEPOST_LANGUAGE` | `en` | The language of the dashboard and of the page for customers: `en`, `es`, `id`, `pt`, `zh`, one of [your own](docs/dashboard.md#language), or `auto` to follow each browser |
+| `WAVEPOST_DEVICE_NAME` | `WavePost` | The name phones show under Linked devices. A device can have its own, `name_on_phone` in its settings |
+| `WAVEPOST_PROXY` | none | A proxy for everything that goes to WhatsApp: the connection, the files and the question for its version. A number can have its own. Several with commas between them share the numbers |
+| `WAVEPOST_KEEP_EVENTS_DAYS` | `30` | How long events and finished webhook deliveries stay. `0` means forever, here and below |
+| `WAVEPOST_KEEP_MESSAGES_DAYS` | `0` | How long messages stay. One that still has to go out is never removed |
+| `WAVEPOST_KEEP_FILES_DAYS` | as messages | How long a file stays after its last use. Templates, schedules, rules and blasts keep theirs |
+| `WAVEPOST_KEEP_CONTENT` | `yes` | With `no`, texts and files are erased ten minutes after a message was sent or received. Its id, chat and state stay |
+| `WAVEPOST_KEEP_CONTACTS` | `yes` | With `no`, names of people and chats are told in events and never stored. Those that were stored are erased at the next start |
+| `WAVEPOST_OPEN_REFERENCE` | `yes` | With `no`, the description of the API at `/v1/openapi.json` needs a key |
+| `WAVEPOST_BACKUP_KEY` | asked for | The 64-digit key of an Android backup, for `wavepost history` |
+| `WAVEPOST_BACKUP_PASSWORD` | asked for | The password of `wavepost backup` and `wavepost restore`, and of the copy that `WAVEPOST_STANDBY` keeps. Keep it outside this server too |
+| `WAVEPOST_CA_FILE` | none | A PEM file with the certificates of your own authority. They count for webhooks, files, bots and everything else over HTTPS |
+| `WAVEPOST_KEY` | the file `api-key` | The key that `wavepost mcp` and `wavepost call` use. The gateway itself does not read it |
+| `WAVEPOST_THREADS` | up to 8 | Worker threads |
+| `WAVEPOST_LOG` | `wavepost=info,warn` | How much is logged |
+| `WAVEPOST_UPDATE_CHECK` | `yes` | Looks once a day whether a newer version is out. The question goes to GitHub and says nothing about your server. `no` turns it off |
 
 `GET /v1/server/settings` lists what is in use, with every secret left out. `GET /v1/server/log` has the last
 warnings and errors, also that the run before was cut off.
 
 There is no default password, and an empty one opens nothing. A key goes in `Authorization: Bearer KEY`. A program made for another gateway
 can keep its own header: `X-Api-Key`, `apikey` and `token` work too. A refusal says whether the key is missing, unknown or past its day.
-After ten wrong passwords in a minute an address has to wait, while the long keys Wigwag makes never do. A key you remove ends its open
+After ten wrong passwords in a minute an address has to wait, while the long keys WavePost makes never do. A key you remove ends its open
 streams at once.
 
 The dashboard trades the key for a cookie that scripts cannot read and other sites cannot use. The API key is made at the first start and kept in a file that only you can read. Logs hold no phone
@@ -633,10 +633,10 @@ Stop it on the old one first, because WhatsApp lets only one of them in.
 
 `GET /health` answers without a key, and the image asks it by itself. `GET /metrics` speaks Prometheus to a key that may do everything: the state of every number, its
 messages, webhooks, memory and disk, and for each route how many requests came, how they ended and how long they took. No phone number
-stands in it. Each answer to a caller with a key names the version in `X-Wigwag-Version`.
+stands in it. Each answer to a caller with a key names the version in `X-WavePost-Version`.
 
 `GET /v1/server/health` says in words how the server is doing: disk, memory, faults, the bucket, the live copy and its version, each with what to do.
-`GET /v1/server` says which version runs and, under `update`, whether a newer one is out. The log, `wigwag doctor` and the dashboard say it too.
+`GET /v1/server` says which version runs and, under `update`, whether a newer one is out. The log, `wavepost doctor` and the dashboard say it too.
 The button **Update now** installs it, on Linux and in Docker: a signed release, tried on a copy of your data first. If the new version does not start,
 the one before goes on. [How that works](docs/install.md#update).
 The page "This server" in the dashboard has the version, memory, disk, the last warnings and the settings in use, and copies them as a report
@@ -649,18 +649,18 @@ MinIO, Cloudflare R2, Backblaze B2 or SeaweedFS:
 
 | Setting | What it is |
 | --- | --- |
-| `WIGWAG_S3_BUCKET` | The bucket. This one turns it on |
-| `WIGWAG_S3_KEY_ID`, `WIGWAG_S3_SECRET` | The key that may read, write and delete there |
-| `WIGWAG_S3_ENDPOINT` | The address of the server, such as `https://minio:9000`. Leave it out for Amazon |
-| `WIGWAG_S3_REGION` | `us-east-1` when left out |
-| `WIGWAG_S3_PREFIX` | A folder inside the bucket |
-| `WIGWAG_S3_PATH_STYLE` | With `yes`, the bucket always stands in the path. For a server whose name begins like the bucket |
+| `WAVEPOST_S3_BUCKET` | The bucket. This one turns it on |
+| `WAVEPOST_S3_KEY_ID`, `WAVEPOST_S3_SECRET` | The key that may read, write and delete there |
+| `WAVEPOST_S3_ENDPOINT` | The address of the server, such as `https://minio:9000`. Leave it out for Amazon |
+| `WAVEPOST_S3_REGION` | `us-east-1` when left out |
+| `WAVEPOST_S3_PREFIX` | A folder inside the bucket |
+| `WAVEPOST_S3_PATH_STYLE` | With `yes`, the bucket always stands in the path. For a server whose name begins like the bucket |
 
 A file is on your disk first and in the bucket a moment later. The copy on the disk leaves a day after its last use and comes back when it
 is needed. If the bucket does not answer, messages go on and the files wait. Files you have already go there at the first start, and what
-you delete here is deleted there. `wigwag doctor` tries the bucket and says what is wrong with it. The `S3_` settings of GOWA work too, with
+you delete here is deleted there. `wavepost doctor` tries the bucket and says what is wrong with it. The `S3_` settings of GOWA work too, with
 `MEDIA_STORAGE=s3`. A file somebody sends you is fetched from
-WhatsApp when it is first opened. When WhatsApp no longer has it, Wigwag asks the phone to send it again. Set `fetch_files_mb` on a
+WhatsApp when it is first opened. When WhatsApp no longer has it, WavePost asks the phone to send it again. Set `fetch_files_mb` on a
 number, such as 20, and each file up to that size comes at once. A backup holds the files on the disk. Those in the bucket stay where
 they are.
 
@@ -669,17 +669,17 @@ try comes at once, so a wrong key is found before a file is lost.
 
 ### Speech
 
-Wigwag speaks and listens through a server you name. OpenAI works, and so does every server with the same addresses, such as Speaches,
+WavePost speaks and listens through a server you name. OpenAI works, and so does every server with the same addresses, such as Speaches,
 Kokoro-FastAPI, LocalAI or openedai-speech on your own machine:
 
 | Setting | What it is |
 | --- | --- |
-| `WIGWAG_SPEECH_URL` | The address of the server, such as `http://speaches:8000/v1`. OpenAI when left out |
-| `WIGWAG_SPEECH_KEY` | Its key |
-| `WIGWAG_SPEECH_MODEL` | The model that speaks. `tts-1` when left out |
-| `WIGWAG_SPEECH_VOICE` | The voice. `alloy` when left out |
-| `WIGWAG_STANDBY` | `no` | `yes` on two or more servers with the same bucket: one runs, and another takes over with the same numbers and messages when it is lost. Needs the settings of the bucket, from `WIGWAG_S3_BUCKET` on, and `WIGWAG_BACKUP_PASSWORD`. [How it works](docs/several-machines.md#a-second-server-that-takes-over) |
-| `WIGWAG_TRANSCRIPT_MODEL` | The model that listens. `whisper-1` when left out |
+| `WAVEPOST_SPEECH_URL` | The address of the server, such as `http://speaches:8000/v1`. OpenAI when left out |
+| `WAVEPOST_SPEECH_KEY` | Its key |
+| `WAVEPOST_SPEECH_MODEL` | The model that speaks. `tts-1` when left out |
+| `WAVEPOST_SPEECH_VOICE` | The voice. `alloy` when left out |
+| `WAVEPOST_STANDBY` | `no` | `yes` on two or more servers with the same bucket: one runs, and another takes over with the same numbers and messages when it is lost. Needs the settings of the bucket, from `WAVEPOST_S3_BUCKET` on, and `WAVEPOST_BACKUP_PASSWORD`. [How it works](docs/several-machines.md#a-second-server-that-takes-over) |
+| `WAVEPOST_TRANSCRIPT_MODEL` | The model that listens. `whisper-1` when left out |
 
 `POST /v1/speech` turns words into a file that you send as a voice note. `say` on a call speaks the words as soon as the other side answers.
 `POST /v1/devices/shop/messages/{id}/words` writes down a voice note, and the same on a recorded call gives the words of each side alone.
@@ -688,23 +688,23 @@ Kokoro-FastAPI, LocalAI or openedai-speech on your own machine:
 
 [`integrations/n8n`](integrations/n8n) has two nodes for n8n: one does everything the API can, the other starts a workflow when something
 happens on WhatsApp. **Send and Wait for the Answer** holds a workflow until the person writes back or picks one of your choices. In n8n, open **Settings**, then **Community nodes**, and install
-[`n8n-nodes-wigwag`](https://www.npmjs.com/package/n8n-nodes-wigwag).
+[`n8n-nodes-wavepost`](https://www.npmjs.com/package/n8n-nodes-wavepost).
 
 ### A copy in PostgreSQL or MySQL
 
-Wigwag keeps its data in its own folder. For reports you can have a live copy in PostgreSQL 12 or later, MySQL 8 or later, or MariaDB 10.6 or later, a second behind the gateway:
+WavePost keeps its data in its own folder. For reports you can have a live copy in PostgreSQL 12 or later, MySQL 8 or later, or MariaDB 10.6 or later, a second behind the gateway:
 
 | Setting | What it is |
 | --- | --- |
-| `WIGWAG_POSTGRES` | The database, as `postgres://user:password@host:5432/database`. Add `?sslmode=verify-full` to insist on a trusted certificate |
-| `WIGWAG_POSTGRES_SCHEMA` | `wigwag` when left out. Each gateway needs a schema of its own |
-| `WIGWAG_MYSQL` | The same copy in MySQL or MariaDB, as `mysql://user:password@host:3306/database`. The database has to be there, and each gateway needs one of its own. Add `?ssl-mode=VERIFY_IDENTITY` to insist on a trusted certificate |
+| `WAVEPOST_POSTGRES` | The database, as `postgres://user:password@host:5432/database`. Add `?sslmode=verify-full` to insist on a trusted certificate |
+| `WAVEPOST_POSTGRES_SCHEMA` | `wavepost` when left out. Each gateway needs a schema of its own |
+| `WAVEPOST_MYSQL` | The same copy in MySQL or MariaDB, as `mysql://user:password@host:3306/database`. The database has to be there, and each gateway needs one of its own. Add `?ssl-mode=VERIFY_IDENTITY` to insist on a trusted certificate |
 
 The tables are `messages`, `chats`, `contacts`, `calls`, `reactions`, `votes` and `devices`, with the names the API uses:
 
 ```sql
 SELECT date_trunc('day', created_at) AS day, state, count(*)
-FROM wigwag.messages WHERE from_me AND created_at > now() - interval '30 days'
+FROM wavepost.messages WHERE from_me AND created_at > now() - interval '30 days'
 GROUP BY day, state ORDER BY day;
 ```
 
@@ -712,8 +712,8 @@ Set one of the two, not both. In MySQL the tables stand in the database itself, 
 muted for good has the year 9999, and texts are compared to the letter, so `LIKE '%hello%'` does not find `Hello`.
 
 Everything you have goes there at the first start. If that server stops, messages go on and the changes wait. Read from these tables as much
-as you like, but write to Wigwag: a change you make there is lost when that row changes here. What you delete here is deleted there.
-The table `wigwag_copy` says when the last change arrived, and `wigwag doctor` says what is wrong when nothing does.
+as you like, but write to WavePost: a change you make there is lost when that row changes here. What you delete here is deleted there.
+The table `wavepost_copy` says when the last change arrived, and `wavepost doctor` says what is wrong when nothing does.
 
 The data itself stays in the folder of the gateway on purpose. A message is stored without a trip over the network, and there is no database
 server to look after. A [second server](docs/several-machines.md) takes over from a copy of its own.
@@ -730,7 +730,7 @@ Every line of the comparison with the other gateways is in [docs/comparison.md](
 
 ## What comes next
 
-- `wigwag move` for Evolution API, OpenWA and WAHA
+- `wavepost move` for Evolution API, OpenWA and WAHA
 - Running beside your old gateway for a week, with a report of every difference
 - Important messages through the official Cloud API while a number is restricted
 - A login with your company account, for the API, the dashboard and agents
@@ -743,15 +743,15 @@ Most gateways are hard to work on because every change needs a phone. Here the t
 links, messages, calls and crashes on a laptop with no number at all. [CONTRIBUTING.md](CONTRIBUTING.md) has a list of good places to
 start.
 
-Questions and ideas are welcome in the [issues](https://github.com/blackshrub/wigwag/issues). If you maintain another gateway, the protocol tables, the benchmarks and the storage engine are here to take. They are MIT.
+Questions and ideas are welcome in the [issues](https://github.com/blackshrub/wavepost/issues). If you maintain another gateway, the protocol tables, the benchmarks and the storage engine are here to take. They are MIT.
 
-Who keeps Wigwag going, what is checked before a release, and what stays yours if the work ever stops: [docs/upkeep.md](docs/upkeep.md).
+Who keeps WavePost going, what is checked before a release, and what stays yours if the work ever stops: [docs/upkeep.md](docs/upkeep.md).
 
 ## Common questions
 
 **Can my number be banned?**
 Yes, that can happen with every program that links as a device, this one too. It breaks WhatsApp's terms. Write only to people who
-expect it, start slowly with a new number, and use the official Cloud API for anything your business cannot lose. Wigwag paces new
+expect it, start slowly with a new number, and use the official Cloud API for anything your business cannot lose. WavePost paces new
 chats and stops them when WhatsApp restricts a number. It has no tricks for hiding automation and will not get any.
 [Keep your number](docs/keep-your-number.md) has the limits and what to do after a restriction.
 
@@ -771,4 +771,4 @@ words on. The pigeon in the picture waves the word WIGWAG in the code of 1864: a
 
 [MIT](LICENSE). The licences of the libraries in `vendor/` are next to them.
 
-Wigwag is not made or approved by WhatsApp or Meta. WhatsApp is their trademark.
+WavePost is not made or approved by WhatsApp or Meta. WhatsApp is their trademark.

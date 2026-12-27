@@ -1,7 +1,7 @@
-# Wigwag
+# WavePost
 
-Wigwag is a self-hosted WhatsApp gateway written in Rust. Connect your numbers to your app over REST and webhooks, or to an
-AI agent over MCP. Your app sends a message with one HTTP request, and Wigwag tells it what really happened to that message.
+WavePost is a self-hosted WhatsApp gateway written in Rust. Connect your numbers to your app over REST and webhooks, or to an
+AI agent over MCP. Your app sends a message with one HTTP request, and WavePost tells it what really happened to that message.
 
 A wigwag is a message sent by waving a flag.
 
@@ -47,10 +47,10 @@ or failed with the reason.
 
 1. Whoever moves here keeps their numbers and as much of their code as possible. The routes of the gateways people come from
    answer with the same fields, and differences are listed in the docs.
-2. Wigwag never reports a message as sent before WhatsApp has accepted it.
+2. WavePost never reports a message as sent before WhatsApp has accepted it.
 3. A message or webhook that was accepted survives a restart. A retry never sends it twice.
-4. When WhatsApp restricts a number, Wigwag stops new chats from that number and shows until when.
-5. When WhatsApp changes, Wigwag notices before its users do, and an update never makes them link their number again.
+4. When WhatsApp restricts a number, WavePost stops new chats from that number and shows until when.
+5. When WhatsApp changes, WavePost notices before its users do, and an update never makes them link their number again.
 6. Speed claims come with the script that measured them.
 
 ## Out of scope
@@ -83,7 +83,7 @@ Both sit behind the same API, so moving a number to the official one does not me
 
 ## Decisions
 
-- 2026-12-25: The name is Wigwag. The word WhatsApp stays out of the repository, image and domain names, because it is Meta's.
+- 2026-12-25: The name is WavePost. The word WhatsApp stays out of the repository, image and domain names, because it is Meta's.
 - 2026-12-25: People get the same program in two forms: a Docker image for Intel, AMD and ARM servers, and files for Linux, Windows
   and macOS. A `setup` command asks only what has no safe default and ends with a linked number. Nobody edits a file by hand.
 - 2026-12-25: Every kind of failure that users of the other gateways reported becomes a rule in the design with a test, not a repair afterwards.

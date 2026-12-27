@@ -219,7 +219,7 @@ macro_rules! kinds {
             Other { kind: String, text: Option<String> },
             /// A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again,
             /// `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps
-            /// to the phone, and `fault` when it broke Wigwag. When the words come later, they take this place.
+            /// to the phone, and `fault` when it broke WavePost. When the words come later, they take this place.
             Unreadable { reason: String },
             /// Someone picked a button or a row of a list. `id` is the one you gave it.
             Choice {

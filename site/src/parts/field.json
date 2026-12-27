@@ -2,7 +2,7 @@
   "measured": "25 and 26 December 2026",
   "rounds": 5,
   "rows": [
-    {"name": "Wigwag", "rest": 21.1, "ready": 421, "needs": ""},
+    {"name": "WavePost", "rest": 21.1, "ready": 421, "needs": ""},
     {"name": "WuzAPI", "rest": 27.1, "ready": 599, "needs": ""},
     {"name": "waxum", "rest": 31, "ready": 592, "needs": ""},
     {"name": "GOWA", "rest": 34.7, "ready": 595, "needs": ""},

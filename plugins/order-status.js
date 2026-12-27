@@ -15,9 +15,9 @@ export const plugin = {
   ],
 };
 
-export async function on({ data }, wigwag) {
+export async function on({ data }, wavepost) {
   if (data.is_from_me || !data.body) return;
-  const { address, word = "order", token, unknown } = wigwag.settings;
+  const { address, word = "order", token, unknown } = wavepost.settings;
   const plain = word.replace(/[^\p{L}\p{N} ]/gu, "");
   const number = new RegExp(`(?:^|\\s)${plain}\\s*#?(\\d+)`, "iu").exec(data.body)?.[1];
   if (!number) return;
@@ -25,8 +25,8 @@ export async function on({ data }, wigwag) {
   const headers = token ? { Authorization: `Bearer ${token}` } : {};
   // The customer's number goes along, so that your shop can check whose order it is.
   headers["X-Customer"] = data.from;
-  const answer = await wigwag.fetch(address.replaceAll("{number}", number), { headers });
+  const answer = await wavepost.fetch(address.replaceAll("{number}", number), { headers });
   if (!answer.ok && answer.status !== 404) throw new Error(`The shop answered with ${answer.status}.`);
   const text = answer.ok ? answer.body.trim() : unknown;
-  if (text) await wigwag.call("messages.send_text", { to: data.chat_id, text });
+  if (text) await wavepost.call("messages.send_text", { to: data.chat_id, text });
 }

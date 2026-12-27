@@ -365,7 +365,7 @@ const Opened = (p: { one: Incoming; onClose: () => void; read: () => void }) => 
         </Show>
         <Show when={may('manage')}>
           <h3>Address</h3>
-          <p class="small">Wigwag cannot show the address again. If you lost it, get a new one.</p>
+          <p class="small">WavePost cannot show the address again. If you lost it, get a new one.</p>
           <div class="row">
             <Act run={renew}>New address</Act>
           </div>

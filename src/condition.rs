@@ -415,7 +415,7 @@ impl Core {
         let id = crate::outbox::new_message_id();
         let (reply, answer) = oneshot::channel();
         *line.test.lock() = Some((id.clone(), reply));
-        let text = "A test from Wigwag: this number works. It deletes itself.".into();
+        let text = "A test from WavePost: this number works. It deletes itself.".into();
         let message = Outgoing {
             id: id.clone(),
             chat: chat.clone(),

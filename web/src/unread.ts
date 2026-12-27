@@ -8,7 +8,7 @@ import { tell } from './ui/parts';
 import { kind, titleOf } from './words';
 
 const [unread, setUnread] = createSignal(0);
-const KEPT = 'wigwag.alerts';
+const KEPT = 'wavepost.alerts';
 const [alerts, setAlerts] = createSignal(!!localStorage.getItem(KEPT) && 'Notification' in window && Notification.permission === 'granted');
 
 export { alerts, unread };

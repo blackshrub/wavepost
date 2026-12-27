@@ -9,7 +9,7 @@ const [failures, setFailures] = createSignal(none);
 
 export { failures };
 
-const looked = () => `wigwag.looked.${id()}`;
+const looked = () => `wavepost.looked.${id()}`;
 /** Somebody decided that these are not sent, so nobody has to be told. */
 const wanted = ['CANCELLED', 'REFUSED'];
 

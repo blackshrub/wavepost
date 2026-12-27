@@ -31,7 +31,7 @@ fn sign(pair: &Ed25519KeyPair, text: &[u8]) -> (String, String) {
     let seal = [b"SSHSIG\0\0\0\x01".to_vec(), line(&[&key, b"file", b"", b"sha512", &made])].concat();
     let seal =
         format!("-----BEGIN SSH SIGNATURE-----\n{}\n-----END SSH SIGNATURE-----\n", BASE64_STANDARD.encode(seal));
-    (seal, format!("wigwag namespaces=\"file\" ssh-ed25519 {}", BASE64_STANDARD.encode(key)))
+    (seal, format!("wavepost namespaces=\"file\" ssh-ed25519 {}", BASE64_STANDARD.encode(key)))
 }
 
 /// A site with one release, whose program is this script. Returns its address and the key it is signed with.
@@ -41,15 +41,15 @@ async fn site(script: &str) -> (String, String) {
         "aarch64" => "arm64",
         _ => "armv7",
     };
-    let name = format!("wigwag-{NEW}-linux-{kind}");
+    let name = format!("wavepost-{NEW}-linux-{kind}");
     let mut archive = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
     let mut about = tar::Header::new_gnu();
     about.set_size(script.len() as u64);
     about.set_mode(0o755);
-    archive.append_data(&mut about, format!("{name}/wigwag"), script.as_bytes()).unwrap();
+    archive.append_data(&mut about, format!("{name}/wavepost"), script.as_bytes()).unwrap();
     let archive = archive.into_inner().unwrap().finish().unwrap();
     let sum = |of: &[u8]| hex::encode(Sha256::digest(of));
-    let sums = format!("{}  {name}.tar.gz\n{}  {name}/wigwag\n", sum(&archive), sum(script.as_bytes()));
+    let sums = format!("{}  {name}.tar.gz\n{}  {name}/wavepost\n", sum(&archive), sum(script.as_bytes()));
     let pair = Ed25519KeyPair::generate().unwrap();
     let (seal, signers) = sign(&pair, sums.as_bytes());
     let give = move |Asked(file): Asked<String>| async move {
@@ -109,7 +109,7 @@ impl Server {
             {
                 return info;
             }
-            assert!(from.elapsed() < Duration::from_secs(30), "Wigwag {version} does not run");
+            assert!(from.elapsed() < Duration::from_secs(30), "WavePost {version} does not run");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     }
@@ -119,7 +119,7 @@ const NOW: &str = env!("CARGO_PKG_VERSION");
 
 #[tokio::test]
 async fn the_button_installs_a_new_version_and_everything_goes_on() {
-    let script = format!("#!/bin/sh\nTRY_VERSION={NEW} exec {} \"$@\"\n", env!("CARGO_BIN_EXE_wigwag"));
+    let script = format!("#!/bin/sh\nTRY_VERSION={NEW} exec {} \"$@\"\n", env!("CARGO_BIN_EXE_wavepost"));
     let mut server = Server::new(&script, None).await;
     let process = server.child.0.id();
     let key = std::fs::read_to_string(server.data.path().join("api-key")).unwrap();
@@ -140,7 +140,7 @@ async fn the_button_installs_a_new_version_and_everything_goes_on() {
     server.until_it_is(NEW).await;
     // Somebody writes into the data folder. What was not signed does not run.
     drop(std::mem::replace(&mut server.child, Running(std::process::Command::new("true").spawn().unwrap())));
-    let program = server.data.path().join(format!("program/{NEW}/wigwag"));
+    let program = server.data.path().join(format!("program/{NEW}/wavepost"));
     std::fs::write(&program, format!("{script}# more\n")).unwrap();
     server.child = Server::begin(server.data.path(), &server.settings);
     server.until_it_is(NOW).await;

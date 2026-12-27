@@ -4,7 +4,7 @@
 # commit: e16fa52
 # date: 2026-12-25
 # counted: every route in its controllers
-route	kind	wigwag	note
+route	kind	wavepost	note
 DELETE /api/auth/api-keys/{id}	op	keys.revoke	
 DELETE /api/auth/session	way	/v1/session	
 DELETE /api/ingress/{pluginId}/{instanceId}/{path}	inner		Address through which its plugins receive webhooks
@@ -34,10 +34,10 @@ GET /api/health/ready	op	server.health
 GET /api/infra/config	op	server.settings	
 GET /api/infra/engines	inner		Lists the two WhatsApp libraries it can run on
 GET /api/infra/engines/current	inner		Says which of its two WhatsApp libraries runs
-GET /api/infra/export-data	way	wigwag backup	
+GET /api/infra/export-data	way	wavepost backup	
 GET /api/infra/health	op	server.health	
 GET /api/infra/status	op	server.health	
-GET /api/infra/storage/export	way	wigwag backup	
+GET /api/infra/storage/export	way	wavepost backup	
 GET /api/infra/storage/files/count	op	server.metrics	The figure `system.files`
 GET /api/infra/update-check	op	server.info	
 GET /api/ingress/{pluginId}/{instanceId}/{path}	inner		Address through which its plugins receive webhooks
@@ -113,9 +113,9 @@ POST /api/auth/api-keys	op	keys.create
 POST /api/auth/api-keys/{id}/revoke	op	keys.revoke	
 POST /api/auth/session	way	/v1/session	
 POST /api/auth/validate	way	/v1/session	
-POST /api/infra/import-data	way	wigwag restore	
+POST /api/infra/import-data	way	wavepost restore	
 POST /api/infra/restart	op	server.restart	
-POST /api/infra/storage/import	way	wigwag restore	
+POST /api/infra/storage/import	way	wavepost restore	
 POST /api/ingress/{pluginId}/{instanceId}/{path}	inner		Address through which its plugins receive webhooks
 POST /api/integration/instances/{pluginId}/{instanceId}/redrive	inner		Repeats what a plugin instance did not take
 POST /api/integration/plugins/{pluginId}/instances	inner		Instances in its plugin loader

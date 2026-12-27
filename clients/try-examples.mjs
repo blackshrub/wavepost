@@ -1,17 +1,17 @@
-// Runs every example of both README files against the gateway at WIGWAG_URL. clients/try.sh calls it.
+// Runs every example of both README files against the gateway at WAVEPOST_URL. clients/try.sh calls it.
 //   node clients/try-examples.mjs FOLDER PYTHON     FOLDER has the TypeScript client in its node_modules
 import { spawn } from 'node:child_process';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { Wigwag } from './typescript/dist/index.js';
+import { WavePost } from './typescript/dist/index.js';
 
 const [folder, python] = process.argv.slice(2);
-const { WIGWAG_URL: url, WIGWAG_KEY: key } = process.env;
-const wigwag = new Wigwag({ url, key });
-await wigwag.devices.create({ id: 'shop' });
-await wigwag.devices.qr({ device: 'shop' });
-while ((await wigwag.devices.get({ device: 'shop' })).state !== 'logged_in') await sleep(100);
+const { WAVEPOST_URL: url, WAVEPOST_KEY: key } = process.env;
+const wavepost = new WavePost({ url, key });
+await wavepost.devices.create({ id: 'shop' });
+await wavepost.devices.qr({ device: 'shop' });
+while ((await wavepost.devices.get({ device: 'shop' })).state !== 'logged_in') await sleep(100);
 writeFileSync(`${folder}/offer.pdf`, '%PDF-1.4\n%%EOF\n');
 
 async function free() {
@@ -33,17 +33,17 @@ for (const [client, program, ending] of [['typescript', process.execPath, 'mjs']
     const port = await free();
     const file = `${folder}/example-${i + 1}.${ending}`;
     writeFileSync(file, code.replaceAll('http://localhost:3000', url).replaceAll('8080', port));
-    const hook = code.includes('8080') && (await wigwag.webhooks.create({ url: `http://127.0.0.1:${port}`, device: 'shop', events: ['message'], secret: 'a long secret' }));
+    const hook = code.includes('8080') && (await wavepost.webhooks.create({ url: `http://127.0.0.1:${port}`, device: 'shop', events: ['message'], secret: 'a long secret' }));
     let said = '';
     const run = spawn(program, [file], { cwd: folder, env: { ...process.env, PYTHONUNBUFFERED: '1' } });
     run.stdout.on('data', (d) => (said += d));
     run.stderr.on('data', (d) => (said += d));
     for (let n = 0; n < 30 && !words[i].test(said); n++) {
       await sleep(500);
-      if (words[i].test('I read: ')) await wigwag.messages.sendText({ device: 'shop', to: '6281200000001', text: 'Example' });
+      if (words[i].test('I read: ')) await wavepost.messages.sendText({ device: 'shop', to: '6281200000001', text: 'Example' });
     }
     run.kill();
-    if (hook) await wigwag.webhooks.delete({ id: hook.id });
+    if (hook) await wavepost.webhooks.delete({ id: hook.id });
     // On a busy machine another program can take the port before the example does.
     if (/in use|EADDRINUSE/.test(said) && tries++ < 5) {
       i--;

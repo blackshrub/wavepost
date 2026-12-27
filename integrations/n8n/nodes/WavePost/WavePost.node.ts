@@ -34,7 +34,7 @@ async function taken(this: IExecuteFunctions, item: number, f: Field, value: unk
     if (/^[0-9a-f]{64}$/.test(value)) return { id: value };
     throw new NodeOperationError(this.getNode(), `The item has no file in the binary field "${value}"`, {
       itemIndex: item,
-      description: 'Give the name of a binary field, an address that starts with http, or the ID of a file Wigwag has.',
+      description: 'Give the name of a binary field, an address that starts with http, or the ID of a file WavePost has.',
     });
   }
   if (isJson(f) && typeof value === 'string') {
@@ -89,7 +89,7 @@ async function one(this: IExecuteFunctions, item: number, o: Operation, base: st
     const turn = String(this.getWorkflowDataProxy(item).$runIndex);
     options.headers!['Idempotency-Key'] = `n8n-${run}-${this.getNode().id}-${turn}-${item}`;
   }
-  const answer = (await this.helpers.httpRequestWithAuthentication.call(this, 'wigwagApi', options)) as {
+  const answer = (await this.helpers.httpRequestWithAuthentication.call(this, 'wavepostApi', options)) as {
     statusCode: number;
     headers: Record<string, string | undefined>;
     body: ArrayBuffer | Buffer;
@@ -120,20 +120,20 @@ async function one(this: IExecuteFunctions, item: number, o: Operation, base: st
   }));
 }
 
-export class Wigwag implements INodeType {
+export class WavePost implements INodeType {
   description: INodeTypeDescription = {
-    displayName: 'Wigwag',
-    name: 'wigwag',
-    icon: 'file:wigwag.svg',
+    displayName: 'WavePost',
+    name: 'wavepost',
+    icon: 'file:wavepost.svg',
     group: ['output'],
     version: 1,
     subtitle: '={{$parameter["operation"].replace(/_/g, " ")}}',
-    description: 'Send and read WhatsApp messages with your own Wigwag gateway',
-    defaults: { name: 'Wigwag' },
+    description: 'Send and read WhatsApp messages with your own WavePost gateway',
+    defaults: { name: 'WavePost' },
     usableAsTool: true,
     inputs: ['main'],
     outputs: ['main'],
-    credentials: [{ name: 'wigwagApi', required: true }],
+    credentials: [{ name: 'wavepostApi', required: true }],
     // Where the answer of "Send and Wait for the Answer" comes in. n8n opens it only while an execution waits.
     webhooks: [{ name: 'default', httpMethod: 'POST', responseMode: 'onReceived', path: '', restartWebhook: true, isFullPath: true }],
     properties: PROPERTIES,
@@ -142,9 +142,9 @@ export class Wigwag implements INodeType {
   methods = {
     listSearch: {
       async devices(this: ILoadOptionsFunctions, filter?: string): Promise<INodeListSearchResult> {
-        const { url } = await this.getCredentials<{ url: string }>('wigwagApi');
+        const { url } = await this.getCredentials<{ url: string }>('wavepostApi');
         const options = { url: `${url.replace(/\/+$/, '')}/v1/devices`, json: true };
-        const { devices } = (await this.helpers.httpRequestWithAuthentication.call(this, 'wigwagApi', options)) as {
+        const { devices } = (await this.helpers.httpRequestWithAuthentication.call(this, 'wavepostApi', options)) as {
           devices: Array<{ id: string; name?: string; jid?: string }>;
         };
         const results = devices.map((d) => ({ name: [d.id, d.name, d.jid?.split(/[:@]/)[0]].filter(Boolean).join(', '), value: d.id }));
@@ -155,7 +155,7 @@ export class Wigwag implements INodeType {
   };
 
   async execute(this: IExecuteFunctions): Promise<INodeExecutionData[][]> {
-    const { url } = await this.getCredentials<{ url: string }>('wigwagApi');
+    const { url } = await this.getCredentials<{ url: string }>('wavepostApi');
     const base = url.replace(/\/+$/, '');
     if (this.getNodeParameter('operation', 0) === ASK) return await askAndWait.call(this, base);
     const out: INodeExecutionData[] = [];

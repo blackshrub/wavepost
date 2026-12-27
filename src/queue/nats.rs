@@ -44,13 +44,13 @@ impl Line {
         let info = first.strip_prefix("INFO ").and_then(|text| serde_json::from_str::<Info>(text.trim()).ok());
         let info = info.ok_or_else(|| Trouble::Broken("What answers there is no NATS.".into()))?;
         if !info.headers {
-            return Err(Trouble::Broken("This NATS is older than 2.2, and Wigwag needs its headers.".into()));
+            return Err(Trouble::Broken("This NATS is older than 2.2, and WavePost needs its headers.".into()));
         }
         if info.tls_required || to.encrypted() {
             wire = BufReader::new(encrypt(wire.into_inner(), &to.host, any_certificate).await?);
         }
         let mut hello = json!({
-            "verbose": false, "pedantic": false, "name": "Wigwag", "lang": "wigwag", "version": env!("CARGO_PKG_VERSION"),
+            "verbose": false, "pedantic": false, "name": "WavePost", "lang": "wavepost", "version": env!("CARGO_PKG_VERSION"),
             "protocol": 1, "headers": true, "no_responders": true,
         });
         // A login without a password is a token.
@@ -60,7 +60,7 @@ impl Line {
             (user, password) => (hello["user"], hello["pass"]) = (user.into(), password.into()),
         }
         let inbox = format!("_INBOX.{}", uuid::Uuid::new_v4().simple());
-        let prefix = if to.path.is_empty() { "wigwag" } else { &to.path };
+        let prefix = if to.path.is_empty() { "wavepost" } else { &to.path };
         let prefix = prefix.split(['.', '/']).map(part).collect::<Vec<_>>().join(".");
         let mut line = Self { wire, info, prefix, inbox };
         line.write(&[format!("CONNECT {hello}\r\nSUB {} 1\r\nPING\r\n", line.inbox).as_bytes()]).await?;

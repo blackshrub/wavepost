@@ -9,7 +9,7 @@ import { kind } from '../words';
 
 /** The chats with each bot, and how the last test went, stay while somebody looks at something else. A reload keeps the second. */
 const talks = new Map<string, { lines: Said[]; talk?: string; handed: boolean }>();
-const mark = (bot: string) => `wigwag.tried.${bot}`;
+const mark = (bot: string) => `wavepost.tried.${bot}`;
 export const tried = (bot: string) => {
   const went = sessionStorage.getItem(mark(bot));
   return went === null ? undefined : went === 'well';

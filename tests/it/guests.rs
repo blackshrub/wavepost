@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use wigwag::core::now;
-use wigwag::engine::fake::Fake;
+use wavepost::core::now;
+use wavepost::engine::fake::Fake;
 
 use crate::common::Api;
 
@@ -117,7 +117,7 @@ async fn a_guest_sees_nothing_of_another() {
     assert!(status < 300, "{group}");
 
     // Every operation that names a device, with the key of the one and the device of the other.
-    let registry = wigwag::ops::all();
+    let registry = wavepost::ops::all();
     for op in registry.ops().iter().filter(|op| op.takes_device()) {
         let path = op.path.replace("{device}", &ana.0).replace("{id}", id);
         let path: String =
@@ -187,7 +187,7 @@ async fn a_refusal_says_whether_there_is_a_playground() {
     for (guests, open) in [(1, true), (0, false)] {
         let api = Api::with(Arc::new(Fake::lively()), guests).await;
         let answer = api.http.get(format!("{}/v1/session", api.base)).send().await.unwrap();
-        assert_eq!((answer.status().as_u16(), answer.headers().contains_key("x-wigwag-playground")), (401, open));
+        assert_eq!((answer.status().as_u16(), answer.headers().contains_key("x-wavepost-playground")), (401, open));
     }
 }
 

@@ -28,7 +28,7 @@ const FLAG = {
 };
 const SAMPLES = {
   to: '6281200000001', phone: '6281200000001', chat: '6281200000001', contact: '6281200000001', participants: ['6281200000001', '6281200000002'], phones: ['6281200000001', '6281200000404'],
-  text: 'Hello from the API page.', url: 'https://wigwag.tesarg.com/og.png', link: 'https://wigwag.tesarg.com', name: 'Try-out', question: 'Which day suits you?', options: ['Friday', 'Saturday'], answer: 'Friday',
+  text: 'Hello from the API page.', url: 'https://wavepost.dev/og.png', link: 'https://wavepost.dev', name: 'Try-out', question: 'Which day suits you?', options: ['Friday', 'Saturday'], answer: 'Friday',
   latitude: -7.2575, longitude: 112.7521, emoji: '👍', title: 'Opening hours', about: 'Open from nine to five', starts_at: Math.floor(Date.now() / 1000) + 864000, send_at: Math.floor(Date.now() / 1000) + 864000,
   file: FLAG, picture: FLAG, note: 'Prefers mornings', groups: ['120363025246125486@g.us'], group: '120363025246125486@g.us', user: '6281200000002',
   message_ids: ['3EB0C767D26A1B3F5C'], invite: 'https://chat.whatsapp.com/AbCdEfGhIjKlMnOpQrStUv', code: 'AbCdEfGhIjKlMnOpQrStUv', shortcut: 'hours', button: 'Choose', correct: 'Friday',

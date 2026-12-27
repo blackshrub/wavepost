@@ -41,18 +41,18 @@ export async function askAndWait(this: IExecuteFunctions, base: string): Promise
   const text = this.getNodeParameter('text', 0) as string;
   const choices = (this.getNodeParameter('choices', 0, []) as string[]).filter((c) => c !== '');
   const until = Math.floor(Date.now() / 1000) + Math.round(Math.max(1, Number(this.getNodeParameter('wait_minutes', 0, 1440))) * 60);
-  const { key } = await this.getCredentials<{ key: string }>('wigwagApi');
+  const { key } = await this.getCredentials<{ key: string }>('wavepostApi');
 
   const ask = async (method: IHttpRequestMethods, path: string, body?: IDataObject, headers: IDataObject = {}) => {
     const options = { method, url: `${base}/v1${path}`, body, headers, json: true, returnFullResponse: true, ignoreHttpStatusErrors: true };
-    const answer = (await this.helpers.httpRequestWithAuthentication.call(this, 'wigwagApi', options)) as { statusCode: number; body: IDataObject };
+    const answer = (await this.helpers.httpRequestWithAuthentication.call(this, 'wavepostApi', options)) as { statusCode: number; body: IDataObject };
     if (answer.statusCode < 400) return answer.body;
     const why = (answer.body as { error?: { code?: string; message?: string } } | undefined)?.error;
     const manage = answer.statusCode === 403 && path.startsWith('/webhooks');
     throw new NodeApiError(this.getNode(), (answer.body ?? {}) as never, {
       httpCode: String(answer.statusCode),
       message: manage ? 'The key may not wait for an answer' : why?.message,
-      description: manage ? 'Give the key of n8n the right "manage" in the dashboard of Wigwag under Keys.' : why?.code,
+      description: manage ? 'Give the key of n8n the right "manage" in the dashboard of WavePost under Keys.' : why?.code,
     });
   };
 
@@ -85,7 +85,7 @@ export async function askAndWait(this: IExecuteFunctions, base: string): Promise
 export async function answered(this: IWebhookFunctions): Promise<IWebhookResponseData> {
   const request = this.getRequestObject();
   if (!request.rawBody) await request.readRawBody();
-  const { key } = await this.getCredentials<{ key: string }>('wigwagApi');
+  const { key } = await this.getCredentials<{ key: string }>('wavepostApi');
   const sent = Buffer.from(String(this.getHeaderData()['x-hub-signature-256'] ?? ''));
   const ours = Buffer.from(`sha256=${createHmac('sha256', secretOf(key, this.getNode().id)).update(request.rawBody).digest('hex')}`);
   if (sent.length !== ours.length || !timingSafeEqual(sent, ours)) {

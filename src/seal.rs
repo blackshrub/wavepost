@@ -1,4 +1,4 @@
-//! With `WIGWAG_SEAL_KEY`, the secrets that Wigwag keeps stand sealed in the database: the keys of webhooks, the tokens of
+//! With `WAVEPOST_SEAL_KEY`, the secrets that WavePost keeps stand sealed in the database: the keys of webhooks, the tokens of
 //! Chatwoot and Meta, passwords of proxies and so on. SQL does it with `seal(text)` and `unseal(text)`. Without the
 //! setting both give the text back as it is.
 
@@ -70,9 +70,9 @@ impl Seal {
 
     /// A text that was never sealed comes back as it is, so rows of before go on working.
     fn open(&self, text: String) -> Result<String, &'static str> {
-        const WRONG: &str = "this secret was sealed with another WIGWAG_SEAL_KEY";
+        const WRONG: &str = "this secret was sealed with another WAVEPOST_SEAL_KEY";
         let Some(sealed) = text.strip_prefix(MARK) else { return Ok(text) };
-        let key = self.0.as_ref().ok_or("this secret is sealed, and WIGWAG_SEAL_KEY is not set")?;
+        let key = self.0.as_ref().ok_or("this secret is sealed, and WAVEPOST_SEAL_KEY is not set")?;
         let mut bytes = STANDARD_NO_PAD.decode(sealed).map_err(|_| WRONG)?;
         let (nonce, rest) = bytes.split_at_mut_checked(NONCE_LEN).ok_or(WRONG)?;
         let nonce = Nonce::try_assume_unique_for_key(nonce).map_err(|_| WRONG)?;
@@ -87,13 +87,13 @@ impl Seal {
             return Ok(Self::default());
         };
         let Some(password) = password else {
-            bail!("The secrets in this database are sealed. Set WIGWAG_SEAL_KEY to the key they were sealed with.");
+            bail!("The secrets in this database are sealed. Set WAVEPOST_SEAL_KEY to the key they were sealed with.");
         };
         let (salt, proof) = kept.split_once(' ').context("the seal of this database is damaged")?;
         let seal = Self::new(password, salt);
         ensure!(
             seal.open(proof.to_owned()).is_ok(),
-            "WIGWAG_SEAL_KEY is not the key that the secrets in this database were sealed with. Set it to that one."
+            "WAVEPOST_SEAL_KEY is not the key that the secrets in this database were sealed with. Set it to that one."
         );
         Ok(seal)
     }
@@ -104,12 +104,12 @@ impl Seal {
         if let Some(password) = password {
             ensure!(
                 password.chars().count() >= SHORTEST,
-                "WIGWAG_SEAL_KEY needs {SHORTEST} characters or more. `openssl rand -hex 32` makes a good one."
+                "WAVEPOST_SEAL_KEY needs {SHORTEST} characters or more. `openssl rand -hex 32` makes a good one."
             );
             first = !c.prepare("SELECT 1 FROM secrets WHERE name = 'seal'")?.exists([])?;
             if first {
                 let salt = uuid::Uuid::new_v4().simple().to_string();
-                let proof = Self::new(password, &salt).close("wigwag".into());
+                let proof = Self::new(password, &salt).close("wavepost".into());
                 c.execute("INSERT INTO secrets (name, value) VALUES ('seal', ?1)", [format!("{salt} {proof}")])?;
             }
         }

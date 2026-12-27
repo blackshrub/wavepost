@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::engine::{Change, Inbound, LinkEvent};
+use wavepost::content::Content;
+use wavepost::engine::{Change, Inbound, LinkEvent};
 
 use crate::common::Api;
 
@@ -25,7 +25,7 @@ fn letter(id: &str, text: &str) -> Inbound {
         username: None,
         origin: None,
         raw: None,
-        at: wigwag::core::now(),
+        at: wavepost::core::now(),
     }
 }
 
@@ -155,23 +155,23 @@ async fn requests_are_counted_by_route_and_no_number_is_in_the_text() {
     assert_eq!(api.ask("owner", "GET", missing, Value::Null).await.0, 404);
     let version = api.http.get(format!("{}/v1/devices/none", api.base)).bearer_auth("owner").send().await.unwrap();
     assert_eq!(
-        (version.status().as_u16(), version.headers()["x-wigwag-version"].to_str().unwrap()),
+        (version.status().as_u16(), version.headers()["x-wavepost-version"].to_str().unwrap()),
         (404, env!("CARGO_PKG_VERSION"))
     );
     let stranger = api.http.get(format!("{}/v1/devices", api.base)).send().await.unwrap();
-    assert!(stranger.headers().get("x-wigwag-version").is_none());
+    assert!(stranger.headers().get("x-wavepost-version").is_none());
 
     let metrics = api.call("server.metrics", json!({})).await["requests"].clone();
     assert!(metrics["answered"].as_u64().unwrap() >= 5 && metrics["refused"].as_u64().unwrap() >= 3, "{metrics}");
     let text = api.http.get(format!("{}/metrics", api.base)).bearer_auth("owner").send().await.unwrap();
     let text = text.text().await.unwrap();
-    let line = "wigwag_http_requests_total{method=\"GET\",route=\"/v1/devices/{device}/chats\",status=\"2xx\"} 3";
+    let line = "wavepost_http_requests_total{method=\"GET\",route=\"/v1/devices/{device}/chats\",status=\"2xx\"} 3";
     assert!(text.contains(line), "{text}");
-    let asked: Vec<&str> = text.lines().filter(|l| l.starts_with("wigwag_http")).collect();
+    let asked: Vec<&str> = text.lines().filter(|l| l.starts_with("wavepost_http")).collect();
     assert!(!asked.iter().any(|l| l.contains("62812") || l.contains("shop")), "{asked:?}");
     let last = |name: &str| asked.iter().find_map(|l| l.strip_prefix(name)).unwrap().to_owned();
     assert_eq!(
-        last("wigwag_http_request_duration_seconds_bucket{le=\"+Inf\"}"),
-        last("wigwag_http_request_duration_seconds_count")
+        last("wavepost_http_request_duration_seconds_bucket{le=\"+Inf\"}"),
+        last("wavepost_http_request_duration_seconds_count")
     );
 }

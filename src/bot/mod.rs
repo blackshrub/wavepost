@@ -791,7 +791,7 @@ impl Core {
         self.whole_bot(device, id).map(Bot::shown)
     }
 
-    /// The addresses of a bot must be ones that Wigwag may call.
+    /// The addresses of a bot must be ones that WavePost may call.
     async fn guard_bot(&self, wish: &Wish) -> Result<(), ApiError> {
         self.bots.guard.allows(&wish.service.url()).await?;
         let listens = wish.listen.as_ref().and_then(|l| l.url.as_deref());

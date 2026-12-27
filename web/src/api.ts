@@ -24,7 +24,7 @@ export const miss = (field: string, text: string) => new Refusal(400, 'EMPTY', t
 
 export const root = new URL('../v1/', document.baseURI).href;
 /** Another gateway may stand at another path of this host. What the browser keeps for one is not for the other. */
-export const kept = (name: string) => `wigwag${new URL('..', document.baseURI).pathname.slice(0, -1)}.${name}`;
+export const kept = (name: string) => `wavepost${new URL('..', document.baseURI).pathname.slice(0, -1)}.${name}`;
 /** The address of something below /v1, for a picture or a download. The cookie goes along by itself. */
 export const address = (path: string) => root + path.replace(/^\//, '');
 
@@ -39,7 +39,7 @@ export { setSignedOut, signedOut };
 
 /** The server gives a practice number to everybody who asks. */
 export const [playground, setPlayground] = createSignal(false);
-export const lookAtDoor = (answer: Response) => setPlayground(answer.headers.has('x-wigwag-playground'));
+export const lookAtDoor = (answer: Response) => setPlayground(answer.headers.has('x-wavepost-playground'));
 
 let n = 0;
 const refused = async (answer: Response) => {
@@ -64,7 +64,7 @@ export async function raw(
   options: { quiet?: boolean; signal?: AbortSignal; key?: string } = {},
 ): Promise<Response> {
   const form = body instanceof FormData;
-  const headers: Record<string, string> = { 'x-wigwag': '1' };
+  const headers: Record<string, string> = { 'x-wavepost': '1' };
   if (body !== undefined && !form) headers['content-type'] = 'application/json';
   if (options.key) headers['idempotency-key'] = options.key;
   const began = performance.now();

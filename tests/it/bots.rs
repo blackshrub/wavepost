@@ -8,10 +8,10 @@ use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::core::{Core, now};
-use wigwag::engine::{Change, Inbound};
-use wigwag::ops::types::{Address, Typing};
+use wavepost::content::Content;
+use wavepost::core::{Core, now};
+use wavepost::engine::{Change, Inbound};
+use wavepost::ops::types::{Address, Typing};
 
 use crate::automation::until;
 use crate::common::{Api, settings};
@@ -1060,7 +1060,7 @@ async fn a_message_that_came_before_a_restart_is_still_answered() {
     say(&api, "M1", "Hello?").await;
     until("the question", async || program.count() == 1).await;
     // The gateway stops while the program thinks, and starts again.
-    let after = Arc::new(wigwag::engine::fake::Fake::default());
+    let after = Arc::new(wavepost::engine::fake::Fake::default());
     let _core = Core::start(api.core.store.clone(), after.clone(), settings()).await.unwrap();
     until("the answer", async || !after.sent.lock().is_empty()).await;
     assert_eq!(after.sent.lock()[0].content.text(), Some("Here I am"));

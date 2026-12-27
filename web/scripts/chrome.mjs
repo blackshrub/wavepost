@@ -9,9 +9,9 @@ const SMALL = '.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-
 const WHOLE = ['.cache/ms-playwright/chromium-*/*/chrome', '.cache/puppeteer/chrome/*/*/chrome'];
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** The program that WIGWAG_BROWSER names, or a Chrome that is already here. `whole`: not the small one, which takes no extension. */
+/** The program that WAVEPOST_BROWSER names, or a Chrome that is already here. `whole`: not the small one, which takes no extension. */
 export async function find(whole = false) {
-  const named = process.env.WIGWAG_BROWSER;
+  const named = process.env.WAVEPOST_BROWSER;
   if (named && !(whole && named.includes('headless-shell'))) return named;
   for (const folder of (process.env.PATH ?? '').split(delimiter)) {
     for (const name of NAMES) {
@@ -30,7 +30,7 @@ export async function find(whole = false) {
 }
 
 export async function launch(program, more = []) {
-  const folder = await mkdtemp(join(tmpdir(), 'wigwag-browser-'));
+  const folder = await mkdtemp(join(tmpdir(), 'wavepost-browser-'));
   // Over a pipe, and not over a port: then Chrome ends by itself when this script is gone, however it went.
   const own = [
     '--headless',

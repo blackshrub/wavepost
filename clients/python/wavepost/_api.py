@@ -1114,9 +1114,9 @@ class CloudApi(Methods):
         phone_number_id: Meta's id of the phone number, a long number that is not the phone number itself.
         token: The access token of a system user, with the rights `whatsapp_business_messaging` and `whatsapp_business_management`. Nothing shows it again.
         catalog_id: The id of the catalog whose products this number shows.
-        gateway: Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, Wigwag points the webhook of the number here by itself, and you change nothing in Meta's dashboard.
+        gateway: Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, WavePost points the webhook of the number here by itself, and you change nothing in Meta's dashboard.
         server: Another address for Meta's API, for a proxy of your own or for tests.
-        version: The version of Meta's API, such as `v27.0`. The newest one that this Wigwag knows when left out.
+        version: The version of Meta's API, such as `v27.0`. The newest one that this WavePost knows when left out.
         """
         return self._gateway.call("PUT", "/v1/devices/{device}/cloud", locals())
 
@@ -1136,7 +1136,7 @@ class CloudApi(Methods):
         categories: Such as `SIGN_UP`, `APPOINTMENT_BOOKING`, `CONTACT_US`, `SURVEY` or `OTHER`.
         name: What you call the flow. Customers do not see it.
         copy_of: Begin with a copy of this flow.
-        endpoint_uri: Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of Wigwag for it.
+        endpoint_uri: Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of WavePost for it.
         json: Its screens, in Meta's Flow JSON. They can come later, with `cloud.set_flow_json`.
         publish: Publish it at once. Its screens have to be free of errors for that.
         """
@@ -1349,7 +1349,7 @@ class CloudApi(Methods):
         return self._gateway.call("POST", "/v1/devices/{device}/cloud/flows/{flow}/retire", locals())
 
     def set_flow_endpoint(self, *, device: str, forward_url: str | None = UNSET, private_key: str | None = UNSET, idempotency_key: str | None = None) -> FlowEndpoint:
-        """Let Wigwag open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta.
+        """Let WavePost open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta.
 
         device: The id of a device, or `default` for the only one there is.
         forward_url: Your address that says which screen comes next. It gets what the person filled in as JSON, and answers with `{"screen": "...", "data": {...}}`. Without it, this only answers Meta's checks.
@@ -1749,7 +1749,7 @@ class DevicesApi(Methods):
         """Change how a device behaves. Only the fields you send change.
 
         device: The id of a device, or `default` for the only one there is.
-        allow_other_number: Let another number take over this device with its chats and history. Without it, Wigwag unlinks the other number again, so the chats of two numbers never mix.
+        allow_other_number: Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix.
         fetch_files_mb: Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
         fields: Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
         history_days: How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked.
@@ -1762,7 +1762,7 @@ class DevicesApi(Methods):
         keep_per_chat: Keep only so many of the newest messages in each chat. Older ones are removed once an hour. Without a number the settings of the server decide.
         link_previews: Show a preview of the first link in every text this number sends, also when the request does not ask for one.
         mark_read: Send read receipts for every message that arrives.
-        name_on_phone: The name your phone shows for Wigwag under Linked devices. It counts the next time the number is linked.
+        name_on_phone: The name your phone shows for WavePost under Linked devices. It counts the next time the number is linked.
         new_chats_per_day: New chats this device may start per day. When left out it grows with the age of the link: 20 on the first day, no limit after a month. 0 means no limit.
         new_chats_per_minute: New chats this device may start per minute. The server's setting counts when left out. 0 means no limit.
         only_send: This number only sends. What people write to it stays on the phone: it is not stored here, not told to your programs and sets off no rule. Receipts still come, and the words that end the blasts still work.
@@ -1770,7 +1770,7 @@ class DevicesApi(Methods):
         opt_out_reply: Sent once to a person who opts out.
         opt_out_words: Whoever sends exactly one of these words gets no more blasts.
         read_on_answer: Mark a chat as read when this number writes in it, the way a phone does. People see then that you read them.
-        reconnect_tries: How many times in a row Wigwag opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up.
+        reconnect_tries: How many times in a row WavePost opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up.
         refused_files: Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`.
         reject_call_reply: Sent to the caller after a declined call.
         reject_calls: Decline every incoming call.
@@ -3818,7 +3818,7 @@ class OptOutsApi(Methods):
 
 class PluginsApi(Methods):
     def catalog(self) -> List[PluginHead]:
-        """List the plugins that come with Wigwag, with the settings each one has."""
+        """List the plugins that come with WavePost, with the settings each one has."""
         return self._gateway.call("GET", "/v1/plugins/catalog", locals())
 
     def delete(self, *, id: str, idempotency_key: str | None = None) -> Done:
@@ -4032,9 +4032,9 @@ class RelayApi(Methods):
         device: The id of a device, or `default` for the only one there is.
         number: The phone number that this device stands for, with country code.
         url: Where your program takes messages. Each one arrives as a POST with a JSON body.
-        gateway: Where your program reaches this gateway, such as `https://wigwag.example.com`. It stands in front of the links to files.
+        gateway: Where your program reaches this gateway, such as `https://wavepost.example.com`. It stands in front of the links to files.
         name: The name of the device as others see it.
-        secret: Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. Wigwag makes one when you give none.
+        secret: Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. WavePost makes one when you give none.
         """
         return self._gateway.call("PUT", "/v1/devices/{device}/relay", locals())
 
@@ -4070,7 +4070,7 @@ class RelayApi(Methods):
         """Your program tells that messages were delivered, read or played, or that they failed.
 
         device: The id of a device, or `default` for the only one there is.
-        ids: The ids that Wigwag gave with the messages, up to 100.
+        ids: The ids that WavePost gave with the messages, up to 100.
         state: What became of them.
         at: When it happened, in unix seconds. Now when left out.
         from_: Who got or read it. Needed for a message in a group.
@@ -4240,7 +4240,7 @@ class ServerApi(Methods):
     def change_settings(self, *, settings: Dict[str, str | None], idempotency_key: str | None = None) -> List[Active]:
         """Change settings of the server. They are checked, kept in `settings.env` in its data folder, and count from its next start on. The answer shows every setting as it will be.
 
-        settings: Such as `{"WIGWAG_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them.
+        settings: Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them.
         """
         return self._gateway.call("PATCH", "/v1/server/settings", locals())
 

@@ -15,8 +15,8 @@ use serde_json::{Value, json};
 
 use crate::start::{Running, free_port, started};
 
-const IMAGE: &str = "ghcr.io/blackshrub/wigwag";
-const PICTURE: &str = "https://wigwag.tesarg.com/og.png";
+const IMAGE: &str = "ghcr.io/blackshrub/wavepost";
+const PICTURE: &str = "https://wavepost.dev/og.png";
 
 /// What stands in for Docker and for a terminal. Everything else on the page runs as it is written.
 const PRELUDE: &str = r#"
@@ -28,29 +28,29 @@ curl() {
     *) command curl -sS --fail-with-body "$@"; echo ;;
   esac
 }
-wigwag() {
+wavepost() {
   case "$1" in
     move) case "$2" in postgres://*) return ;; esac
-      WIGWAG_DATA=$(mktemp -d) "$PROGRAM" "$@" --demo --yes </dev/null ;;
-    restore) WIGWAG_DATA=$(mktemp -d) "$PROGRAM" restore "$BACKUPS"/*.age </dev/null ;;
+      WAVEPOST_DATA=$(mktemp -d) "$PROGRAM" "$@" --demo --yes </dev/null ;;
+    restore) WAVEPOST_DATA=$(mktemp -d) "$PROGRAM" restore "$BACKUPS"/*.age </dev/null ;;
     *) "$PROGRAM" "$@" </dev/null ;;
   esac
 }
 docker() {
   case "$*" in
-    *" cat $WIGWAG_DATA/api-key") cat "$WIGWAG_DATA/api-key" ;;
-    "compose exec wigwag wigwag "*) shift 4; wigwag "$@" ;;
-    "compose up -d"|"compose pull"|"compose logs wigwag") grep -q '^  wigwag:' "$REPO/compose.yaml" ;;
-    "run -d --name wigwag"*" $IMAGE"|"run -d --name wigwag"*" $IMAGE --demo"|"logs wigwag") ;;
-    "run --rm -it "*) while [ "$1" != "$IMAGE" ]; do shift; done; shift; wigwag "$@" ;;
+    *" cat $WAVEPOST_DATA/api-key") cat "$WAVEPOST_DATA/api-key" ;;
+    "compose exec wavepost wavepost "*) shift 4; wavepost "$@" ;;
+    "compose up -d"|"compose pull"|"compose logs wavepost") grep -q '^  wavepost:' "$REPO/compose.yaml" ;;
+    "run -d --name wavepost"*" $IMAGE"|"run -d --name wavepost"*" $IMAGE --demo"|"logs wavepost") ;;
+    "run --rm -it "*) while [ "$1" != "$IMAGE" ]; do shift; done; shift; wavepost "$@" ;;
     *) echo "no page may say: docker $*" >&2; return 1 ;;
   esac
 }
 git() {
-  test "$1" = clone && test -x "$REPO/scripts/build.sh" && mkdir -p wigwag/scripts wigwag/target/release
-  printf '#!/bin/sh\ntest -z "$*" || grep -q "^  $1) " "$REPO/scripts/build.sh"\n' > wigwag/scripts/build.sh
-  printf '#!/bin/sh\ntest "$*" = --demo\n' > wigwag/target/release/wigwag
-  chmod +x wigwag/scripts/build.sh wigwag/target/release/wigwag
+  test "$1" = clone && test -x "$REPO/scripts/build.sh" && mkdir -p wavepost/scripts wavepost/target/release
+  printf '#!/bin/sh\ntest -z "$*" || grep -q "^  $1) " "$REPO/scripts/build.sh"\n' > wavepost/scripts/build.sh
+  printf '#!/bin/sh\ntest "$*" = --demo\n' > wavepost/target/release/wavepost
+  chmod +x wavepost/scripts/build.sh wavepost/target/release/wavepost
 }
 "#;
 
@@ -118,7 +118,7 @@ impl Place {
         std::fs::write(dir.path().join("work/offer.pdf"), "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF").unwrap();
         // A release with a key of its own, since the real one is not here.
         let sign = "ssh-keygen -q -t ed25519 -N '' -f key && sha256sum offer.pdf > SHA256SUMS &&
-                    ssh-keygen -q -Y sign -f key -n file SHA256SUMS && echo \"wigwag $(cat key.pub)\" > own-signers";
+                    ssh-keygen -q -Y sign -f key -n file SHA256SUMS && echo \"wavepost $(cat key.pub)\" > own-signers";
         let signed = std::process::Command::new("sh").arg("-c").arg(sign).current_dir(dir.path().join("work")).status();
         assert!(signed.unwrap().success());
         let events = Arc::new(Mutex::new(Vec::new()));
@@ -136,8 +136,8 @@ impl Place {
         let helper = format!("http://{}", socket.local_addr().unwrap());
         tokio::spawn(async { axum::serve(socket, web).await });
         let (data, port) = (dir.path().join("data"), free_port());
-        let settings = [("PORT", port.clone()), ("WIGWAG_MEDIA_HOSTS", "127.0.0.1".into())];
-        let start = move || started(&data, &[("PORT", &settings[0].1), ("WIGWAG_MEDIA_HOSTS", &settings[1].1)]);
+        let settings = [("PORT", port.clone()), ("WAVEPOST_MEDIA_HOSTS", "127.0.0.1".into())];
+        let start = move || started(&data, &[("PORT", &settings[0].1), ("WAVEPOST_MEDIA_HOSTS", &settings[1].1)]);
         let (program, _) = tokio::task::spawn_blocking(start).await.unwrap();
         Self { dir, port, helper, events, _program: program }
     }
@@ -177,9 +177,9 @@ impl Place {
             script += &self.here(&block.text);
         }
         let mut shell = tokio::process::Command::new("bash");
-        shell.arg("-c").arg(script).env("PROGRAM", env!("CARGO_BIN_EXE_wigwag")).env("IMAGE", IMAGE);
+        shell.arg("-c").arg(script).env("PROGRAM", env!("CARGO_BIN_EXE_wavepost")).env("IMAGE", IMAGE);
         shell.env("REPO", home()).env("WORK", self.at("work")).env("BACKUPS", self.at("backups"));
-        shell.env("WIGWAG_DATA", self.at("data")).env("WIGWAG_BACKUP_PASSWORD", "a password for the test");
+        shell.env("WAVEPOST_DATA", self.at("data")).env("WAVEPOST_BACKUP_PASSWORD", "a password for the test");
         let done = shell.output().await.unwrap();
         let (said, wrong) = (String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
         assert!(done.status.success(), "the last of these lines of a page does not work:\n{wrong}\n{said}");
@@ -214,7 +214,7 @@ async fn the_commands_in_the_readme_work() {
 
     let (status, key) = place.ask("POST", "/v1/keys", &json("only_to")).await;
     assert_eq!(status, 201, "{key}");
-    let mcp = json("mcpServers")["mcpServers"]["wigwag"]["url"].as_str().unwrap().to_owned();
+    let mcp = json("mcpServers")["mcpServers"]["wavepost"]["url"].as_str().unwrap().to_owned();
     let path = mcp.split_once(&place.port).unwrap().1;
     let hello = json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" });
     assert!(place.ask("POST", path, &hello).await.1["result"]["tools"].is_array());
@@ -324,7 +324,7 @@ fn the_site_and_the_readme_know_every_operation() {
     let site: Value = serde_json::from_str(include_str!("../../site/public/operations.json")).unwrap();
     let areas = site["areas"].as_object().unwrap().values().flat_map(|list| list.as_array().unwrap());
     let mut shown: Vec<String> = areas.map(|op| op["id"].as_str().unwrap().to_owned()).collect();
-    let all = wigwag::ops::all();
+    let all = wavepost::ops::all();
     let mut real: Vec<String> = all.ops().iter().map(|op| op.name.replace('.', "_")).collect();
     shown.sort();
     real.sort();
@@ -339,7 +339,7 @@ fn the_site_and_the_readme_know_every_operation() {
 async fn the_requests_for_buttons_and_the_steps_of_an_update_work() {
     let place = Place::new().await;
     let made = blocks(
-        "```sh\nB=http://localhost:3000/v1\nKEY=$(docker exec wigwag cat /data/api-key)\n\
+        "```sh\nB=http://localhost:3000/v1\nKEY=$(docker exec wavepost cat /data/api-key)\n\
          curl -X POST $B/devices -H \"Authorization: Bearer $KEY\" -H 'Content-Type: application/json' -d '{\"id\": \"shop\"}'\n\
          curl $B/devices/shop/qr -H \"Authorization: Bearer $KEY\"\n```\n",
     );
@@ -348,7 +348,7 @@ async fn the_requests_for_buttons_and_the_steps_of_an_update_work() {
     let out = place.run("docs/install.md", &steps).await;
     let kept = std::fs::read_dir(place.at("data")).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
     assert!(
-        kept.into_iter().any(|name| name.starts_with("wigwag-") && name.ends_with(".age")),
+        kept.into_iter().any(|name| name.starts_with("wavepost-") && name.ends_with(".age")),
         "the backup before an update is there"
     );
     assert!(out.iter().any(|(_, said)| said.contains("\"reachable\":")), "the proxy was tried");
@@ -413,8 +413,8 @@ fn the_links_in_the_docs_lead_somewhere() {
     }
     let link = regex::Regex::new(r#"\]\(([^)\s]+)|(?:href|src|srcset)="([^"\s]+)"#).unwrap();
     let route = regex::Regex::new(r"/v1/[a-z][^\s`'\x22?|)<,;]*").unwrap();
-    let ours = "https://github.com/blackshrub/wigwag/blob/main/";
-    let registry = wigwag::ops::all();
+    let ours = "https://github.com/blackshrub/wavepost/blob/main/";
+    let registry = wavepost::ops::all();
     let known: Vec<Vec<&str>> = registry.ops().iter().map(|op| op.path.split('/').skip(1).collect()).collect();
     let (mut wrong, mut followed) = (BTreeSet::new(), 0);
     for name in &pages {
@@ -461,7 +461,7 @@ fn the_pace_in_the_docs_is_the_pace_of_the_program() {
     let text = page("docs/keep-your-number.md");
     let rows = [("today", 0), ("1 day", 1), ("3 days", 3), ("1 week", 7), ("2 weeks", 14), ("1 month", 30)];
     for (since, days) in rows {
-        let limit = wigwag::rules::daily_limit(None, Some(0), days * 86_400);
+        let limit = wavepost::rules::daily_limit(None, Some(0), days * 86_400);
         let row = format!("| {since} | {} |", limit.map_or("no limit".into(), |n| n.to_string()));
         assert!(text.contains(&row), "{row}");
     }
@@ -523,7 +523,7 @@ fn the_page_about_the_network_names_every_host() {
         ("wa.me", "links for people"),
         ("whatsapp.com", "links for people"),
         ("whatsapp.net", "the end of a host"),
-        ("wigwag.tesarg.com", "the page this program is sent from"),
+        ("wavepost.dev", "the page this program is sent from"),
         ("www.googleapis.com", "the name of a right"),
         ("www.whatsapp.com", "links for people"),
         ("youtu.be", "links in the answers of a bot"),

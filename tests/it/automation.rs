@@ -9,8 +9,8 @@ use futures_util::StreamExt;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use tokio_tungstenite::tungstenite::Message;
-use wigwag::core::now;
-use wigwag::engine::Inbound;
+use wavepost::core::now;
+use wavepost::engine::Inbound;
 
 use crate::common::Api;
 use crate::content::{received, words};
@@ -289,7 +289,7 @@ async fn webhooks_filter_and_can_be_sent_again() {
     }
 
     // The receiver lost its data. Everything since a moment comes again, also what it had accepted.
-    let ago = |seconds: i64| wigwag::core::now() - seconds;
+    let ago = |seconds: i64| wavepost::core::now() - seconds;
     let again = api.call("webhooks.resend_failed", json!({ "id": id, "since": ago(60) })).await;
     assert_eq!(again["count"], 1, "the group is left out as always");
     until("it comes once more", async || seen.lock().len() == 3).await;

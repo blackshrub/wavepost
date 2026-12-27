@@ -593,7 +593,7 @@ impl Core {
             let Ok(now) = core.device(device).await else { return };
             let why = match now.state {
                 _ if now.jid.is_none() => "This number is no longer linked with WhatsApp.",
-                "stopped" => "This number is stopped in Wigwag.",
+                "stopped" => "This number is stopped in WavePost.",
                 _ => "This number is not connected to WhatsApp right now.",
             };
             let language = wish.language;

@@ -1,13 +1,13 @@
-// Runs against a practice gateway: clients/try.sh starts one and sets WIGWAG_URL and WIGWAG_KEY.
+// Runs against a practice gateway: clients/try.sh starts one and sets WAVEPOST_URL and WAVEPOST_KEY.
 import assert from 'node:assert/strict';
 import { createServer, type RequestListener } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { after, before, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { readWebhook, Wigwag, WigwagError } from 'wigwag';
+import { readWebhook, WavePost, WavePostError } from 'wavepost';
 
-const { WIGWAG_URL: url = 'http://127.0.0.1:3000', WIGWAG_KEY: key = '' } = process.env;
-const wigwag = new Wigwag({ url, key });
+const { WAVEPOST_URL: url = 'http://127.0.0.1:3000', WAVEPOST_KEY: key = '' } = process.env;
+const wavepost = new WavePost({ url, key });
 const [device, to] = ['typescript', '6281200000001'];
 const signal = AbortSignal.timeout(20_000);
 
@@ -28,42 +28,42 @@ async function listen(answer: RequestListener) {
 }
 
 before(async () => {
-  await wigwag.devices.create({ id: device });
-  assert.ok((await wigwag.devices.qr({ device })).code);
-  await until(() => wigwag.devices.get({ device }), (d) => d.state === 'logged_in');
+  await wavepost.devices.create({ id: device });
+  assert.ok((await wavepost.devices.qr({ device })).code);
+  await until(() => wavepost.devices.get({ device }), (d) => d.state === 'logged_in');
 });
 
 test('a text is sent once and read', async () => {
   const text = { device, to, text: 'Hello' };
-  const { id } = await wigwag.messages.sendText(text, { idempotencyKey: 'order-1' });
-  assert.equal((await wigwag.messages.sendText(text, { idempotencyKey: 'order-1' })).id, id);
-  await until(() => wigwag.messages.get({ device, id }), (m) => m.state === 'delivered' || m.state === 'read');
-  const { chats } = await wigwag.chats.list({ device, limit: 5 });
+  const { id } = await wavepost.messages.sendText(text, { idempotencyKey: 'order-1' });
+  assert.equal((await wavepost.messages.sendText(text, { idempotencyKey: 'order-1' })).id, id);
+  await until(() => wavepost.messages.get({ device, id }), (m) => m.state === 'delivered' || m.state === 'read');
+  const { chats } = await wavepost.chats.list({ device, limit: 5 });
   assert.ok(chats.some((chat) => chat.id === `${to}@s.whatsapp.net`));
 });
 
 test('a file arrives as it was sent, also inside a list', async () => {
   const file = new File(['The offer'], 'offer.txt', { type: 'text/plain' });
-  const { id, kind } = await wigwag.messages.sendDocument({ device, to, file, caption: 'For you' });
+  const { id, kind } = await wavepost.messages.sendDocument({ device, to, file, caption: 'For you' });
   assert.equal(kind, 'document');
-  assert.equal(await (await wigwag.messages.file({ device, id })).text(), 'The offer');
-  assert.equal((await wigwag.media.upload({ file })).size, 9);
+  assert.equal(await (await wavepost.messages.file({ device, id })).text(), 'The offer');
+  assert.equal((await wavepost.media.upload({ file })).size, 9);
 });
 
 test('an error has its status and code', async () => {
-  await assert.rejects(wigwag.chats.list({ device: 'none' }), (error) => {
-    assert.ok(error instanceof WigwagError);
+  await assert.rejects(wavepost.chats.list({ device: 'none' }), (error) => {
+    assert.ok(error instanceof WavePostError);
     assert.deepEqual([error.status, error.code], [404, 'DEVICE_NOT_FOUND']);
     return true;
   });
-  await assert.rejects(new Wigwag({ url, key: 'wrong' }).follow().next(), { status: 401, code: 'UNKNOWN_KEY' });
+  await assert.rejects(new WavePost({ url, key: 'wrong' }).follow().next(), { status: 401, code: 'UNKNOWN_KEY' });
 });
 
 test('live events arrive', async () => {
-  const live = wigwag.follow({ device, events: ['message'], signal });
+  const live = wavepost.follow({ device, events: ['message'], signal });
   const first = live.next();
   await sleep(300);
-  await wigwag.messages.sendText({ device, to, text: 'Live' });
+  await wavepost.messages.sendText({ device, to, text: 'Live' });
   const { value } = await first;
   assert.ok(value?.event === 'message');
   assert.match(String(value.data.body), /^I read: /);
@@ -77,7 +77,7 @@ test('a lost stream goes on after the last event', async () => {
     answer.end(`: ready\n\ndata: {"id": ${asked.length}, "event": "message", "data": {}}\n\n`);
   });
   const ids = [];
-  for await (const event of new Wigwag({ url: place, key }).follow({ events: ['message', 'call.*'] })) if (ids.push(event.id) === 2) break;
+  for await (const event of new WavePost({ url: place, key }).follow({ events: ['message', 'call.*'] })) if (ids.push(event.id) === 2) break;
   assert.deepEqual(ids, [1, 2]);
   assert.deepEqual(asked, ['/v1/events?events=message%2Ccall.*', '/v1/events?events=message%2Ccall.*&after=1']);
 });
@@ -88,8 +88,8 @@ test('a webhook is believed only with the right signature', async () => {
     resolve([Buffer.concat(await request.toArray()), request.headers]);
     answer.end();
   });
-  await wigwag.webhooks.create({ url: place, device, events: ['message'], secret: 'a long secret' });
-  await wigwag.messages.sendText({ device, to, text: 'Hook' });
+  await wavepost.webhooks.create({ url: place, device, events: ['message'], secret: 'a long secret' });
+  await wavepost.messages.sendText({ device, to, text: 'Hook' });
   const [body, headers] = await promise;
   const event = await readWebhook(body, headers, 'a long secret');
   assert.ok(event?.event === 'message' && event.payload.from);

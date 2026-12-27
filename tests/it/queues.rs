@@ -1,5 +1,5 @@
 //! Queue servers that take the events. The servers here are small stand-ins that speak the real protocols. With
-//! `WIGWAG_TEST_QUEUES` real ones are tried too, see `scripts/try-queues.sh`.
+//! `WAVEPOST_TEST_QUEUES` real ones are tried too, see `scripts/try-queues.sh`.
 
 use std::sync::Arc;
 
@@ -172,7 +172,7 @@ async fn rabbitmq_gets_every_event_once_and_in_order() {
     }
     wait_for(&shelf, 30).await;
     assert_eq!(shelf.lock().texts(), texts);
-    assert_eq!(shelf.lock().took[0].0, "wigwag shop.message");
+    assert_eq!(shelf.lock().took[0].0, "wavepost shop.message");
     assert_eq!(shelf.lock().made, ["orders"]);
     assert_eq!(shelf.lock().connections, 1);
 
@@ -181,7 +181,7 @@ async fn rabbitmq_gets_every_event_once_and_in_order() {
     api.call("webhooks.update", json!({ "id": made["id"], "url": shown })).await;
     api.whatsapp.deliver("shop", received("M30", words("After"), None)).await.unwrap();
     wait_for(&shelf, 31).await;
-    assert_eq!(shelf.lock().took[30].0, "wigwag wa.message");
+    assert_eq!(shelf.lock().took[30].0, "wavepost wa.message");
     let list = api.call("webhooks.deliveries", json!({ "id": made["id"], "limit": 100 })).await.to_string();
     assert!(!list.contains("p/w@d") && list.contains(&format!("amqp://{at}/")), "{list}");
 }
@@ -232,7 +232,7 @@ async fn a_queue_server_that_refuses_says_why() {
     let cases = [
         (format!("amqp://shop:wrong@{at}/"), "403, ACCESS_REFUSED"),
         (format!("amqp://shop:p/w@d@{at}/nowhere"), "vhost nowhere not found"),
-        (format!("amqp://shop:p/w@d@{at}/"), "No queue takes \"wigwag.test\" from the exchange \"wigwag\""),
+        (format!("amqp://shop:p/w@d@{at}/"), "No queue takes \"wavepost.test\" from the exchange \"wavepost\""),
     ];
     for (url, why) in &cases {
         let hook = api.call("webhooks.create", json!({ "url": url, "events": ["message"] })).await;
@@ -278,7 +278,7 @@ async fn nats(mut wire: BufReader<TcpStream>, shelf: Shared) -> std::io::Result<
                 } else {
                     let id = String::from_utf8_lossy(&inside[..head]).lines().nth(1).unwrap()[13..].to_owned();
                     shelf.lock().took.push((words[1].to_owned(), id, body));
-                    r#"{"stream":"wigwag","seq":1}"#.to_owned()
+                    r#"{"stream":"wavepost","seq":1}"#.to_owned()
                 };
                 // A ping in between does no harm.
                 let text = format!("PING\r\nMSG {} 1 {}\r\n{answer}\r\n", words[2], answer.len());
@@ -445,7 +445,7 @@ async fn sqs_and_pusher_take_events_with_a_signature() {
 #[tokio::test]
 #[ignore = "needs servers, see scripts/try-queues.sh"]
 async fn real_queue_servers_take_the_events() {
-    let all = std::env::var("WIGWAG_TEST_QUEUES").expect("WIGWAG_TEST_QUEUES names servers");
+    let all = std::env::var("WAVEPOST_TEST_QUEUES").expect("WAVEPOST_TEST_QUEUES names servers");
     for url in all.split_whitespace() {
         let mut api = Api::linked().await;
         let hook = api.call("webhooks.create", json!({ "url": url, "events": ["message"] })).await;

@@ -114,7 +114,7 @@ impl Address {
         let ours = has(OWN);
         if let Some(table) = TABLES.iter().find(|t| !ours && has(t.name)) {
             bail!(
-                "the database {} already has a table {} of something else. Name another database in WIGWAG_MYSQL",
+                "the database {} already has a table {} of something else. Name another database in WAVEPOST_MYSQL",
                 self.database,
                 table.name
             );
@@ -132,7 +132,7 @@ impl Address {
                 server.list(&made(table, maria))?;
             }
         } else if !whole {
-            let name = format!("wigwag_try_{}", uuid::Uuid::new_v4().simple());
+            let name = format!("wavepost_try_{}", uuid::Uuid::new_v4().simple());
             server.list(&format!("CREATE TABLE {name} (one int PRIMARY KEY)"))?;
             server.list(&format!("DROP TABLE {name}"))?;
         }
@@ -140,7 +140,7 @@ impl Address {
             return Ok((server, None));
         }
         let lines = server.list(&format!("SELECT concat_ws(' ', `gateway`, `upto`, `run`) FROM {OWN}"))?;
-        let known = state(lines, gateway, ("database", &self.database), "WIGWAG_MYSQL")?;
+        let known = state(lines, gateway, ("database", &self.database), "WAVEPOST_MYSQL")?;
         Ok((server, known.filter(|_| whole)))
     }
 }
@@ -194,7 +194,7 @@ fn made(table: &Table, maria: bool) -> String {
         format!("`{}` {}{null}{valid}", c.0, there(c.2, maria))
     };
     let indexes = table.indexes.iter().enumerate();
-    let indexes = indexes.map(|(n, index)| format!("KEY `{}_wigwag_{n}` ({index})", table.name));
+    let indexes = indexes.map(|(n, index)| format!("KEY `{}_wavepost_{n}` ({index})", table.name));
     let key = format!("PRIMARY KEY ({})", names(&table.columns[..table.key]));
     let parts: Vec<_> = table.columns.iter().enumerate().map(column).chain([key]).chain(indexes).collect();
     format!("CREATE TABLE IF NOT EXISTS `{}` ({}) {}", table.name, parts.join(", "), end(maria))

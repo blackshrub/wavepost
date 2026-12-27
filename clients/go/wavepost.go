@@ -1,5 +1,5 @@
-// Package wigwag is the client for Wigwag, the self-hosted WhatsApp gateway.
-package wigwag
+// Package wavepost is the client for WavePost, the self-hosted WhatsApp gateway.
+package wavepost
 
 import (
 	"bufio"
@@ -43,7 +43,7 @@ func New(url, key string) *Client {
 	return c
 }
 
-// Ptr makes a value for an optional field: Caption: wigwag.Ptr("For you").
+// Ptr makes a value for an optional field: Caption: wavepost.Ptr("For you").
 func Ptr[T any](value T) *T { return &value }
 
 // Error says that the gateway refused or failed. Code is a fixed word such as DEVICE_NOT_FOUND.
@@ -227,7 +227,7 @@ func (c *Client) upload(ctx context.Context, media Media) (*http.Response, error
 		}
 		source, size = file, about.Size()
 	}
-	edge := strconv.FormatInt(time.Now().UnixNano(), 36) + "-wigwag-file"
+	edge := strconv.FormatInt(time.Now().UnixNano(), 36) + "-wavepost-file"
 	head := "--" + edge + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"file\"\r\n\r\n"
 	tail := "\r\n--" + edge + "--\r\n"
 	body := io.MultiReader(strings.NewReader(head), source, strings.NewReader(tail))

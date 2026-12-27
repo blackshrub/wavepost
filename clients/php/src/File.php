@@ -1,6 +1,6 @@
 <?php
 
-namespace Wigwag;
+namespace WavePost;
 
 /** A file that is uploaded by itself. Give it wherever a file is asked for. */
 final class File

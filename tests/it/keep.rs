@@ -4,9 +4,9 @@ use std::sync::Arc;
 use std::time::{Duration, SystemTime};
 
 use serde_json::{Value, json};
-use wigwag::core::now;
-use wigwag::engine::{Inbound, fake::Fake};
-use wigwag::keep::Keep;
+use wavepost::core::now;
+use wavepost::engine::{Inbound, fake::Fake};
+use wavepost::keep::Keep;
 
 use crate::common::Api;
 use crate::content::{received, words};
@@ -71,7 +71,7 @@ async fn nothing_is_removed_unless_somebody_asked_for_it() {
     let mut api = Api::linked().await;
     sent(&mut api, FRIEND, "old").await;
     let swept = api.core.sweep(now() + 9000 * DAY).await.unwrap();
-    assert_eq!(swept, wigwag::keep::Swept::default());
+    assert_eq!(swept, wavepost::keep::Swept::default());
 }
 
 #[tokio::test]

@@ -13,7 +13,7 @@ if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.htm
   fi
 fi
 case "${1:-}" in
-  quick) set -- --config 'profile.release.package.wigwag.codegen-units=128' --config 'profile.release.package.wigwag.incremental=true' ;;
+  quick) set -- --config 'profile.release.package.wavepost.codegen-units=128' --config 'profile.release.package.wavepost.incremental=true' ;;
   measure) set -- ;;
   *) exec cargo build --release ;;
 esac

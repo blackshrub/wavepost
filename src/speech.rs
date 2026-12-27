@@ -103,7 +103,7 @@ impl Listen<'_> {
 impl Core {
     fn speech(&self) -> Result<&Place, ApiError> {
         self.settings.speech.as_ref().ok_or_else(|| {
-            let text = "No speech server is set. Put its address into WIGWAG_SPEECH_URL, or an OpenAI key into WIGWAG_SPEECH_KEY.";
+            let text = "No speech server is set. Put its address into WAVEPOST_SPEECH_URL, or an OpenAI key into WAVEPOST_SPEECH_KEY.";
             ApiError::new(501, "SPEECH_NOT_SET", text)
         })
     }

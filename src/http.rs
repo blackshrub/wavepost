@@ -102,7 +102,7 @@ fn others(allowed: &[HeaderValue]) -> CorsLayer {
         .allow_origin(AllowOrigin::predicate(fits))
         .allow_methods(AllowMethods::mirror_request())
         .allow_headers(AllowHeaders::mirror_request())
-        .expose_headers([HeaderName::from_static("x-wigwag-version"), REQUEST, header::RETRY_AFTER])
+        .expose_headers([HeaderName::from_static("x-wavepost-version"), REQUEST, header::RETRY_AFTER])
         .max_age(Duration::from_secs(3600))
 }
 
@@ -152,13 +152,13 @@ fn routes(core: Arc<Core>) -> Router {
                     let mut answer = next.run(request).await;
                     // Only for somebody with a key. To others it would tell which holes to look for.
                     let version = HeaderValue::from_static(env!("CARGO_PKG_VERSION"));
-                    answer.headers_mut().insert("x-wigwag-version", version);
+                    answer.headers_mut().insert("x-wavepost-version", version);
                     return answer;
                 }
                 // A browser would open its own login window, over the one of the dashboard.
                 if request.uri().path().starts_with("/v1/") {
                     // Tells the dashboard that it can offer a number to somebody without a key.
-                    let open = (core.settings.guests > 0).then_some([("x-wigwag-playground", "1")]);
+                    let open = (core.settings.guests > 0).then_some([("x-wavepost-playground", "1")]);
                     return (open, core.access.refusal(request.headers())).into_response();
                 }
                 let refusal = core.access.refusal(request.headers());
@@ -166,7 +166,7 @@ fn routes(core: Arc<Core>) -> Router {
                     let place = crate::oauth::pointer(&core, request.headers());
                     return ([(header::WWW_AUTHENTICATE, place)], refusal).into_response();
                 }
-                ([(header::WWW_AUTHENTICATE, "Basic realm=\"Wigwag\"")], refusal).into_response()
+                ([(header::WWW_AUTHENTICATE, "Basic realm=\"WavePost\"")], refusal).into_response()
             }
         }));
     let signer = Router::new()
@@ -366,7 +366,7 @@ struct Follow {
 }
 
 /// A page in a browser cannot send headers with a WebSocket. It names this protocol, and its key after it.
-pub(crate) const PROTOCOL: &str = "wigwag";
+pub(crate) const PROTOCOL: &str = "wavepost";
 
 /// Questions of one socket that are worked on at the same time.
 const AT_ONCE: usize = 16;

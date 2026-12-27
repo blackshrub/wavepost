@@ -1,4 +1,4 @@
-//! `wigwag doctor`: looks at this installation and says what to do about each thing it finds.
+//! `wavepost doctor`: looks at this installation and says what to do about each thing it finds.
 
 use std::path::Path;
 use std::time::Duration;
@@ -58,12 +58,14 @@ pub fn take_folder(data: &Path) -> anyhow::Result<()> {
             rustix::process::geteuid().as_raw()
         );
         #[cfg(not(unix))]
-        let give = "Let the user that runs Wigwag write there";
-        anyhow::anyhow!("Wigwag cannot use the data folder {shown}: {e}. {give}, or set WIGWAG_DATA to another folder.")
+        let give = "Let the user that runs WavePost write there";
+        anyhow::anyhow!(
+            "WavePost cannot use the data folder {shown}: {e}. {give}, or set WAVEPOST_DATA to another folder."
+        )
     })
 }
 
-/// Asks the Wigwag that listens here whether it answers. Small and quick, because Docker does it twice a minute.
+/// Asks the WavePost that listens here whether it answers. Small and quick, because Docker does it twice a minute.
 pub fn answers(listen: &str, https: bool) -> anyhow::Result<()> {
     use std::io::{Read, Write};
     use std::net::ToSocketAddrs;
@@ -86,7 +88,7 @@ pub fn answers(listen: &str, https: bool) -> anyhow::Result<()> {
         line.read_to_string(&mut said)?;
     }
     let first = said.lines().next().unwrap_or("nothing");
-    anyhow::ensure!(first.contains(" 200"), "Wigwag at {at} answered with {first}");
+    anyhow::ensure!(first.contains(" 200"), "WavePost at {at} answered with {first}");
     Ok(())
 }
 
@@ -98,7 +100,7 @@ fn folder(data: &Path) -> Vec<Finding> {
         Ok(()) => found.push(fine(format!("The data folder {shown} can be written."))),
         Err(e) => found.push(broken(
             format!("The data folder {shown} cannot be written: {e}."),
-            "Give the user that runs Wigwag this folder, or set WIGWAG_DATA to another one.",
+            "Give the user that runs WavePost this folder, or set WAVEPOST_DATA to another one.",
         )),
     }
     #[cfg(unix)]
@@ -129,7 +131,10 @@ fn stored(file: &Path) -> rusqlite::Result<Vec<Finding>> {
     let mut found = vec![if state == "ok" {
         fine("The database is whole.")
     } else {
-        broken(format!("The database is damaged: {state}."), "Stop Wigwag, copy the data folder, and restore a backup.")
+        broken(
+            format!("The database is damaged: {state}."),
+            "Stop WavePost, copy the data folder, and restore a backup.",
+        )
     }];
     let count = |sql: &str, value: i64| c.query_row(sql, [value], |r| r.get::<_, i64>(0));
     let mut devices = c.prepare("SELECT id, jid IS NOT NULL, restricted_until FROM devices ORDER BY id")?;
@@ -164,7 +169,7 @@ fn stored(file: &Path) -> rusqlite::Result<Vec<Finding>> {
             |r| r.get(0),
         )?;
         let why = last.map_or(String::new(), |l| format!(" The oldest: {l}"));
-        let todo = "Repair the receiver. Wigwag goes on trying, and what it gave up on can be sent again.";
+        let todo = "Repair the receiver. WavePost goes on trying, and what it gave up on can be sent again.";
         found.push(look(format!("{refused} events wait for a webhook that does not take them.{why}"), todo));
     }
     Ok(found)
@@ -179,12 +184,12 @@ async fn running(listen: &str, https: bool) -> Finding {
         crate::tls::client(crate::tls::accepting_anything()).no_proxy().timeout(Duration::from_secs(5)).build();
     let Ok(client) = client else { return broken("The HTTP client did not start.", "Report this as a bug.") };
     match client.get(format!("{near}/health")).send().await {
-        Ok(answer) if answer.status().is_success() => fine(format!("Wigwag answers on {near}.")),
+        Ok(answer) if answer.status().is_success() => fine(format!("WavePost answers on {near}.")),
         Ok(answer) => broken(
             format!("Something else answers on {near} with {}.", answer.status()),
-            "Stop the other program, or give Wigwag another port with WIGWAG_LISTEN.",
+            "Stop the other program, or give WavePost another port with WAVEPOST_LISTEN.",
         ),
-        Err(_) => look(format!("Wigwag is not running on {near}."), "Start it with `wigwag`."),
+        Err(_) => look(format!("WavePost is not running on {near}."), "Start it with `wavepost`."),
     }
 }
 
@@ -193,16 +198,18 @@ async fn version(releases: anyhow::Result<Option<String>>) -> Finding {
     let mine = env!("CARGO_PKG_VERSION");
     let releases = match releases {
         Ok(Some(releases)) => releases,
-        Ok(None) => return fine(format!("This is Wigwag {mine}.")),
-        Err(e) => return broken(format!("This is Wigwag {mine}, and it does not start: {e}"), "Correct this setting."),
+        Ok(None) => return fine(format!("This is WavePost {mine}.")),
+        Err(e) => {
+            return broken(format!("This is WavePost {mine}, and it does not start: {e}"), "Correct this setting.");
+        }
     };
     match crate::update::newest(&releases).await {
         Ok(new) if crate::update::newer(&new.version, mine) => look(
-            format!("Wigwag {} is out, this is {mine}.", new.version),
+            format!("WavePost {} is out, this is {mine}.", new.version),
             format!("Read {} and update. Your numbers stay linked.", new.page),
         ),
-        Ok(_) => fine(format!("This is Wigwag {mine}, and no newer version is out.")),
-        Err(e) => fine(format!("This is Wigwag {mine}. Whether a newer one is out could not be looked up: {e:#}.")),
+        Ok(_) => fine(format!("This is WavePost {mine}, and no newer version is out.")),
+        Err(e) => fine(format!("This is WavePost {mine}. Whether a newer one is out could not be looked up: {e:#}.")),
     }
 }
 
@@ -213,7 +220,7 @@ async fn bucket() -> Option<Finding> {
         Ok(()) => fine(format!("The bucket {} takes files and gives them back.", place.bucket)),
         Err(e) => broken(
             format!("The bucket {} does not work: {}.", place.bucket, format!("{e:#}").trim_end_matches('.')),
-            "Compare the WIGWAG_S3_ settings with your storage. Until then files stay on this disk.",
+            "Compare the WAVEPOST_S3_ settings with your storage. Until then files stay on this disk.",
         ),
     })
 }
@@ -224,10 +231,12 @@ async fn live_copy(data: &Path) -> Option<Finding> {
         Err(e) => return Some(broken(format!("The live copy has no place: {e:#}."), "Correct this setting.")),
     };
     let todo = match place {
-        Target::Postgres(_) => "Compare WIGWAG_POSTGRES with your server. Until then changes wait in the data folder.",
-        Target::Mysql(_) => "Compare WIGWAG_MYSQL with your server. Until then changes wait in the data folder.",
+        Target::Postgres(_) => {
+            "Compare WAVEPOST_POSTGRES with your server. Until then changes wait in the data folder."
+        }
+        Target::Mysql(_) => "Compare WAVEPOST_MYSQL with your server. Until then changes wait in the data folder.",
     };
-    let (name, at, file) = (place.name(), place.to_string(), data.join("wigwag.db"));
+    let (name, at, file) = (place.name(), place.to_string(), data.join("wavepost.db"));
     let look = move || {
         let known = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).ok();
         let gateway = known.and_then(|c| crate::mirror::gateway(&c).ok().flatten());
@@ -264,18 +273,18 @@ pub async fn local(data: &Path, listen: &str) -> Vec<Finding> {
         .map(|name| look(format!("There is no setting {name}."), "Compare its spelling with the README."))
         .collect();
     if !data.is_dir() {
-        let todo = "Start `wigwag` once, or set WIGWAG_DATA to the folder you mean.";
+        let todo = "Start `wavepost` once, or set WAVEPOST_DATA to the folder you mean.";
         found.push(broken(format!("There is no data folder {}.", data.display()), todo));
         return found;
     }
     found.extend(folder(data));
-    let file = data.join("wigwag.db");
+    let file = data.join("wavepost.db");
     if file.is_file() {
         let looked = tokio::task::spawn_blocking(move || stored(&file)).await;
         match looked.map_err(|e| e.to_string()).and_then(|r| r.map_err(|e| e.to_string())) {
             Ok(more) => found.extend(more),
             Err(e) => {
-                found.push(broken(format!("The database cannot be read: {e}."), "Run this as the user of Wigwag."))
+                found.push(broken(format!("The database cannot be read: {e}."), "Run this as the user of WavePost."))
             }
         }
     }
@@ -327,19 +336,19 @@ mod tests {
             version(Ok(Some(at))).await
         };
         let new = told("v99.1.0").await;
-        assert_eq!((new.level, new.what), (Level::Look, format!("Wigwag 99.1.0 is out, this is {mine}.")));
+        assert_eq!((new.level, new.what), (Level::Look, format!("WavePost 99.1.0 is out, this is {mine}.")));
         assert!(new.todo.unwrap().contains("/some/one/releases/tag/v99.1.0"));
         let old = told("v0.1.0").await;
         assert_eq!(
             (old.level, old.what),
-            (Level::Fine, format!("This is Wigwag {mine}, and no newer version is out."))
+            (Level::Fine, format!("This is WavePost {mine}, and no newer version is out."))
         );
         // No way out to the internet is no fault of this installation.
         let alone = version(Ok(Some("http://127.0.0.1:9/releases/latest".into()))).await;
         assert!(alone.level == Level::Fine && alone.what.contains("could not be looked up"), "{alone:?}");
-        assert_eq!(version(Ok(None)).await.what, format!("This is Wigwag {mine}."));
-        let wrong = version(Err(anyhow::anyhow!("WIGWAG_UPDATE_CHECK is yes or no, not \"never\"."))).await;
-        assert!(wrong.level == Level::Broken && wrong.what.contains("WIGWAG_UPDATE_CHECK"), "{wrong:?}");
+        assert_eq!(version(Ok(None)).await.what, format!("This is WavePost {mine}."));
+        let wrong = version(Err(anyhow::anyhow!("WAVEPOST_UPDATE_CHECK is yes or no, not \"never\"."))).await;
+        assert!(wrong.level == Level::Broken && wrong.what.contains("WAVEPOST_UPDATE_CHECK"), "{wrong:?}");
     }
 
     #[tokio::test]
@@ -350,11 +359,11 @@ mod tests {
         let missing = local(&dir.path().join("none"), nobody).await;
         assert!(missing.iter().any(|f| f.level == Level::Broken && f.what.contains("no data folder")));
 
-        let store = Store::open(&dir.path().join("wigwag.db")).unwrap();
+        let store = Store::open(&dir.path().join("wavepost.db")).unwrap();
         let empty = local(dir.path(), nobody).await;
         assert!(empty.iter().any(|f| f.what == "The database is whole."), "{empty:?}");
         assert!(empty.iter().any(|f| f.what == "No device yet."), "{empty:?}");
-        assert!(empty.iter().any(|f| f.what.starts_with("Wigwag is not running")), "{empty:?}");
+        assert!(empty.iter().any(|f| f.what.starts_with("WavePost is not running")), "{empty:?}");
 
         let row = "INSERT INTO devices (id, session, jid, created_at) VALUES ('shop', 1, 'x', 0);
             INSERT INTO devices (id, session, created_at) VALUES ('new', 2, 0);

@@ -1,4 +1,4 @@
-# Wigwag for TypeScript
+# WavePost for TypeScript
 
 Every operation of the gateway as a method, with the types of what goes in and what comes back. It runs in Node.js 22 or later and in
 browsers, and brings no other package with it.
@@ -8,8 +8,8 @@ browsers, and brings no other package with it.
 The package is not on npm yet. Build it in the folder of this repository, then add that folder to your project:
 
 ```sh
-cd wigwag/clients/typescript && npm install
-cd ~/my-project && npm install ~/wigwag/clients/typescript
+cd wavepost/clients/typescript && npm install
+cd ~/my-project && npm install ~/wavepost/clients/typescript
 ```
 
 You also need a running gateway, its key, and a linked number, here `shop`. [First steps](../../docs/first-steps.md) shows all three. With `--demo`
@@ -18,15 +18,15 @@ the examples work without a phone.
 ## Send a message
 
 ```js
-import { Wigwag } from 'wigwag';
+import { WavePost } from 'wavepost';
 
-const wigwag = new Wigwag({ url: 'http://localhost:3000', key: process.env.WIGWAG_KEY });
+const wavepost = new WavePost({ url: 'http://localhost:3000', key: process.env.WAVEPOST_KEY });
 
-const message = await wigwag.messages.sendText({ device: 'shop', to: '6281200000001', text: 'Hello' });
+const message = await wavepost.messages.sendText({ device: 'shop', to: '6281200000001', text: 'Hello' });
 console.log(message.id, message.state);
 ```
 
-The groups and names are those of the API: `messages_send_text` is `wigwag.messages.sendText`. Fields keep the spelling of the API, such as
+The groups and names are those of the API: `messages_send_text` is `wavepost.messages.sendText`. Fields keep the spelling of the API, such as
 `send_at`.
 
 Give a `Blob` or a `File` wherever a file is asked for, also inside a list. In Node.js, `await openAsBlob('offer.pdf')` from `node:fs` makes one:
@@ -39,11 +39,11 @@ A second argument takes an `idempotencyKey`, so that a repeated request sends th
 `follow` stays open and needs no public address. After a lost connection it goes on where it stopped:
 
 ```js
-import { Wigwag } from 'wigwag';
+import { WavePost } from 'wavepost';
 
-const wigwag = new Wigwag({ url: 'http://localhost:3000', key: process.env.WIGWAG_KEY });
+const wavepost = new WavePost({ url: 'http://localhost:3000', key: process.env.WAVEPOST_KEY });
 
-for await (const event of wigwag.follow({ device: 'shop', events: ['message'] })) {
+for await (const event of wavepost.follow({ device: 'shop', events: ['message'] })) {
   if (event.event === 'message') console.log(event.data.from, event.data.body);
 }
 ```
@@ -55,7 +55,7 @@ five minutes. It needs the body as it arrived, before anything parsed it:
 
 ```js
 import { createServer } from 'node:http';
-import { readWebhook } from 'wigwag';
+import { readWebhook } from 'wavepost';
 
 createServer(async (request, answer) => {
   const body = Buffer.concat(await request.toArray());
@@ -68,14 +68,14 @@ createServer(async (request, answer) => {
 ## Errors
 
 ```js
-import { Wigwag, WigwagError } from 'wigwag';
+import { WavePost, WavePostError } from 'wavepost';
 
-const wigwag = new Wigwag({ url: 'http://localhost:3000', key: process.env.WIGWAG_KEY });
+const wavepost = new WavePost({ url: 'http://localhost:3000', key: process.env.WAVEPOST_KEY });
 
 try {
-  await wigwag.chats.list({ device: 'none' });
+  await wavepost.chats.list({ device: 'none' });
 } catch (error) {
-  if (!(error instanceof WigwagError)) throw error; // no answer at all, for example
+  if (!(error instanceof WavePostError)) throw error; // no answer at all, for example
   console.log(error.status, error.code, error.message); // 404 DEVICE_NOT_FOUND ...
 }
 ```

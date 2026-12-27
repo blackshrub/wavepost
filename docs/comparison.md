@@ -1,19 +1,19 @@
-# Wigwag against eight other gateways
+# WavePost against eight other gateways
 
-Wigwag is the lightest of nine self-hosted WhatsApp gateways, the first to answer after a start, and the only one that finishes a plain
+WavePost is the lightest of nine self-hosted WhatsApp gateways, the first to answer after a start, and the only one that finishes a plain
 send after a crash. This page is the proof. The facts about the others were read in their source code on 25 and 26 December 2026, and
 the numbers were measured on one machine with a script you can run. [Every route of seven of them](routes.md) stands next to ours. Something out of date? Open an issue and it gets corrected.
 
-## Only in Wigwag
+## Only in WavePost
 
 Seven things that none of the other eight has in its source.
 
-1. **Numbers move in without a new QR code.** `wigwag move` reads the folder of another gateway and takes over its keys, chats, contacts,
+1. **Numbers move in without a new QR code.** `wavepost move` reads the folder of another gateway and takes over its keys, chats, contacts,
    webhooks and logins. Which gateways that covers today is in the [README](../README.md#switch-without-starting-over).
 2. **A plain send survives a crash.** The message is on disk before you get an answer, and after a restart it goes out by itself under the
    same id. WhatsApp drops a repeat. The others hand the message to WhatsApp while your request waits. OpenWA also writes it down first,
    and marks it as failed after a crash.
-3. **Numbers to test with.** `wigwag --demo` has people who read, answer, stay silent, are switched off or refuse. You can build and test
+3. **Numbers to test with.** `wavepost --demo` has people who read, answer, stay silent, are switched off or refuse. You can build and test
    an app without a phone.
 4. **A live stream that continues where you left.** Say which event you saw last and you get everything after it, over WebSocket or plain
    HTTP, without a message broker beside it.
@@ -24,7 +24,7 @@ Seven things that none of the other eight has in its source.
 
 ## We tried to break it
 
-Two scripts start Wigwag with 40 numbers and 32 programs that send at once. `SIGKILL` ends the gateway without a chance to finish anything,
+Two scripts start WavePost with 40 numbers and 32 programs that send at once. `SIGKILL` ends the gateway without a chance to finish anything,
 and it starts again at once. A message counts from the moment the API has answered with its id.
 
 | [`bench/crash.mjs`](../bench/crash.mjs) | |
@@ -46,14 +46,14 @@ and it starts again at once. A message counts from the moment the API has answer
 | **Duplicates** | **0** |
 | **Events lost** | **0** |
 
-After a crash Wigwag hands a message to WhatsApp again under the same id, and WhatsApp drops the repeat. A webhook that is repeated has the
+After a crash WavePost hands a message to WhatsApp again under the same id, and WhatsApp drops the repeat. A webhook that is repeated has the
 same `X-Webhook-Request-Id`.
 
 Both use the numbers of `--demo`, so anyone can repeat them:
 
 ```sh
-node bench/crash.mjs ./wigwag 10000 100
-node bench/storm.mjs ./wigwag 10000 20
+node bench/crash.mjs ./wavepost 10000 100
+node bench/storm.mjs ./wavepost 10000 20
 ```
 
 ## Measured
@@ -63,7 +63,7 @@ settings of its quick start, together with the database it needs. No number was 
 
 | Gateway | Memory at rest | With one browser open | First answer after | Download |
 | --- | ---: | ---: | ---: | ---: |
-| **Wigwag** | **21 MB** | none needed | **0.42 s** | 108 MB |
+| **WavePost** | **21 MB** | none needed | **0.42 s** | 108 MB |
 | WuzAPI | 27 MB | none needed | 0.60 s | 243 MB |
 | waxum | 31 MB | none needed | 0.59 s | 80 MB |
 | GOWA | 35 MB | none needed | 0.59 s | 101 MB |
@@ -74,7 +74,7 @@ settings of its quick start, together with the database it needs. No number was 
 | WAHA, engine GOWS | 528 MB | none needed | 7.8 s | 757 MB |
 | WAHA as it comes | 574 MB | 939 MB | 7.4 s | 1,070 MB |
 
-- Wigwag ran from the published image of version 1.1.0.
+- WavePost ran from the published image of version 1.1.0.
 - The first answer is the list of devices, asked with a login. The two Evolution gateways refuse every request with
   `503 LICENSE_REQUIRED` until the server is registered online, so for them that refusal is the first answer.
 - Memory is the share of every process the gateway needs, 20 seconds after the first answer. Pages that two processes use count once.
@@ -88,7 +88,7 @@ Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every 
 
 ## Side by side
 
-| | Wigwag | OpenWA | Evolution API | WAHA | GOWA | WuzAPI | WPPConnect Server | Evolution Go | waxum |
+| | WavePost | OpenWA | Evolution API | WAHA | GOWA | WuzAPI | WPPConnect Server | Evolution Go | waxum |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Version | 1.1 | 0.42 | 2.4 | 2026.11 | 10.9 | 1.1 | 2.10 | 0.7 | 0.19 |
 | On GitHub since | 2026 | 2026 | 2023 | 2020 | 2022 | 2022 | 2021 | 2026 | 2025 |
@@ -119,10 +119,10 @@ Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every 
 
 The rows with "not yet" are next on the [roadmap](roadmap.md).
 
-## How Wigwag keeps up with WhatsApp
+## How WavePost keeps up with WhatsApp
 
 WhatsApp changes its web client every few days. A gateway with old tables or an old version number stops connecting until its library is
-updated. Wigwag reads the version WhatsApp Web serves at that moment and reconnects by itself. Every three hours a program connects to the
+updated. WavePost reads the version WhatsApp Web serves at that moment and reconnects by itself. Every three hours a program connects to the
 live WhatsApp servers, builds the protocol tables from the live WhatsApp Web, runs all tests on them, and puts new tables in this
 repository when they pass.
 
@@ -131,17 +131,17 @@ repository when they pass.
 Measured on 26 December 2026 with version 1.1.0 against GOWA 10.9, the most direct match in design, with [`bench/gateways/run.mjs`](../bench/gateways/run.mjs):
 `GET /devices` with a login from 64 connections, five rounds, middle value.
 
-| | GOWA | Wigwag |
+| | GOWA | WavePost |
 | --- | ---: | ---: |
 | Requests per second | 129,757 | 112,609 |
 | Slowest 1% of requests | 6.55 ms | 1.15 ms |
 | Memory after the load | 60.8 MB | 21.6 MB |
 
-Wigwag's slowest answers come back 5.7 times sooner, on less than half of the memory. GOWA answers 15% more of these requests per second.
+WavePost's slowest answers come back 5.7 times sooner, on less than half of the memory. GOWA answers 15% more of these requests per second.
 
 ## Coming from GOWA
 
-All 146 paths in GOWA's OpenAPI file answer in Wigwag with GOWA's own fields, and a test compares each answer with that file. The full
+All 146 paths in GOWA's OpenAPI file answer in WavePost with GOWA's own fields, and a test compares each answer with that file. The full
 list is in [parity.md](parity.md).
 
 ## Where the facts come from

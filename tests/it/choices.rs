@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use wigwag::content::Content;
-use wigwag::core::now;
-use wigwag::engine::fake::Fake;
-use wigwag::engine::{Change, ChatChange, Inbound, Known, LinkEvent, Past, PastChat};
-use wigwag::ops::types::{Media, Origin};
+use wavepost::content::Content;
+use wavepost::core::now;
+use wavepost::engine::fake::Fake;
+use wavepost::engine::{Change, ChatChange, Inbound, Known, LinkEvent, Past, PastChat};
+use wavepost::ops::types::{Media, Origin};
 
 use crate::automation::until;
 use crate::common::Api;

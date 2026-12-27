@@ -15,7 +15,7 @@ from urllib.parse import quote, urlencode, urlsplit
 UNSET: Any = object()  # Not given. None is a value: it clears a setting.
 
 
-class WigwagError(Exception):
+class WavePostError(Exception):
     """The gateway refused or failed. `code` is a fixed word such as `DEVICE_NOT_FOUND`."""
 
     def __init__(self, status: int, code: str, message: str) -> None:
@@ -94,10 +94,10 @@ class Gateway:
             return json.loads(content)
         try:
             error = json.loads(content)["error"]
-            raise WigwagError(answer.status, error["code"], error["message"])
+            raise WavePostError(answer.status, error["code"], error["message"])
         except (ValueError, KeyError, TypeError):  # A proxy in front of the gateway answers with a page of its own.
             text = content[:200].decode(errors="replace") or answer.reason
-            raise WigwagError(answer.status, f"HTTP_{answer.status}", text) from None
+            raise WavePostError(answer.status, f"HTTP_{answer.status}", text) from None
 
 
 class Methods:

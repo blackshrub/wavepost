@@ -2,8 +2,8 @@
 //! or WhatsApp was asked for exactly that.
 
 use serde_json::{Value, json};
-use wigwag::content::{Button, Content};
-use wigwag::engine::Inbound;
+use wavepost::content::{Button, Content};
+use wavepost::engine::Inbound;
 
 use crate::common::Api;
 use crate::content::{received, words};

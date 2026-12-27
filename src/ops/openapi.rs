@@ -135,7 +135,7 @@ fn sent(schema: &Value) -> Option<Value> {
     one(item).then(|| json!({ "type": "array", "items": binary(&"One file.".into()), "description": about }))
 }
 
-/// What Wigwag sends to the address of a webhook, one entry for each event of `docs/events.md`.
+/// What WavePost sends to the address of a webhook, one entry for each event of `docs/events.md`.
 fn webhooks() -> Value {
     let field = |[_, kind, words]: &[&str; 3]| {
         let all = [
@@ -315,7 +315,7 @@ pub fn document(registry: &Registry, base: &str) -> Value {
     json!({
         "openapi": "3.1.0",
         "info": {
-            "title": "Wigwag",
+            "title": "WavePost",
             "version": env!("CARGO_PKG_VERSION"),
             "description": "WhatsApp gateway. Every operation here is also an MCP tool with the same name.",
         },

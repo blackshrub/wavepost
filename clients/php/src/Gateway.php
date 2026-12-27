@@ -1,6 +1,6 @@
 <?php
 
-namespace Wigwag;
+namespace WavePost;
 
 /** The connection. It stays open, because opening a new one for every request takes time. */
 final class Gateway
@@ -71,15 +71,15 @@ final class Gateway
         ]);
     }
 
-    public static function error(int $status, string $content): WigwagError
+    public static function error(int $status, string $content): WavePostError
     {
         $error = json_decode($content, true)['error'] ?? null;
         if (isset($error['code'], $error['message'])) {
-            return new WigwagError($status, $error['code'], $error['message']);
+            return new WavePostError($status, $error['code'], $error['message']);
         }
 
         // A proxy in front of the gateway answers with a page of its own.
-        return new WigwagError($status, "HTTP_$status", substr($content, 0, 200) ?: "The answer was $status without a word");
+        return new WavePostError($status, "HTTP_$status", substr($content, 0, 200) ?: "The answer was $status without a word");
     }
 
     /** Uploads every file in the input and puts its id in its place. */

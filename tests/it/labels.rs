@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use wigwag::engine::{Inbound, LinkEvent};
-use wigwag::ops::whatsapp::Action;
+use wavepost::engine::{Inbound, LinkEvent};
+use wavepost::ops::whatsapp::Action;
 
 use crate::common::Api;
 use crate::content::{received, words};

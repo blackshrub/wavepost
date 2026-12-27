@@ -65,11 +65,11 @@ pub struct CloudWish {
     /// The id of the catalog whose products this number shows.
     #[serde(default)]
     pub catalog_id: Option<String>,
-    /// Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, Wigwag points the webhook of the
+    /// Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, WavePost points the webhook of the
     /// number here by itself, and you change nothing in Meta's dashboard.
     #[serde(default)]
     pub gateway: Option<String>,
-    /// The version of Meta's API, such as `v27.0`. The newest one that this Wigwag knows when left out.
+    /// The version of Meta's API, such as `v27.0`. The newest one that this WavePost knows when left out.
     #[serde(default)]
     pub version: Option<String>,
     /// Another address for Meta's API, for a proxy of your own or for tests.

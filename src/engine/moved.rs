@@ -604,7 +604,7 @@ mod tests {
     }
 
     /// The tables that the three gateways made themselves, with the same made-up numbers in them.
-    /// Runs with a server to fill: WIGWAG_TEST_POSTGRES=postgres://postgres:password@127.0.0.1:5432
+    /// Runs with a server to fill: WAVEPOST_TEST_POSTGRES=postgres://postgres:password@127.0.0.1:5432
     #[tokio::test]
     #[ignore = "needs a server, see scripts/try-servers.sh"]
     async fn keys_from_postgres_open_messages_here() {

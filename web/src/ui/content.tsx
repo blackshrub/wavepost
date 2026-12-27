@@ -106,7 +106,7 @@ const LOST: Record<string, string> = {
   waiting: 'This message came without its text. WhatsApp was asked to send it again.',
   view_once: 'This can be opened once, and only on the phone.',
   phone_only: 'WhatsApp shows this message only on the phone.',
-  fault: 'Wigwag could not read this message. The log says why. It is on the phone.',
+  fault: 'WavePost could not read this message. The log says why. It is on the phone.',
 };
 
 type Of<T extends string> = Extract<ContentAnswer, { type: T }>;

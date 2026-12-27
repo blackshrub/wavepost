@@ -4,14 +4,14 @@ use std::sync::Arc;
 
 use reqwest::{Response, StatusCode, header};
 use serde_json::{Value, json};
-use wigwag::engine::fake::Fake;
-use wigwag::face::{Face, Wish};
+use wavepost::engine::fake::Fake;
+use wavepost::face::{Face, Wish};
 
 use crate::common::Api;
 
 async fn enter(api: &Api, wish: Value) -> Response {
     let to = format!("{}/v1/session", api.base);
-    api.http.post(to).header("x-wigwag", "1").json(&wish).send().await.unwrap()
+    api.http.post(to).header("x-wavepost", "1").json(&wish).send().await.unwrap()
 }
 
 /// The cookie as a browser would send it back.
@@ -24,7 +24,7 @@ fn cookie(answer: &Response) -> String {
 async fn ask(api: &Api, method: &str, path: &str, cookie: &str, ours: bool) -> (StatusCode, Value) {
     let request = api.http.request(method.parse().unwrap(), format!("{}{path}", api.base));
     let request = request.header(header::COOKIE, format!("theme=dark; {cookie}"));
-    let request = if ours { request.header("x-wigwag", "1") } else { request };
+    let request = if ours { request.header("x-wavepost", "1") } else { request };
     let answer = request.send().await.unwrap();
     (answer.status(), answer.json().await.unwrap_or_default())
 }
@@ -159,7 +159,7 @@ async fn a_key_is_found_in_the_headers_of_other_gateways_and_a_refusal_says_why(
     let code = |(status, body): (u16, Value)| (status, body["code"].as_str().unwrap_or_default().to_owned());
     assert_eq!(code(ask("Accept", "*/*").await), (401, "UNAUTHORIZED".into()));
     assert_eq!(code(ask("X-Api-Key", "wrong").await), (401, "UNKNOWN_KEY".into()));
-    let new = json!({ "name": "Short", "permissions": ["read"], "expires_at": wigwag::core::now() + 1 });
+    let new = json!({ "name": "Short", "permissions": ["read"], "expires_at": wavepost::core::now() + 1 });
     let secret = api.call("keys.create", new).await["secret"].as_str().unwrap().to_owned();
     tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
     let (status, body) = api.ask(&secret, "GET", "/v1/devices", Value::Null).await;
@@ -209,7 +209,7 @@ async fn what_somebody_chose_is_there_in_every_browser_they_sign_in_with() {
     let first = cookie(&enter(&api, json!({ "key": "owner" })).await);
     let choose = async |cookie: &str, wish: Value| {
         let request = api.http.patch(format!("{}/v1/session", api.base)).header(header::COOKIE, cookie);
-        request.header("x-wigwag", "1").json(&wish).send().await.unwrap().status().as_u16()
+        request.header("x-wavepost", "1").json(&wish).send().await.unwrap().status().as_u16()
     };
     assert_eq!(choose(&first, json!({ "look": "dark", "number": "shop" })).await, 204);
     assert_eq!(choose(&first, json!({ "code": "Python" })).await, 204);
@@ -236,7 +236,7 @@ async fn what_somebody_chose_is_there_in_every_browser_they_sign_in_with() {
     let desk_cookie = cookie(&desk);
     assert_eq!(desk.json::<Value>().await.unwrap()["chosen"], json!({}));
     let request = api.http.patch(format!("{}/v1/session", api.base)).header(header::COOKIE, &desk_cookie);
-    assert_eq!(request.header("x-wigwag", "1").json(&json!({ "look": "light" })).send().await.unwrap().status(), 204);
+    assert_eq!(request.header("x-wavepost", "1").json(&json!({ "look": "light" })).send().await.unwrap().status(), 204);
     let kept =
         async || api.core.store.read(|c| c.query_row("SELECT count(*) FROM choices", [], |r| r.get::<_, i64>(0))).await;
     assert_eq!(kept().await.unwrap(), 2);

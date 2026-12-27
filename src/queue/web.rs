@@ -99,7 +99,7 @@ fn proof(secret: &str, path: &str, query: &str) -> String {
 
 pub async fn to_pusher(http: &Client, to: &Address, event: &Event<'_>) -> Result<(), String> {
     let path = format!("/apps/{}/events", app(to)?);
-    let channel = to.wish("channel").unwrap_or("wigwag").replace("{device}", event.device);
+    let channel = to.wish("channel").unwrap_or("wavepost").replace("{device}", event.device);
     let body = json!({ "name": event.name, "channel": channel, "data": event.body }).to_string();
     let query = format!(
         "auth_key={}&auth_timestamp={}&auth_version=1.0&body_md5={}",

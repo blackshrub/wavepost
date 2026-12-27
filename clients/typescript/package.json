@@ -1,7 +1,7 @@
 {
-  "name": "wigwag",
+  "name": "wavepost",
   "version": "1.3.0",
-  "description": "Client for Wigwag, the self-hosted WhatsApp gateway",
+  "description": "Client for WavePost, the self-hosted WhatsApp gateway",
   "license": "MIT",
   "type": "module",
   "exports": { ".": { "types": "./dist/index.d.ts", "default": "./dist/index.js" } },

@@ -34,7 +34,7 @@ impl Town {
         let _ = tracing_subscriber::fmt().with_env_filter(filter).with_test_writer().try_init();
         let (realm, dir) = (Realm::new(), tempfile::tempdir().unwrap());
         let engine = Linked::open(&dir.path().join("keys.db")).await.unwrap().on(realm.clone());
-        let store = Store::open(&dir.path().join("wigwag.db")).unwrap();
+        let store = Store::open(&dir.path().join("wavepost.db")).unwrap();
         let settings = Settings { new_chats_per_minute: 1000, answer_within: 30, ..Default::default() };
         let core = Core::start(store, Arc::new(engine), settings).await.unwrap();
         Self { realm, core, ops: all(), _dir: dir }

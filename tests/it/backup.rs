@@ -3,9 +3,9 @@
 use std::io::Read;
 
 use serde_json::{Value, json};
-use wigwag::backup::{export, make, restore};
-use wigwag::engine::linked::Linked;
-use wigwag::store::Store;
+use wavepost::backup::{export, make, restore};
+use wavepost::engine::linked::Linked;
+use wavepost::store::Store;
 
 use crate::common::Api;
 
@@ -17,7 +17,7 @@ async fn busy() -> Api {
     api.call("contacts.save", json!({ "contact": "6281200000001", "name": "Ana" })).await;
     let sent = json!({ "to": "6281200000001", "text": "Hello Ana", "wait_seconds": 5 });
     api.call("messages.send_text", sent).await;
-    let later = wigwag::core::now() + 86_400;
+    let later = wavepost::core::now() + 86_400;
     let plan = json!({ "to": "6281200000001", "content": { "type": "text", "text": "Every day" }, "first_at": later, "repeat": "daily" });
     api.call("schedules.create", plan).await;
     let text = json!({ "to": "6281200000001", "text": "Tomorrow", "send_at": later });
@@ -25,8 +25,8 @@ async fn busy() -> Api {
     std::fs::create_dir_all(api.folder().join("media/ab")).unwrap();
     std::fs::write(api.folder().join("media/ab/abcdef"), "a picture").unwrap();
     std::fs::write(api.folder().join("media/half.part"), "half").unwrap();
-    std::fs::write(api.folder().join("api-key"), "wigwag_owner").unwrap();
-    std::fs::write(api.folder().join("wigwag-old.tar.gz.age"), "an earlier backup").unwrap();
+    std::fs::write(api.folder().join("api-key"), "wavepost_owner").unwrap();
+    std::fs::write(api.folder().join("wavepost-old.tar.gz.age"), "an earlier backup").unwrap();
     api
 }
 
@@ -62,10 +62,10 @@ async fn a_backup_brings_everything_back_and_repeats_nothing() {
     assert_eq!((done.waiting, done.blasts, done.schedules), (1, 1, 1));
     let mut names: Vec<_> = std::fs::read_dir(new.path()).unwrap().map(|f| f.unwrap().file_name()).collect();
     names.sort();
-    assert_eq!(names, ["api-key", "media", "sessions.db", "wigwag.db"]);
+    assert_eq!(names, ["api-key", "media", "sessions.db", "wavepost.db"]);
     assert_eq!(std::fs::read(new.path().join("media/ab/abcdef")).unwrap(), b"a picture");
 
-    let store = Store::open(&new.path().join("wigwag.db")).unwrap();
+    let store = Store::open(&new.path().join("wavepost.db")).unwrap();
     let (states, blast, next): (Vec<(String, i64)>, String, i64) = store
         .read(|c| {
             let sql = "SELECT body, state FROM messages WHERE from_me = 1 ORDER BY body";
@@ -79,7 +79,7 @@ async fn a_backup_brings_everything_back_and_repeats_nothing() {
     assert!(state("Hello Ana") >= 2);
     assert_eq!((state("Your code is 1234"), state("Tomorrow")), (-1, 0), "only what may have gone out is held back");
     assert_eq!(blast, "paused");
-    assert!(next > wigwag::core::now() + 86_000, "the missed run is left out");
+    assert!(next > wavepost::core::now() + 86_000, "the missed run is left out");
 
     let again = restore(new.path(), &*file, PASSWORD, false).await.unwrap_err();
     assert!(again.to_string().contains("is there already"), "{again}");

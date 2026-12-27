@@ -53,7 +53,7 @@ mod tests {
     /// In a program of its own, because the limit holds for all of it and never goes away.
     #[test]
     fn a_program_cannot_take_more_memory_than_its_limit() {
-        const ALONE: &str = "WIGWAG_TEST_MEMORY";
+        const ALONE: &str = "WAVEPOST_TEST_MEMORY";
         const PIECE: usize = 16 * 1024 * 1024;
         if std::env::var_os(ALONE).is_some() {
             super::limit_memory(512 * 1024 * 1024).unwrap();

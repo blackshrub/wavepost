@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use crate::common::Api;
 use serde_json::{Value, json};
-use wigwag::engine::LinkEvent;
+use wavepost::engine::LinkEvent;
 
 pub const PNG: &str =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
@@ -122,7 +122,7 @@ async fn every_operation_answers() {
     assert_eq!(api.call("messages.reactions", json!({ "id": id })).await, json!([]));
     let later = json!({ "to": friend, "text": "Later", "send_at": 4102444800i64 });
     assert_eq!(api.ask("owner", "POST", "/v1/devices/shop/messages/text", later).await.0, 400, "more than a year away");
-    let later = json!({ "to": friend, "text": "Later", "send_at": wigwag::core::now() + 600 });
+    let later = json!({ "to": friend, "text": "Later", "send_at": wavepost::core::now() + 600 });
     let later = api.call("messages.send_text", later).await["id"].clone();
     assert_eq!(api.call("messages.cancel", json!({ "id": later })).await["error_code"], "CANCELLED");
     let forwarded = api.call("messages.forward", json!({ "id": poll["id"], "to": friend })).await;
@@ -284,7 +284,7 @@ async fn every_operation_answers() {
     assert_eq!((&unused[0]["name"], &unused[0]["last_used_at"]), (&json!("Bot"), &Value::Null));
     api.ask(key["secret"].as_str().unwrap(), "GET", "/v1/devices", Value::Null).await;
     api.core.access.remember(&api.core.store).await.unwrap();
-    let again = wigwag::access::Access::open(&api.core.store, &[]).await.unwrap();
+    let again = wavepost::access::Access::open(&api.core.store, &[]).await.unwrap();
     assert!(again.list(&api.core.store).await.unwrap()[0].last_used_at.is_some(), "a restart keeps the last use");
     let changed = json!({ "id": key["id"], "permissions": ["read", "send"] });
     assert_eq!(api.call("keys.change", changed).await["permissions"], json!(["read", "send"]));
@@ -317,7 +317,7 @@ async fn every_operation_answers() {
     api.call("devices.logout", json!({})).await;
     api.call("devices.delete", json!({})).await;
 
-    let all: BTreeSet<String> = wigwag::ops::all().ops().iter().map(|op| op.name.to_owned()).collect();
+    let all: BTreeSet<String> = wavepost::ops::all().ops().iter().map(|op| op.name.to_owned()).collect();
     let missing: Vec<_> = all.difference(&api.called).collect();
     assert!(missing.is_empty(), "not tested: {missing:?}");
 }
@@ -386,7 +386,7 @@ async fn a_multipart_file_is_stored() {
 #[tokio::test]
 async fn the_description_and_the_tools_list_every_operation() {
     let api = Api::start().await;
-    let registry = wigwag::ops::all();
+    let registry = wavepost::ops::all();
     let count = registry.ops().len();
     let (_, document) = api.ask("", "GET", "/v1/openapi.json", Value::Null).await;
     // The browser gets the same thing in a tenth of the bytes.
@@ -437,7 +437,7 @@ async fn the_description_and_the_tools_list_every_operation() {
 #[test]
 fn the_description_is_valid_openapi() {
     let rules: Value = serde_json::from_str(include_str!("openapi.json")).unwrap();
-    let document = wigwag::ops::openapi::document(&wigwag::ops::all(), "");
+    let document = wavepost::ops::openapi::document(&wavepost::ops::all(), "");
     let rules = jsonschema::draft202012::new(&rules).unwrap();
     let wrong: Vec<String> = rules.iter_errors(&document).map(|e| format!("{}: {e}", e.instance_path())).collect();
     assert!(wrong.is_empty(), "{:#?}", &wrong[..wrong.len().min(20)]);
@@ -506,9 +506,9 @@ async fn mcp_follows_the_current_version() {
 
 #[tokio::test]
 async fn a_path_goes_in_front_of_every_address() {
-    let base = wigwag::settings::base_path("whatsapp/").unwrap();
+    let base = wavepost::settings::base_path("whatsapp/").unwrap();
     assert_eq!(base, "/whatsapp");
-    assert!(wigwag::settings::base_path("/a b").is_err());
+    assert!(wavepost::settings::base_path("/a b").is_err());
     let mut api = Api::set(Arc::default(), |s| s.base_path = base).await;
     // A code that was scanned is used up, and its pictures go with it.
     api.whatsapp.no_hands.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -540,7 +540,7 @@ async fn a_path_goes_in_front_of_every_address() {
 #[tokio::test]
 async fn a_key_ends_on_its_day() {
     let mut api = Api::start().await;
-    let now = wigwag::core::now();
+    let now = wavepost::core::now();
     for (ends, answer) in [(now - 1, 401), (now + 60, 200)] {
         let new = json!({ "name": "Guest", "permissions": ["read"], "expires_at": ends });
         let secret = api.call("keys.create", new).await["secret"].as_str().unwrap().to_owned();

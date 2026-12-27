@@ -1,8 +1,8 @@
 //! The catalog of the own number.
 use serde_json::{Value, json};
 
-use wigwag::content::Content;
-use wigwag::ops::whatsapp::Action;
+use wavepost::content::Content;
+use wavepost::ops::whatsapp::Action;
 
 use super::common::Api;
 use super::content::received;

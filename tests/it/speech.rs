@@ -9,9 +9,9 @@ use axum::http::{HeaderMap, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::ops::types::Media;
-use wigwag::speech::Place;
+use wavepost::content::Content;
+use wavepost::ops::types::Media;
+use wavepost::speech::Place;
 
 use crate::common::Api;
 use crate::content::received;
@@ -137,7 +137,7 @@ async fn without_a_server_it_says_what_to_set() {
     let api = Api::linked().await;
     let (status, no) = api.ask("owner", "POST", "/v1/speech", json!({ "text": "Hello" })).await;
     assert_eq!((status, &no["error"]["code"]), (501, &json!("SPEECH_NOT_SET")));
-    assert!(no["error"]["message"].as_str().unwrap().contains("WIGWAG_SPEECH_URL"));
+    assert!(no["error"]["message"].as_str().unwrap().contains("WAVEPOST_SPEECH_URL"));
 }
 
 #[tokio::test]

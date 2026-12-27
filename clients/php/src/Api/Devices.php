@@ -1,9 +1,9 @@
 <?php
 // Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.
 
-namespace Wigwag\Api;
+namespace WavePost\Api;
 
-use Wigwag\{File, Gateway, NotGiven, Types};
+use WavePost\{File, Gateway, NotGiven, Types};
 
 /**
  * @phpstan-import-type Address from Types
@@ -71,7 +71,7 @@ final class Devices
      * Change how a device behaves. Only the fields you send change.
      *
      * @param string $device The id of a device, or `default` for the only one there is.
-     * @param bool|NotGiven $allow_other_number Let another number take over this device with its chats and history. Without it, Wigwag unlinks the other number again, so the chats of two numbers never mix.
+     * @param bool|NotGiven $allow_other_number Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix.
      * @param int|NotGiven $fetch_files_mb Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
      * @param array<string, mixed>|NotGiven $fields Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
      * @param int|null|NotGiven $history_days How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked.
@@ -84,7 +84,7 @@ final class Devices
      * @param int|null|NotGiven $keep_per_chat Keep only so many of the newest messages in each chat. Older ones are removed once an hour. Without a number the settings of the server decide.
      * @param bool|NotGiven $link_previews Show a preview of the first link in every text this number sends, also when the request does not ask for one.
      * @param bool|NotGiven $mark_read Send read receipts for every message that arrives.
-     * @param string|null|NotGiven $name_on_phone The name your phone shows for Wigwag under Linked devices. It counts the next time the number is linked.
+     * @param string|null|NotGiven $name_on_phone The name your phone shows for WavePost under Linked devices. It counts the next time the number is linked.
      * @param int|null|NotGiven $new_chats_per_day New chats this device may start per day. When left out it grows with the age of the link: 20 on the first day, no limit after a month. 0 means no limit.
      * @param int|null|NotGiven $new_chats_per_minute New chats this device may start per minute. The server's setting counts when left out. 0 means no limit.
      * @param bool|NotGiven $only_send This number only sends. What people write to it stays on the phone: it is not stored here, not told to your programs and sets off no rule. Receipts still come, and the words that end the blasts still work.
@@ -92,7 +92,7 @@ final class Devices
      * @param string|null|NotGiven $opt_out_reply Sent once to a person who opts out.
      * @param list<string>|NotGiven $opt_out_words Whoever sends exactly one of these words gets no more blasts.
      * @param bool|NotGiven $read_on_answer Mark a chat as read when this number writes in it, the way a phone does. People see then that you read them.
-     * @param int|null|NotGiven $reconnect_tries How many times in a row Wigwag opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up.
+     * @param int|null|NotGiven $reconnect_tries How many times in a row WavePost opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up.
      * @param list<string>|NotGiven $refused_files Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`.
      * @param string|null|NotGiven $reject_call_reply Sent to the caller after a declined call.
      * @param bool|NotGiven $reject_calls Decline every incoming call.

@@ -1,7 +1,7 @@
 // Opens every screen of the dashboard in a real browser, on a desktop and on a phone, light and dark, and says what a person
 // would trip over: errors, text that is hard to read, things wider than the window, controls without a name.
 //   node scripts/screens.mjs http://127.0.0.1:3000 KEY ["phone dark" or another look] [folder for pictures]
-// Meant for a practice gateway, `wigwag --demo`: it makes chats, bots and webhooks there. The tests run it too, tests/it/browser.rs.
+// Meant for a practice gateway, `wavepost --demo`: it makes chats, bots and webhooks there. The tests run it too, tests/it/browser.rs.
 import { mkdir, writeFile } from 'node:fs/promises';
 import { find, launch, wait } from './chrome.mjs';
 
@@ -269,7 +269,7 @@ async function walk(browser, look, told) {
 async function sharp(browser, told) {
   const page = await browser.page(LOOKS[0]);
   await page.open(`${at}/dashboard/`);
-  // Wigwag forbids styles that are written into the page, so these are set by the script.
+  // WavePost forbids styles that are written into the page, so these are set by the script.
   await page.run(() => {
     const put = (to, name, style, text = '') => {
       const e = Object.assign(document.createElement(name), { textContent: text });
@@ -304,7 +304,7 @@ async function sharp(browser, told) {
 
 const program = await find();
 if (!program) {
-  console.log('No browser here. Name one in WIGWAG_BROWSER.');
+  console.log('No browser here. Name one in WAVEPOST_BROWSER.');
   process.exit(3);
 }
 if (pictures) await mkdir(pictures, { recursive: true });

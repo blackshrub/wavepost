@@ -230,7 +230,7 @@ async fn result(
 }
 
 fn server() -> Value {
-    json!({ "name": "wigwag", "title": "Wigwag", "version": env!("CARGO_PKG_VERSION") })
+    json!({ "name": "wavepost", "title": "WavePost", "version": env!("CARGO_PKG_VERSION") })
 }
 
 async fn answer(

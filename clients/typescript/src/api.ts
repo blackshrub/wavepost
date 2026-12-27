@@ -337,7 +337,7 @@ export type Button = {
 };
 export type Call = {
   answered_at: number | null;
-  /** Wigwag declined it, because the device is set to do that. */
+  /** WavePost declined it, because the device is set to do that. */
   auto_rejected: boolean;
   /** `incoming` or `outgoing`. */
   direction: string;
@@ -415,7 +415,7 @@ export type Change = {
   ok: boolean;
 };
 export type ChangeSettings = {
-  /** Such as `{"WIGWAG_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them. */
+  /** Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them. */
   settings: Record<string, string | null>;
 };
 export type ChangeShop = {
@@ -663,7 +663,7 @@ export type CloudWish = {
   app_secret: string;
   /** The id of the catalog whose products this number shows. */
   catalog_id?: string | null;
-  /** Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, Wigwag points the webhook of the number here by itself, and you change nothing in Meta's dashboard. */
+  /** Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, WavePost points the webhook of the number here by itself, and you change nothing in Meta's dashboard. */
   gateway?: string | null;
   /** Meta's id of the phone number, a long number that is not the phone number itself. */
   phone_number_id: string;
@@ -671,7 +671,7 @@ export type CloudWish = {
   server?: string | null;
   /** The access token of a system user, with the rights `whatsapp_business_messaging` and `whatsapp_business_management`. Nothing shows it again. */
   token: string;
-  /** The version of Meta's API, such as `v27.0`. The newest one that this Wigwag knows when left out. */
+  /** The version of Meta's API, such as `v27.0`. The newest one that this WavePost knows when left out. */
   version?: string | null;
 };
 export type CodeBy = "sms" | "voice";
@@ -1521,7 +1521,7 @@ export type DeviceResync = {
 };
 /** How one device behaves. Send only the fields that change. */
 export type DeviceSettings = {
-  /** Let another number take over this device with its chats and history. Without it, Wigwag unlinks the other number again, so the chats of two numbers never mix. */
+  /** Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix. */
   allow_other_number: boolean;
   /** Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files. */
   fetch_files_mb: number;
@@ -1545,7 +1545,7 @@ export type DeviceSettings = {
   link_previews: boolean;
   /** Send read receipts for every message that arrives. */
   mark_read: boolean;
-  /** The name your phone shows for Wigwag under Linked devices. It counts the next time the number is linked. */
+  /** The name your phone shows for WavePost under Linked devices. It counts the next time the number is linked. */
   name_on_phone: string | null;
   /** New chats this device may start per day. When left out it grows with the age of the link: 20 on the first day, no limit after a month. 0 means no limit. */
   new_chats_per_day: number | null;
@@ -1561,7 +1561,7 @@ export type DeviceSettings = {
   opt_out_words: Array<string>;
   /** Mark a chat as read when this number writes in it, the way a phone does. People see then that you read them. */
   read_on_answer: boolean;
-  /** How many times in a row Wigwag opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up. */
+  /** How many times in a row WavePost opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up. */
   reconnect_tries: number | null;
   /** Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`. */
   refused_files: Array<string>;
@@ -2120,7 +2120,7 @@ export type Listed = {
   /** Without its name and password. */
   address: string;
   devices: Array<string>;
-  /** It stands in `WIGWAG_PROXY`, so only a restart with other settings takes it away. */
+  /** It stands in `WAVEPOST_PROXY`, so only a restart with other settings takes it away. */
   from_environment: boolean;
   id: string;
   /** So many numbers go through it at most. When every proxy is full, the numbers that are left go through the emptiest one all the same, and never without a proxy. */
@@ -2220,7 +2220,7 @@ export type MediaAnswer = {
 };
 export type MemberStats = {
   id: string;
-  /** Their newest message here, also from before that time. Empty when Wigwag has none. */
+  /** Their newest message here, also from before that time. Empty when WavePost has none. */
   last_at: number | null;
   /** Messages in this time. */
   messages: number;
@@ -2272,7 +2272,7 @@ export type Metrics = {
   /** Only when files are kept in a bucket. */
   bucket?: BucketMetrics | null;
   devices: Array<DeviceMetrics>;
-  /** Faults in Wigwag since the start. The log names the place of each. */
+  /** Faults in WavePost since the start. The log names the place of each. */
   faults: number;
   /** Only when a copy goes to MySQL or MariaDB. */
   mysql?: MirrorMetrics | null;
@@ -2336,7 +2336,7 @@ export type NewChatLimit = {
 export type NewChatWarning = "first" | "second" | "used_up";
 /** The people a number wrote to first, which is what WhatsApp watches. */
 export type NewChats = {
-  /** The most that Wigwag allows in 24 hours now. Nothing means no limit. */
+  /** The most that WavePost allows in 24 hours now. Nothing means no limit. */
   allowed_per_day: number | null;
   allowed_per_minute: number | null;
   /** Each day in UTC, the newest first. Days without any are left out. */
@@ -2374,7 +2374,7 @@ export type NewFlow = {
   categories: Array<string>;
   /** Begin with a copy of this flow. */
   copy_of?: string | null;
-  /** Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of Wigwag for it. */
+  /** Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of WavePost for it. */
   endpoint_uri?: string | null;
   /** Its screens, in Meta's Flow JSON. They can come later, with `cloud.set_flow_json`. */
   json?: unknown;
@@ -2712,7 +2712,7 @@ export type Plugin = {
   last_sent_at: number | null;
   name: string;
   paused: boolean;
-  /** Why Wigwag paused it. Nothing when you did. */
+  /** Why WavePost paused it. Nothing when you did. */
   paused_because: string | null;
   /** What it may do. */
   permissions: Array<Scope>;
@@ -2753,7 +2753,7 @@ export type PluginLine = {
   at: number;
   text: string;
 };
-/** Since the start of Wigwag. */
+/** Since the start of WavePost. */
 export type PluginLog = {
   /** Events it never heard, because 200 others were already waiting for it. */
   dropped: number;
@@ -3001,7 +3001,7 @@ export type RelayStatus = {
   at?: number | null;
   /** Who got or read it. Needed for a message in a group. */
   from?: Address | null;
-  /** The ids that Wigwag gave with the messages, up to 100. */
+  /** The ids that WavePost gave with the messages, up to 100. */
   ids: Array<string>;
   /** Why a message failed, in a sentence. */
   reason?: string | null;
@@ -3014,13 +3014,13 @@ export type RelayTaken = {
 };
 /** It has no `Debug`, so the secret cannot end up in a log. */
 export type RelayWish = {
-  /** Where your program reaches this gateway, such as `https://wigwag.example.com`. It stands in front of the links to files. */
+  /** Where your program reaches this gateway, such as `https://wavepost.example.com`. It stands in front of the links to files. */
   gateway?: string | null;
   /** The name of the device as others see it. */
   name?: string | null;
   /** The phone number that this device stands for, with country code. */
   number: Address;
-  /** Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. Wigwag makes one when you give none. */
+  /** Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. WavePost makes one when you give none. */
   secret?: string | null;
   /** Where your program takes messages. Each one arrives as a POST with a JSON body. */
   url: string;
@@ -6320,7 +6320,7 @@ export type Webhook = {
   embed_raw: boolean;
   /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
   events: Array<string>;
-  /** Set by `WIGWAG_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own. */
+  /** Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own. */
   from_environment?: boolean;
   has_secret: boolean;
   /** Extra headers for the receiver, such as an authorization. */
@@ -6553,7 +6553,7 @@ export type WithSource = {
   last_sent_at: number | null;
   name: string;
   paused: boolean;
-  /** Why Wigwag paused it. Nothing when you did. */
+  /** Why WavePost paused it. Nothing when you did. */
   paused_because: string | null;
   /** What it may do. */
   permissions: Array<Scope>;
@@ -6673,7 +6673,7 @@ export interface Events {
     /** Whether it has a picture */
     video: boolean;
   };
-  /** A call that Wigwag takes part in has sound. */
+  /** A call that WavePost takes part in has sound. */
   "call.connected": {
     /** The id of the call */
     call_id: string;
@@ -6684,7 +6684,7 @@ export interface Events {
     /** Whether it has a picture */
     video: boolean;
   };
-  /** A call that Wigwag took part in is over. */
+  /** A call that WavePost took part in is over. */
   "call.ended": {
     /** The id of the call */
     call_id: string;
@@ -7290,7 +7290,7 @@ export interface Events {
     id: string;
     /** Whether this number wrote it */
     is_from_me: boolean;
-    /** No when Wigwag never saw that message */
+    /** No when WavePost never saw that message */
     known?: boolean;
     /** The message that changed */
     original_message_id: string;
@@ -9161,7 +9161,7 @@ export interface Api {
       /** Meta's id of the flow, from `cloud.flows`. */
       flow: string;
     }, options?: Options): Promise<Done>;
-    /** Let Wigwag open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta. */
+    /** Let WavePost open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta. */
     setFlowEndpoint(input: {
       /** The id of a device, or `default` for the only one there is. */
       device: string;
@@ -9524,7 +9524,7 @@ export interface Api {
       /** The id of a device, or `default` for the only one there is. */
       device: string;
     } & {
-      /** Let another number take over this device with its chats and history. Without it, Wigwag unlinks the other number again, so the chats of two numbers never mix. */
+      /** Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix. */
       allow_other_number?: boolean;
       /** Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files. */
       fetch_files_mb?: number;
@@ -9550,7 +9550,7 @@ export interface Api {
       link_previews?: boolean;
       /** Send read receipts for every message that arrives. */
       mark_read?: boolean;
-      /** The name your phone shows for Wigwag under Linked devices. It counts the next time the number is linked. */
+      /** The name your phone shows for WavePost under Linked devices. It counts the next time the number is linked. */
       name_on_phone?: string | null;
       /** New chats this device may start per day. When left out it grows with the age of the link: 20 on the first day, no limit after a month. 0 means no limit. */
       new_chats_per_day?: number | null;
@@ -9566,7 +9566,7 @@ export interface Api {
       opt_out_words?: Array<string>;
       /** Mark a chat as read when this number writes in it, the way a phone does. People see then that you read them. */
       read_on_answer?: boolean;
-      /** How many times in a row Wigwag opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up. */
+      /** How many times in a row WavePost opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up. */
       reconnect_tries?: number | null;
       /** Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`. */
       refused_files?: Array<string>;
@@ -11470,7 +11470,7 @@ export interface Api {
     }, options?: Options): Promise<Done>;
   };
   plugins: {
-    /** List the plugins that come with Wigwag, with the settings each one has. */
+    /** List the plugins that come with WavePost, with the settings each one has. */
     catalog(input?: Record<string, never>, options?: Options): Promise<Array<PluginHead>>;
     /** Remove a plugin with everything it kept. */
     delete(input: {

@@ -44,8 +44,8 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
     let keys_are = ("the keys", Some(keys), "whatsmeow_version", "version", gowa::TESTED[0]);
     let newer = gowa::newer("Evolution Go", &[keys_are])?;
     let mut left = vec![
-        "Its paths and the form of its webhooks. Requests and events use the ones of Wigwag.".to_owned(),
-        "The global API key. Wigwag has logins of its own.".to_owned(),
+        "Its paths and the form of its webhooks. Requests and events use the ones of WavePost.".to_owned(),
+        "The global API key. WavePost has logins of its own.".to_owned(),
     ];
     let hidden = gowa::hidden(keys)?;
     let mut instances = own
@@ -110,7 +110,7 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
     if ["AMQP_URL", "NATS_URL"].iter().any(|name| get(name).is_some()) {
         left.push("Events to RabbitMQ and NATS.".into());
     }
-    let settings = get("WEBHOOK_URL").map(|url| ("WIGWAG_WEBHOOK", url.clone())).into_iter().collect();
+    let settings = get("WEBHOOK_URL").map(|url| ("WAVEPOST_WEBHOOK", url.clone())).into_iter().collect();
     Ok(Some(Old { name: "Evolution Go", numbers, settings, left, newer, ..Old::default() }))
 }
 

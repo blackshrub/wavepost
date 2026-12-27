@@ -1,8 +1,8 @@
 # Every gateway with the settings of its quick start, on a network with no way out. Used by field.mjs.
-#   docker build -t wigwag-field:local .
+#   docker build -t wavepost-field:local .
 #   docker compose -f bench/gateways/field.yml pull --ignore-pull-failures
 #   sudo node bench/gateways/field.mjs bench/gateways/field.yml 5
-name: wigwag-field
+name: wavepost-field
 x-box: &box
   restart: "no"
   mem_limit: 4g
@@ -11,11 +11,11 @@ networks:
     internal: true
     ipam: { config: [{ subnet: 10.213.77.0/24 }] }
 services:
-  wigwag:
+  wavepost:
     <<: *box
-    image: wigwag-field:local
-    environment: { WIGWAG_BASIC_AUTH: "bench:bench-password" }
-    volumes: [wigwag:/data]
+    image: wavepost-field:local
+    environment: { WAVEPOST_BASIC_AUTH: "bench:bench-password" }
+    volumes: [wavepost:/data]
     networks: { default: { ipv4_address: 10.213.77.10 } }
   gowa:
     <<: *box
@@ -101,4 +101,4 @@ services:
     volumes: [waxum:/app/whatsapp_sessions]
     networks: { default: { ipv4_address: 10.213.77.22 } }
 volumes:
-  { waxum: , wigwag: , gowa: , waha: , evolution-postgres: , evolution-redis: , evolution: , evolution-go-postgres: , evolution-go: , evolution-go-logs: , openwa: , wppconnect-tokens: , wppconnect-user-data: }
+  { waxum: , wavepost: , gowa: , waha: , evolution-postgres: , evolution-redis: , evolution: , evolution-go-postgres: , evolution-go: , evolution-go-logs: , openwa: , wppconnect-tokens: , wppconnect-user-data: }

@@ -4,17 +4,17 @@
 # commit: 43079e4
 # date: 2026-12-18
 # counted: every route in its router files, with the full path
-route	kind	wigwag	note
+route	kind	wavepost	note
 GET /evohub/plan	inner		The plan of its own paid hub service
-GET /evohub/meta-app-options	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
-GET /evohub/channels	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
-GET /evohub/channels/{id}	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
-GET /evohub/available-channels	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
-POST /evohub/link-existing	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
-POST /evohub/provision	inner		Part of a paid hub between Evolution and Meta. Wigwag has no hub: `cloud.connect` puts a number on the API of Meta directly
+GET /evohub/meta-app-options	inner		Part of a paid hub between Evolution and Meta. WavePost has no hub: `cloud.connect` puts a number on the API of Meta directly
+GET /evohub/channels	inner		Part of a paid hub between Evolution and Meta. WavePost has no hub: `cloud.connect` puts a number on the API of Meta directly
+GET /evohub/channels/{id}	inner		Part of a paid hub between Evolution and Meta. WavePost has no hub: `cloud.connect` puts a number on the API of Meta directly
+GET /evohub/available-channels	inner		Part of a paid hub between Evolution and Meta. WavePost has no hub: `cloud.connect` puts a number on the API of Meta directly
+POST /evohub/link-existing	inner		Part of a paid hub between Evolution and Meta. WavePost has no hub: `cloud.connect` puts a number on the API of Meta directly
+POST /evohub/provision	inner		Part of a paid hub between Evolution and Meta. WavePost has no hub: `cloud.connect` puts a number on the API of Meta directly
 POST /evohub/channels/{id}/meta-connect	op	cloud.connect	Directly with Meta, without the hub
-GET /webhook/evohub	way	/cloud/webhook	The hub is a paid service between Evolution and Meta. Wigwag connects a number to Meta directly, with `cloud.connect`
-POST /webhook/evohub	way	/cloud/webhook	The hub is a paid service between Evolution and Meta. Wigwag connects a number to Meta directly, with `cloud.connect`
+GET /webhook/evohub	way	/cloud/webhook	The hub is a paid service between Evolution and Meta. WavePost connects a number to Meta directly, with `cloud.connect`
+POST /webhook/evohub	way	/cloud/webhook	The hub is a paid service between Evolution and Meta. WavePost connects a number to Meta directly, with `cloud.connect`
 POST /webhook/evolution	op	relay.receive	Your program hands in messages of another channel. Each request is signed, and an id counts once
 GET /webhook/meta	way	/cloud/webhook	One address for every official number, with the signature checked
 POST /webhook/meta	way	/cloud/webhook	One address for every official number, with the signature checked

@@ -3,7 +3,7 @@
 # commit: a44a408
 # date: 2026-12-22
 # counted: every route in its route file
-route	kind	wigwag	note
+route	kind	wavepost	note
 DELETE /proxy-pool/{id}	op	proxies.remove	
 DELETE /session/hmac/config	op	devices.set_webhook	
 DELETE /session/s3/config	op	devices.remove_bucket	

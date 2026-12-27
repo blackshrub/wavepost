@@ -28,11 +28,11 @@ const over = async (work: () => Promise<unknown>, minutes = 1.5) => {
       return;
     }
   }
-  throw new Error('Wigwag does not start again. Look where you start it, for example with “docker logs”.');
+  throw new Error('WavePost does not start again. Look where you start it, for example with “docker logs”.');
 };
 export const restart = async () => {
   await over(() => ask('POST /server/restart', {}));
-  tell('Wigwag started again.');
+  tell('WavePost started again.');
 };
 const [installing, setInstalling] = createSignal<string>();
 
@@ -40,7 +40,7 @@ export { installing };
 /** Installs the newest version. The page belongs to the version before, so it is loaded once more. */
 export const install = async (version: string) => {
   const yes = await sure(
-    `Update to Wigwag ${version}?`,
+    `Update to WavePost ${version}?`,
     'The new version first opens a copy of your data. Then your numbers are away for a few seconds and stay linked. If it does not start, this version goes on.',
     'Update',
     false,
@@ -50,7 +50,7 @@ export const install = async (version: string) => {
   setInstalling(version);
   try {
     await over(async () => {
-      // Something between the page and Wigwag may not wait that long. The work goes on without it.
+      // Something between the page and WavePost may not wait that long. The work goes on without it.
       await ask('POST /server/update', {}).catch((e) => {
         if (!(e instanceof Refusal) || !['UNKNOWN', 'NO_CONNECTION'].includes(e.code)) throw e;
       });
@@ -59,11 +59,11 @@ export const install = async (version: string) => {
     setInstalling();
   }
   if ((await ask('GET /server', {}, { quiet: true })).version === version) location.reload();
-  else throw new Error(`Wigwag ${version} did not start here, so the version before goes on. Nothing was lost.`);
+  else throw new Error(`WavePost ${version} did not start here, so the version before goes on. Nothing was lost.`);
 };
 const askFirst = async () => {
   const yes = await sure(
-    'Start Wigwag again?',
+    'Start WavePost again?',
     'Your numbers are back within seconds. What waits to be sent is kept.',
     'Start again',
     false,
@@ -88,7 +88,7 @@ export const ChangeSetting = (p: { of: Changing; onClose: () => void; done: () =
     }
     setWaits(true);
     if (now) await restart();
-    else tell('Kept. It counts when Wigwag starts again.');
+    else tell('Kept. It counts when WavePost starts again.');
     p.onClose();
     p.done();
   };
@@ -117,19 +117,19 @@ export const ChangeSetting = (p: { of: Changing; onClose: () => void; done: () =
           <Field
             label="Setting"
             hint={
-              <a href={helpAt('https://github.com/blackshrub/wigwag#settings')} target="_blank" rel="noreferrer">
+              <a href={helpAt('https://github.com/blackshrub/wavepost#settings')} target="_blank" rel="noreferrer">
                 Every setting there is
               </a>
             }
           >
-            <input class="in mono" name="name" autocomplete="off" spellcheck={false} placeholder="WIGWAG_KEEP_FILES_DAYS" />
+            <input class="in mono" name="name" autocomplete="off" spellcheck={false} placeholder="WAVEPOST_KEEP_FILES_DAYS" />
           </Field>
         </Show>
-        <Field label="Value" hint="Leave it empty to go back to what Wigwag does by itself.">
+        <Field label="Value" hint="Leave it empty to go back to what WavePost does by itself.">
           <input class="in mono" name="value" autocomplete="off" spellcheck={false} value={p.of.value ?? ''} />
         </Field>
         <p class="hint">
-          Wigwag checks it first, and keeps nothing that it could not start with. While it starts again, your numbers are away for a few
+          WavePost checks it first, and keeps nothing that it could not start with. While it starts again, your numbers are away for a few
           seconds.
         </p>
       </form>
@@ -140,12 +140,14 @@ export const ChangeSetting = (p: { of: Changing; onClose: () => void; done: () =
 export const StartSettings = (p: { of: Active[]; change: (what: Changing) => void }) => (
   <Fold
     title="Startup settings"
-    now={waits() ? 'A change waits until Wigwag starts again' : p.of.length ? `${count(p.of.length)} set by you` : 'All at their defaults'}
+    now={
+      waits() ? 'A change waits until WavePost starts again' : p.of.length ? `${count(p.of.length)} set by you` : 'All at their defaults'
+    }
     open={waits()}
   >
     <Show when={waits()}>
       <Note kind="ask">
-        <b>A change waits.</b> It counts when Wigwag starts again.
+        <b>A change waits.</b> It counts when WavePost starts again.
       </Note>
     </Show>
     <Show when={p.of.length}>
@@ -173,14 +175,14 @@ export const StartSettings = (p: { of: Active[]; change: (what: Changing) => voi
       </dl>
     </Show>
     <Show when={p.of.some((s) => s.from !== 'file')}>
-      <p class="hint">Those without a button are set where Wigwag is started, such as its compose file. Change them there.</p>
+      <p class="hint">Those without a button are set where WavePost is started, such as its compose file. Change them there.</p>
     </Show>
     <div class="row">
       <button type="button" class="btn" onClick={() => p.change({})}>
         Add a setting
       </button>
       <Act icon="again" run={askFirst}>
-        Start Wigwag again
+        Start WavePost again
       </Act>
     </div>
   </Fold>

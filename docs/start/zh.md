@@ -1,6 +1,6 @@
-# Wigwag 快速上手
+# WavePost 快速上手
 
-Wigwag 是运行在你自己服务器上的 WhatsApp 网关：一个程序加一个数据文件夹，不需要另外安装数据库。
+WavePost 是运行在你自己服务器上的 WhatsApp 网关：一个程序加一个数据文件夹，不需要另外安装数据库。
 你的应用通过 REST API 和 webhook 收发消息，每条消息的状态都可以一直跟踪到对方已读。
 
 ## 不用手机，先试一试
@@ -8,29 +8,29 @@ Wigwag 是运行在你自己服务器上的 WhatsApp 网关：一个程序加一
 加上 `--demo` 后，背后是一个模拟的 WhatsApp，任何消息都不会离开你的电脑。
 
 ```sh
-docker run -d --name wigwag -p 127.0.0.1:3000:3000 -v wigwag:/data -e WIGWAG_LANGUAGE=zh ghcr.io/blackshrub/wigwag --demo
-docker logs wigwag
+docker run -d --name wavepost -p 127.0.0.1:3000:3000 -v wavepost:/data -e WAVEPOST_LANGUAGE=zh ghcr.io/blackshrub/wavepost --demo
+docker logs wavepost
 ```
 
 日志里有一个打开控制台的链接，一小时内有效，只能用一次。点击**关联号码**，在**名称**中填写 `shop`，再点击**继续**。
 模拟手机会自动扫码，接着就可以[发送消息](#发送第一条消息)。号码 `6281200000001` 会阅读并回复；发给以 463 结尾的号码，可以看到消息被拒绝时的样子。
 
-试完以后全部删除，把 3000 端口空出来：`docker rm -f wigwag && docker volume rm wigwag`
+试完以后全部删除，把 3000 端口空出来：`docker rm -f wavepost && docker volume rm wavepost`
 
 ## 用 Docker 运行
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wigwag/main/compose.yaml
+curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wigwag
+docker compose logs wavepost
 ```
 
-打开日志里的链接。以后用 API 密钥登录，运行 `docker compose exec wigwag cat /data/api-key` 可以查看密钥。
+打开日志里的链接。以后用 API 密钥登录，运行 `docker compose exec wavepost cat /data/api-key` 可以查看密钥。
 
 3000 端口只能从服务器本机访问。如果你用的是自己的电脑，先运行 `ssh -L 3000:127.0.0.1:3000 user@server`，再打开链接。
 需要带 HTTPS 的公网地址时，请参考 [Caddy、nginx 和 Traefik 的示例](../install.md#behind-a-proxy)。
 
-所有数据都在 `wigwag` 卷里。删除这个卷之后，需要重新扫码。
+所有数据都在 `wavepost` 卷里。删除这个卷之后，需要重新扫码。
 
 ## 关联真实号码
 
@@ -44,7 +44,7 @@ docker compose logs wigwag
 
 ```sh
 B=http://localhost:3000/v1
-KEY=$(docker compose exec wigwag cat /data/api-key)    # 用 --demo 试用时：docker exec wigwag cat /data/api-key
+KEY=$(docker compose exec wavepost cat /data/api-key)    # 用 --demo 试用时：docker exec wavepost cat /data/api-key
 
 curl -X POST $B/devices/shop/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"to": "6281200000001", "text": "你的订单已经准备好了。", "wait_seconds": 5}'
@@ -72,21 +72,21 @@ curl -N "$B/events?device=shop&events=message" -H "Authorization: Bearer $KEY"
 
 ## 把控制台设为中文
 
-打开显示你名字的菜单，点击**语言**，选择中文。如果想让所有人都看到中文，在 `compose.yaml` 的 `wigwag:` 下面加上这两行，再运行一次 `docker compose up -d`：
+打开显示你名字的菜单，点击**语言**，选择中文。如果想让所有人都看到中文，在 `compose.yaml` 的 `wavepost:` 下面加上这两行，再运行一次 `docker compose up -d`：
 
 ```yaml
     environment:
-      WIGWAG_LANGUAGE: zh
+      WAVEPOST_LANGUAGE: zh
 ```
 
 ## 更新
 
 ```sh
-docker compose exec wigwag wigwag backup /data    # 会要求输入密码，至少 12 个字符
+docker compose exec wavepost wavepost backup /data    # 会要求输入密码，至少 12 个字符
 docker compose pull && docker compose up -d
 ```
 
-号码保持关联。更新期间收到的消息，会在 Wigwag 重新启动后送达。
+号码保持关联。更新期间收到的消息，会在 WavePost 重新启动后送达。
 
 ## 继续阅读
 

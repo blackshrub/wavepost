@@ -1,6 +1,6 @@
 // Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.
 
-package wigwag
+package wavepost
 
 import (
 	"context"
@@ -813,7 +813,7 @@ func (g CloudAPI) RetireFlow(ctx context.Context, in CloudRetireFlow, options ..
 	return call[Done](ctx, g.c, "POST", "/v1/devices/{device}/cloud/flows/{flow}/retire", in, options)
 }
 
-// Let Wigwag open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta.
+// Let WavePost open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta.
 func (g CloudAPI) SetFlowEndpoint(ctx context.Context, in CloudSetFlowEndpoint, options ...Option) (FlowEndpoint, error) {
 	return call[FlowEndpoint](ctx, g.c, "PUT", "/v1/devices/{device}/cloud/flow-endpoint", in, options)
 }
@@ -1914,7 +1914,7 @@ func (g OptOutsAPI) Remove(ctx context.Context, in OptOutsRemove, options ...Opt
 // PluginsAPI has the operations of the group plugins.
 type PluginsAPI struct{ c *Client }
 
-// List the plugins that come with Wigwag, with the settings each one has.
+// List the plugins that come with WavePost, with the settings each one has.
 func (g PluginsAPI) Catalog(ctx context.Context, options ...Option) ([]PluginHead, error) {
 	return call[[]PluginHead](ctx, g.c, "GET", "/v1/plugins/catalog", nil, options)
 }

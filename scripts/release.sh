@@ -7,25 +7,25 @@
 set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd)
-image=ghcr.io/blackshrub/wigwag
+image=ghcr.io/blackshrub/wavepost
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 case $version in *-*) echo "Cargo.toml says $version. Give the release its number first." >&2; exit 1 ;; esac
 out=${OUT:-$root/target/release-files}
 target=${CARGO_TARGET_DIR:-$root/target}
 # What scripts/release-windows.ps1 made on Windows and scripts/release-macos.sh on a Mac has to lie in the folders WINDOWS and MACOS already.
-win="wigwag-$version-windows-amd64"
-mac="wigwag-$version-macos-universal"
+win="wavepost-$version-windows-amd64"
+mac="wavepost-$version-macos-universal"
 windows="${WINDOWS:-$out/windows}/$win"
 macos="${MACOS:-$out/macos}/$mac"
 for file in "$windows.zip" "$windows.sha256" "$macos.zip" "$macos.sha256"; do
   [ -f "$file" ] || { echo "$file is missing. Make it first, with scripts/release-windows.ps1 on Windows or scripts/release-macos.sh on a Mac." >&2; exit 1; }
 done
-key=${KEY:-$HOME/.config/wigwag/release-key}
+key=${KEY:-$HOME/.config/wavepost/release-key}
 if [ "${1:-}" = publish ]; then
   [ -z "$(git status --porcelain)" ] || { echo "Commit first, a release is made from a commit." >&2; exit 1; }
   [ -f "$key" ] || { echo "The key that signs is not at $key." >&2; exit 1; }
   # The certificates stand in the program as readable text. Other Macs refuse one that was signed without.
-  unzip -p "$macos.zip" "$mac/wigwag" | grep -aq "Developer ID Certification Authority" || {
+  unzip -p "$macos.zip" "$mac/wavepost" | grep -aq "Developer ID Certification Authority" || {
     echo "$macos.zip works only on the Mac that made it. Make it with MAC_SIGNER and MAC_NOTARY_PROFILE." >&2; exit 1; }
 fi
 # These take seconds, so they come before the long part.
@@ -41,7 +41,7 @@ if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.htm
 fi
 make() {
   CARGO_TARGET_DIR="$target/$2" cargo zigbuild --release --quiet --target "$1.2.28" || return 1
-  mkdir -p "$out/$2/etc/ssl/certs" && cp "$target/$2/$1/release/wigwag" "$out/$2/wigwag"
+  mkdir -p "$out/$2/etc/ssl/certs" && cp "$target/$2/$1/release/wavepost" "$out/$2/wavepost"
   cp /etc/ssl/certs/ca-certificates.crt "$out/$2/etc/ssl/certs/"
 }
 make x86_64-unknown-linux-gnu amd64
@@ -54,16 +54,16 @@ scripts/try-release.sh source & source=$!
 platform() { if [ "$1" = armv7 ]; then echo linux/arm/v7; else echo "linux/$1"; fi; }
 files=""
 for kind in amd64 arm64 armv7; do
-  name="wigwag-$version-linux-$kind"
-  rm -rf "${out:?}/$name" && mkdir "$out/$name" && cp "$out/$kind/wigwag" LICENSE README.md "$out/$name/"
+  name="wavepost-$version-linux-$kind"
+  rm -rf "${out:?}/$name" && mkdir "$out/$name" && cp "$out/$kind/wavepost" LICENSE README.md "$out/$name/"
   tar -C "$out" --owner=0 --group=0 --sort=name -czf "$out/$name.tar.gz" "$name"
   files="$files $name.tar.gz"
   # The folder takes the place of the stage that compiles, so the image holds the very same program.
-  docker buildx build --quiet --provenance=false --platform "$(platform "$kind")" --build-context "build=$out/$kind" --load -t "wigwag-try:$kind" . >/dev/null
+  docker buildx build --quiet --provenance=false --platform "$(platform "$kind")" --build-context "build=$out/$kind" --load -t "wavepost-try:$kind" . >/dev/null
 done
 # Every part of others inside, with its version, in the CycloneDX format.
-trivy fs --quiet --format cyclonedx --output "$out/wigwag-$version-parts.json" Cargo.lock
-files="$files wigwag-$version-parts.json"
+trivy fs --quiet --format cyclonedx --output "$out/wavepost-$version-parts.json" Cargo.lock
+files="$files wavepost-$version-parts.json"
 # The lists from Windows and from the Mac have the sums of the zip and of the program inside.
 for file in "$windows" "$macos"; do
   other=${file##*/}
@@ -71,13 +71,13 @@ for file in "$windows" "$macos"; do
   (cd "$out" && tr -d '\r' <"$file.sha256" | sha256sum --check --quiet)
   files="$files $other.zip"
 done
-# The programs inside stand in the list too: a Wigwag that updated itself looks at its own at every start.
+# The programs inside stand in the list too: a WavePost that updated itself looks at its own at every start.
 # shellcheck disable=SC2086
-(cd "$out" && sha256sum $files wigwag-"$version"-linux-*/wigwag "$win/wigwag.exe" "$mac/wigwag" >SHA256SUMS && cat SHA256SUMS)
+(cd "$out" && sha256sum $files wavepost-"$version"-linux-*/wavepost "$win/wavepost.exe" "$mac/wavepost" >SHA256SUMS && cat SHA256SUMS)
 
 # The image has to start as a stranger would start it, and answer.
 if [ "$(uname -m)" = x86_64 ]; then own=amd64; else own=arm64; fi
-box=$(docker run --detach --rm --publish 127.0.0.1::3000 "wigwag-try:$own" --demo)
+box=$(docker run --detach --rm --publish 127.0.0.1::3000 "wavepost-try:$own" --demo)
 trap 'docker rm --force "$box" >/dev/null 2>&1 || true' EXIT
 at=$(docker port "$box" 3000)
 for _ in 1 2 3 4 5 6 7 8 9 10; do curl -sf -o /dev/null "http://$at/health" && break; sleep 0.5; done
@@ -90,7 +90,7 @@ wait $source
 [ "${1:-}" = publish ] || exit 0
 gh auth token | docker login ghcr.io --username blackshrub --password-stdin >/dev/null
 for kind in amd64 arm64 armv7; do
-  docker tag "wigwag-try:$kind" "$image:$version-$kind" && docker push --quiet "$image:$version-$kind"
+  docker tag "wavepost-try:$kind" "$image:$version-$kind" && docker push --quiet "$image:$version-$kind"
 done
 docker buildx imagetools create --tag "$image:$version" --tag "$image:latest" "$image:$version-amd64" "$image:$version-arm64" "$image:$version-armv7"
 # Who pulls without a version must get this one.
@@ -99,7 +99,7 @@ digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Di
 docker logout ghcr.io >/dev/null
 rm -f "$out/SHA256SUMS.sig" && ssh-keygen -q -Y sign -f "$key" -n file "$out/SHA256SUMS"
 # shellcheck disable=SC2086
-(cd "$out" && gh release create "v$version" $files SHA256SUMS SHA256SUMS.sig --repo blackshrub/wigwag --target "$(git -C "$root" rev-parse HEAD)" \
-  --title "Wigwag $version" --notes-file "$root/docs/releases/$version.md")
+(cd "$out" && gh release create "v$version" $files SHA256SUMS SHA256SUMS.sig --repo blackshrub/wavepost --target "$(git -C "$root" rev-parse HEAD)" \
+  --title "WavePost $version" --notes-file "$root/docs/releases/$version.md")
 scripts/try-release.sh published "$version"
 echo "Now set the version in Cargo.toml to the next one with -dev, so a build from the code is not taken for this release."

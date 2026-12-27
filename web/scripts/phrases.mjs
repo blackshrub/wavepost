@@ -23,7 +23,7 @@ export const isText = (text) => {
   // More than one line is a sample of a file.
   if (text.trim().includes('\n')) return false;
   if (/\s/.test(text.trim())) return /\p{L}{2}/u.test(bare);
-  return /^\p{Lu}\p{Ll}+[.!?…]?$/u.test(bare);
+  return /^(WavePost|\p{Lu}\p{Ll}+)[.!?…]?$/u.test(bare);
 };
 /** The spaces that JSX leaves of a text in the source. */
 const tidy = (text) => {

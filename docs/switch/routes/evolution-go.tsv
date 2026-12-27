@@ -4,7 +4,7 @@
 # commit: 80d7c72
 # date: 2026-11-12
 # counted: every route that its program registers
-route	kind	wigwag	note
+route	kind	wavepost	note
 DELETE /instance/delete/{instanceId}	op	devices.delete	
 DELETE /instance/logout	op	devices.logout	
 DELETE /instance/proxy/{instanceId}	op	devices.set_proxy	

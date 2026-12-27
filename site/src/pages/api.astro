@@ -12,7 +12,7 @@ const total = areas.reduce((sum, [, list]) => sum + list.length, 0);
 const words = (text: string) => text.split('`');
 const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_', ' ');
 ---
-<Page title={`Wigwag API: ${total} operations you can run here`} about={`Every operation of the Wigwag WhatsApp gateway, with its fields and an example. Run any of them on your own sandbox, without an account.`} at="/api" early="/find.js">
+<Page title={`WavePost API: ${total} operations you can run here`} about={`Every operation of the WavePost WhatsApp gateway, with its fields and an example. Run any of them on your own sandbox, without an account.`} at="/api" early="/find.js">
   <div class="wrap page">
     <aside>
       <label class="hidden" for="find">Search the operations</label>

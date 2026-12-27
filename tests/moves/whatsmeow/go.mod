@@ -1,4 +1,4 @@
-module wigwag/moves/whatsmeow
+module wavepost/moves/whatsmeow
 
 go 1.27
 

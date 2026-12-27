@@ -99,12 +99,12 @@ const Tabs = () => {
 /** On a phone these stand behind "More". */
 const REST = PLACES.slice(3);
 
-/** A newer Wigwag is out. */
+/** A newer WavePost is out. */
 const Dot = () => (
   <Show when={me()?.update}>
     {(update) => (
-      <i class="dot" title={`Wigwag ${update().version} is out`}>
-        <span class="hidden">Wigwag {update().version} is out</span>
+      <i class="dot" title={`WavePost ${update().version} is out`}>
+        <span class="hidden">WavePost {update().version} is out</span>
       </i>
     )}
   </Show>
@@ -246,7 +246,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
     const place = PLACES.find(here);
     const word = place?.tabs.find(([to]) => open(place, to))?.[1];
     const news = unread() ? `(${unread() > 99 ? '99+' : unread()}) ` : '';
-    document.title = news + (word ? `${word} · Wigwag` : 'Wigwag');
+    document.title = news + (word ? `${word} · WavePost` : 'WavePost');
   });
   return (
     <div class="shell">
@@ -304,7 +304,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
               {alerts() ? 'Stop the notifications' : 'Tell me about new messages'}
             </button>
           </Show>
-          <a href={helpAt('https://github.com/blackshrub/wigwag#readme')} target="_blank" rel="noreferrer">
+          <a href={helpAt('https://github.com/blackshrub/wavepost#readme')} target="_blank" rel="noreferrer">
             <Icon name="info" />
             Help
           </a>

@@ -15,18 +15,18 @@ export const plugin = {
 const DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const list = (text = "") => text.toLowerCase().split(/[\s,]+/);
 
-export async function on({ data }, wigwag) {
+export async function on({ data }, wavepost) {
   // Only people, and never what was written on your own phone.
   if (data.is_from_me || /@(g\.us|newsletter|broadcast)$/.test(data.chat_id)) return;
-  const { open, closed, zone, text } = wigwag.settings;
-  const today = (await wigwag.time(zone)).slice(0, 10);
+  const { open, closed, zone, text } = wavepost.settings;
+  const today = (await wavepost.time(zone)).slice(0, 10);
   const day = DAYS[new Date(`${today}T12:00:00Z`).getUTCDay()];
   if (list(open).includes(day) && !list(closed).includes(today)) return;
 
-  const kept = await wigwag.kept("told");
+  const kept = await wavepost.kept("told");
   const told = kept?.today === today ? kept : { today, chats: [] };
   if (told.chats.includes(data.chat_id)) return;
-  await wigwag.call("messages.send_text", { to: data.chat_id, text });
+  await wavepost.call("messages.send_text", { to: data.chat_id, text });
   told.chats.push(data.chat_id);
-  await wigwag.keep("told", told);
+  await wavepost.keep("told", told);
 }

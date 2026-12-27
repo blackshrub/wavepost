@@ -1,10 +1,10 @@
 # First steps
 
-You need a running Wigwag ([Install](install.md)) and its key. With `--demo` every line here works without a phone.
+You need a running WavePost ([Install](install.md)) and its key. With `--demo` every line here works without a phone.
 
 ```sh
 B=http://localhost:3000/v1
-KEY=$(docker compose exec wigwag cat /data/api-key)
+KEY=$(docker compose exec wavepost cat /data/api-key)
 ```
 
 ## Link a number
@@ -27,11 +27,11 @@ curl -X POST $B/devices/shop/pair-code -H "Authorization: Bearer $KEY" -H 'Conte
 
 ## Send a picture or a PDF
 
-Wigwag fetches a file from an address, takes it from your disk, or reads it as base64:
+WavePost fetches a file from an address, takes it from your disk, or reads it as base64:
 
 ```sh
 curl -X POST $B/devices/shop/messages/image -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"to": "6281200000001", "file": {"url": "https://wigwag.tesarg.com/og.png"}, "caption": "Our new shop"}'
+  -d '{"to": "6281200000001", "file": {"url": "https://wavepost.dev/og.png"}, "caption": "Our new shop"}'
 
 curl -X POST $B/devices/shop/messages/document -H "Authorization: Bearer $KEY" \
   -F to=6281200000001 -F file=@offer.pdf -F "caption=The offer"

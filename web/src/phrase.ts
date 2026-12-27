@@ -11,7 +11,7 @@ const { words = {}, name, language: chosen }: Face = globalThis.window?.face ?? 
 /** Of times and numbers. Without one that somebody chose, it is the one of the browser. */
 export const language = chosen;
 
-const own = (text: string) => (name ? text.replaceAll('Wigwag', name) : text);
+const own = (text: string) => (name ? text.replaceAll('WavePost', name) : text);
 const inWords = (english: string) => own(words[english] ?? english);
 
 /** One text, with what belongs into its gaps: `phrase('{0} of {1} connected', 2, 3)`. */

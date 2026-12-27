@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Passkey helper for Wigwag",
+  "name": "Passkey helper for WavePost",
   "version": "1.0.0",
-  "description": "Finishes linking a WhatsApp number to a Wigwag gateway when WhatsApp asks for a passkey.",
+  "description": "Finishes linking a WhatsApp number to a WavePost gateway when WhatsApp asks for a passkey.",
   "minimum_chrome_version": "111",
   "content_scripts": [
     {

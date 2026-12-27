@@ -46,7 +46,7 @@ async fn every_step_of_a_message_is_told_with_its_time() {
 #[tokio::test]
 async fn a_message_that_waits_or_failed_says_what_to_do() {
     let mut api = Api::linked().await;
-    let later = wigwag::core::now() + 3600;
+    let later = wavepost::core::now() + 3600;
     let sent = api.call("messages.send_text", json!({ "to": FRIEND, "text": "hi", "send_at": later })).await;
     let planned = story(&mut api, &sent["id"], "queued").await;
     assert_eq!(planned["next"], "Nothing. It goes out at the time you chose.");

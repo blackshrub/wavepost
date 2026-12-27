@@ -128,11 +128,11 @@ async function onMain(job) {
 function merge(tree, message, log) {
   const test = cargo(tree, 'test');
   fs.appendFileSync(log, `${test.stdout}\n${test.stderr}\n`);
-  const answer = test.status === 0 ? connect(path.join(scratch, 'target/debug/wigwag')) : { ok: false, problem: 'the tests fail' };
+  const answer = test.status === 0 ? connect(path.join(scratch, 'target/debug/wavepost')) : { ok: false, problem: 'the tests fail' };
   if (!answer.ok) throw new Error(`"${message}" does not work: ${answer.problem}. Log: ${log}`);
   git(tree, 'commit', '-q', '-m', message);
   git(repo, 'merge', '-q', '--ff-only', git(tree, 'rev-parse', 'HEAD'));
-  fs.copyFileSync(path.join(scratch, 'target/debug/wigwag'), `${bin('gateway')}.new`);
+  fs.copyFileSync(path.join(scratch, 'target/debug/wavepost'), `${bin('gateway')}.new`);
   fs.renameSync(`${bin('gateway')}.new`, bin('gateway'));
 }
 
@@ -199,7 +199,7 @@ async function library() {
   const log = path.join(state, 'reports', `${today}-whatsapp-rust-${newest}.txt`);
   const test = run('cargo', ['test', '-j', '16'], { cwd: copy, env: { ...process.env, CARGO_TARGET_DIR: path.join(scratch, 'target') } });
   fs.writeFileSync(log, `${test.stdout}\n${test.stderr}`);
-  const live = test.status === 0 ? connect(path.join(scratch, 'target/debug/wigwag')) : { ok: false, problem: 'the tests fail' };
+  const live = test.status === 0 ? connect(path.join(scratch, 'target/debug/wavepost')) : { ok: false, problem: 'the tests fail' };
   fs.appendFileSync(log, `\n${JSON.stringify(live)}\n`);
   if (live.ok) say('OK', `WhatsApp gateway: whatsapp-rust ${newest} passes every test and connects. We use ${ours}, ready to merge.`);
   else say('WARN', `WhatsApp gateway: whatsapp-rust ${newest} is out but does not work here yet: ${live.problem}. Log: ${log}`);
@@ -243,7 +243,7 @@ async function tryMove(gateway, version, program, folder) {
       return `${start}${higher.join(', ')}]`;
     });
     fs.writeFileSync(path.join(tree, reader), raised);
-    const test = cargo(tree, 'test', '-p', 'wigwag', '--lib', '--test', 'it', 'move');
+    const test = cargo(tree, 'test', '-p', 'wavepost', '--lib', '--test', 'it', 'move');
     const said = `${test.stdout}\n${test.stderr}`;
     fs.appendFileSync(log, said);
     if (test.status !== 0) {

@@ -1,10 +1,10 @@
-# Who keeps Wigwag going
+# Who keeps WavePost going
 
-Read this before you build on Wigwag: who works on it, what is checked, and what you still have if the work ever stops.
+Read this before you build on WavePost: who works on it, what is checked, and what you still have if the work ever stops.
 
 ## Who does the work
 
-The GitHub account [blackshrub](https://github.com/blackshrub) maintains Wigwag and makes the releases. Anybody can send a change.
+The GitHub account [blackshrub](https://github.com/blackshrub) maintains WavePost and makes the releases. Anybody can send a change.
 [CONTRIBUTING.md](../CONTRIBUTING.md) says how to start, and the tests need no phone.
 
 ## Releases so far
@@ -37,20 +37,20 @@ pass go into the main branch. A new release of the WhatsApp library is built and
 
 ## When something is wrong
 
-- **A fault or a question:** open an [issue](https://github.com/blackshrub/wigwag/issues) with your version and the steps that repeat it.
+- **A fault or a question:** open an [issue](https://github.com/blackshrub/wavepost/issues) with your version and the steps that repeat it.
 - **A security problem:** report it privately, as [SECURITY.md](../SECURITY.md) says. Fixes go into the newest version.
 
 There is no support contract and no promised time for an answer.
 
 ## If the work stops, this stays yours
 
-- **The right to go on.** Wigwag is under the [MIT licence](../LICENSE). You may change it, sell it and publish your own version.
+- **The right to go on.** WavePost is under the [MIT licence](../LICENSE). You may change it, sell it and publish your own version.
 - **The whole source.** The WhatsApp library lies in [vendor/](../vendor/README.md), also under the MIT licence. The script that renews the
   protocol tables is in the repository too, so somebody else can run it.
 - **A program that needs no server of ours.** It talks to WhatsApp directly. Once a day it asks GitHub for a new version, and
-  `WIGWAG_UPDATE_CHECK=no` turns that off.
-- **Your data in one folder.** `wigwag export` writes messages, chats and contacts as JSON Lines, for other programs. `wigwag backup`
-  seals numbers, messages, settings and files with a password, and `wigwag restore` brings them back on a new server without a new QR code.
+  `WAVEPOST_UPDATE_CHECK=no` turns that off.
+- **Your data in one folder.** `wavepost export` writes messages, chats and contacts as JSON Lines, for other programs. `wavepost backup`
+  seals numbers, messages, settings and files with a password, and `wavepost restore` brings them back on a new server without a new QR code.
 - **Your numbers.** Their keys lie in that folder on your machine, and nowhere with us. On the phone you can remove the linked device at any time.
 
 One thing would need somebody: WhatsApp changes its protocol. A version that nobody renews can stop connecting one day, and the fix then has

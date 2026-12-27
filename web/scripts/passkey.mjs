@@ -87,7 +87,7 @@ try {
   };
 
   const picture = async (name) => {
-    if (process.env.WIGWAG_PICTURE) await writeFile(`${process.env.WIGWAG_PICTURE}-${name}.png`, await page.picture());
+    if (process.env.WAVEPOST_PICTURE) await writeFile(`${process.env.WAVEPOST_PICTURE}-${name}.png`, await page.picture());
   };
 
   // The page that the customer has open says what WhatsApp wants, and its button makes the address.
@@ -105,7 +105,7 @@ try {
     address = await page.run(() => window.wanted);
     await wait(20);
   }
-  assert.match(address, /^https:\/\/web\.whatsapp\.com\/#wigwag=[\w-]+$/);
+  assert.match(address, /^https:\/\/web\.whatsapp\.com\/#wavepost=[\w-]+$/);
   await order('Page.navigate', { url: address });
   await until('h1', 'WhatsApp asks for your passkey');
   assert.equal(await page.run(() => window.saw), 'https://web.whatsapp.com/', 'the page itself never sees the link');

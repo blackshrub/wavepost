@@ -41,7 +41,7 @@ const property = (f: Field): INodeProperties => {
     return { ...base, type: 'options', options, default: options[0].value };
   }
   if (isFile(f)) {
-    const description = `The binary field that holds the file, such as data. Or an address that starts with http, or the ID of a file Wigwag has. ${f.name === 'file' ? '' : base.description}`;
+    const description = `The binary field that holds the file, such as data. Or an address that starts with http, or the ID of a file WavePost has. ${f.name === 'file' ? '' : base.description}`;
     return { ...base, type: 'string', default: f.required ? 'data' : '', description: description.trim() };
   }
   if (isTime(f)) return { ...base, type: 'dateTime', default: '', description: base.description.replace(/unix (time in )?seconds( to)?/i, 'The time to').replace(/^The time to\.?$/, '') };

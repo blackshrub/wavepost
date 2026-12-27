@@ -1,5 +1,5 @@
 {
-  "name": "wigwag-site",
+  "name": "wavepost-site",
   "private": true,
   "type": "module",
   "scripts": { "dev": "astro dev", "build": "astro check && astro build" },

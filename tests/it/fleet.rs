@@ -3,8 +3,8 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use wigwag::core::now;
-use wigwag::engine::LinkEvent;
+use wavepost::core::now;
+use wavepost::engine::LinkEvent;
 
 use crate::common::Api;
 use crate::content::{received, words};

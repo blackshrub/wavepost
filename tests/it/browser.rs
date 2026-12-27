@@ -1,15 +1,15 @@
 //! The dashboard in a real browser. `web/scripts` does the looking, here is the gateway it looks at.
-//! Without a browser or Node these tests say so and pass. A browser that `WIGWAG_BROWSER` names has to be there.
+//! Without a browser or Node these tests say so and pass. A browser that `WAVEPOST_BROWSER` names has to be there.
 
 use std::process::Stdio;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::json;
-use wigwag::core::now;
-use wigwag::engine::fake::Fake;
-use wigwag::engine::{LinkEvent, Past, PastChat};
-use wigwag::face::{Face, Wish};
+use wavepost::core::now;
+use wavepost::engine::fake::Fake;
+use wavepost::engine::{LinkEvent, Past, PastChat};
+use wavepost::face::{Face, Wish};
 
 use crate::common::Api;
 
@@ -147,7 +147,7 @@ async fn the_server_is_set_up_in_the_browser_and_says_who_did_what() {
 async fn a_setting_changed_in_the_browser_counts_after_the_restart_there() {
     let data = tempfile::tempdir().unwrap();
     let listen = format!("127.0.0.1:{}", crate::start::free_port());
-    let settings = [("WIGWAG_LISTEN", listen.as_str()), ("WIGWAG_UPDATE_CHECK", "no")];
+    let settings = [("WAVEPOST_LISTEN", listen.as_str()), ("WAVEPOST_UPDATE_CHECK", "no")];
     let (_program, _) = crate::start::started(data.path(), &settings);
     let key = std::fs::read_to_string(data.path().join("api-key")).unwrap();
     look_at(&format!("http://{listen}"), key.trim(), "flows", "restart").await;
@@ -167,8 +167,8 @@ async fn a_language_and_a_look_follow_somebody_into_another_browser() {
 async fn the_dashboard_works_from_another_server() {
     let folder = tempfile::tempdir().unwrap();
     let place = folder.path().to_str().unwrap();
-    let mut write = tokio::process::Command::new(env!("CARGO_BIN_EXE_wigwag"));
-    write.args(["dashboard", place]).env("WIGWAG_DATA", place).env("WIGWAG_BRAND_NAME", "Kios Sejahtera");
+    let mut write = tokio::process::Command::new(env!("CARGO_BIN_EXE_wavepost"));
+    write.args(["dashboard", place]).env("WAVEPOST_DATA", place).env("WAVEPOST_BRAND_NAME", "Kios Sejahtera");
     let done = write.output().await.unwrap();
     let said = String::from_utf8_lossy(&done.stderr);
     if said.contains("has no dashboard") {

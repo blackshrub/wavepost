@@ -223,7 +223,7 @@ export const Link = () => {
         title="Link a number"
         about={
           device()
-            ? 'Your phone stays the owner of the number. Wigwag becomes one of its linked devices, like WhatsApp Web.'
+            ? 'Your phone stays the owner of the number. WavePost becomes one of its linked devices, like WhatsApp Web.'
             : 'Choose how its messages come in and go out. You can link as many numbers as you like.'
         }
       />

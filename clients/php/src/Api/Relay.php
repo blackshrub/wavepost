@@ -1,9 +1,9 @@
 <?php
 // Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.
 
-namespace Wigwag\Api;
+namespace WavePost\Api;
 
-use Wigwag\{File, Gateway, NotGiven, Types};
+use WavePost\{File, Gateway, NotGiven, Types};
 
 /**
  * @phpstan-import-type Address from Types
@@ -25,9 +25,9 @@ final class Relay
      * @param string $device The id of a device, or `default` for the only one there is.
      * @param Address $number The phone number that this device stands for, with country code.
      * @param string $url Where your program takes messages. Each one arrives as a POST with a JSON body.
-     * @param string|null|NotGiven $gateway Where your program reaches this gateway, such as `https://wigwag.example.com`. It stands in front of the links to files.
+     * @param string|null|NotGiven $gateway Where your program reaches this gateway, such as `https://wavepost.example.com`. It stands in front of the links to files.
      * @param string|null|NotGiven $name The name of the device as others see it.
-     * @param string|null|NotGiven $secret Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. Wigwag makes one when you give none.
+     * @param string|null|NotGiven $secret Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. WavePost makes one when you give none.
      * @return Relay
      */
     public function connect(string $device, string $number, string $url, string|null|NotGiven $gateway = NotGiven::Value, string|null|NotGiven $name = NotGiven::Value, string|null|NotGiven $secret = NotGiven::Value, ?string $idempotencyKey = null): array
@@ -79,7 +79,7 @@ final class Relay
      * Your program tells that messages were delivered, read or played, or that they failed.
      *
      * @param string $device The id of a device, or `default` for the only one there is.
-     * @param list<string> $ids The ids that Wigwag gave with the messages, up to 100.
+     * @param list<string> $ids The ids that WavePost gave with the messages, up to 100.
      * @param RelayState $state What became of them.
      * @param int|null|NotGiven $at When it happened, in unix seconds. Now when left out.
      * @param Address|null|NotGiven $from Who got or read it. Needed for a message in a group.

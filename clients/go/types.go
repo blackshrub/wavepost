@@ -1,6 +1,6 @@
 // Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.
 
-package wigwag
+package wavepost
 
 // A setting that has a value, and where it comes from.
 type Active struct {
@@ -488,7 +488,7 @@ type Button struct {
 type Call struct {
 	AnsweredAt *int64 `json:"answered_at"`
 
-	// Wigwag declined it, because the device is set to do that.
+	// WavePost declined it, because the device is set to do that.
 	AutoRejected bool `json:"auto_rejected"`
 
 	// `incoming` or `outgoing`.
@@ -607,7 +607,7 @@ type Change struct {
 }
 
 type ChangeSettings struct {
-	// Such as `{"WIGWAG_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them.
+	// Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them.
 	Settings map[string]*string `json:"settings"`
 }
 
@@ -981,7 +981,7 @@ type CloudWish struct {
 	// The id of the catalog whose products this number shows.
 	CatalogID *string `json:"catalog_id,omitempty"`
 
-	// Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, Wigwag points the webhook of the number here by itself, and you change nothing in Meta's dashboard.
+	// Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, WavePost points the webhook of the number here by itself, and you change nothing in Meta's dashboard.
 	Gateway *string `json:"gateway,omitempty"`
 
 	// Meta's id of the phone number, a long number that is not the phone number itself.
@@ -993,7 +993,7 @@ type CloudWish struct {
 	// The access token of a system user, with the rights `whatsapp_business_messaging` and `whatsapp_business_management`. Nothing shows it again.
 	Token string `json:"token"`
 
-	// The version of Meta's API, such as `v27.0`. The newest one that this Wigwag knows when left out.
+	// The version of Meta's API, such as `v27.0`. The newest one that this WavePost knows when left out.
 	Version *string `json:"version,omitempty"`
 }
 
@@ -1738,7 +1738,7 @@ type DeviceResync struct {
 
 // How one device behaves. Send only the fields that change.
 type DeviceSettings struct {
-	// Let another number take over this device with its chats and history. Without it, Wigwag unlinks the other number again, so the chats of two numbers never mix.
+	// Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix.
 	AllowOtherNumber bool `json:"allow_other_number"`
 
 	// Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
@@ -1775,7 +1775,7 @@ type DeviceSettings struct {
 	// Send read receipts for every message that arrives.
 	MarkRead bool `json:"mark_read"`
 
-	// The name your phone shows for Wigwag under Linked devices. It counts the next time the number is linked.
+	// The name your phone shows for WavePost under Linked devices. It counts the next time the number is linked.
 	NameOnPhone *string `json:"name_on_phone"`
 
 	// New chats this device may start per day. When left out it grows with the age of the link: 20 on the first day, no limit after a month. 0 means no limit.
@@ -1799,7 +1799,7 @@ type DeviceSettings struct {
 	// Mark a chat as read when this number writes in it, the way a phone does. People see then that you read them.
 	ReadOnAnswer bool `json:"read_on_answer"`
 
-	// How many times in a row Wigwag opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up.
+	// How many times in a row WavePost opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up.
 	ReconnectTries *int64 `json:"reconnect_tries"`
 
 	// Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`.
@@ -2635,7 +2635,7 @@ type Listed struct {
 
 	Devices []string `json:"devices"`
 
-	// It stands in `WIGWAG_PROXY`, so only a restart with other settings takes it away.
+	// It stands in `WAVEPOST_PROXY`, so only a restart with other settings takes it away.
 	FromEnvironment bool `json:"from_environment"`
 
 	ID string `json:"id"`
@@ -2793,7 +2793,7 @@ type MediaAnswer struct {
 type MemberStats struct {
 	ID string `json:"id"`
 
-	// Their newest message here, also from before that time. Empty when Wigwag has none.
+	// Their newest message here, also from before that time. Empty when WavePost has none.
 	LastAt *int64 `json:"last_at"`
 
 	// Messages in this time.
@@ -2877,7 +2877,7 @@ type Metrics struct {
 
 	Devices []DeviceMetrics `json:"devices"`
 
-	// Faults in Wigwag since the start. The log names the place of each.
+	// Faults in WavePost since the start. The log names the place of each.
 	Faults int64 `json:"faults"`
 
 	// Only when a copy goes to MySQL or MariaDB.
@@ -2976,7 +2976,7 @@ type NewChatWarning = string
 
 // The people a number wrote to first, which is what WhatsApp watches.
 type NewChats struct {
-	// The most that Wigwag allows in 24 hours now. Nothing means no limit.
+	// The most that WavePost allows in 24 hours now. Nothing means no limit.
 	AllowedPerDay *int64 `json:"allowed_per_day"`
 
 	AllowedPerMinute *int64 `json:"allowed_per_minute"`
@@ -3030,7 +3030,7 @@ type NewFlow struct {
 	// Begin with a copy of this flow.
 	CopyOf *string `json:"copy_of,omitempty"`
 
-	// Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of Wigwag for it.
+	// Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of WavePost for it.
 	EndpointUri *string `json:"endpoint_uri,omitempty"`
 
 	// Its screens, in Meta's Flow JSON. They can come later, with `cloud.set_flow_json`.
@@ -3520,7 +3520,7 @@ type Plugin struct {
 
 	Paused bool `json:"paused"`
 
-	// Why Wigwag paused it. Nothing when you did.
+	// Why WavePost paused it. Nothing when you did.
 	PausedBecause *string `json:"paused_because"`
 
 	// What it may do.
@@ -3584,7 +3584,7 @@ type PluginLine struct {
 	Text string `json:"text"`
 }
 
-// Since the start of Wigwag.
+// Since the start of WavePost.
 type PluginLog struct {
 	// Events it never heard, because 200 others were already waiting for it.
 	Dropped int64 `json:"dropped"`
@@ -3968,7 +3968,7 @@ type RelayStatus struct {
 	// Who got or read it. Needed for a message in a group.
 	From *Address `json:"from,omitempty"`
 
-	// The ids that Wigwag gave with the messages, up to 100.
+	// The ids that WavePost gave with the messages, up to 100.
 	Ids []string `json:"ids"`
 
 	// Why a message failed, in a sentence.
@@ -3985,7 +3985,7 @@ type RelayTaken struct {
 
 // It has no `Debug`, so the secret cannot end up in a log.
 type RelayWish struct {
-	// Where your program reaches this gateway, such as `https://wigwag.example.com`. It stands in front of the links to files.
+	// Where your program reaches this gateway, such as `https://wavepost.example.com`. It stands in front of the links to files.
 	Gateway *string `json:"gateway,omitempty"`
 
 	// The name of the device as others see it.
@@ -3994,7 +3994,7 @@ type RelayWish struct {
 	// The phone number that this device stands for, with country code.
 	Number Address `json:"number"`
 
-	// Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. Wigwag makes one when you give none.
+	// Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. WavePost makes one when you give none.
 	Secret *string `json:"secret,omitempty"`
 
 	// Where your program takes messages. Each one arrives as a POST with a JSON body.
@@ -7208,7 +7208,7 @@ type Webhook struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events"`
 
-	// Set by `WIGWAG_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own.
+	// Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own.
 	FromEnvironment *bool `json:"from_environment,omitempty"`
 
 	HasSecret bool `json:"has_secret"`
@@ -7615,7 +7615,7 @@ type WithSource struct {
 
 	Paused bool `json:"paused"`
 
-	// Why Wigwag paused it. Nothing when you did.
+	// Why WavePost paused it. Nothing when you did.
 	PausedBecause *string `json:"paused_because"`
 
 	// What it may do.
@@ -7779,7 +7779,7 @@ type CallAcceptPayload struct {
 	Video bool `json:"video"`
 }
 
-// A call that Wigwag takes part in has sound.
+// A call that WavePost takes part in has sound.
 type CallConnectedPayload struct {
 	// The id of the call
 	CallID string `json:"call_id"`
@@ -7794,7 +7794,7 @@ type CallConnectedPayload struct {
 	Video bool `json:"video"`
 }
 
-// A call that Wigwag took part in is over.
+// A call that WavePost took part in is over.
 type CallEndedPayload struct {
 	// The id of the call
 	CallID string `json:"call_id"`
@@ -8649,7 +8649,7 @@ type MessageEditedPayload struct {
 	// Whether this number wrote it
 	IsFromMe bool `json:"is_from_me"`
 
-	// No when Wigwag never saw that message
+	// No when WavePost never saw that message
 	Known *bool `json:"known,omitempty"`
 
 	// The message that changed
@@ -10902,7 +10902,7 @@ type CloudConnect struct {
 	// The id of the catalog whose products this number shows.
 	CatalogID *string `json:"catalog_id,omitempty"`
 
-	// Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, Wigwag points the webhook of the number here by itself, and you change nothing in Meta's dashboard.
+	// Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, WavePost points the webhook of the number here by itself, and you change nothing in Meta's dashboard.
 	Gateway *string `json:"gateway,omitempty"`
 
 	// Meta's id of the phone number, a long number that is not the phone number itself.
@@ -10914,7 +10914,7 @@ type CloudConnect struct {
 	// The access token of a system user, with the rights `whatsapp_business_messaging` and `whatsapp_business_management`. Nothing shows it again.
 	Token string `json:"token"`
 
-	// The version of Meta's API, such as `v27.0`. The newest one that this Wigwag knows when left out.
+	// The version of Meta's API, such as `v27.0`. The newest one that this WavePost knows when left out.
 	Version *string `json:"version,omitempty"`
 }
 
@@ -10941,7 +10941,7 @@ type CloudCreateFlow struct {
 	// Begin with a copy of this flow.
 	CopyOf *string `json:"copy_of,omitempty"`
 
-	// Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of Wigwag for it.
+	// Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of WavePost for it.
 	EndpointUri *string `json:"endpoint_uri,omitempty"`
 
 	// Its screens, in Meta's Flow JSON. They can come later, with `cloud.set_flow_json`.
@@ -11705,7 +11705,7 @@ type DevicesChangeSettings struct {
 	// The id of a device, or `default` for the only one there is.
 	Device string `json:"device"`
 
-	// Let another number take over this device with its chats and history. Without it, Wigwag unlinks the other number again, so the chats of two numbers never mix.
+	// Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix.
 	AllowOtherNumber *bool `json:"allow_other_number,omitempty"`
 
 	// Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
@@ -11744,7 +11744,7 @@ type DevicesChangeSettings struct {
 	// Send read receipts for every message that arrives.
 	MarkRead *bool `json:"mark_read,omitempty"`
 
-	// The name your phone shows for Wigwag under Linked devices. It counts the next time the number is linked.
+	// The name your phone shows for WavePost under Linked devices. It counts the next time the number is linked.
 	NameOnPhone *string `json:"name_on_phone,omitempty"`
 
 	// New chats this device may start per day. When left out it grows with the age of the link: 20 on the first day, no limit after a month. 0 means no limit.
@@ -11768,7 +11768,7 @@ type DevicesChangeSettings struct {
 	// Mark a chat as read when this number writes in it, the way a phone does. People see then that you read them.
 	ReadOnAnswer *bool `json:"read_on_answer,omitempty"`
 
-	// How many times in a row Wigwag opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up.
+	// How many times in a row WavePost opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up.
 	ReconnectTries *int64 `json:"reconnect_tries,omitempty"`
 
 	// Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`.
@@ -16076,7 +16076,7 @@ type RelayConnect struct {
 	// The id of a device, or `default` for the only one there is.
 	Device string `json:"device"`
 
-	// Where your program reaches this gateway, such as `https://wigwag.example.com`. It stands in front of the links to files.
+	// Where your program reaches this gateway, such as `https://wavepost.example.com`. It stands in front of the links to files.
 	Gateway *string `json:"gateway,omitempty"`
 
 	// The name of the device as others see it.
@@ -16085,7 +16085,7 @@ type RelayConnect struct {
 	// The phone number that this device stands for, with country code.
 	Number Address `json:"number"`
 
-	// Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. Wigwag makes one when you give none.
+	// Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. WavePost makes one when you give none.
 	Secret *string `json:"secret,omitempty"`
 
 	// Where your program takes messages. Each one arrives as a POST with a JSON body.
@@ -16142,7 +16142,7 @@ type RelayStatus2 struct {
 	// Who got or read it. Needed for a message in a group.
 	From *Address `json:"from,omitempty"`
 
-	// The ids that Wigwag gave with the messages, up to 100.
+	// The ids that WavePost gave with the messages, up to 100.
 	Ids []string `json:"ids"`
 
 	// Why a message failed, in a sentence.

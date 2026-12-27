@@ -1,14 +1,14 @@
 {
-  "measured": "2026-12-25, and on 2026-12-26 wigwag 1.1.0, gowa, wuzapi and waxum",
+  "measured": "2026-12-25, and on 2026-12-26 wavepost 1.1.0, gowa, wuzapi and waxum",
   "rounds": 5,
   "gateways": {
-    "wigwag": {
+    "wavepost": {
       "starts": 5,
       "readyMs": 421,
       "withHelpersMs": 421,
       "restMB": 21.1,
       "processes": [
-        "wigwag: wigwag x1 20.8"
+        "wavepost: wavepost x1 20.8"
       ],
       "everyRestMB": [
         20.8,
@@ -268,9 +268,9 @@
       "errors": []
     }
   },
-  "note": "wigwag 1.0.0, wuzapi and waxum were measured together on 2026-12-26 with the same script, the others on 2026-12-25.",
+  "note": "wavepost 1.0.0, wuzapi and waxum were measured together on 2026-12-26 with the same script, the others on 2026-12-25.",
   "downloadMB": {
-    "wigwag": 106,
+    "wavepost": 106,
     "gowa": 101,
     "waxum": 80,
     "wuzapi": 243,

@@ -3,11 +3,11 @@
 //   node scripts/routes.mjs           check the tables and write docs/routes.md and docs/switch/*.md
 //   node scripts/routes.mjs --check   check the tables, and that the pages are what the tables say
 //
-// A table has one line for each route of another gateway: route, kind, wigwag, note. The kinds:
-//   op         one or more operations of Wigwag do it, as listed in site/public/operations.json
-//   way        a setting, an address or a command of Wigwag does it
+// A table has one line for each route of another gateway: route, kind, wavepost, note. The kinds:
+//   op         one or more operations of WavePost do it, as listed in site/public/operations.json
+//   way        a setting, an address or a command of WavePost does it
 //   forbidden  WhatsApp does not let a linked device do it
-//   inner      Wigwag has nothing like it: a part of how that gateway is built, or plugins
+//   inner      WavePost has nothing like it: a part of how that gateway is built, or plugins
 // It ends with 1 when a line does not fit, when a page differs, or when an operation in the tables has no test.
 
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
@@ -29,14 +29,14 @@ for (const op of Object.values(areas).flat()) {
 }
 
 // Everything else a line may point at.
-const settings = new Set(`${read('src/settings.rs')}\n${read('README.md')}`.match(/WIGWAG_[A-Z0-9_]+/g));
+const settings = new Set(`${read('src/settings.rs')}\n${read('README.md')}`.match(/WAVEPOST_[A-Z0-9_]+/g));
 const addresses = new Set([...['http', 'web', 'mcp/mod', 'gowa/devices'].map((file) => read(`src/${file}.rs`)).join('\n').matchAll(/"(\/[^"\s]*)"/g)].map((found) => found[1]));
 for (const op of ops.values()) addresses.add(op.path);
 const commands = `${read('src/cli.rs')}\n${read('README.md')}`;
 const exists = (way) => {
-  if (way.startsWith('WIGWAG_')) return settings.has(way);
+  if (way.startsWith('WAVEPOST_')) return settings.has(way);
   if (way.startsWith('/')) return addresses.has(way) || addresses.has(way.replace(/(.)\/$/, '$1'));
-  if (way.startsWith('wigwag ')) return commands.includes(way);
+  if (way.startsWith('wavepost ')) return commands.includes(way);
   const [page, anchor] = way.split('#');
   if (!page.endsWith('.md') || !existsSync(new URL(page, root))) return false;
   const headings = [...read(page).matchAll(/^#+ (.+)$/gm)].map(([, text]) =>
@@ -55,7 +55,7 @@ const gateways = list('docs/switch/routes/', '.tsv').map((file) => {
       const [, key, value] = line.match(/^# (\w+): (.+)$/) ?? [];
       return key ? void (gateway[key] = value) : void wrong.push(`${at}: not "# key: value"`);
     }
-    if (!line || line === 'route\tkind\twigwag\tnote') return;
+    if (!line || line === 'route\tkind\twavepost\tnote') return;
     const cells = line.split('\t');
     if (cells.length !== 4) return void wrong.push(`${at}: ${cells.length} columns, not 4`);
     const [route, kind, answer, note] = cells;
@@ -64,7 +64,7 @@ const gateways = list('docs/switch/routes/', '.tsv').map((file) => {
     if (seen.has(route)) wrong.push(`${at}: ${route} stands twice`);
     seen.add(route);
     if (kind === 'op' || kind === 'way') {
-      if (!ours.length) wrong.push(`${at}: ${route} names nothing of Wigwag`);
+      if (!ours.length) wrong.push(`${at}: ${route} names nothing of WavePost`);
       for (const one of ours) {
         if (kind === 'op' ? !ops.has(one) : !exists(one)) wrong.push(`${at}: ${one} does not exist`);
       }
@@ -141,24 +141,24 @@ const cell = (text) => text.replaceAll('|', '\\|');
 const right = ({ kind, ours }) => ours.map((one) => {
   if (kind !== 'op') return one.endsWith('.md') || one.includes('.md#') ? `[${one}](../../${one})` : `\`${one}\``;
   const op = ops.get(one);
-  return op ? `[\`${op.verb} ${op.path}\`](https://wigwag.tesarg.com/api#${op.id})` : one;
+  return op ? `[\`${op.verb} ${op.path}\`](https://wavepost.dev/api#${op.id})` : one;
 }).join('<br>') || 'Not possible';
 const number = (count) => count.toLocaleString('en-US');
 const count = ({ rows }, kind) => rows.filter((row) => row.kind === kind).length;
 const version = ({ version: at, commit, date }) => `${at ? `version ${at}, ` : ''}commit ${commit} of ${date}`;
-const REPORT = 'https://github.com/blackshrub/wigwag/issues/new';
+const REPORT = 'https://github.com/blackshrub/wavepost/issues/new';
 const MADE = '<!-- Made by scripts/routes.mjs from docs/switch/routes. Change the table there and run the script. -->\n\n';
 
 const pageOf = (gateway) => {
   const { id, name, source, rows, counted } = gateway;
   const [op, way, forbidden, inner] = ['op', 'way', 'forbidden', 'inner'].map((kind) => count(gateway, kind));
-  let page = `${MADE}# From ${name} to Wigwag\n\n`;
-  page += `[${name}](${source}) has ${number(rows.length)} routes. For ${number(op)} of them Wigwag has an operation`;
+  let page = `${MADE}# From ${name} to WavePost\n\n`;
+  page += `[${name}](${source}) has ${number(rows.length)} routes. For ${number(op)} of them WavePost has an operation`;
   page += way ? `, and for ${way} another way, such as an address or a command.` : '.';
   if (forbidden) page += ` WhatsApp itself no longer allows ${forbidden} of them.`;
-  if (inner) page += ` The other ${inner} ${inner === 1 ? 'has' : 'have'} [no counterpart](#no-counterpart-in-wigwag).`;
-  page += `\n\nCounted: ${counted}, in ${version(gateway)}. The Wigwag side follows the main branch, so an operation can be newer than the last release.\n\n`;
-  page += `Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in Wigwag, the note says so.\n`;
+  if (inner) page += ` The other ${inner} ${inner === 1 ? 'has' : 'have'} [no counterpart](#no-counterpart-in-wavepost).`;
+  page += `\n\nCounted: ${counted}, in ${version(gateway)}. The WavePost side follows the main branch, so an operation can be newer than the last release.\n\n`;
+  page += `Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.\n`;
   page += `Found a mistake? [Open an issue](${REPORT}) with the route, or correct [the table](routes/${id}.tsv).\n`;
   const same = rows.filter(({ kind }) => kind !== 'inner');
   const order = [...Object.keys(TOPICS), ...words];
@@ -166,31 +166,31 @@ const pageOf = (gateway) => {
   for (const area of topics) {
     const part = same.filter((row) => topic(row) === area);
     const notes = part.some(({ note }) => note);
-    page += `\n## ${title(area)}\n\n| ${name} | Wigwag |${notes ? ' Note |' : ''}\n| --- | --- |${notes ? ' --- |' : ''}\n`;
+    page += `\n## ${title(area)}\n\n| ${name} | WavePost |${notes ? ' Note |' : ''}\n| --- | --- |${notes ? ' --- |' : ''}\n`;
     for (const row of part) page += `| \`${cell(row.route)}\` | ${cell(right(row))} |${notes ? ` ${cell(row.note)} |` : ''}\n`;
   }
   if (inner) {
-    page += `\n## No counterpart in Wigwag\n\nWigwag has nothing like these routes.${rows.some(({ note }) => note.includes('plugin')) ? ` Do you use a plugin of ${name}? See whether a webhook or a bot can do its work before you switch.` : ` They belong to the way ${name} is built.`}\n\n| ${name} | What it is |\n| --- | --- |\n`;
+    page += `\n## No counterpart in WavePost\n\nWavePost has nothing like these routes.${rows.some(({ note }) => note.includes('plugin')) ? ` Do you use a plugin of ${name}? See whether a webhook or a bot can do its work before you switch.` : ` They belong to the way ${name} is built.`}\n\n| ${name} | What it is |\n| --- | --- |\n`;
     for (const { route, note } of rows.filter(({ kind }) => kind === 'inner')) page += `| \`${cell(route)}\` | ${cell(note)} |\n`;
   }
   return page;
 };
 
 const all = gateways.reduce((sum, { rows }) => sum + rows.length, 0);
-let index = `${MADE}# Every route of other gateways, and what does the same in Wigwag\n\n`;
-index += `You use another gateway and want to know what a switch means for your code? Pick yours. Its page lists each of its routes and the one to call in Wigwag.\n\n`;
+let index = `${MADE}# Every route of other gateways, and what does the same in WavePost\n\n`;
+index += `You use another gateway and want to know what a switch means for your code? Pick yours. Its page lists each of its routes and the one to call in WavePost.\n\n`;
 index += `| Gateway | Routes | An operation | Another way | WhatsApp forbids it | No counterpart | Read in |\n| --- | --- | --- | --- | --- | --- | --- |\n`;
 for (const gateway of gateways) {
   const kinds = ['op', 'way', 'forbidden', 'inner'].map((kind) => count(gateway, kind)).join(' | ');
   index += `| [${gateway.name}](switch/${gateway.id}.md) | ${gateway.rows.length} | ${kinds} | ${version(gateway)} |\n`;
 }
-index += `\nThat is ${number(all)} routes. GOWA is not in this table: Wigwag answers [its routes](parity.md) as they are, so your code can stay.\n\n`;
+index += `\nThat is ${number(all)} routes. GOWA is not in this table: WavePost answers [its routes](parity.md) as they are, so your code can stay.\n\n`;
 index += `## How it was counted\n\n`;
 index += `We read the source of each gateway at the commit in the table, and took every route it declares. A route counts once for each verb and path. No gateway was run for this, so a line says what a route is for, not how well it works there.\n\n`;
-index += `- **An operation**: one or more operations of Wigwag give you the same result. Fields and answers have other names.\n`;
+index += `- **An operation**: one or more operations of WavePost give you the same result. Fields and answers have other names.\n`;
 index += `- **Another way**: an address such as \`/metrics\`, a setting or a command does it.\n`;
 index += `- **WhatsApp forbids it**: a linked device cannot do this any more.\n`;
-index += `- **No counterpart**: Wigwag has nothing like it. Most of these belong to the way that gateway is built, such as the files of its console. OpenWA and WAHA also load plugins, code of others that runs inside the gateway. Wigwag does not.\n\n`;
+index += `- **No counterpart**: WavePost has nothing like it. Most of these belong to the way that gateway is built, such as the files of its console. OpenWA and WAHA also load plugins, code of others that runs inside the gateway. WavePost does not.\n\n`;
 index += `\`node scripts/routes.mjs --check\` compares these pages with [the tables](switch/routes), and looks up each operation in the list of the API and in the tests.\n\n`;
 index += `## Something wrong or out of date?\n\n[Open an issue](${REPORT}) with the gateway and the route, or send a correction of its table. The other projects keep moving, and we would like to be told.\n`;
 

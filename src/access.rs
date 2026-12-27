@@ -494,7 +494,7 @@ impl Access {
 
     pub async fn create(&self, store: &Store, new: Key) -> Result<NewKey, ApiError> {
         let random = [uuid::Uuid::new_v4(), uuid::Uuid::new_v4()].map(|u| u.simple().to_string()).concat();
-        let secret = format!("wigwag_{random}");
+        let secret = format!("wavepost_{random}");
         self.keep(store, new.clone(), &secret).await?;
         Ok(NewKey { key: new, secret })
     }

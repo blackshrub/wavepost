@@ -1,9 +1,9 @@
 //! What a phone hands over when a number is linked, and votes that come before their poll.
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::core::now;
-use wigwag::engine::{Change, Inbound, LinkEvent, Past, PastChat};
+use wavepost::content::Content;
+use wavepost::core::now;
+use wavepost::engine::{Change, Inbound, LinkEvent, Past, PastChat};
 
 use crate::common::Api;
 use crate::content::{received, words};
@@ -203,7 +203,7 @@ async fn one_broken_row_does_not_cost_the_whole_history() {
 #[tokio::test]
 async fn a_vote_that_comes_before_its_poll_counts_once_the_poll_is_here() {
     let mut api = Api::linked().await;
-    let poll: wigwag::content::Content = serde_json::from_value(json!({
+    let poll: wavepost::content::Content = serde_json::from_value(json!({
         "type": "poll", "question": "Lunch?", "options": ["Rice", "Noodles"], "choices": 1,
     }))
     .unwrap();
@@ -241,7 +241,7 @@ async fn a_vote_after_the_end_of_a_poll_does_not_count() {
     let ask = json!({ "question": "Lunch?", "options": ["Rice", "Noodles"], "ends_at": end, "hidden_voters": true });
     let mut poll = ask.clone();
     poll["type"] = "poll".into();
-    let poll: wigwag::content::Content = serde_json::from_value(poll).unwrap();
+    let poll: wavepost::content::Content = serde_json::from_value(poll).unwrap();
     api.whatsapp.deliver("shop", Inbound { content: poll, ..past("P1", ANA, 0) }).await.unwrap();
     let vote = |id: &str, at: i64| {
         let change = Change::Vote { target: "P1".into(), sealed: vec![1], nonce: Vec::new() };

@@ -1,4 +1,4 @@
-# Install Wigwag
+# Install WavePost
 
 [Bahasa Indonesia](start/id.md) · [Español](start/es.md) · [Português](start/pt.md) · [简体中文](start/zh.md)
 
@@ -7,24 +7,24 @@ One program and one folder. There is no database to set up and no second contain
 ## With Docker
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wigwag/main/compose.yaml
+curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wigwag    # shows a link that opens the dashboard
+docker compose logs wavepost    # shows a link that opens the dashboard
 ```
 
 Open the link, press **Link a number** and scan the code with the phone. The link works once, within an hour. After that you sign in with the
-API key, which `docker compose exec wigwag cat /data/api-key` shows.
+API key, which `docker compose exec wavepost cat /data/api-key` shows.
 
-Everything Wigwag knows is in the volume `wigwag`: the link with your phone, the chats and the settings. Removing the volume means scanning
+Everything WavePost knows is in the volume `wavepost`: the link with your phone, the chats and the settings. Removing the volume means scanning
 again.
 
 ## Update
 
 Press **Update now** on the page "This server", or call `POST /v1/server/update` with the key of the server.
 
-1. Wigwag fetches the release from GitHub and checks our signature on it. The key for that is inside your program, not on GitHub.
+1. WavePost fetches the release from GitHub and checks our signature on it. The key for that is inside your program, not on GitHub.
 2. The new version opens a copy of your data. If it cannot, you read why and nothing has changed.
-3. Wigwag starts again as the new version. Your numbers are away for seconds, and messages that arrive in between are delivered.
+3. WavePost starts again as the new version. Your numbers are away for seconds, and messages that arrive in between are delivered.
 4. If the new version does not start, the one before goes on, with the data of before. The dashboard says so.
 
 It works on Linux, in Docker and as a service, and needs free disk space for two copies of your data. The new program lies in the folder
@@ -33,14 +33,14 @@ It works on Linux, in Docker and as a service, and needs free disk space for two
 By hand it goes like this:
 
 ```sh
-docker compose exec wigwag wigwag backup /data    # asks for a password
+docker compose exec wavepost wavepost backup /data    # asks for a password
 docker compose pull && docker compose up -d
 ```
 
 To go back, remove the folder `program` and put the older version behind `image:`, such as `ghcr.io/blackshrub/wigwag:1.2.0`.
 
-You hear about a new version by itself: in the log, in the dashboard, from `wigwag doctor` and in `GET /v1/server`. Wigwag asks GitHub for it once
-a day and tells nothing about your server or your numbers. `WIGWAG_UPDATE_CHECK=no` turns that off, and the button with it.
+You hear about a new version by itself: in the log, in the dashboard, from `wavepost doctor` and in `GET /v1/server`. WavePost asks GitHub for it once
+a day and tells nothing about your server or your numbers. `WAVEPOST_UPDATE_CHECK=no` turns that off, and the button with it.
 
 Your own programs go on working. Within 1.x no address, field or event goes away, and no request needs a field it did not need
 before. A test compares every version with the release before it. New things come with 1.3, 1.4 and so on, repairs with 1.2.1. A 2.0 may
@@ -52,8 +52,8 @@ Coolify, Easypanel, CapRover, Dokploy, Portainer, Railway and Render all ask for
 
 | They ask for | Give |
 | --- | --- |
-| Image | `ghcr.io/blackshrub/wigwag:latest` |
-| Port | `3000`. Wigwag also listens on the port in `PORT` when the panel sets it |
+| Image | `ghcr.io/blackshrub/wavepost:latest` |
+| Port | `3000`. WavePost also listens on the port in `PORT` when the panel sets it |
 | Volume | `/data`. Without it every restart asks for a new scan |
 | Health check | `GET /health` |
 | Copies | One. A second copy on the same folder is refused, because WhatsApp allows one connection for each link. [Kubernetes, Swarm and several gateways](several-machines.md) |
@@ -64,21 +64,21 @@ Services that let a program sleep, or that lose their disk at a restart, do not 
 
 ## HTTPS without a proxy
 
-Two settings name a certificate and its key, and Wigwag speaks HTTPS by itself:
+Two settings name a certificate and its key, and WavePost speaks HTTPS by itself:
 
 ```sh
-WIGWAG_LISTEN=0.0.0.0:443
-WIGWAG_TLS_CERT=/etc/letsencrypt/live/wa.example.com/fullchain.pem
-WIGWAG_TLS_KEY=/etc/letsencrypt/live/wa.example.com/privkey.pem
+WAVEPOST_LISTEN=0.0.0.0:443
+WAVEPOST_TLS_CERT=/etc/letsencrypt/live/wa.example.com/fullchain.pem
+WAVEPOST_TLS_KEY=/etc/letsencrypt/live/wa.example.com/privkey.pem
 ```
 
-Both files are PEM, the form that certbot and acme.sh write. The user that runs Wigwag has to be able to read them. A renewed certificate is in use
+Both files are PEM, the form that certbot and acme.sh write. The user that runs WavePost has to be able to read them. A renewed certificate is in use
 within a minute, without a restart. With Docker, put the folder of the certificate into the container with `-v` and give the port with
 `-p 443:443`.
 
 ## Behind a proxy
 
-The dashboard needs HTTPS to use the microphone, and your key should not travel without it. Without the two settings above Wigwag speaks plain
+The dashboard needs HTTPS to use the microphone, and your key should not travel without it. Without the two settings above WavePost speaks plain
 HTTP on port 3000, and a proxy with a certificate stands in front. Three things matter: WebSocket has to pass, answers should not be held back, and files may be up to 512 MB.
 
 **Caddy** gets the certificate by itself:
@@ -121,10 +121,10 @@ server {
 ```yaml
     labels:
       - traefik.enable=true
-      - traefik.http.routers.wigwag.rule=Host(`wa.example.com`)
-      - traefik.http.routers.wigwag.entrypoints=websecure
-      - traefik.http.routers.wigwag.tls.certresolver=letsencrypt
-      - traefik.http.services.wigwag.loadbalancer.server.port=3000
+      - traefik.http.routers.wavepost.rule=Host(`wa.example.com`)
+      - traefik.http.routers.wavepost.entrypoints=websecure
+      - traefik.http.routers.wavepost.tls.certresolver=letsencrypt
+      - traefik.http.services.wavepost.loadbalancer.server.port=3000
 ```
 
 **Cloudflare Tunnel**: let the public name point to `http://localhost:3000`. Cloudflare refuses files above 100 MB on its free plan.
@@ -132,7 +132,7 @@ server {
 A proxy may ask for a password of its own in front. The dashboard still opens with its link or its key, and a program sends its key in
 `X-Api-Key`, because the proxy uses the `Authorization` header for itself.
 
-Does the name already serve something else, or [another gateway](several-machines.md#many-numbers-over-several-gateways)? Set `WIGWAG_BASE_PATH=/whatsapp` and send only that path here, without cutting it off.
+Does the name already serve something else, or [another gateway](several-machines.md#many-numbers-over-several-gateways)? Set `WAVEPOST_BASE_PATH=/whatsapp` and send only that path here, without cutting it off.
 
 ## Reach WhatsApp through a proxy
 
@@ -145,7 +145,7 @@ curl -X PUT localhost:3000/v1/devices/shop/proxy -H "Authorization: Bearer $KEY"
   -d '{"proxy": "socks5://name:password@proxy.example.com:1080"}'
 ```
 
-`http://`, `https://` and `socks5://` work, with a name or an IPv4 or IPv6 address. `WIGWAG_PROXY` is for every number without a proxy of its
+`http://`, `https://` and `socks5://` work, with a name or an IPv4 or IPv6 address. `WAVEPOST_PROXY` is for every number without a proxy of its
 own. It takes several with commas between them. Each number then goes out through one of them and keeps it: when you take a proxy out of the list,
 only the numbers that used it move.
 
@@ -155,7 +155,7 @@ only the numbers that used it move.
 - **Webhooks and files from other sites** come and go from your server as before
 - **One address for many numbers** is what a company network does too. WhatsApp sees that they belong together. One proxy for each number keeps
   them apart
-- **A proxy that changes its address** or drops the line ends the connection each time. Wigwag connects again by itself and what was on its way
+- **A proxy that changes its address** or drops the line ends the connection each time. WavePost connects again by itself and what was on its way
   arrives once. The login belongs to the number and not to the address, but a number that moves between countries all day looks odd to WhatsApp,
   so choose "sticky" or "static" in the settings of your provider
 - **An address that never changes** comes with most rented servers. In a cloud, book a fixed address for the server or for its NAT gateway, and
@@ -167,15 +167,15 @@ Everything is in the data folder, `/data` in the container:
 
 | Name | What is in it |
 | --- | --- |
-| `wigwag.db` | Devices, chats, messages, contacts, webhooks, bots, settings and the queue |
+| `wavepost.db` | Devices, chats, messages, contacts, webhooks, bots, settings and the queue |
 | `sessions.db` | The keys that link your numbers with WhatsApp. Whoever has this file can read and write as you |
 | `media` | Files, each named after the SHA-256 hash of what is in it |
 | `api-key` | The key of the owner. Write another one into it and restart to change it |
 | `webhook-secret` | Signs webhooks that have no secret of their own |
-| `wigwag.lock` | Empty. It keeps a second Wigwag out of the same folder |
-| `running` | Empty. It is there while Wigwag runs, and one that is left tells the next start that the last run was cut off |
+| `wavepost.lock` | Empty. It keeps a second WavePost out of the same folder |
+| `running` | Empty. It is there while WavePost runs, and one that is left tells the next start that the last run was cut off |
 
-Files that end in `-wal` and `-shm` belong to the database next to them. Copy the folder with `wigwag backup`, or while Wigwag is stopped: a
+Files that end in `-wal` and `-shm` belong to the database next to them. Copy the folder with `wavepost backup`, or while WavePost is stopped: a
 copy of one file from a running server can be broken.
 
 Do not write into the databases yourself. The running program holds part of them in memory, so your change is lost or does harm. For your
@@ -186,13 +186,13 @@ name in `content.file.id`. The message also has the chat and the name the sender
 
 ## Seal the secrets
 
-`WIGWAG_SEAL_KEY` seals the secrets in `wigwag.db`: the keys, headers and addresses of webhooks, the tokens of Chatwoot and Meta, the service
+`WAVEPOST_SEAL_KEY` seals the secrets in `wavepost.db`: the keys, headers and addresses of webhooks, the tokens of Chatwoot and Meta, the service
 keys of bots, the login of a bucket, the passwords of proxies and what plugins hold. It takes 12 characters or more, and `openssl rand -hex 32` makes a good one.
-`WIGWAG_SEAL_KEY_FILE` reads it from a file.
+`WAVEPOST_SEAL_KEY_FILE` reads it from a file.
 
 - The first start with it seals what is there and writes the database anew once. That needs free space of twice its size, and time when it
   is large.
-- Keep the key in a safe place. Wigwag does not start with this folder without it, and it cannot be changed or taken away later.
+- Keep the key in a safe place. WavePost does not start with this folder without it, and it cannot be changed or taken away later.
 - A backup and a second server hold the sealed rows, so they need the same key. The file of one number does not, because its own password
   seals it.
 - Messages are not sealed. The keys of the numbers in `sessions.db` and the two secrets in files of their own are not sealed either.
@@ -200,45 +200,45 @@ keys of bots, the login of a bucket, the passwords of proxies and what plugins h
 
 ## Without Docker
 
-Take the program for your processor from the [release page](https://github.com/blackshrub/wigwag/releases/latest). It runs on any Linux with
+Take the program for your processor from the [release page](https://github.com/blackshrub/wavepost/releases/latest). It runs on any Linux with
 glibc 2.28 or later, so Debian 10, Ubuntu 20.04 and Rocky 8 are fine and Alpine is not. Voice notes and video need `ffmpeg`.
 
 ```ini
-# /etc/systemd/system/wigwag.service
+# /etc/systemd/system/wavepost.service
 [Unit]
-Description=Wigwag
+Description=WavePost
 After=network-online.target
 Wants=network-online.target
 
 [Service]
-ExecStart=/usr/local/bin/wigwag
-Environment=WIGWAG_DATA=/var/lib/wigwag
+ExecStart=/usr/local/bin/wavepost
+Environment=WAVEPOST_DATA=/var/lib/wavepost
 DynamicUser=yes
-StateDirectory=wigwag
+StateDirectory=wavepost
 Restart=always
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-`systemctl enable --now wigwag`, then `journalctl -u wigwag` shows the link.
+`systemctl enable --now wavepost`, then `journalctl -u wavepost` shows the link.
 
 ## Windows
 
-Take `wigwag-VERSION-windows-amd64.zip` from the [release page](https://github.com/blackshrub/wigwag/releases/latest) and unpack it. It is for
+Take `wavepost-VERSION-windows-amd64.zip` from the [release page](https://github.com/blackshrub/wavepost/releases/latest) and unpack it. It is for
 Windows 10, Windows Server 2016 and later on Intel and AMD. We try each release on Windows 11. In PowerShell, in that folder:
 
 ```powershell
-$env:WIGWAG_DATA = "C:\wigwag-data"
-.\wigwag.exe
+$env:WAVEPOST_DATA = "C:\wavepost-data"
+.\wavepost.exe
 ```
 
-It prints the link to the dashboard. Ctrl+C ends it. Without `WIGWAG_DATA` it makes a folder `data` where you started it.
+It prints the link to the dashboard. Ctrl+C ends it. Without `WAVEPOST_DATA` it makes a folder `data` where you started it.
 
 - Windows may ask whether you trust the program, because it carries no signature that Windows knows. [Check the download](#check-a-download)
   first, then choose "More info" and "Run anyway".
-- To start it with the computer, make a task in Task Scheduler with the trigger "At startup". Wigwag is not a Windows service of its own.
-- To update, end it, put the new `wigwag.exe` in place of the old one and start it. The dashboard says when there is a new version, but it cannot
+- To start it with the computer, make a task in Task Scheduler with the trigger "At startup". WavePost is not a Windows service of its own.
+- To update, end it, put the new `wavepost.exe` in place of the old one and start it. The dashboard says when there is a new version, but it cannot
   replace the program itself here.
 - The data folder has the rights of the folder it lies in. Choose a place that other people on this computer cannot open: it holds the keys of
   your numbers.
@@ -246,16 +246,16 @@ It prints the link to the dashboard. Ctrl+C ends it. Without `WIGWAG_DATA` it ma
 
 ## macOS
 
-Take `wigwag-VERSION-macos-universal.zip` from the [release page](https://github.com/blackshrub/wigwag/releases/latest) and unpack it. It holds
+Take `wavepost-VERSION-macos-universal.zip` from the [release page](https://github.com/blackshrub/wavepost/releases/latest) and unpack it. It holds
 one program for Apple silicon and Intel, made for macOS 13 and later. We tried it on macOS 27.2. In Terminal:
 
 ```zsh
-mkdir -m 700 ~/wigwag
-mv ~/Downloads/wigwag-*-macos-universal/wigwag ~/wigwag/
-cd ~/wigwag && ./wigwag
+mkdir -m 700 ~/wavepost
+mv ~/Downloads/wavepost-*-macos-universal/wavepost ~/wavepost/
+cd ~/wavepost && ./wavepost
 ```
 
-It prints the link to the dashboard and keeps everything in `~/wigwag/data`. Ctrl+C ends it. Other people on this Mac cannot open the folder,
+It prints the link to the dashboard and keeps everything in `~/wavepost/data`. Ctrl+C ends it. Other people on this Mac cannot open the folder,
 which holds the keys of your numbers.
 
 The program is signed, and Apple has checked it for malware. macOS asks Apple about it at the first start, so be online then. If macOS refuses
@@ -265,31 +265,31 @@ To start it whenever you log in, end it and run this once:
 
 ```zsh
 mkdir -p ~/Library/LaunchAgents
-cat > ~/Library/LaunchAgents/wigwag.plist <<END
+cat > ~/Library/LaunchAgents/wavepost.plist <<END
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-  <key>Label</key><string>wigwag</string>
-  <key>ProgramArguments</key><array><string>$HOME/wigwag/wigwag</string></array>
+  <key>Label</key><string>wavepost</string>
+  <key>ProgramArguments</key><array><string>$HOME/wavepost/wavepost</string></array>
   <key>EnvironmentVariables</key>
   <dict>
-    <key>WIGWAG_DATA</key><string>$HOME/wigwag/data</string>
+    <key>WAVEPOST_DATA</key><string>$HOME/wavepost/data</string>
     <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$HOME/wigwag/wigwag.log</string>
-  <key>StandardErrorPath</key><string>$HOME/wigwag/wigwag.log</string>
+  <key>StandardOutPath</key><string>$HOME/wavepost/wavepost.log</string>
+  <key>StandardErrorPath</key><string>$HOME/wavepost/wavepost.log</string>
 </dict>
 </plist>
 END
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/wigwag.plist
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/wavepost.plist
 ```
 
-- The link is now in `~/wigwag/wigwag.log`. Wigwag runs while you are logged in, and a Mac that sleeps sends nothing.
-- `launchctl bootout gui/$(id -u)/wigwag` stops it. The last line above starts it again.
-- To update, stop it, put the new `wigwag` in place of the old one and start it. The dashboard says when there is a new version, but it cannot
+- The link is now in `~/wavepost/wavepost.log`. WavePost runs while you are logged in, and a Mac that sleeps sends nothing.
+- `launchctl bootout gui/$(id -u)/wavepost` stops it. The last line above starts it again.
+- To update, stop it, put the new `wavepost` in place of the old one and start it. The dashboard says when there is a new version, but it cannot
   replace the program itself here.
 - Voice notes and video need `ffmpeg`: `brew install ffmpeg`. The file above names the folders of Homebrew, because macOS does not look there
   for a program that it starts by itself.
@@ -303,8 +303,8 @@ Every release has its checksums in `SHA256SUMS`, signed with a key that is not o
 [docs/release-signers](release-signers). In the folder with the files of a release:
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wigwag/main/docs/release-signers
-ssh-keygen -Y verify -f release-signers -I wigwag -n file -s SHA256SUMS.sig < SHA256SUMS
+curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/docs/release-signers
+ssh-keygen -Y verify -f release-signers -I wavepost -n file -s SHA256SUMS.sig < SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 ```
 
@@ -313,5 +313,5 @@ while one of them has a known hole with a repair.
 
 ## When it does not start
 
-`wigwag doctor` looks at the folder, the port, the clock, the disk and the way to WhatsApp, and says what to do for each. In Docker:
-`docker compose run --rm wigwag doctor`.
+`wavepost doctor` looks at the folder, the port, the clock, the disk and the way to WhatsApp, and says what to do for each. In Docker:
+`docker compose run --rm wavepost doctor`.

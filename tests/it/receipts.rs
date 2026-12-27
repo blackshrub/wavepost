@@ -3,11 +3,11 @@
 use std::sync::atomic::Ordering::Relaxed;
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::core::now;
-use wigwag::engine::{Change, ChatChange, Inbound, LinkEvent, Mark};
-use wigwag::ops::types::Origin;
-use wigwag::ops::whatsapp::Action;
+use wavepost::content::Content;
+use wavepost::core::now;
+use wavepost::engine::{Change, ChatChange, Inbound, LinkEvent, Mark};
+use wavepost::ops::types::Origin;
+use wavepost::ops::whatsapp::Action;
 
 use crate::common::Api;
 use crate::content::{received, words};

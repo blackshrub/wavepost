@@ -4,8 +4,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use wigwag::core::Core;
-use wigwag::engine::fake::Fake;
+use wavepost::core::Core;
+use wavepost::engine::fake::Fake;
 
 use crate::common::{Api, settings};
 use crate::content::{received, words};
@@ -17,10 +17,10 @@ fn plugin(id: &str, fields: &str, does: &str) -> String {
     format!(
         "export const plugin = {{ id: '{id}', name: 'Test', about: 'A test.', version: '1', events: ['message'],
             fields: [{fields}] }};
-        export async function on(event, wigwag) {{
+        export async function on(event, wavepost) {{
             const data = event.data;
             if (data.is_from_me) return;
-            const say = (text) => wigwag.call('messages.send_text', {{ to: data.chat_id, text }});
+            const say = (text) => wavepost.call('messages.send_text', {{ to: data.chat_id, text }});
             {does}
         }}"
     )
@@ -108,7 +108,7 @@ async fn settings_have_a_kind() {
     let mut api = Api::linked().await;
     let fields = "{ name: 'times', label: 'Times', kind: 'number' }, { name: 'loud', label: 'Loud', kind: 'yes_no' },
         { name: 'word', label: 'Word', kind: 'choice', choices: ['Hi', 'Hello'], must: true }";
-    let does = "const { times, loud, word } = wigwag.settings; await say(word.repeat(times) + (loud ? '!' : ''));";
+    let does = "const { times, loud, word } = wavepost.settings; await say(word.repeat(times) + (loud ? '!' : ''));";
     let source = plugin("greeter", fields, does);
     for bad in [json!({ "times": "2" }), json!({ "word": "Bye" }), json!({ "loud": 1 }), json!({ "other": "x" })] {
         let wish = json!({ "source": source, "settings": bad });
@@ -132,8 +132,8 @@ async fn settings_have_a_kind() {
 #[tokio::test]
 async fn what_it_keeps_is_there_after_a_restart() {
     let mut api = Api::linked().await;
-    let does = "const count = ((await wigwag.kept('count')) ?? 0) + 1; await wigwag.keep('count', count);
-        try { await wigwag.keep('big', 'x'.repeat(2 << 20)); } catch (e) { await say(`${count} ${e.code}`); }";
+    let does = "const count = ((await wavepost.kept('count')) ?? 0) + 1; await wavepost.keep('count', count);
+        try { await wavepost.keep('big', 'x'.repeat(2 << 20)); } catch (e) { await say(`${count} ${e.code}`); }";
     install(&mut api, "counter", does).await;
     say(&api, "K1", "one").await;
     sends(&api.whatsapp, "1 KEPT_TOO_MUCH").await;
@@ -178,7 +178,7 @@ async fn it_does_only_what_its_owner_allows() {
     api.call("devices.create", json!({ "id": "office" })).await;
     let does = "for (const [name, input] of [['contacts.list', { device: 'office' }], ['messages.send_text', { to: '6281234567890', text: 'x' }],
             ['keys.list', {}], ['nothing.here', {}]]) {
-            try { await wigwag.call(name, input); } catch (e) { console.log(name, e.code); }
+            try { await wavepost.call(name, input); } catch (e) { console.log(name, e.code); }
         }
         console.log('all tried');";
     let wish = json!({ "source": plugin("curious", "", does), "permissions": ["read"], "device": "shop" });
@@ -211,12 +211,12 @@ async fn it_does_only_what_its_owner_allows() {
 
 #[tokio::test]
 async fn it_stays_out_of_your_own_network() {
-    let careful = |s: &mut wigwag::core::Settings| {
+    let careful = |s: &mut wavepost::core::Settings| {
         s.stay_outside = true;
         s.media_hosts = Vec::new();
     };
     let mut api = Api::set(Arc::default(), careful).await.link().await;
-    let does = "try { await wigwag.fetch('http://127.0.0.1:9/'); } catch (e) { console.log('refused', e.code); }";
+    let does = "try { await wavepost.fetch('http://127.0.0.1:9/'); } catch (e) { console.log('refused', e.code); }";
     install(&mut api, "inside", does).await;
     say(&api, "N1", "x").await;
     logs(&mut api, "inside", "refused ADDRESS_NOT_ALLOWED").await;
@@ -286,7 +286,7 @@ async fn an_older_plugin_with_texts_only_goes_on() {
     let mut api = Api::linked().await;
     let fields = "{ name: 'zone', label: 'Time zone', kind: 'text', must: true }";
     let source =
-        plugin("older", fields, "await say('It is ' + (await wigwag.time(wigwag.settings.zone)).slice(0, 2));");
+        plugin("older", fields, "await say('It is ' + (await wavepost.time(wavepost.settings.zone)).slice(0, 2));");
     let wish = json!({ "source": source, "settings": { "zone": "Jakarta" } });
     assert_eq!(api.call("plugins.install", wish).await["waits_for"], json!([]));
     let fill = json!({ "id": "older", "settings": { "zone": "Asia/Jakarta" } });
@@ -300,7 +300,7 @@ async fn it_says_that_it_fails_until_it_works_again() {
     let mut api = Api::linked().await;
     let fields = "{ name: 'zone', label: 'Time zone', kind: 'text' }";
     let does = "if (data.body === 'skip') return console.log('skipped');
-        await wigwag.time(data.body === 'bad' ? 'Nowhere' : wigwag.settings.zone); await say('Yes');";
+        await wavepost.time(data.body === 'bad' ? 'Nowhere' : wavepost.settings.zone); await say('Yes');";
     api.call("plugins.install", json!({ "source": plugin("shaky", fields, does) })).await;
     let get = json!({ "id": "shaky" });
     say(&api, "W1", "bad").await;

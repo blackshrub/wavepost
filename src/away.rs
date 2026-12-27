@@ -1,7 +1,7 @@
 //! A number without a connection: when it is tried again, when it is left alone, and what people hear about it.
 //!
 //! The protocol library tries again by itself after a cut, and gives up without a word when WhatsApp turns the number
-//! away or lets another program take its place. So Wigwag keeps its own clock for every linked number.
+//! away or lets another program take its place. So WavePost keeps its own clock for every linked number.
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -39,7 +39,7 @@ const SHOWN_FOR: Duration = Duration::from_secs(3);
 #[derive(Default)]
 pub(crate) struct Away {
     tries: u32,
-    /// When Wigwag looks after it again.
+    /// When WavePost looks after it again.
     next: i64,
     online_at: i64,
     banned_until: i64,

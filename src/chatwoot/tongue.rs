@@ -178,10 +178,10 @@ const LINES: &[[&str; 4]] = &[
         "Este número ya no está vinculado con WhatsApp.",
     ],
     [
-        "This number is stopped in Wigwag.",
-        "Nomor ini dihentikan di Wigwag.",
-        "Este número está parado no Wigwag.",
-        "Este número está detenido en Wigwag.",
+        "This number is stopped in WavePost.",
+        "Nomor ini dihentikan di WavePost.",
+        "Este número está parado no WavePost.",
+        "Este número está detenido en WavePost.",
     ],
     [
         "This number is not connected to WhatsApp right now.",

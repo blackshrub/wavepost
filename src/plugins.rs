@@ -1,4 +1,4 @@
-//! Plugins: small programs in JavaScript that run inside Wigwag. Each hears the events it names and may use the
+//! Plugins: small programs in JavaScript that run inside WavePost. Each hears the events it names and may use the
 //! operations its owner allows. Every event starts the file afresh on a thread of its own, so nothing a plugin does can
 //! hold up the numbers, and nothing but what it keeps on purpose is there the next time.
 
@@ -25,7 +25,7 @@ use crate::guard;
 use crate::ops::{Caller, Registry, Scope};
 use crate::system::thread_time;
 
-/// `paused` is empty when the owner did it, and otherwise says why Wigwag did. Events up to `since` are not for it.
+/// `paused` is empty when the owner did it, and otherwise says why WavePost did. Events up to `since` are not for it.
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS plugins (
     id TEXT PRIMARY KEY,
@@ -67,14 +67,14 @@ const LINES: usize = 50;
 const FAILURES: u32 = 20;
 const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
-/// The plugins that come with Wigwag. `plugins/catalog.json` lists the same ones for people.
+/// The plugins that come with WavePost. `plugins/catalog.json` lists the same ones for people.
 const CATALOG: &[(&str, &str)] = &[
     ("away-calendar", include_str!("../plugins/away-calendar.js")),
     ("forward-to-group", include_str!("../plugins/forward-to-group.js")),
     ("order-status", include_str!("../plugins/order-status.js")),
 ];
 
-/// What a plugin sees of Wigwag. Everything goes through one function that takes and gives text.
+/// What a plugin sees of WavePost. Everything goes through one function that takes and gives text.
 const PRELUDE: &str = r#"((host, settings) => {
   const ask = (what, a, b) => {
     const { ok, error } = JSON.parse(host(what, String(a ?? ""), JSON.stringify(b ?? null)));
@@ -171,7 +171,7 @@ pub struct Plugin {
     /// The settings that have to be filled in before it does anything.
     pub waits_for: Vec<String>,
     pub paused: bool,
-    /// Why Wigwag paused it. Nothing when you did.
+    /// Why WavePost paused it. Nothing when you did.
     pub paused_because: Option<String>,
     /// Of its source.
     pub sha256: String,
@@ -238,7 +238,7 @@ pub struct Line {
     pub text: String,
 }
 
-/// Since the start of Wigwag.
+/// Since the start of WavePost.
 #[derive(Debug, Serialize, JsonSchema)]
 #[schemars(rename = "PluginLog")]
 pub struct Log {
@@ -264,7 +264,7 @@ fn named(wish: &str, event: &str) -> bool {
 impl Field {
     fn check(&self, value: &Value) -> Result<(), ApiError> {
         let text = value.as_str().unwrap_or_default();
-        // Several in one text, the way the plugins that come with Wigwag read them.
+        // Several in one text, the way the plugins that come with WavePost read them.
         let each = |fits: fn(&str) -> bool| {
             let mut all = text.split([',', ' ']).filter(|one| !one.is_empty()).peekable();
             all.peek().is_some() && all.all(fits)
@@ -410,12 +410,12 @@ fn inside<T>(
         let host = move |what: String, a: String, b: String| host(&what, &a, &b);
         let host = clock.check(&ctx, Function::new(ctx.clone(), host))?;
         let prelude: Function<'_> = clock.check(&ctx, ctx.eval(PRELUDE))?;
-        let wigwag: Js<'_> = clock.check(&ctx, prelude.call((host, settings)))?;
+        let wavepost: Js<'_> = clock.check(&ctx, prelude.call((host, settings)))?;
         let module = clock.check(&ctx, Module::declare(ctx.clone(), "plugin.js", source))?;
         let (module, ended) = clock.check(&ctx, module.eval())?;
         clock.wait(&ctx, &ended)?;
         let module = clock.check(&ctx, module.namespace())?;
-        then(&ctx, clock, &module, wigwag)
+        then(&ctx, clock, &module, wavepost)
     })
 }
 
@@ -424,7 +424,7 @@ fn read_head(source: &str) -> Result<Head, String> {
     let head = inside(source, "{}", nothing, |ctx, clock, module, _| {
         let on: Js<'_> = clock.check(ctx, module.get("on"))?;
         if !on.is_function() {
-            return Err("It has no \"export async function on(event, wigwag)\".".into());
+            return Err("It has no \"export async function on(event, wavepost)\".".into());
         }
         let head: Js<'_> = clock.check(ctx, module.get("plugin"))?;
         let text = clock.check(ctx, ctx.json_stringify(head))?.ok_or("It has no \"export const plugin\".")?;
@@ -442,7 +442,7 @@ struct Failure {
 }
 
 /// On a thread that nothing else waits for. A few functions of JavaScript cannot be interrupted, and a thread that
-/// hangs in one of them may not keep Wigwag from ending.
+/// hangs in one of them may not keep WavePost from ending.
 async fn apart<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, Failure> {
     let failed = |why: String| Failure { why, stuck: false };
     let (tell, told) = oneshot::channel();
@@ -453,7 +453,7 @@ async fn apart<T: Send + 'static>(work: impl FnOnce() -> Result<T, String> + Sen
         Ok(Ok(done)) => done.map_err(failed),
         Ok(Err(_)) => Err(failed(guard::Broken.to_string())),
         Err(_) => {
-            let why = "It could not be stopped, and uses the processor until Wigwag starts again.";
+            let why = "It could not be stopped, and uses the processor until WavePost starts again.";
             Err(Failure { why: why.into(), stuck: true })
         }
     }
@@ -509,13 +509,13 @@ impl Desk {
 /// What one run did.
 #[derive(Default)]
 struct Did {
-    /// It got something from Wigwag. A run that did not only passed an event over, and says nothing about its health.
+    /// It got something from WavePost. A run that did not only passed an event over, and says nothing about its health.
     used: AtomicBool,
     /// Messages.
     sent: AtomicU32,
 }
 
-/// What stands behind the `wigwag` of one event.
+/// What stands behind the `wavepost` of one event.
 struct Host {
     core: Arc<Core>,
     id: String,
@@ -892,10 +892,10 @@ impl Core {
         let (event, settings) = (json!(event).to_string(), json!(settings).to_string());
         apart(move || {
             let host = move |what: &str, a: &str, b: &str| host.answer(what, a, b);
-            inside(&one.source, &settings, host, |ctx, clock, module, wigwag| {
+            inside(&one.source, &settings, host, |ctx, clock, module, wavepost| {
                 let on: Function<'_> = clock.check(ctx, module.get("on"))?;
                 let event = clock.check(ctx, ctx.json_parse(event))?;
-                let answer: Js<'_> = clock.check(ctx, on.call((event, wigwag)))?;
+                let answer: Js<'_> = clock.check(ctx, on.call((event, wavepost)))?;
                 answer.as_promise().map_or(Ok(()), |promise| clock.wait(ctx, promise))
             })
         })

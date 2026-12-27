@@ -40,10 +40,10 @@ pub struct RelayWish {
     /// The name of the device as others see it.
     #[serde(default)]
     pub name: Option<String>,
-    /// Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. Wigwag makes one when you give none.
+    /// Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. WavePost makes one when you give none.
     #[serde(default)]
     pub secret: Option<String>,
-    /// Where your program reaches this gateway, such as `https://wigwag.example.com`. It stands in front of the links to files.
+    /// Where your program reaches this gateway, such as `https://wavepost.example.com`. It stands in front of the links to files.
     #[serde(default)]
     pub gateway: Option<String>,
 }
@@ -100,7 +100,7 @@ pub enum RelayState {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct RelayStatus {
-    /// The ids that Wigwag gave with the messages, up to 100.
+    /// The ids that WavePost gave with the messages, up to 100.
     pub ids: Vec<String>,
     /// What became of them.
     pub state: RelayState,
@@ -190,7 +190,7 @@ async fn tell(core: &Core, wish: &RelayWish, body: &Value) -> Result<(), SendFai
 
 impl Program {
     fn core(&self) -> Result<Arc<Core>, SendFailure> {
-        self.core.upgrade().ok_or_else(|| SendFailure::Retry("Wigwag is stopping.".into()))
+        self.core.upgrade().ok_or_else(|| SendFailure::Retry("WavePost is stopping.".into()))
     }
 
     /// Something beside the messages, such as a reaction.
@@ -320,12 +320,12 @@ impl Core {
         }
         if !web(&wish.url) {
             return Err(wrong(
-                "url: write the whole address of your program, such as https://chat.example.com/wigwag.",
+                "url: write the whole address of your program, such as https://chat.example.com/wavepost.",
             ));
         }
         self.webhooks.guard.allows(&wish.url).await?;
         if wish.gateway.as_ref().is_some_and(|g| !web(g)) {
-            return Err(wrong("gateway: write the whole address, such as https://wigwag.example.com."));
+            return Err(wrong("gateway: write the whole address, such as https://wavepost.example.com."));
         }
         if !wish.number.0.ends_with("@s.whatsapp.net") {
             return Err(wrong("number: write a phone number with country code."));

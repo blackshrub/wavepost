@@ -8,10 +8,10 @@ use std::time::{Duration, Instant};
 use base64::Engine as _;
 use base64::prelude::BASE64_STANDARD;
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::engine::fake::Fake;
-use wigwag::engine::{Inbound, Known, LinkEvent};
-use wigwag::ops::whatsapp::Action;
+use wavepost::content::Content;
+use wavepost::engine::fake::Fake;
+use wavepost::engine::{Inbound, Known, LinkEvent};
+use wavepost::ops::whatsapp::Action;
 
 use crate::automation::until;
 use crate::common::Api;

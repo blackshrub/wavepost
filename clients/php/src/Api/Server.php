@@ -1,9 +1,9 @@
 <?php
 // Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.
 
-namespace Wigwag\Api;
+namespace WavePost\Api;
 
-use Wigwag\{File, Gateway, NotGiven, Types};
+use WavePost\{File, Gateway, NotGiven, Types};
 
 /**
  * @phpstan-import-type Active from Types
@@ -43,7 +43,7 @@ final class Server
     /**
      * Change settings of the server. They are checked, kept in `settings.env` in its data folder, and count from its next start on. The answer shows every setting as it will be.
      *
-     * @param array<string, string|null> $settings Such as `{"WIGWAG_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them.
+     * @param array<string, string|null> $settings Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them.
      * @return list<Active>
      */
     public function changeSettings(array $settings, ?string $idempotencyKey = null): array

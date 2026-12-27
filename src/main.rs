@@ -5,12 +5,12 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use wigwag::core::Core;
-use wigwag::engine::{Engine, fake::Fake, linked::Linked};
-use wigwag::http::router;
-use wigwag::https::Visitor;
-use wigwag::settings::env;
-use wigwag::store::Store;
+use wavepost::core::Core;
+use wavepost::engine::{Engine, fake::Fake, linked::Linked};
+use wavepost::http::router;
+use wavepost::https::Visitor;
+use wavepost::settings::env;
+use wavepost::store::Store;
 
 fn random_secret() -> String {
     format!("{}{}", uuid::Uuid::new_v4().simple(), uuid::Uuid::new_v4().simple())
@@ -36,46 +36,46 @@ fn kept_secret(path: &Path, prefix: &str) -> Result<(String, bool)> {
     Ok((made, true))
 }
 
-const HELP: &str = "Wigwag, a self-hosted WhatsApp gateway
+const HELP: &str = "WavePost, a self-hosted WhatsApp gateway
 
-  wigwag                 Start. The API key is written to a file in the data folder
-  wigwag --demo          Start without a phone, to try and to build. Nothing is sent
-  wigwag doctor          Look at this installation and say what to repair
-  wigwag check           Connect to WhatsApp once without a number and report what happened
-  wigwag move [folder]   Bring numbers here from another gateway. `wigwag move --help` says more
-  wigwag history <device> <file>
-                         Put the chats of an Android backup into the history of a number. `wigwag history --help` says more
-  wigwag backup [file]   Everything in one file with a password. `wigwag backup --help` says more
-  wigwag restore <file>  Put a backup into an empty data folder, without a new QR code
-  wigwag health          Asks the Wigwag that runs here whether it answers, for Docker and other watchers
-  wigwag dashboard <dir> Write the dashboard into a folder, for a web server of your own
-  wigwag export [file]   Messages, chats and contacts as JSON Lines, for other programs
-  wigwag call [operation] [field=value]...
-                         Send, list or change something in the Wigwag that runs. `wigwag call --help` says more
-  wigwag mcp [address]   The tools for an AI program that starts others. `wigwag mcp --help` says more
+  wavepost                 Start. The API key is written to a file in the data folder
+  wavepost --demo          Start without a phone, to try and to build. Nothing is sent
+  wavepost doctor          Look at this installation and say what to repair
+  wavepost check           Connect to WhatsApp once without a number and report what happened
+  wavepost move [folder]   Bring numbers here from another gateway. `wavepost move --help` says more
+  wavepost history <device> <file>
+                         Put the chats of an Android backup into the history of a number. `wavepost history --help` says more
+  wavepost backup [file]   Everything in one file with a password. `wavepost backup --help` says more
+  wavepost restore <file>  Put a backup into an empty data folder, without a new QR code
+  wavepost health          Asks the WavePost that runs here whether it answers, for Docker and other watchers
+  wavepost dashboard <dir> Write the dashboard into a folder, for a web server of your own
+  wavepost export [file]   Messages, chats and contacts as JSON Lines, for other programs
+  wavepost call [operation] [field=value]...
+                         Send, list or change something in the WavePost that runs. `wavepost call --help` says more
+  wavepost mcp [address]   The tools for an AI program that starts others. `wavepost mcp --help` says more
 
 Settings come from the environment or from settings.env in the data folder:
-  WIGWAG_LISTEN          Address and port (127.0.0.1:3000). With PORT alone: 0.0.0.0 and that port
-  WIGWAG_DATA            Data folder (data)
-  WIGWAG_WEBHOOK         Where events go: a web address, or a queue server such as amqp://, nats://, kafka:// or sqs://. Commas between more
+  WAVEPOST_LISTEN          Address and port (127.0.0.1:3000). With PORT alone: 0.0.0.0 and that port
+  WAVEPOST_DATA            Data folder (data)
+  WAVEPOST_WEBHOOK         Where events go: a web address, or a queue server such as amqp://, nats://, kafka:// or sqs://. Commas between more
 
-All settings and the documentation: https://github.com/blackshrub/wigwag";
+All settings and the documentation: https://github.com/blackshrub/wavepost";
 
 /// Starts the newer program in the data folder in place of this one, when there is one. It comes back only without.
 #[cfg(unix)]
 fn hand_over() {
     let command = std::env::args().nth(1);
     // `health` only knocks at the door, and the program that runs asks itself for the picture of a document.
-    if matches!(command.as_deref(), Some("health" | wigwag::pdf::COMMAND)) {
+    if matches!(command.as_deref(), Some("health" | wavepost::pdf::COMMAND)) {
         return;
     }
-    let (data, starting) = (wigwag::cli::data(), matches!(command.as_deref(), None | Some("--demo")));
-    while let Some(program) = wigwag::renew::successor(&data, starting) {
+    let (data, starting) = (wavepost::cli::data(), matches!(command.as_deref(), None | Some("--demo")));
+    while let Some(program) = wavepost::renew::successor(&data, starting) {
         let why = std::os::unix::process::CommandExt::exec(
             std::process::Command::new(&program).args(std::env::args_os().skip(1)),
         );
         eprintln!("{} could not be started: {why}", program.display());
-        if !starting || !wigwag::renew::did_not_start(&data) {
+        if !starting || !wavepost::renew::did_not_start(&data) {
             return;
         }
     }
@@ -95,28 +95,28 @@ fn main() -> Result<()> {
             return Ok(());
         }
         Some("--version" | "-V") => {
-            println!("wigwag {}", wigwag::update::running());
+            println!("wavepost {}", wavepost::update::running());
             return Ok(());
         }
         // Asked by the gateway itself, for the picture of a document.
-        Some(wigwag::pdf::COMMAND) => {
+        Some(wavepost::pdf::COMMAND) => {
             let path = std::env::args_os().nth(2).unwrap_or_default();
-            return wigwag::pdf::print(path.as_ref());
+            return wavepost::pdf::print(path.as_ref());
         }
         Some(other) => {
-            eprintln!("Wigwag does not know \"{other}\".\n\n{HELP}");
+            eprintln!("WavePost does not know \"{other}\".\n\n{HELP}");
             std::process::exit(2);
         }
     }
-    wigwag::settings::load(&wigwag::cli::data())?;
-    wigwag::settings::certificates()?;
+    wavepost::settings::load(&wavepost::cli::data())?;
+    wavepost::settings::certificates()?;
     if std::env::args().nth(1).as_deref() == Some("health") {
-        return wigwag::doctor::answers(&wigwag::settings::listen()?, wigwag::settings::https()?.is_some());
+        return wavepost::doctor::answers(&wavepost::settings::listen()?, wavepost::settings::https()?.is_some());
     }
     if std::env::args().nth(1).as_deref() == Some("dashboard") {
-        let folder = std::env::args_os().nth(2).context("wigwag dashboard needs a folder to write into")?;
-        let base = wigwag::settings::base_path(&env(&["WIGWAG_BASE_PATH"]).unwrap_or_default())?;
-        wigwag::web::write(folder.as_ref(), &base, &wigwag::settings::face(&wigwag::cli::data())?)?;
+        let folder = std::env::args_os().nth(2).context("wavepost dashboard needs a folder to write into")?;
+        let base = wavepost::settings::base_path(&env(&["WAVEPOST_BASE_PATH"]).unwrap_or_default())?;
+        wavepost::web::write(folder.as_ref(), &base, &wavepost::settings::face(&wavepost::cli::data())?)?;
         println!("The dashboard is in {}. Write it again after an update.", Path::new(&folder).display());
         return Ok(());
     }
@@ -124,17 +124,17 @@ fn main() -> Result<()> {
         // What it prints is read by a program, so nothing else may print.
         let args: Vec<String> = std::env::args().skip(2).collect();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-        return runtime.block_on(wigwag::mcp::pipe::run(&args, &wigwag::cli::data()));
+        return runtime.block_on(wavepost::mcp::pipe::run(&args, &wavepost::cli::data()));
     }
     if std::env::args().nth(1).as_deref() == Some("call") {
         let args: Vec<String> = std::env::args().skip(2).collect();
         let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
-        let done = runtime.block_on(wigwag::call::run(&args, &wigwag::cli::data()))?;
+        let done = runtime.block_on(wavepost::call::run(&args, &wavepost::cli::data()))?;
         std::process::exit(i32::from(!done));
     }
-    wigwag::system::more_open_files();
+    wavepost::system::more_open_files();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let threads = wigwag::settings::threads(cores)?;
+    let threads = wavepost::settings::threads(cores)?;
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build()?;
     let again = runtime.block_on(run())?;
     drop(runtime);
@@ -145,10 +145,10 @@ fn main() -> Result<()> {
 /// and systemd see one that never ended. Windows cannot do that, so there this program waits for the next one and ends
 /// as it does.
 fn start_again() -> Result<()> {
-    let data = wigwag::cli::data();
-    if let Err(e) = wigwag::renew::copy_first(&data) {
+    let data = wavepost::cli::data();
+    if let Err(e) = wavepost::renew::copy_first(&data) {
         eprintln!("The database could not be copied, so the update waits: {e:#}");
-        wigwag::renew::did_not_start(&data);
+        wavepost::renew::did_not_start(&data);
     }
     let program = std::env::current_exe()?;
     // Linux says so when a newer file has taken its place, and that one is meant.
@@ -180,52 +180,52 @@ async fn run() -> Result<bool> {
     let looking = command.as_deref() == Some("doctor");
     let filing = matches!(command.as_deref(), Some("backup" | "restore" | "export"));
     let past = command.as_deref() == Some("history");
-    let usual = if moving || looking || filing || past { "off" } else { "wigwag=info,warn" };
-    let filter = tracing_subscriber::EnvFilter::new(env(&["WIGWAG_LOG"]).unwrap_or_else(|| usual.into()));
+    let usual = if moving || looking || filing || past { "off" } else { "wavepost=info,warn" };
+    let filter = tracing_subscriber::EnvFilter::new(env(&["WAVEPOST_LOG"]).unwrap_or_else(|| usual.into()));
     // Colours are for a person at a terminal. Panels and log collectors would show the signs that make them.
     let lines =
-        tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal()).with_writer(|| wigwag::log::Out);
+        tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal()).with_writer(|| wavepost::log::Out);
     tracing_subscriber::registry()
         .with(filter)
-        .with(wigwag::log::Calm::default())
+        .with(wavepost::log::Calm::default())
         .with(lines)
-        .with(wigwag::log::Kept)
+        .with(wavepost::log::Kept)
         .init();
-    wigwag::guard::watch();
-    let listen = wigwag::settings::listen()?;
+    wavepost::guard::watch();
+    let listen = wavepost::settings::listen()?;
     if looking {
         let offline = std::env::args().any(|a| a == "--offline");
-        let well = wigwag::doctor::run(&wigwag::cli::data(), &listen, offline).await;
+        let well = wavepost::doctor::run(&wavepost::cli::data(), &listen, offline).await;
         std::process::exit(i32::from(!well));
     }
     if let (true, Some(command)) = (filing, &command) {
         let args: Vec<String> = std::env::args().skip(2).collect();
-        return wigwag::backup::run(command, &args, &wigwag::cli::data()).await.map(|()| false);
+        return wavepost::backup::run(command, &args, &wavepost::cli::data()).await.map(|()| false);
     }
     if past {
         let args: Vec<String> = std::env::args().skip(2).collect();
-        return wigwag::cli::history(&args, &wigwag::cli::data()).await.map(|()| false);
+        return wavepost::cli::history(&args, &wavepost::cli::data()).await.map(|()| false);
     }
     if let (Some("check"), Some(folder)) = (command.as_deref(), std::env::args().nth(2)) {
-        return wigwag::renew::opens(folder.as_ref()).await.map(|()| false);
+        return wavepost::renew::opens(folder.as_ref()).await.map(|()| false);
     }
     if command.as_deref() == Some("check") {
         // A locked-down service or container may have no other folder that takes a file.
-        let data = Some(wigwag::cli::data()).filter(|data| data.is_dir()).unwrap_or_else(std::env::temp_dir);
+        let data = Some(wavepost::cli::data()).filter(|data| data.is_dir()).unwrap_or_else(std::env::temp_dir);
         let folder = data.join(format!("check-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&folder)?;
-        let report = wigwag::engine::linked::check(&folder, std::time::Duration::from_secs(40)).await;
+        let report = wavepost::engine::linked::check(&folder, std::time::Duration::from_secs(40)).await;
         std::fs::remove_dir_all(&folder)?;
         let report = report?;
         println!("{}", serde_json::to_string(&report)?);
         std::process::exit(i32::from(!report.ok));
     }
     let demo = std::env::args().any(|a| a == "--demo");
-    let data = wigwag::cli::data();
-    wigwag::doctor::take_folder(&data)?;
+    let data = wavepost::cli::data();
+    wavepost::doctor::take_folder(&data)?;
     // Before any database is opened, because opening one can change its tables.
-    let _alone = (!moving).then(|| wigwag::store::alone(&data)).transpose()?;
-    let stand = if moving { None } else { wigwag::stand::Stand::open(&data, leave)? };
+    let _alone = (!moving).then(|| wavepost::store::alone(&data)).transpose()?;
+    let stand = if moving { None } else { wavepost::stand::Stand::open(&data, leave)? };
     let mut early = stand.is_some().then(|| Box::pin(asked_to_stop()));
     if let (Some(stand), Some(stopped)) = (&stand, &mut early) {
         let brought = tokio::select! {
@@ -240,25 +240,25 @@ async fn run() -> Result<bool> {
         }
     }
 
-    let webhook_secret = match env(&["WIGWAG_WEBHOOK_SECRET", "WHATSAPP_WEBHOOK_SECRET"]) {
+    let webhook_secret = match env(&["WAVEPOST_WEBHOOK_SECRET", "WHATSAPP_WEBHOOK_SECRET"]) {
         Some(secret) => secret,
         None => kept_secret(&data.join("webhook-secret"), "")?.0,
     };
     let key_file = data.join("api-key");
-    let (key, first) = kept_secret(&key_file, "wigwag_")?;
-    let settings = wigwag::settings::server(demo, &key, &webhook_secret)?;
+    let (key, first) = kept_secret(&key_file, "wavepost_")?;
+    let settings = wavepost::settings::server(demo, &key, &webhook_secret)?;
     // Side by side, because making both files one after the other is most of the first start.
-    let file = data.join("wigwag.db");
+    let file = data.join("wavepost.db");
     let opened = (!moving).then(|| tokio::task::spawn_blocking(move || Store::open(&file)));
     let engine: Arc<dyn Engine> = if demo {
         Arc::new(Fake::lively())
     } else {
-        let proxy = env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]);
+        let proxy = env(&["WAVEPOST_PROXY", "WHATSAPP_PROXY"]);
         Arc::new(Linked::open(&data.join("sessions.db")).await?.keeping(settings.keep).through(proxy.as_deref())?)
     };
     let Some(opened) = opened else {
         let args: Vec<String> = std::env::args().skip(2).filter(|a| a != "--demo").collect();
-        return wigwag::cli::moving(&args, &data, engine, settings).await.map(|()| false);
+        return wavepost::cli::moving(&args, &data, engine, settings).await.map(|()| false);
     };
     // It goes when this run ends in order. One that is still here tells of a run that did not.
     let mark = data.join("running");
@@ -275,32 +275,32 @@ async fn run() -> Result<bool> {
         tokio::spawn(stand.clone().send());
     }
 
-    for name in wigwag::settings::unknown() {
+    for name in wavepost::settings::unknown() {
         tracing::warn!("There is no setting {name}. Compare its spelling with the README.");
     }
-    if env(&["WIGWAG_KEY"]).is_some() {
+    if env(&["WAVEPOST_KEY"]).is_some() {
         let file = data.join("api-key");
         tracing::warn!(
-            "WIGWAG_KEY is for `wigwag mcp` and sets no key here. The key of this gateway is in {}.",
+            "WAVEPOST_KEY is for `wavepost mcp` and sets no key here. The key of this gateway is in {}.",
             file.display()
         );
     }
-    let events = env(&["WIGWAG_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]).unwrap_or_default();
-    for text in events.split(',').filter_map(wigwag::webhook::no_event) {
-        tracing::warn!("WIGWAG_WEBHOOK_EVENTS: {text}");
+    let events = env(&["WAVEPOST_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]).unwrap_or_default();
+    for text in events.split(',').filter_map(wavepost::webhook::no_event) {
+        tracing::warn!("WAVEPOST_WEBHOOK_EVENTS: {text}");
     }
     let socket = tokio::net::TcpListener::bind(&listen).await.with_context(|| format!("listen on {listen}"))?;
     let look_every = std::time::Duration::from_secs(60);
-    let (plain, secure) = match wigwag::settings::https()? {
+    let (plain, secure) = match wavepost::settings::https()? {
         None => (Some(socket), None),
-        Some(files) => (None, Some(wigwag::https::Listener::new(socket, files, look_every)?)),
+        Some(files) => (None, Some(wavepost::https::Listener::new(socket, files, look_every)?)),
     };
     // Before the first word that it is ready: whoever reads that may ask it to stop at once.
     let stopped = early.unwrap_or_else(|| Box::pin(asked_to_stop()));
     let gateway = core.clone();
     let http = if secure.is_some() { "https" } else { "http" };
-    tracing::info!("Wigwag {} is ready on {http}://{listen}", wigwag::update::running());
-    wigwag::renew::is_ready(&data);
+    tracing::info!("WavePost {} is ready on {http}://{listen}", wavepost::update::running());
+    wavepost::renew::is_ready(&data);
     if first {
         tracing::info!("Your API key is in {}", key_file.display());
     }
@@ -315,7 +315,7 @@ async fn run() -> Result<bool> {
     }
     // Docker and systemd start a program again when it ends, but not when it hangs.
     let store = core.clone();
-    wigwag::guard::answering(std::time::Duration::from_secs(30), 10, move || {
+    wavepost::guard::answering(std::time::Duration::from_secs(30), 10, move || {
         let core = store.clone();
         async move { core.store.read(|c| c.query_row("SELECT 1", [], |_| Ok(()))).await.is_ok() }
     });
@@ -337,7 +337,7 @@ async fn run() -> Result<bool> {
             let app = app.into_make_service_with_connect_info::<Visitor>();
             axum::serve(socket, app).with_graceful_shutdown(ending).await
         } else if let Some(socket) = secure {
-            let app = wigwag::https::told(app).into_make_service_with_connect_info::<Visitor>();
+            let app = wavepost::https::told(app).into_make_service_with_connect_info::<Visitor>();
             axum::serve(socket, app).with_graceful_shutdown(ending).await
         } else {
             Ok(())
@@ -366,7 +366,7 @@ async fn run() -> Result<bool> {
 #[cfg(windows)]
 fn signals() -> Signals {
     use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_shutdown};
-    wigwag::system::hear_ctrl_c();
+    wavepost::system::hear_ctrl_c();
     (ctrl_c(), ctrl_close(), ctrl_shutdown(), ctrl_break())
 }
 

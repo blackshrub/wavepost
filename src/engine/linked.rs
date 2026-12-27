@@ -254,7 +254,7 @@ pub async fn check(folder: &Path, wait: Duration) -> Result<Check> {
     }
     let started = Instant::now();
     let (tx, mut events) = mpsc::unbounded_channel();
-    let shown = Shown { name: "Wigwag".into(), icon: Icon::default(), history_days: None, history_mb: None };
+    let shown = Shown { name: "WavePost".into(), icon: Icon::default(), history_days: None, history_mb: None };
     let link = engine.open("check", engine.create().await?, None, &shown, Arc::new(Probe(tx))).await?;
     let answer = tokio::time::timeout(wait, events.recv()).await;
     link.stop().await;
@@ -280,7 +280,7 @@ struct Durable {
     sink: Arc<dyn Sink>,
 }
 
-/// WhatsApp names one person by phone number or by a hidden id (LID). Wigwag uses the number whenever it is known, so
+/// WhatsApp names one person by phone number or by a hidden id (LID). WavePost uses the number whenever it is known, so
 /// one person stays one chat.
 pub(super) fn person(jid: &Jid, other: Option<&Jid>) -> String {
     let plain = jid.to_non_ad().to_string();
@@ -774,7 +774,7 @@ mod tests {
     use super::*;
 
     fn shown() -> Shown {
-        Shown { name: "Wigwag".into(), icon: Icon::default(), history_days: None, history_mb: None }
+        Shown { name: "WavePost".into(), icon: Icon::default(), history_days: None, history_mb: None }
     }
 
     /// Proxies and routers forget a connection that says nothing, many of them after a minute.

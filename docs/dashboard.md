@@ -8,7 +8,7 @@ A page to start with, in your language: [Bahasa Indonesia](start/id.md) · [Espa
 
 English, Spanish, Indonesian, Brazilian Portuguese and Simplified Chinese come with the program. Each person picks theirs in the menu with their name, and it goes with their key: they find it again in every browser they sign in with.
 
-`WIGWAG_LANGUAGE` is what everybody sees who has not picked one, also the customers on the page where they link their number. `auto` follows each browser.
+`WAVEPOST_LANGUAGE` is what everybody sees who has not picked one, also the customers on the page where they link their number. `auto` follows each browser.
 
 | Setting | A Spanish browser sees | A Japanese browser sees |
 | --- | --- | --- |
@@ -38,26 +38,26 @@ Put a file into the folder `words` in the data folder and start again. Its name 
 
 | Setting | Where it shows |
 | --- | --- |
-| `WIGWAG_BRAND_NAME` | Title, sign-in, texts, the app on a home screen, the page for customers, the description of the API |
-| `WIGWAG_BRAND_LOGO` | Sign-in, the tab of the browser, notifications, the app on a home screen |
-| `WIGWAG_BRAND_HELP` | The links to help in the dashboard, and `externalDocs` in the description of the API |
+| `WAVEPOST_BRAND_NAME` | Title, sign-in, texts, the app on a home screen, the page for customers, the description of the API |
+| `WAVEPOST_BRAND_LOGO` | Sign-in, the tab of the browser, notifications, the app on a home screen |
+| `WAVEPOST_BRAND_HELP` | The links to help in the dashboard, and `externalDocs` in the description of the API |
 
 ```yaml
 environment:
-  WIGWAG_BRAND_NAME: Kios
-  WIGWAG_BRAND_LOGO: logo.svg   # in the data folder
-  WIGWAG_BRAND_HELP: https://kios.example/help
+  WAVEPOST_BRAND_NAME: Kios
+  WAVEPOST_BRAND_LOGO: logo.svg   # in the data folder
+  WAVEPOST_BRAND_HELP: https://kios.example/help
 ```
 
-What phones show under Linked devices is another setting, `WIGWAG_DEVICE_NAME`.
+What phones show under Linked devices is another setting, `WAVEPOST_DEVICE_NAME`.
 
 ## On a server of its own
 
-`wigwag dashboard <folder>` writes the dashboard into a folder, with your name, logo and language in it. Any web server can give out these
+`wavepost dashboard <folder>` writes the dashboard into a folder, with your name, logo and language in it. Any web server can give out these
 files, for example one your team reaches while the gateway stays in a private network. That server passes everything else on to the gateway:
 
 ```sh
-docker compose exec wigwag wigwag dashboard /data/panel    # or without Docker: wigwag dashboard panel
+docker compose exec wavepost wavepost dashboard /data/panel    # or without Docker: wavepost dashboard panel
 ```
 
 ```nginx
@@ -80,7 +80,7 @@ server {
 }
 ```
 
-Write the files again after an update. The language is the one in `WIGWAG_LANGUAGE`, so the menu has no choice of languages there.
+Write the files again after an update. The language is the one in `WAVEPOST_LANGUAGE`, so the menu has no choice of languages there.
 
 ## What stays where
 

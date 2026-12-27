@@ -5,10 +5,10 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use wigwag::core::now;
-use wigwag::engine::LinkEvent;
-use wigwag::engine::fake::Fake;
-use wigwag::ops::types::{NewChatLimit, NewChatWarning};
+use wavepost::core::now;
+use wavepost::engine::LinkEvent;
+use wavepost::engine::fake::Fake;
+use wavepost::ops::types::{NewChatLimit, NewChatWarning};
 
 use crate::common::Api;
 use crate::content::{received, words};

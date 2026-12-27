@@ -10,7 +10,7 @@ const slowest = Math.max(...field.rows.map((r) => r.ready));
 <section class="wrap" id="compare">
   <h2>The lightest of nine, and the first to answer</h2>
   <p class="lead">
-    We started nine self-hosted gateways the way their own documentation says, on one server. Wigwag runs in {mb(own.rest)} and answers
+    We started nine self-hosted gateways the way their own documentation says, on one server. WavePost runs in {mb(own.rest)} and answers
     after {time(own.ready)}. The heaviest takes {Math.round((last.browser ?? last.rest) / own.rest)} times the memory once its browser is
     open, and the slowest takes {Math.round(slowest / own.ready)} times as long to answer.
   </p>
@@ -31,8 +31,8 @@ const slowest = Math.max(...field.rows.map((r) => r.ready));
   </table>
   <p class="note">
     Measured on {field.measured}{field.rounds > 1 ? `, middle of ${field.rounds} starts` : ', one start each'}, all on the same busy machine. Memory grows with the chats of the numbers you link.
-    <a href="https://github.com/blackshrub/wigwag/tree/main/bench/gateways">Run it yourself</a>, or read
-    <a href="https://github.com/blackshrub/wigwag/blob/main/docs/comparison.md">the comparison line by line</a>.
+    <a href="https://github.com/blackshrub/wavepost/tree/main/bench/gateways">Run it yourself</a>, or read
+    <a href="https://github.com/blackshrub/wavepost/blob/main/docs/comparison.md">the comparison line by line</a>.
   </p>
 </section>
 <style>

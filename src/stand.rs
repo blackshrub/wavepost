@@ -239,7 +239,7 @@ fn put_in_place(data: &Path, from: &Path, term: u64) -> Result<()> {
     if !old.is_empty() {
         let time = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S");
         // Backups pass by a name that ends like this.
-        let aside = data.join(format!("replaced-{time}-{term}.wigwag"));
+        let aside = data.join(format!("replaced-{time}-{term}.wavepost"));
         std::fs::create_dir(&aside)?;
         for name in &old {
             std::fs::rename(data.join(name), aside.join(name))?;
@@ -261,22 +261,22 @@ fn put_in_place(data: &Path, from: &Path, term: u64) -> Result<()> {
 impl Stand {
     /// Nothing when it is not switched on. `stop` ends this program at once.
     pub fn open(data: &Path, stop: fn()) -> Result<Option<Arc<Self>>> {
-        if env(&["WIGWAG_STANDBY"]).is_none() || !settings::yes("WIGWAG_STANDBY")? {
+        if env(&["WAVEPOST_STANDBY"]).is_none() || !settings::yes("WAVEPOST_STANDBY")? {
             return Ok(None);
         }
         let place = settings::bucket().unwrap_or_default();
-        let password = env(&["WIGWAG_BACKUP_PASSWORD"]).unwrap_or_default();
+        let password = env(&["WAVEPOST_BACKUP_PASSWORD"]).unwrap_or_default();
         let needed = [
-            ("WIGWAG_S3_BUCKET", &place.bucket),
-            ("WIGWAG_S3_KEY_ID", &place.key_id),
-            ("WIGWAG_S3_SECRET", &place.secret),
-            ("WIGWAG_BACKUP_PASSWORD", &password),
+            ("WAVEPOST_S3_BUCKET", &place.bucket),
+            ("WAVEPOST_S3_KEY_ID", &place.key_id),
+            ("WAVEPOST_S3_SECRET", &place.secret),
+            ("WAVEPOST_BACKUP_PASSWORD", &password),
         ];
         let missing =
             |(name, value): &(&'static str, &String)| (value.is_empty() && env(&[name]).is_none()).then_some(*name);
         let missing: Vec<&str> = needed.iter().filter_map(missing).collect();
-        ensure!(missing.is_empty(), "WIGWAG_STANDBY needs {} as well.", missing.join(" and "));
-        ensure!(backup::strong(&password).is_ok(), "WIGWAG_BACKUP_PASSWORD needs 12 characters or more.");
+        ensure!(missing.is_empty(), "WAVEPOST_STANDBY needs {} as well.", missing.join(" and "));
+        ensure!(backup::strong(&password).is_ok(), "WAVEPOST_BACKUP_PASSWORD needs 12 characters or more.");
         // A test build may be faster, and a release never.
         let short = cfg!(debug_assertions).then(|| std::env::var("TRY_LEASE").ok()).flatten();
         let lasts = short.and_then(|ms| ms.parse().ok()).unwrap_or(30_000);
@@ -297,7 +297,7 @@ impl Stand {
 
     /// Two servers can only be kept apart by a bucket that refuses a write when something changed before it.
     async fn conditions(&self) -> Result<()> {
-        const NEEDED: &str = "WIGWAG_STANDBY needs a bucket that knows conditional writes (If-Match and If-None-Match), \
+        const NEEDED: &str = "WAVEPOST_STANDBY needs a bucket that knows conditional writes (If-Match and If-None-Match), \
              and this one ignores them. Two servers could open the same number. Amazon S3, R2 and MinIO know them.";
         let name = format!("takeover/try-{}", Uuid::new_v4().simple());
         let tried = async {
@@ -323,7 +323,7 @@ impl Stand {
             for _ in 0..2 {
                 if let Some((sealed, _)) = self.remote.read(KEY).await? {
                     let key = unseal(&sealed, &self.password).context(
-                        "WIGWAG_BACKUP_PASSWORD does not open the copy in the bucket. Give every server the same one.",
+                        "WAVEPOST_BACKUP_PASSWORD does not open the copy in the bucket. Give every server the same one.",
                     )?;
                     return Ok(String::from_utf8(key)?);
                 }
@@ -491,8 +491,8 @@ impl Stand {
                 if numbers > 0 {
                     self.let_go().await;
                     bail!(
-                        "The data folder {} has numbers of its own, and the bucket has the copy of another Wigwag. \
-                         Start with an empty folder to go on with the copy, or give this one its own WIGWAG_S3_PREFIX.",
+                        "The data folder {} has numbers of its own, and the bucket has the copy of another WavePost. \
+                         Start with an empty folder to go on with the copy, or give this one its own WAVEPOST_S3_PREFIX.",
                         self.data.display()
                     );
                 }

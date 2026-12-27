@@ -29,7 +29,7 @@ Each request goes to `/v1/devices/shop/messages/...` with your key, like the one
 1 to 10 buttons with up to 25 letters each. `title` and `file` put a headline or a picture, video or document above the text.
 
 A message without a file takes one `copy` button. Phones show it as a card with the code, and WhatsApp on a computer as a button. In a
-group everybody gets the card, so Wigwag also writes the code under the text when it is not in there yet.
+group everybody gets the card, so WavePost also writes the code under the text when it is not in there yet.
 
 ## A list
 
@@ -64,12 +64,12 @@ Up to 10 rows in all. A row has up to 24 letters, the button that opens the list
   "text": "New this week",
   "cards": [
     {
-      "file": { "url": "https://wigwag.tesarg.com/og.png" },
+      "file": { "url": "https://wavepost.dev/og.png" },
       "text": "Batik shirt",
       "buttons": [{ "type": "url", "text": "Order", "url": "https://example.com/1" }]
     },
     {
-      "file": { "url": "https://wigwag.tesarg.com/og.png" },
+      "file": { "url": "https://wavepost.dev/og.png" },
       "text": "Batik scarf",
       "buttons": [{ "type": "url", "text": "Order", "url": "https://example.com/2" }]
     }
@@ -90,6 +90,6 @@ WhatsApp gives buttons and lists to businesses on its official API first. It dec
 a linked device, and changes that without notice. On an iPhone with the WhatsApp of December 2026 we saw reply, link, call and copy buttons,
 also in a group, and a carousel. A Pix button did not show there; the number was not in Brazil. Three ways do not depend on it:
 
-- **Numbers in the text.** "Reply 1 to book, 2 for another time." Wigwag's bots do this by themselves.
+- **Numbers in the text.** "Reply 1 to book, 2 for another time." WavePost's bots do this by themselves.
 - **A poll.** `POST .../messages/poll` with one choice. Every phone shows it, and `message.poll_vote` brings the answer.
 - **A link** in a plain text.

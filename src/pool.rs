@@ -39,7 +39,7 @@ pub struct Listed {
     pub id: String,
     /// Without its name and password.
     pub address: String,
-    /// It stands in `WIGWAG_PROXY`, so only a restart with other settings takes it away.
+    /// It stands in `WAVEPOST_PROXY`, so only a restart with other settings takes it away.
     pub from_environment: bool,
     pub added_at: Option<i64>,
     /// So many numbers go through it at most. When every proxy is full, the numbers that are left go through the emptiest
@@ -196,7 +196,7 @@ impl Core {
         let all = self.proxies.read();
         let entry = all.iter().find(|s| s.id == id).ok_or_else(unknown)?;
         if entry.added_at.is_none() {
-            let text = "This proxy comes from WIGWAG_PROXY. Change it there and restart the server.";
+            let text = "This proxy comes from WAVEPOST_PROXY. Change it there and restart the server.";
             return Err(ApiError::new(409, "FROM_ENVIRONMENT", text));
         }
         Ok(())

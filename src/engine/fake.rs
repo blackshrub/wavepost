@@ -96,7 +96,7 @@ pub struct Fake {
     pub away: AtomicBool,
     /// Numbers that were linked before they came here.
     moved: Mutex<HashMap<i32, (String, String)>>,
-    /// What breaks Wigwag: a chat it writes to, a poll whose vote it opens, or the word `act`.
+    /// What breaks WavePost: a chat it writes to, a poll whose vote it opens, or the word `act`.
     pub breaks: Arc<Mutex<HashSet<String>>>,
     /// The other side of each call. Sending something hangs up there.
     peers: Peers,
@@ -331,7 +331,7 @@ impl Engine for Fake {
                 return;
             }
             if scan {
-                let code = format!("wigwag-demo-{session}");
+                let code = format!("wavepost-demo-{session}");
                 sink.event(&device, LinkEvent::Qr { code, ttl: Duration::from_secs(20) }).await;
                 if no_hands {
                     return;

@@ -124,7 +124,7 @@ impl<S: Subscriber> Layer<S> for Calm {
         if *lines == PER_MINUTE {
             let now = jiff::Timestamp::now();
             let left_out = "The next line came 60 times in a minute. More of it is left out until the minute is over.";
-            let _ = io::Write::write_all(&mut Out, format!("{now:.6}  WARN wigwag::log: {left_out}\n").as_bytes());
+            let _ = io::Write::write_all(&mut Out, format!("{now:.6}  WARN wavepost::log: {left_out}\n").as_bytes());
         }
         *lines <= PER_MINUTE
     }

@@ -284,12 +284,12 @@ pub fn counted(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
-/// The databases of tests/moves/postgres on the server that WIGWAG_TEST_POSTGRES names, by the name of their file.
+/// The databases of tests/moves/postgres on the server that WAVEPOST_TEST_POSTGRES names, by the name of their file.
 #[cfg(test)]
 pub fn on_a_server() -> impl Fn(&str) -> String {
-    let server = std::env::var("WIGWAG_TEST_POSTGRES").expect("WIGWAG_TEST_POSTGRES names a server");
+    let server = std::env::var("WAVEPOST_TEST_POSTGRES").expect("WAVEPOST_TEST_POSTGRES names a server");
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/moves/postgres");
-    let named = |name: &str| format!("{server}/wigwag_test_{}", name.replace('-', "_"));
+    let named = |name: &str| format!("{server}/wavepost_test_{}", name.replace('-', "_"));
     let run = |database: &str, sql: &str| {
         let mut there = postgres::Server::connect(&Address::parse(database).unwrap()).unwrap();
         there.ask(sql, |_| Ok(()), |_| Ok(())).unwrap_or_else(|e| panic!("{database}: {e:#}"));
@@ -304,7 +304,7 @@ pub fn on_a_server() -> impl Fn(&str) -> String {
         run(&database, &std::fs::read_to_string(&file).unwrap());
     }
     let server = server.clone();
-    move |name: &str| format!("{server}/wigwag_test_{}", name.replace('-', "_"))
+    move |name: &str| format!("{server}/wavepost_test_{}", name.replace('-', "_"))
 }
 
 /// A database of the old gateway, opened from a copy so that nothing of it changes.
@@ -481,7 +481,7 @@ pub fn read(place: impl Into<Place>, scratch: &Path) -> Result<Old> {
     let readers = [evolution::read, wuzapi::read, gowa::read];
     let Some(mut old) = readers.iter().find_map(|read| read(&stores, &place.env).transpose()).transpose()? else {
         bail!(
-            "There is no gateway in {place} that Wigwag can read. Name the folder that holds whatsapp.db or main.db, \
+            "There is no gateway in {place} that WavePost can read. Name the folder that holds whatsapp.db or main.db, \
              or the address of its database."
         )
     };

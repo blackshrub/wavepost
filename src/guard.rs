@@ -13,7 +13,7 @@ pub struct Broken;
 
 impl std::fmt::Display for Broken {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("A fault in Wigwag stopped this piece of work. The log says where.")
+        f.write_str("A fault in WavePost stopped this piece of work. The log says where.")
     }
 }
 
@@ -28,7 +28,10 @@ pub fn watch() {
         FAULTS.fetch_add(1, Ordering::Relaxed);
         // Never the words of the panic: they can quote the message somebody wrote.
         let at = info.location().map_or_else(String::new, |l| format!("{}:{}", l.file(), l.line()));
-        tracing::error!(at, "a fault in Wigwag. Please report this place: https://github.com/blackshrub/wigwag/issues");
+        tracing::error!(
+            at,
+            "a fault in WavePost. Please report this place: https://github.com/blackshrub/wavepost/issues"
+        );
     }));
 }
 
@@ -44,7 +47,7 @@ pub fn answering<F: Future<Output = bool> + Send + 'static>(
         hung(&program, every, times, ask);
         // Not through the log alone: it may hang with the rest.
         eprintln!(
-            "Wigwag got nothing done for {} seconds. It ends now, to be started again.",
+            "WavePost got nothing done for {} seconds. It ends now, to be started again.",
             (every * times).as_secs()
         );
         std::process::exit(70);
@@ -153,7 +156,7 @@ mod tests {
     /// Runs this test again as a program of its own, because the hook belongs to a whole program.
     #[test]
     fn the_log_names_the_place_of_a_fault_and_not_what_was_written() {
-        const AGAIN: &str = "WIGWAG_TEST_FAULT";
+        const AGAIN: &str = "WAVEPOST_TEST_FAULT";
         if std::env::var_os(AGAIN).is_some() {
             tracing_subscriber::fmt().with_writer(std::io::stderr).init();
             watch();

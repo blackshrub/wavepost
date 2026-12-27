@@ -8,7 +8,7 @@
 #   scripts/try-release.sh renew                 writes the newest base images into the Dockerfile
 set -eu
 cd "$(dirname "$0")/.."
-image=ghcr.io/blackshrub/wigwag
+image=ghcr.io/blackshrub/wavepost
 work=$(mktemp -d)
 boxes=""
 trap 'for b in $boxes; do docker rm --force "$b" >/dev/null 2>&1 || true; done; rm -rf "$work"' EXIT
@@ -19,7 +19,7 @@ answers() {
   box=$("$@")
   boxes="$boxes $box"
   for _ in $(seq 120); do
-    if docker exec "$box" /wigwag health >/dev/null 2>&1 || docker logs "$box" 2>&1 | grep -q "http://"; then
+    if docker exec "$box" /wavepost health >/dev/null 2>&1 || docker logs "$box" 2>&1 | grep -q "http://"; then
       echo "$what: starts and answers"
       docker rm --force "$box" >/dev/null
       return 0
@@ -39,7 +39,7 @@ parts() {
 }
 
 image() {
-  trivy image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table wigwag-try:amd64
+  trivy image --quiet --scanners vuln --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 --format table wavepost-try:amd64
   echo "Neither has the image"
 }
 
@@ -56,41 +56,41 @@ programs() {
   folder=$(cd "$1" && pwd)
   # Debian 10 has the oldest C library the program promises to work with.
   for system in debian:10-slim ubuntu:20.04; do
-    answers "$system" docker run --detach --volume "$folder/amd64/wigwag:/wigwag:ro" --env WIGWAG_DATA=/tmp/data \
-      "$system" /wigwag --demo
+    answers "$system" docker run --detach --volume "$folder/amd64/wavepost:/wavepost:ro" --env WAVEPOST_DATA=/tmp/data \
+      "$system" /wavepost --demo
   done
   # A processor without SSE4 and AVX, and an ARM one. QEMU plays both.
   printf 'FROM debian:trixie-slim\nRUN apt-get update && apt-get install -y --no-install-recommends qemu-user\n' |
-    docker build --quiet --tag wigwag-emulator - >/dev/null
-  answers "a processor without SSE4 and AVX" docker run --detach --volume "$folder/amd64/wigwag:/wigwag:ro" \
-    --env WIGWAG_DATA=/tmp/data wigwag-emulator qemu-x86_64 -cpu qemu64 /wigwag --demo
+    docker build --quiet --tag wavepost-emulator - >/dev/null
+  answers "a processor without SSE4 and AVX" docker run --detach --volume "$folder/amd64/wavepost:/wavepost:ro" \
+    --env WAVEPOST_DATA=/tmp/data wavepost-emulator qemu-x86_64 -cpu qemu64 /wavepost --demo
   arm arm64 linux/arm64 qemu-aarch64
   arm armv7 linux/arm/v7 qemu-arm
 }
 
 # The image for an ARM processor: the program answers, and its ffmpeg makes a voice note.
 arm() {
-  made=$(docker create --platform "$2" "wigwag-try:$1")
+  made=$(docker create --platform "$2" "wavepost-try:$1")
   boxes="$boxes $made"
   mkdir "$work/$1" && docker export "$made" | tar -x -C "$work/$1" --exclude='dev/*'
-  docker run --rm --volume "$work/$1:/arm:ro" --env "PLAY=$3" wigwag-emulator sh -c '
+  docker run --rm --volume "$work/$1:/arm:ro" --env "PLAY=$3" wavepost-emulator sh -c '
     for file in /arm/usr/local/bin/ffmpeg /arm/usr/bin/ffmpeg; do [ ! -f $file ] || ffmpeg=$file; done
     $PLAY -L /arm $ffmpeg -v error -f lavfi -i sine=duration=1 -c:a libopus /tmp/voice.ogg && head -c 4 /tmp/voice.ogg | grep -q OggS'
-  answers "the image for $1" docker run --detach --volume "$work/$1:/arm:ro" --env WIGWAG_DATA=/tmp/data \
-    wigwag-emulator "$3" -L /arm /arm/usr/local/bin/wigwag --demo
+  answers "the image for $1" docker run --detach --volume "$work/$1:/arm:ro" --env WAVEPOST_DATA=/tmp/data \
+    wavepost-emulator "$3" -L /arm /arm/usr/local/bin/wavepost --demo
 }
 
 source() {
   mkdir "$work/source" && git archive HEAD | tar -x -C "$work/source"
   # The namespace is a new one, so the kept target folder and the registry of cargo are empty too.
-  space=wigwag-$$
+  space=wavepost-$$
   docker build --quiet --no-cache --pull ${CARGO_BUILD_JOBS:+--build-arg "CARGO_BUILD_JOBS=$CARGO_BUILD_JOBS"} \
-    --build-arg "BUILDKIT_CACHE_MOUNT_NS=$space" --tag wigwag-from-source "$work/source" >/dev/null
+    --build-arg "BUILDKIT_CACHE_MOUNT_NS=$space" --tag wavepost-from-source "$work/source" >/dev/null
   docker buildx du --verbose | awk '/^ID:/ { id = $2 } /^Description:/ && index($0, "\"'"$space"'/") { print id }' |
     while read -r id; do docker buildx prune --force --filter "id=$id" >/dev/null; done
-  answers "built from the source" docker run --detach --tmpfs /data:uid=1000 --entrypoint sh wigwag-from-source \
-    -c 'exec wigwag --demo'
-  docker image rm wigwag-from-source >/dev/null
+  answers "built from the source" docker run --detach --tmpfs /data:uid=1000 --entrypoint sh wavepost-from-source \
+    -c 'exec wavepost --demo'
+  docker image rm wavepost-from-source >/dev/null
 }
 
 published() {
@@ -104,15 +104,15 @@ published() {
   done
   got=$(docker run --rm --platform linux/amd64 "$image:$version" --version)
   case "$got" in *"$version"*) ;; *) echo "The image says $got" >&2 && return 1 ;; esac
-  site=https://github.com/blackshrub/wigwag/releases/download/v$version
-  for file in "wigwag-$version-linux-amd64.tar.gz" "wigwag-$version-linux-arm64.tar.gz" "wigwag-$version-linux-armv7.tar.gz" \
-    "wigwag-$version-windows-amd64.zip" "wigwag-$version-macos-universal.zip" "wigwag-$version-parts.json" SHA256SUMS SHA256SUMS.sig; do
+  site=https://github.com/blackshrub/wavepost/releases/download/v$version
+  for file in "wavepost-$version-linux-amd64.tar.gz" "wavepost-$version-linux-arm64.tar.gz" "wavepost-$version-linux-armv7.tar.gz" \
+    "wavepost-$version-windows-amd64.zip" "wavepost-$version-macos-universal.zip" "wavepost-$version-parts.json" SHA256SUMS SHA256SUMS.sig; do
     curl -sfL --retry 3 --speed-limit 10000 --speed-time 20 -o "$work/$file" "$site/$file"
   done
-  for file in "$work"/wigwag-*.tar.gz; do tar -C "$work" -xzf "$file"; done
-  for file in "$work"/wigwag-*.zip; do unzip -q "$file" -d "$work"; done
+  for file in "$work"/wavepost-*.tar.gz; do tar -C "$work" -xzf "$file"; done
+  for file in "$work"/wavepost-*.zip; do unzip -q "$file" -d "$work"; done
   (cd "$work" && sha256sum --quiet --check SHA256SUMS)
-  ssh-keygen -Y verify -f docs/release-signers -I wigwag -n file -s "$work/SHA256SUMS.sig" <"$work/SHA256SUMS" >/dev/null
+  ssh-keygen -Y verify -f docs/release-signers -I wavepost -n file -s "$work/SHA256SUMS.sig" <"$work/SHA256SUMS" >/dev/null
   echo "Version $version is on the internet, whole and signed"
 }
 

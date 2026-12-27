@@ -44,15 +44,15 @@ export const code = (language: Language, { verb, path, body }: Pick<Asked, 'verb
   const json = body === undefined ? undefined : JSON.stringify(body, null, 2);
   const flat = body === undefined ? undefined : JSON.stringify(body);
   if (language === 'curl')
-    return `curl ${verb === 'GET' ? '' : `-X ${verb} `}'${url}' \\\n  -H "Authorization: Bearer $WIGWAG_KEY"${json ? ` \\\n  -H 'Content-Type: application/json' \\\n  -d '${json.replaceAll("'", "'\\''")}'` : ''}`;
+    return `curl ${verb === 'GET' ? '' : `-X ${verb} `}'${url}' \\\n  -H "Authorization: Bearer $WAVEPOST_KEY"${json ? ` \\\n  -H 'Content-Type: application/json' \\\n  -d '${json.replaceAll("'", "'\\''")}'` : ''}`;
   if (language === 'TypeScript')
-    return `const answer = await fetch(${quote(url)}, {\n  method: ${quote(verb)},\n  headers: {\n    Authorization: \`Bearer \${process.env.WIGWAG_KEY}\`,${json ? `\n    'Content-Type': 'application/json',` : ''}\n  },${json ? `\n  body: JSON.stringify(${json.replaceAll('\n', '\n  ')}),` : ''}\n});\nif (!answer.ok) throw new Error((await answer.json()).error.message);\nconsole.log(await answer.json());`;
+    return `const answer = await fetch(${quote(url)}, {\n  method: ${quote(verb)},\n  headers: {\n    Authorization: \`Bearer \${process.env.WAVEPOST_KEY}\`,${json ? `\n    'Content-Type': 'application/json',` : ''}\n  },${json ? `\n  body: JSON.stringify(${json.replaceAll('\n', '\n  ')}),` : ''}\n});\nif (!answer.ok) throw new Error((await answer.json()).error.message);\nconsole.log(await answer.json());`;
   if (language === 'Python')
-    return `import os\nimport httpx\n\nanswer = httpx.request(\n    ${quote(verb)},\n    ${quote(url)},\n    headers={"Authorization": f"Bearer {os.environ['WIGWAG_KEY']}"},${body === undefined ? '' : `\n    json=${python(body)},`}\n)\nanswer.raise_for_status()\nprint(answer.json())`;
+    return `import os\nimport httpx\n\nanswer = httpx.request(\n    ${quote(verb)},\n    ${quote(url)},\n    headers={"Authorization": f"Bearer {os.environ['WAVEPOST_KEY']}"},${body === undefined ? '' : `\n    json=${python(body)},`}\n)\nanswer.raise_for_status()\nprint(answer.json())`;
   if (language === 'PHP')
-    return `<?php\n$ch = curl_init(${single(url)});\ncurl_setopt_array($ch, [\n    CURLOPT_CUSTOMREQUEST => ${single(verb)},\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . getenv('WIGWAG_KEY')${json ? ", 'Content-Type: application/json'" : ''}],${body === undefined ? '' : `\n    CURLOPT_POSTFIELDS => json_encode(${php(body)}),`}\n]);\nprint_r(json_decode(curl_exec($ch), true));`;
+    return `<?php\n$ch = curl_init(${single(url)});\ncurl_setopt_array($ch, [\n    CURLOPT_CUSTOMREQUEST => ${single(verb)},\n    CURLOPT_RETURNTRANSFER => true,\n    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . getenv('WAVEPOST_KEY')${json ? ", 'Content-Type: application/json'" : ''}],${body === undefined ? '' : `\n    CURLOPT_POSTFIELDS => json_encode(${php(body)}),`}\n]);\nprint_r(json_decode(curl_exec($ch), true));`;
   const text = flat?.includes('`') ? quote(flat) : `\`${flat}\``;
-  return `package main\n\nimport (\n\t"fmt"\n\t"io"\n\t"net/http"\n\t"os"${flat ? '\n\t"strings"' : ''}\n)\n\nfunc main() {\n\treq, err := http.NewRequest(${quote(verb)}, ${quote(url)}, ${flat ? `strings.NewReader(${text})` : 'nil'})\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\treq.Header.Set("Authorization", "Bearer "+os.Getenv("WIGWAG_KEY"))${flat ? '\n\treq.Header.Set("Content-Type", "application/json")' : ''}\n\tanswer, err := http.DefaultClient.Do(req)\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\tdefer answer.Body.Close()\n\tbody, _ := io.ReadAll(answer.Body)\n\tfmt.Println(answer.Status, string(body))\n}`;
+  return `package main\n\nimport (\n\t"fmt"\n\t"io"\n\t"net/http"\n\t"os"${flat ? '\n\t"strings"' : ''}\n)\n\nfunc main() {\n\treq, err := http.NewRequest(${quote(verb)}, ${quote(url)}, ${flat ? `strings.NewReader(${text})` : 'nil'})\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\treq.Header.Set("Authorization", "Bearer "+os.Getenv("WAVEPOST_KEY"))${flat ? '\n\treq.Header.Set("Content-Type", "application/json")' : ''}\n\tanswer, err := http.DefaultClient.Do(req)\n\tif err != nil {\n\t\tpanic(err)\n\t}\n\tdefer answer.Body.Close()\n\tbody, _ := io.ReadAll(answer.Body)\n\tfmt.Println(answer.Status, string(body))\n}`;
 };
 
 type Schema = {
@@ -168,7 +168,7 @@ const SAMPLES: Record<string, unknown> = {
   ids: ['3EB0C431C26A1916E07A'],
   invite: 'https://chat.whatsapp.com/Gk3XyZ1abCdEfGhIjKlMnO',
   fields: { customer: 4711 },
-  settings: { WIGWAG_KEEP_FILES_DAYS: '90' },
+  settings: { WAVEPOST_KEEP_FILES_DAYS: '90' },
   'raw.message': { extendedTextMessage: { text: 'Hello' } },
   // What Meta asks for in its own words.
   category: 'UTILITY',

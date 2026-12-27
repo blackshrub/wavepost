@@ -1,41 +1,41 @@
 # Kubernetes, Swarm and several gateways
 
-**One data folder has one running gateway.** WhatsApp allows one connection for each link, so a second Wigwag on the same folder is refused: it
-stops with `Another Wigwag works with the data folder`, and the first one works on undisturbed. One gateway is therefore never spread over
+**One data folder has one running gateway.** WhatsApp allows one connection for each link, so a second WavePost on the same folder is refused: it
+stops with `Another WavePost works with the data folder`, and the first one works on undisturbed. One gateway is therefore never spread over
 machines, and more copies do not make it faster. A cluster still helps, because it starts the gateway on another machine when one is lost. Many
 numbers are spread by running [several gateways](#many-numbers-over-several-gateways), each with its own folder and its own numbers.
 
 ## Kubernetes
 
 ```yaml
-# wigwag.yaml
+# wavepost.yaml
 apiVersion: v1
 kind: Service
-metadata: { name: wigwag }
+metadata: { name: wavepost }
 spec:
-  selector: { app: wigwag }
+  selector: { app: wavepost }
   ports: [{ port: 3000 }]
 ---
 apiVersion: apps/v1
 kind: StatefulSet
-metadata: { name: wigwag }
+metadata: { name: wavepost }
 spec:
-  serviceName: wigwag
+  serviceName: wavepost
   replicas: 1    # a second pod would be another gateway, without your numbers
-  selector: { matchLabels: { app: wigwag } }
+  selector: { matchLabels: { app: wavepost } }
   template:
-    metadata: { labels: { app: wigwag } }
+    metadata: { labels: { app: wavepost } }
     spec:
-      enableServiceLinks: false    # their names look like settings of Wigwag
+      enableServiceLinks: false    # their names look like settings of WavePost
       terminationGracePeriodSeconds: 30
       securityContext:
         { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000, fsGroupChangePolicy: OnRootMismatch,
           seccompProfile: { type: RuntimeDefault } }
       containers:
-        - name: wigwag
+        - name: wavepost
           image: ghcr.io/blackshrub/wigwag:1.2.0
           env:
-            - { name: WIGWAG_DATA, value: /data/wigwag }
+            - { name: WAVEPOST_DATA, value: /data/wavepost }
           ports: [{ containerPort: 3000 }]
           startupProbe: { httpGet: { path: /health, port: 3000 }, periodSeconds: 2, failureThreshold: 150 }
           readinessProbe: { httpGet: { path: /health, port: 3000 } }
@@ -51,27 +51,27 @@ spec:
 ```
 
 ```sh
-kubectl apply -f wigwag.yaml
-kubectl exec wigwag-0 "--" cat /data/wigwag/api-key  # the key, made at the first start
-kubectl port-forward wigwag-0 3000:3000              # then sign in with it on http://localhost:3000/dashboard/
+kubectl apply -f wavepost.yaml
+kubectl exec wavepost-0 "--" cat /data/wavepost/api-key  # the key, made at the first start
+kubectl port-forward wavepost-0 3000:3000              # then sign in with it on http://localhost:3000/dashboard/
 ```
 
-- **The folder is `/data/wigwag`, not `/data`.** The top of a volume belongs to root, and Wigwag needs a folder of its own that nobody else can read.
+- **The folder is `/data/wavepost`, not `/data`.** The top of a volume belongs to root, and WavePost needs a folder of its own that nobody else can read.
 - **The volume has to follow the pod.** Disks of a cloud, Ceph and Longhorn can move to another machine, though a cloud disk usually stays in its
   zone. A `local-path` volume cannot move. Take block storage: some network folders know no locks, and there a second copy cannot be refused.
 - **`/health` answers `OK`** without a key while the program works. `GET /v1/server/health` also looks at the numbers, and needs a key.
-- **A login from a Secret:** no setting takes an API key, but `WIGWAG_BASIC_AUTH` takes `name:password` and may do everything. Put this under `env:`
-  `- { name: WIGWAG_BASIC_AUTH, valueFrom: { secretKeyRef: { name: wigwag, key: login } } }`
+- **A login from a Secret:** no setting takes an API key, but `WAVEPOST_BASIC_AUTH` takes `name:password` and may do everything. Put this under `env:`
+  `- { name: WAVEPOST_BASIC_AUTH, valueFrom: { secretKeyRef: { name: wavepost, key: login } } }`
 
-**A public address:** `kubectl create ingress wigwag --rule="wa.example.com/*=wigwag:3000,tls=wa-example-com"`. Check in your ingress controller that
+**A public address:** `kubectl create ingress wavepost --rule="wa.example.com/*=wavepost:3000,tls=wa-example-com"`. Check in your ingress controller that
 WebSocket passes, that answers are not held back, and that a request may have 110 MB and take some minutes. An open stream sends a sign of life at
 least every 25 seconds.
 
 **Update:** the old pod stops before the new one starts. If the new version does not start, set the old image again and delete the pod by hand.
 
 ```sh
-kubectl exec -it wigwag-0 "--" wigwag backup /data    # asks for a password
-kubectl set image statefulset/wigwag wigwag=ghcr.io/blackshrub/wigwag:NEW_VERSION
+kubectl exec -it wavepost-0 "--" wavepost backup /data    # asks for a password
+kubectl set image statefulset/wavepost wavepost=ghcr.io/blackshrub/wavepost:NEW_VERSION
 ```
 
 ### When a machine is lost
@@ -90,23 +90,23 @@ meantime. Until then your program gets no answer and should try again. Never for
 ## Docker Swarm
 
 ```yaml
-# wigwag.yaml, for: docker stack deploy -c wigwag.yaml wa
+# wavepost.yaml, for: docker stack deploy -c wavepost.yaml wa
 services:
-  wigwag:
+  wavepost:
     image: ghcr.io/blackshrub/wigwag:1.2.0
-    volumes: [wigwag:/data]
-    networks: [proxy]    # your proxy is in this network and reaches http://wigwag:3000
+    volumes: [wavepost:/data]
+    networks: [proxy]    # your proxy is in this network and reaches http://wavepost:3000
     stop_grace_period: 30s
     deploy:
       replicas: 1
       update_config: { order: stop-first }
-      placement: { constraints: [node.labels.wigwag == yes] }
-volumes: { wigwag: {} }
+      placement: { constraints: [node.labels.wavepost == yes] }
+volumes: { wavepost: {} }
 networks: { proxy: { external: true } }
 ```
 
-A plain volume stays on its machine, and elsewhere Wigwag would start with an empty one. The label keeps it in place: `docker node update --label-add
-wigwag=yes NAME`. If that machine is lost, the gateway waits for it. To let it move, give the volume a `driver:` whose disks can follow, and take
+A plain volume stays on its machine, and elsewhere WavePost would start with an empty one. The label keeps it in place: `docker node update --label-add
+wavepost=yes NAME`. If that machine is lost, the gateway waits for it. To let it move, give the volume a `driver:` whose disks can follow, and take
 the `placement` line out. Swarm then starts it elsewhere by itself, also when the old machine only lost its network. Take a driver that attaches a
 disk to one machine at a time. Do not add `ports:` without a firewall: Swarm opens them on every machine and ignores a `127.0.0.1:` in front.
 
@@ -118,14 +118,14 @@ lost. Nobody scans a QR code. Neither of them needs a disk that outlives it, bec
 Give both the same settings:
 
 ```sh
-WIGWAG_STANDBY=yes
-WIGWAG_S3_BUCKET=my-wigwag
-WIGWAG_S3_KEY_ID=...
-WIGWAG_S3_SECRET=...
-WIGWAG_BACKUP_PASSWORD=...    # seals the copy. Keep it somewhere else too
+WAVEPOST_STANDBY=yes
+WAVEPOST_S3_BUCKET=my-wavepost
+WAVEPOST_S3_KEY_ID=...
+WAVEPOST_S3_SECRET=...
+WAVEPOST_BACKUP_PASSWORD=...    # seals the copy. Keep it somewhere else too
 ```
 
-Start one, then the other. The second one says that it waits and opens no port, so a load balancer sends everything to the first. `wigwag health`
+Start one, then the other. The second one says that it waits and opens no port, so a load balancer sends everything to the first. `wavepost health`
 fails on it for the same reason: use that as a readiness probe, not as one that restarts the container.
 
 | What happens | The other server starts |
@@ -136,12 +136,12 @@ fails on it for the same reason: use that as a readiness probe, not as one that 
 | The first one loses its way to the bucket | The first one stops after 20 seconds, before its time ends. The other one starts after about 35 |
 
 **Never two at once.** A small file in the bucket says who runs, for 30 seconds at a time. Every write to it holds only when nobody wrote in
-between, so the bucket has to know conditional writes (`If-Match` and `If-None-Match`). Amazon S3, Cloudflare R2 and MinIO do. Wigwag tries it at
+between, so the bucket has to know conditional writes (`If-Match` and `If-None-Match`). Amazon S3, Cloudflare R2 and MinIO do. WavePost tries it at
 the start and refuses a bucket that ignores them. The clocks of the servers may differ. While the bucket cannot be reached, no server runs for
 longer than those 20 seconds, so its uptime is a limit of yours.
 
 **What is in the bucket.** Your keys, messages and settings, sealed with the password, under `takeover/`. Only the file that says who runs is
-readable, and it has no number and no secret. Files of messages are in the same bucket already, as they are with `WIGWAG_S3_BUCKET` alone, and
+readable, and it has no number and no secret. Files of messages are in the same bucket already, as they are with `WAVEPOST_S3_BUCKET` alone, and
 those are not sealed. Every 5 seconds the parts that changed go up, the keys first. A gateway where nothing happens sends only its sign of life. After
 a start the whole database goes up once. A large one is copied less often, so that copying takes at most a twentieth of the time.
 
@@ -149,20 +149,20 @@ a start the whole database goes up once. A large one is copied less often, so th
 
 - Messages that arrived then may be missing. WhatsApp does not send again what the lost server had confirmed. They are still on the phone.
 - A message that was on its way out is marked `RESTORED` and not sent by itself, because it may have gone out. The same happens after
-  `wigwag restore`.
+  `wavepost restore`.
 - The keys are a few seconds old. So every chat starts with new keys for sending, or the phones would drop messages as repeats. A message that somebody
-  sent under a key from those last seconds may not open at first. Wigwag then asks for it again.
+  sent under a key from those last seconds may not open at first. WavePost then asks for it again.
 - A file that had not reached the bucket yet is gone.
 
 **A server that comes back** waits like any other. When its turn comes and the copy is newer, it takes the copy and moves its old files into a folder
-`replaced-<time>.wigwag` beside them. Nothing deletes that folder, so remove it when you no longer need it. A folder that is newer than the copy stays.
+`replaced-<time>.wavepost` beside them. Nothing deletes that folder, so remove it when you no longer need it. A folder that is newer than the copy stays.
 
 ## Many numbers over several gateways
 
 Several gateways make sense when one machine is full, or when a restart should not stop all numbers at once. On Kubernetes, apply the same file in
-another namespace: `kubectl apply -n wa2 -f wigwag.yaml`. Programs in the cluster reach it at `http://wigwag.wa2:3000`.
+another namespace: `kubectl apply -n wa2 -f wavepost.yaml`. Programs in the cluster reach it at `http://wavepost.wa2:3000`.
 
-On your own servers, one proxy can give each gateway a path. Start them with `WIGWAG_BASE_PATH=/wa1` and `WIGWAG_BASE_PATH=/wa2`, and let the
+On your own servers, one proxy can give each gateway a path. Start them with `WAVEPOST_BASE_PATH=/wa1` and `WAVEPOST_BASE_PATH=/wa2`, and let the
 proxy pass the path on without cutting it off. With a host name for each gateway you need no path. In Caddy:
 
 ```caddy
@@ -184,4 +184,4 @@ done
 - **Name devices differently on each gateway**, such as `wa1-shop`. An event carries the name and the number of the device, but not the gateway.
 - **Link a number on one gateway only.** On two it counts as two linked devices, and both report every message to you.
 - **A new number** goes where there is room: `POST /v1/devices` on that gateway, and a new line in your list.
-- **One place to read all of them:** each gateway can [copy into the same PostgreSQL](../README.md#a-copy-in-postgresql-or-mysql), with its own `WIGWAG_POSTGRES_SCHEMA`.
+- **One place to read all of them:** each gateway can [copy into the same PostgreSQL](../README.md#a-copy-in-postgresql-or-mysql), with its own `WAVEPOST_POSTGRES_SCHEMA`.

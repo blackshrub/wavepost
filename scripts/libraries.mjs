@@ -84,7 +84,7 @@ const crates = read('Cargo.lock')
     return { kind: 'crates.io', name: field('name'), version: field('version'), here: !field('source'), needs };
   });
 const crate = (name, version) => crates.find((c) => c.name === name && (!version || c.version === version));
-const own = crate('wigwag');
+const own = crate('wavepost');
 const vendored = crates.filter((c) => c.here && c !== own);
 for (const c of crates) c.needs = c.needs.map(([, name, version]) => crate(name, version));
 

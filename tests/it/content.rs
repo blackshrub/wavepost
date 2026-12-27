@@ -12,9 +12,9 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use reqwest::multipart::{Form, Part};
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::engine::{Change, Inbound};
-use wigwag::ops::types::{Facts, Media};
+use wavepost::content::Content;
+use wavepost::engine::{Change, Inbound};
+use wavepost::ops::types::{Facts, Media};
 
 const FRIEND: &str = "6281234567890";
 const FRIEND_JID: &str = "6281234567890@s.whatsapp.net";
@@ -349,7 +349,7 @@ async fn a_preview_comes_from_shops_that_ask_who_is_there_and_is_read_once() {
     let shop = move |headers: axum::http::HeaderMap| async move {
         count.fetch_add(1, Ordering::Relaxed);
         let who = headers["user-agent"].to_str().unwrap().to_owned();
-        let tags = if who.starts_with("WhatsApp/") && who.contains("Wigwag") {
+        let tags = if who.starts_with("WhatsApp/") && who.contains("WavePost") {
             "<meta property=\"og:title\" content=\"Caf&#233; mug &#8211; red\"><meta property='og:image' content='/none.jpg'>\
              <meta name='twitter:image' content='/p.jpg'>"
         } else {
@@ -395,14 +395,14 @@ async fn one_request_is_one_message_and_can_wait_or_be_taken_back() {
     let (status, other) = post("k1", "Bye").await;
     assert_eq!((status, &other["error"]["code"]), (409, &json!("IDEMPOTENCY_KEY_REUSED")));
 
-    let at = wigwag::core::now();
+    let at = wavepost::core::now();
     let path = "/v1/devices/shop/messages/text";
     let later = json!({ "to": FRIEND, "text": "Later", "send_at": at + 3600 });
     let (_, later) = api.ask("owner", "POST", path, later).await;
     let soon = json!({ "to": FRIEND, "text": "Soon", "send_at": at + 2, "wait_seconds": 10 });
     let (_, soon) = api.ask("owner", "POST", path, soon).await;
     assert_ne!(soon["state"], "queued");
-    assert!(wigwag::core::now() >= at + 2);
+    assert!(wavepost::core::now() >= at + 2);
     let cancel = |id: &Value| format!("/v1/devices/shop/messages/{}/cancel", id.as_str().unwrap());
     let (status, gone) = api.ask("owner", "POST", &cancel(&later["id"]), Value::Null).await;
     assert_eq!((status, &gone["state"], &gone["error_code"]), (200, &json!("failed"), &json!("CANCELLED")));
@@ -446,7 +446,7 @@ pub fn received(id: &str, content: Content, change: Option<Change>) -> Inbound {
         username: None,
         origin: None,
         raw: None,
-        at: wigwag::core::now(),
+        at: wavepost::core::now(),
     }
 }
 

@@ -15,11 +15,11 @@ import { Warnings } from './record';
 import { ChangeSetting, type Changing, Deeds, install, installing, Proxies, StartSettings } from './run';
 
 type All = { info: ServerInfo; health: Condition; use: Metrics; log: Line[]; settings: Active[] };
-const GUIDE = 'https://github.com/blackshrub/wigwag/blob/main/docs/install.md#update';
+const GUIDE = 'https://github.com/blackshrub/wavepost/blob/main/docs/install.md#update';
 /** What lets old things go by itself, with the line that turns it on. */
 const GOES: [name: string, what: string][] = [
-  ['WIGWAG_KEEP_FILES_DAYS', 'Files'],
-  ['WIGWAG_KEEP_MESSAGES_DAYS', 'Messages'],
+  ['WAVEPOST_KEEP_FILES_DAYS', 'Files'],
+  ['WAVEPOST_KEEP_MESSAGES_DAYS', 'Messages'],
 ];
 const TAKES: Record<string, string> = { database: 'Chats and messages', media: 'Files', sessions: 'Sign-in data of your numbers' };
 
@@ -47,7 +47,7 @@ const host = (text: string) => text.replace(/(https?:\/\/)(?:[^@/\s]*@)?([^/\s?]
 const Logs = () => (
   <>
     With Docker, <code>docker logs</code> and the name of the container shows the log. Without it, the log is in the window or the service
-    that started Wigwag.
+    that started WavePost.
   </>
 );
 /** What somebody who helps needs to know. The names of the settings only, because an address may be private. It stays in
@@ -55,7 +55,7 @@ const Logs = () => (
 const report = (a: All, silent: string) =>
   [
     ...(silent ? [`${silent} What follows is from then.`, ''] : []),
-    `Wigwag ${a.info.version} on ${a.info.os} ${a.info.arch}, made for WhatsApp Web ${a.info.whatsapp_web_version}`,
+    `WavePost ${a.info.version} on ${a.info.os} ${a.info.arch}, made for WhatsApp Web ${a.info.whatsapp_web_version}`,
     `Running for ${since(a.use.uptime_seconds)}. ${many(a.use.devices.length, 'number')}, ${a.use.devices.filter((d) => d.online).length} connected.`,
     `Requests: ${count(a.use.requests.answered)} answered, ${count(a.use.requests.refused)} refused, ${count(a.use.requests.failed)} failed.`,
     '',
@@ -146,7 +146,7 @@ export const Server = () => {
             <div class="page">
               <Head
                 title="This server"
-                about={`Wigwag ${a().info.version}${wrong() ? '' : `, running for ${since(a().use.uptime_seconds)}`}.`}
+                about={`WavePost ${a().info.version}${wrong() ? '' : `, running for ${since(a().use.uptime_seconds)}`}.`}
               >
                 <Act
                   icon="copy"
@@ -193,7 +193,7 @@ export const Server = () => {
                       <Show when={installing()}>
                         {(version) => (
                           <span class="quiet" role="status">
-                            Wigwag {version()} is fetched and tried on a copy of your data. This can take a few minutes.
+                            WavePost {version()} is fetched and tried on a copy of your data. This can take a few minutes.
                           </span>
                         )}
                       </Show>
@@ -202,7 +202,7 @@ export const Server = () => {
                 </Show>
               </Checked>
               <div class="folds">
-                <Fold title="Disk space" now={`Wigwag uses ${size(taken())}. ${size(sys().disk_free_bytes)} is free.`}>
+                <Fold title="Disk space" now={`WavePost uses ${size(taken())}. ${size(sys().disk_free_bytes)} is free.`}>
                   <dl class="facts num">
                     <For each={Object.entries(TAKES)}>
                       {([name, word]) => (
@@ -274,7 +274,7 @@ export const Server = () => {
                   title="Last warnings"
                   now={a().log.length ? `${a().log.length} since the start, the newest ${inText(a().log[0].at)}` : 'None since the start'}
                 >
-                  <Show when={a().log.length} fallback={<p class="hint">Problems are listed here until Wigwag restarts.</p>}>
+                  <Show when={a().log.length} fallback={<p class="hint">Problems are listed here until WavePost restarts.</p>}>
                     <Warnings of={a().log} />
                   </Show>
                 </Fold>

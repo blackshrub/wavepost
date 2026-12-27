@@ -1,6 +1,6 @@
-# Primeros pasos con Wigwag
+# Primeros pasos con WavePost
 
-Wigwag es una pasarela de WhatsApp que corre en tu propio servidor: un solo programa con una carpeta de datos, sin base de datos aparte.
+WavePost es una pasarela de WhatsApp que corre en tu propio servidor: un solo programa con una carpeta de datos, sin base de datos aparte.
 Tu aplicación envía y recibe mensajes por una API REST y webhooks, y puedes seguir cada mensaje hasta que alguien lo lee.
 
 ## Pruébalo sin teléfono
@@ -8,30 +8,30 @@ Tu aplicación envía y recibe mensajes por una API REST y webhooks, y puedes se
 Con `--demo`, detrás hay un WhatsApp simulado. Ningún mensaje sale de tu equipo.
 
 ```sh
-docker run -d --name wigwag -p 127.0.0.1:3000:3000 -v wigwag:/data -e WIGWAG_LANGUAGE=es ghcr.io/blackshrub/wigwag --demo
-docker logs wigwag
+docker run -d --name wavepost -p 127.0.0.1:3000:3000 -v wavepost:/data -e WAVEPOST_LANGUAGE=es ghcr.io/blackshrub/wavepost --demo
+docker logs wavepost
 ```
 
 En el registro aparece un enlace que abre el panel. Sirve una sola vez y caduca en una hora. Pulsa **Vincular un número**, escribe `tienda` en
 **Nombre** y pulsa **Continuar**. El teléfono simulado escanea el código por su cuenta, así que ya puedes [enviar un mensaje](#envía-el-primer-mensaje).
 El número `6281200000001` lee y contesta. Uno que termine en 463 te enseña cómo se ve un mensaje rechazado.
 
-¿Terminaste de probar? Bórralo todo para liberar el puerto 3000: `docker rm -f wigwag && docker volume rm wigwag`
+¿Terminaste de probar? Bórralo todo para liberar el puerto 3000: `docker rm -f wavepost && docker volume rm wavepost`
 
 ## Instálalo con Docker
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wigwag/main/compose.yaml
+curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wigwag
+docker compose logs wavepost
 ```
 
-Abre el enlace del registro. Las siguientes veces entras con la clave de API, que muestra `docker compose exec wigwag cat /data/api-key`.
+Abre el enlace del registro. Las siguientes veces entras con la clave de API, que muestra `docker compose exec wavepost cat /data/api-key`.
 
 El puerto 3000 solo se abre desde el propio servidor. Desde tu portátil, ejecuta antes `ssh -L 3000:127.0.0.1:3000 usuario@servidor` y luego abre
 el enlace. Para una dirección pública con HTTPS tienes [ejemplos con Caddy, nginx y Traefik](../install.md#behind-a-proxy).
 
-Todos los datos están en el volumen `wigwag`. Si lo borras, tendrás que volver a escanear el código.
+Todos los datos están en el volumen `wavepost`. Si lo borras, tendrás que volver a escanear el código.
 
 ## Vincula un número real
 
@@ -46,7 +46,7 @@ escriben a mucha gente que nunca les ha escrito.
 
 ```sh
 B=http://localhost:3000/v1
-KEY=$(docker compose exec wigwag cat /data/api-key)    # si pruebas con --demo: docker exec wigwag cat /data/api-key
+KEY=$(docker compose exec wavepost cat /data/api-key)    # si pruebas con --demo: docker exec wavepost cat /data/api-key
 
 curl -X POST $B/devices/tienda/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"to": "6281200000001", "text": "Tu pedido está listo.", "wait_seconds": 5}'
@@ -74,22 +74,22 @@ curl -N "$B/events?device=tienda&events=message" -H "Authorization: Bearer $KEY"
 
 ## El panel en español
 
-Abre el menú con tu nombre, elige **Idioma** y luego español. Para que todos lo vean así, añade esto debajo de `wigwag:` en `compose.yaml` y vuelve
+Abre el menú con tu nombre, elige **Idioma** y luego español. Para que todos lo vean así, añade esto debajo de `wavepost:` en `compose.yaml` y vuelve
 a ejecutar `docker compose up -d`:
 
 ```yaml
     environment:
-      WIGWAG_LANGUAGE: es
+      WAVEPOST_LANGUAGE: es
 ```
 
 ## Actualiza
 
 ```sh
-docker compose exec wigwag wigwag backup /data    # pide una contraseña de 12 caracteres o más
+docker compose exec wavepost wavepost backup /data    # pide una contraseña de 12 caracteres o más
 docker compose pull && docker compose up -d
 ```
 
-Tus números siguen vinculados. Los mensajes que lleguen mientras tanto se entregan cuando Wigwag vuelve a arrancar.
+Tus números siguen vinculados. Los mensajes que lleguen mientras tanto se entregan cuando WavePost vuelve a arrancar.
 
 ## Sigue leyendo
 

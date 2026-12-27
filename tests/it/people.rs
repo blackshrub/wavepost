@@ -3,12 +3,12 @@
 use std::time::Duration;
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::core::now;
-use wigwag::engine::{CallNews, Change, ChatChange, Inbound, Known, LinkEvent, Passkey, Past, PastChat};
+use wavepost::content::Content;
+use wavepost::core::now;
+use wavepost::engine::{CallNews, Change, ChatChange, Inbound, Known, LinkEvent, Passkey, Past, PastChat};
 
-use wigwag::ops::types::Origin;
-use wigwag::ops::whatsapp::Action;
+use wavepost::ops::types::Origin;
+use wavepost::ops::whatsapp::Action;
 
 use crate::common::Api;
 use crate::content::{received, words};
@@ -480,10 +480,10 @@ async fn what_goes_out_follows_the_timer_of_the_chat() {
     assert_eq!(sent(&mut api, &group, json!({})).await, None);
 }
 
-/// The phone keeps a list of its calls. Those that Wigwag had no part in stand there too.
+/// The phone keeps a list of its calls. Those that WavePost had no part in stand there too.
 #[tokio::test]
 async fn calls_made_on_the_phone_are_listed() {
-    use wigwag::engine::PastCall;
+    use wavepost::engine::PastCall;
     let mut api = Api::linked().await;
     let own = api.call("devices.get", json!({})).await["jid"].as_str().unwrap().to_owned();
     let at = now() - 600;

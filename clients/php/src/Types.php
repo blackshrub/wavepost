@@ -1,7 +1,7 @@
 <?php
 // Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.
 
-namespace Wigwag;
+namespace WavePost;
 
 /**
  * The shapes of what goes in and what comes back, for your editor and PHPStan.

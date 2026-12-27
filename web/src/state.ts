@@ -15,7 +15,7 @@ export type Me = {
   all_devices: boolean;
   limited: boolean;
   version: string;
-  /** A newer Wigwag, for somebody who may update it. */
+  /** A newer WavePost, for somebody who may update it. */
   update: { version: string; page: string } | null;
   demo: { phone: string; about: string }[] | null;
   devices: Device[];
@@ -33,7 +33,7 @@ const [chosen, setChosen] = createSignal<Chosen>({});
 
 export { chosen, devices, me };
 
-const RELOADED = 'wigwag.reloaded';
+const RELOADED = 'wavepost.reloaded';
 /** These files lie on another server, which cannot write another language into the page. */
 export const isApart = 'apart' in document.documentElement.dataset;
 /** The words stand in the page itself, so another language needs it once more. True while it comes. */
@@ -50,7 +50,7 @@ const inTheirWords = (language: string) => {
 const showLook = (look: Chosen['look']) => {
   const name = look === 'computer' ? '' : (look ?? '');
   // For the page before the sign-in, which knows nobody yet.
-  localStorage.setItem('wigwag.look', name);
+  localStorage.setItem('wavepost.look', name);
   document.documentElement.dataset.look = name;
 };
 /** Keeps a choice on the gateway. */
@@ -87,7 +87,7 @@ export async function begin(early: Promise<Response | null> | undefined) {
   for (const wait of [300, 1200]) {
     if (answer && answer.status < 500) break;
     await new Promise((done) => setTimeout(done, wait));
-    answer = await fetch(address('session'), { headers: { 'x-wigwag': '1' } }).catch(() => null);
+    answer = await fetch(address('session'), { headers: { 'x-wavepost': '1' } }).catch(() => null);
   }
   if (!answer || answer.status >= 500) throw new Error('The gateway does not answer.');
   if (answer.ok) {

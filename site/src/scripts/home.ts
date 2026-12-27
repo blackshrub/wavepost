@@ -24,7 +24,7 @@ function bubble(words: string, mine: boolean) {
 
 /** The message this page follows. Kept for the tab, so that a reload or a look at the API does not lose it. */
 interface Last { id: string; to: string; name: string; words: string; at: number }
-const LAST = 'wigwag-last';
+const LAST = 'wavepost-last';
 const [shop, eka] = [visitor(), visitor('-eka')];
 const line = (to: string) => (to.endsWith('463') ? eka : shop);
 let stop = new AbortController();
@@ -88,7 +88,7 @@ function reach(state: string, at: number, data: any) {
   if (state === 'failed') return failed(data);
   for (const earlier of ORDER.slice(0, ORDER.indexOf(state) + 1)) raise(earlier, at);
   if (state === 'queued') say('On disk. A crash cannot lose it now.');
-  if (state === 'accepted') say(to.endsWith('200') ? 'Accepted. The phone is off, so it stays there, and Wigwag says exactly that.' : `Accepted. Next stop: ${name}'s phone.`);
+  if (state === 'accepted') say(to.endsWith('200') ? 'Accepted. The phone is off, so it stays there, and WavePost says exactly that.' : `Accepted. Next stop: ${name}'s phone.`);
   if (state === 'delivered') {
     phone.dataset.face = 'note';
     say(to.endsWith('100') ? `${name} has it and has not opened it.` : `It is on ${name}'s phone.`);
@@ -192,7 +192,7 @@ function failed(data: any) {
   const nobody = data.error_code === 'NOT_ON_WHATSAPP';
   get('none').textContent = nobody ? 'Nobody uses WhatsApp on this number.' : 'Nothing arrived here.';
   phone.dataset.face = 'none';
-  say(nobody ? why : 'WhatsApp will not let this number start new chats now, so Wigwag holds them back.', true, nobody ? undefined : line(last!.to));
+  say(nobody ? why : 'WhatsApp will not let this number start new chats now, so WavePost holds them back.', true, nobody ? undefined : line(last!.to));
 }
 
 /** After a reload, or back from another page: the same message, where it is now. */

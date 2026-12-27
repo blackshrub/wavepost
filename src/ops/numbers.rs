@@ -112,7 +112,7 @@ struct NewChatsOf {
 pub struct NewChats {
     /// In the last 24 hours, without an answer so far.
     pub unanswered_today: i64,
-    /// The most that Wigwag allows in 24 hours now. Nothing means no limit.
+    /// The most that WavePost allows in 24 hours now. Nothing means no limit.
     pub allowed_per_day: Option<i64>,
     pub allowed_per_minute: Option<i64>,
     /// Each day in UTC, the newest first. Days without any are left out.

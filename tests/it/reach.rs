@@ -3,10 +3,10 @@
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::core::now;
-use wigwag::engine::{Inbound, Known, LinkEvent, Past, PastChat};
-use wigwag::ops::types::{Address, Media, Typing};
+use wavepost::content::Content;
+use wavepost::core::now;
+use wavepost::engine::{Inbound, Known, LinkEvent, Past, PastChat};
+use wavepost::ops::types::{Address, Media, Typing};
 
 use crate::automation::until;
 use crate::common::Api;

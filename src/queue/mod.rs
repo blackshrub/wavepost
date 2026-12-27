@@ -85,7 +85,7 @@ impl Address {
             "kafka" | "kafka+tls" => &["login"],
             "sqs" | "sqs+http" => &["region"],
             "pusher" | "pusher+http" => &["channel"],
-            other => return Err(format!("\"{other}\" is no kind of server that Wigwag knows")),
+            other => return Err(format!("\"{other}\" is no kind of server that WavePost knows")),
         };
         let this = Self {
             scheme: scheme.to_owned(),

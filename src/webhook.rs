@@ -128,7 +128,7 @@ pub struct Webhook {
     #[serde(flatten)]
     pub wish: Wish,
     pub has_secret: bool,
-    /// Set by `WIGWAG_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own.
+    /// Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub from_environment: bool,
     pub created_at: i64,
@@ -348,7 +348,7 @@ impl Webhooks {
         let event = queue::Event {
             id: &parcel.request_id,
             name: &head.event,
-            device: head.device_id.as_deref().unwrap_or("wigwag"),
+            device: head.device_id.as_deref().unwrap_or("wavepost"),
             chat: head.payload.chat_id.as_deref().unwrap_or_default(),
             body: &parcel.body,
         };
@@ -674,7 +674,7 @@ fn explain(why: &str, own_container: bool) -> String {
     }
     if why.contains("invalid peer certificate") {
         return "The certificate of the receiver is not trusted. Renew it, name the certificate of your own authority in \
-                WIGWAG_CA_FILE, or allow it with accept_invalid_certificate."
+                WAVEPOST_CA_FILE, or allow it with accept_invalid_certificate."
             .into();
     }
     if why.contains("InvalidContentType") {
@@ -835,7 +835,7 @@ pub(crate) fn last_of(c: &Connection, webhook: &str, device: Option<&str>) -> ru
 }
 
 fn fixed(id: &str) -> Result<(), ApiError> {
-    let text = "This webhook comes from WIGWAG_WEBHOOK in the settings of the server. Change it there.";
+    let text = "This webhook comes from WAVEPOST_WEBHOOK in the settings of the server. Change it there.";
     if id == CONFIGURED { Err(ApiError::new(409, "FROM_ENVIRONMENT", text)) } else { Ok(()) }
 }
 
@@ -861,7 +861,7 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
             }
         }
         if !reqwest::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()) {
-            return bad(format!("url: \"{url}\" is not a web address, nor one of a queue server that Wigwag knows."));
+            return bad(format!("url: \"{url}\" is not a web address, nor one of a queue server that WavePost knows."));
         }
     }
     if let Some(text) = wish.events.iter().find_map(|name| no_event(name)) {
@@ -1175,7 +1175,7 @@ impl Core {
     /// Sends one sample event now and tells what the receiver answered. It stays in the list of deliveries.
     pub async fn test_webhook(&self, id: &str) -> Result<Tested, ApiError> {
         let wish = self.webhook_wish(id)?;
-        let payload = json!({ "text": "This is a test from Wigwag." });
+        let payload = json!({ "text": "This is a test from WavePost." });
         let body = json!({ "event": SAMPLE, "device_id": null, "timestamp": rfc3339(now()), "payload": payload });
         let parcel =
             Parcel { seq: 0, request_id: uuid::Uuid::new_v4().to_string(), body: body.to_string(), attempts: 0 };

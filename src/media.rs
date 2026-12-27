@@ -127,8 +127,8 @@ impl Guard {
             let found: Vec<_> = tokio::net::lookup_host((&*host, 0)).await.map(Iterator::collect).unwrap_or_default();
             if found.iter().any(|a| is_private(a.ip())) {
                 return Err(format!(
-                    "{host} is inside a private network, and WIGWAG_CALL_INSIDE=no keeps Wigwag out of it. \
-                     WIGWAG_MEDIA_HOSTS names the hosts it may reach all the same."
+                    "{host} is inside a private network, and WAVEPOST_CALL_INSIDE=no keeps WavePost out of it. \
+                     WAVEPOST_MEDIA_HOSTS names the hosts it may reach all the same."
                 ));
             }
         }
@@ -153,7 +153,7 @@ fn outside(trusted: &Trusted) -> reqwest::Client {
         .redirect(hops)
         .no_proxy()
         // Some hosts refuse a program that does not say its name.
-        .user_agent(concat!("Wigwag/", env!("CARGO_PKG_VERSION"), " (+https://wigwag.tesarg.com)"))
+        .user_agent(concat!("WavePost/", env!("CARGO_PKG_VERSION"), " (+https://wavepost.dev)"))
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(300))
         .build()
@@ -446,7 +446,7 @@ impl MediaStore {
         allowed(&address, &self.trusted).map_err(|why| bad(format!("This page cannot be read: {why}.")))?;
         let unread = |_| ApiError::new(422, "PAGE_UNREACHABLE", "The page could not be read.");
         // YouTube, Shopee, X and TikTok describe a page only to programs they know. A preview for WhatsApp is one.
-        let ask = self.http().get(address).header("user-agent", "WhatsApp/2.23.20.0 Wigwag");
+        let ask = self.http().get(address).header("user-agent", "WhatsApp/2.23.20.0 WavePost");
         let answer = ask.send().await.and_then(|r| r.error_for_status()).map_err(unread)?;
         let at = answer.url().clone();
         let mut body = answer.bytes_stream();
@@ -717,7 +717,7 @@ mod tests {
                 refused.message
             );
         }
-        let mut climbing = Media { id: Some("../../wigwag.db".into()), ..Media::default() };
+        let mut climbing = Media { id: Some("../../wavepost.db".into()), ..Media::default() };
         assert_eq!(store.fill(&mut climbing).await.unwrap_err().code, "MEDIA_NOT_FOUND");
     }
 }

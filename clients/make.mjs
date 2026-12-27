@@ -255,8 +255,8 @@ function python() {
 
   const note = '# Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.';
   return {
-    'python/wigwag/types.py': [note, 'from __future__ import annotations', '', 'from pathlib import Path', 'from typing import Any, Dict, List, Literal, TypeAlias, TypedDict, Union', '', '', ...lines].join('\n'),
-    'python/wigwag/_api.py': [
+    'python/wavepost/types.py': [note, 'from __future__ import annotations', '', 'from pathlib import Path', 'from typing import Any, Dict, List, Literal, TypeAlias, TypedDict, Union', '', '', ...lines].join('\n'),
+    'python/wavepost/_api.py': [
       note, '# mypy: disable-error-code="no-any-return"', 'from __future__ import annotations', '',
       'from http.client import HTTPResponse', 'from typing import TYPE_CHECKING, Any, Dict, List, Literal', '',
       'from ._gateway import UNSET, Gateway, Methods', '', 'if TYPE_CHECKING:', '    from .types import *', '', '', ...api, '',
@@ -381,8 +381,8 @@ function go() {
   }
   lines.push('var payloads = map[string]func() any{', ...payloads.map(([name, kind]) => `\t// ${kind}\n\t"${name}": func() any { return new(${kind}) },\n`), '}', '');
   return {
-    'go/types.go': [note, '', 'package wigwag', '', ...lines].join('\n').replace(/\n\n+}/g, '\n}').trimEnd() + '\n',
-    'go/api.go': [note, '', 'package wigwag', '', 'import (', '\t"context"', '\t"net/http"', ')', '', ...api].join('\n').trimEnd() + '\n',
+    'go/types.go': [note, '', 'package wavepost', '', ...lines].join('\n').replace(/\n\n+}/g, '\n}').trimEnd() + '\n',
+    'go/api.go': [note, '', 'package wavepost', '', 'import (', '\t"context"', '\t"net/http"', ')', '', ...api].join('\n').trimEnd() + '\n',
   };
 }
 
@@ -442,9 +442,9 @@ function php() {
     ` * @phpstan-type Event ${event((data) => `id: int|null, device: string, at: int, data: ${data}, ids?: list<string>`)}`,
     ` * @phpstan-type WebhookEvent ${event((data) => `device_id: string, device_jid?: string, timestamp: string, payload: ${data}`)}`,
   );
-  files['php/src/Types.php'] = ['<?php', note, '', 'namespace Wigwag;', '', '/**', ' * The shapes of what goes in and what comes back, for your editor and PHPStan.', ' *', ...types, ' */', 'final class Types', '{', '}', ''].join('\n');
+  files['php/src/Types.php'] = ['<?php', note, '', 'namespace WavePost;', '', '/**', ' * The shapes of what goes in and what comes back, for your editor and PHPStan.', ' *', ...types, ' */', 'final class Types', '{', '}', ''].join('\n');
   files['php/src/Api.php'] = [
-    '<?php', note, '', 'namespace Wigwag;', '', '/**', ' * Every operation of the gateway, in groups. A group is loaded when it is first used.', ' *',
+    '<?php', note, '', 'namespace WavePost;', '', '/**', ' * Every operation of the gateway, in groups. A group is loaded when it is first used.', ' *',
     ...groups.map((g) => ` * @property-read Api\\${title(g)} $${camel(g)}`), ' */', 'abstract class Api', '{',
     `    private const GROUPS = [${groups.map((g) => `'${camel(g)}' => Api\\${title(g)}::class`).join(', ')}];`,
     '', '    /** @var array<string, object> */', '    private array $groups = [];', '',
@@ -456,7 +456,7 @@ function php() {
   for (const group of groups) {
     const body = [];
     const seen = new Set();
-    // The live stream has no end, so it is only in Wigwag::follow.
+    // The live stream has no end, so it is only in WavePost::follow.
     for (const op of operations.filter((o) => o.group === group && o.path !== '/v1/events')) {
       const of = op.body?.$ref ? doc.components.schemas[refName(op.body)] : op.body;
       const several = !!of?.oneOf;
@@ -481,7 +481,7 @@ function php() {
       body.push('', '    /**', ...about.map((line) => `     * ${line}`.trimEnd()), '     */', `    public function ${camel(op.name)}(${given.join(', ')})${back}`, '    {', `        return $this->gateway->call('${op.verb}', '${op.path}', ${sent}${op.file ? ', file: true' : ''}${maps.length ? `, maps: [${maps.map((f) => `'${f}'`).join(', ')}]` : ''});`, '    }');
     }
     files[`php/src/Api/${title(group)}.php`] = [
-      '<?php', note, '', 'namespace Wigwag\\Api;', '', 'use Wigwag\\{File, Gateway, NotGiven, Types};', '',
+      '<?php', note, '', 'namespace WavePost\\Api;', '', 'use WavePost\\{File, Gateway, NotGiven, Types};', '',
       ...(seen.size ? ['/**', ...[...seen].sort().map((name) => ` * @phpstan-import-type ${name} from Types`), ' */'] : []),
       `final class ${title(group)}`, '{', '    public function __construct(private readonly Gateway $gateway)', '    {', '    }', ...body, '}', '',
     ].join('\n');

@@ -1,9 +1,9 @@
 <?php
 
-namespace Wigwag;
+namespace WavePost;
 
 /** The gateway refused or failed. `code` is a fixed word such as `DEVICE_NOT_FOUND`. */
-final class WigwagError extends \RuntimeException
+final class WavePostError extends \RuntimeException
 {
     /** @var string */
     public $code;

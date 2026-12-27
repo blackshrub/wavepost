@@ -58,7 +58,7 @@ export const MetaFields = (p: { now?: CloudAccount }) => (
       label="Address of this gateway"
       hint={
         outside()
-          ? 'Meta brings new messages here. Wigwag tells Meta this address by itself.'
+          ? 'Meta brings new messages here. WavePost tells Meta this address by itself.'
           : 'Meta brings new messages here, so it has to be an https address that the internet can reach. Leave it empty to only send for now.'
       }
     >
@@ -82,7 +82,7 @@ export const connectMeta = (device: string, read: Read, now?: CloudAccount) =>
 export const ProgramFields = (p: { now?: Relay }) => (
   <>
     <Field label="Address of your program" hint="Every message that goes out arrives there as a POST with JSON.">
-      <input class="in" name="url" type="url" placeholder="https://chat.example.com/wigwag" value={p.now?.url ?? ''} />
+      <input class="in" name="url" type="url" placeholder="https://chat.example.com/wavepost" value={p.now?.url ?? ''} />
     </Field>
     <Field label="Phone number" hint="The number this one stands for, with its country code.">
       <input class="in num" name="number" type="tel" autocomplete="off" value={p.now ? `+${p.now.number.split('@')[0]}` : ''} />
@@ -210,7 +210,7 @@ const Meta = (p: { device: string }) => {
             <Show when={!asleep() && a().todo}>
               <p>
                 Enter these two in your app at Meta, under WhatsApp and then Configuration. Or press “Change” and give the address of this
-                gateway, and Wigwag does it.
+                gateway, and WavePost does it.
               </p>
               <Give label="Callback URL" value={a().webhook.startsWith('/') ? here() + a().webhook : a().webhook} />
               <Give label="Verify token" value={a().verify_token} />
@@ -297,7 +297,7 @@ const Program = (p: { device: string }) => {
             />
             <p class="hint">
               What your program sends and gets is in{' '}
-              <a href={helpAt('https://github.com/blackshrub/wigwag/blob/main/docs/relay.md')} target="_blank" rel="noreferrer">
+              <a href={helpAt('https://github.com/blackshrub/wavepost/blob/main/docs/relay.md')} target="_blank" rel="noreferrer">
                 the guide
               </a>
               .

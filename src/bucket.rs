@@ -162,10 +162,10 @@ impl Remote {
     pub fn open(place: &Place) -> Result<Self> {
         let plain = |t: &str| t.chars().all(|c| c.is_ascii_alphanumeric() || "-_./".contains(c));
         let name = place.bucket.trim_matches('/');
-        ensure!(!name.is_empty() && plain(name), "WIGWAG_S3_BUCKET is the name of a bucket, such as my-files");
-        ensure!(plain(&place.prefix), "WIGWAG_S3_PREFIX takes letters, digits and - _ . /");
-        ensure!(!place.key_id.is_empty(), "WIGWAG_S3_KEY_ID is missing");
-        ensure!(!place.secret.is_empty(), "WIGWAG_S3_SECRET is missing");
+        ensure!(!name.is_empty() && plain(name), "WAVEPOST_S3_BUCKET is the name of a bucket, such as my-files");
+        ensure!(plain(&place.prefix), "WAVEPOST_S3_PREFIX takes letters, digits and - _ . /");
+        ensure!(!place.key_id.is_empty(), "WAVEPOST_S3_KEY_ID is missing");
+        ensure!(!place.secret.is_empty(), "WAVEPOST_S3_SECRET is missing");
         let region = place.region.clone().unwrap_or_else(|| "us-east-1".into());
         let mut base = match &place.endpoint {
             None => format!("https://{name}.s3.{region}.amazonaws.com"),
@@ -184,7 +184,7 @@ impl Remote {
             base.push_str(prefix);
             base.push('/');
         }
-        let base: Url = base.parse().context("WIGWAG_S3_ENDPOINT is a web address, such as https://minio:9000")?;
+        let base: Url = base.parse().context("WAVEPOST_S3_ENDPOINT is a web address, such as https://minio:9000")?;
         let client = crate::tls::client(crate::tls::trusting())
             .connect_timeout(Duration::from_secs(10))
             .read_timeout(Duration::from_secs(60))
@@ -272,9 +272,9 @@ impl Remote {
         Err(refusal(answer).await)
     }
 
-    /// Writes, reads and removes a small file, for `wigwag doctor`.
+    /// Writes, reads and removes a small file, for `wavepost doctor`.
     pub async fn try_it(&self) -> Result<()> {
-        let text = format!("wigwag doctor {}", uuid::Uuid::new_v4());
+        let text = format!("wavepost doctor {}", uuid::Uuid::new_v4());
         let (name, size) = (format!("doctor-{}", uuid::Uuid::new_v4().simple()), text.len() as u64);
         let body = Some((text.clone().into(), size, "text/plain"));
         let answer = self.ask(Method::PUT, &name, &hash_of(text.as_bytes()), body, None).await?;
@@ -502,11 +502,11 @@ mod tests {
         let proof = "2e46714501b0d9bc603dc14b792d5c58689e101d7de843b268d12fa638eb4bda";
         assert!(headers[2].1.ends_with(&format!("/20130524/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature={proof}")), "{headers:?}");
     }
-    /// Against a real server: `WIGWAG_TEST_S3=http://key:secret@host:port/bucket`, with a bucket that is there.
+    /// Against a real server: `WAVEPOST_TEST_S3=http://key:secret@host:port/bucket`, with a bucket that is there.
     #[tokio::test]
     #[ignore = "needs a server, see scripts/try-servers.sh"]
     async fn a_real_server_takes_a_file_and_gives_it_back() {
-        let at = std::env::var("WIGWAG_TEST_S3").expect("WIGWAG_TEST_S3 names a server");
+        let at = std::env::var("WAVEPOST_TEST_S3").expect("WAVEPOST_TEST_S3 names a server");
         let mut url: Url = at.parse().unwrap();
         let plain = |t: &str| percent_encoding::percent_decode_str(t).decode_utf8().unwrap().into_owned();
         let mut place = Place {

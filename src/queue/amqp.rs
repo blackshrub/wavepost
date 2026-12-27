@@ -131,7 +131,7 @@ impl Line {
         let mut line = Self {
             wire: dial(&to.host, port, to.encrypted(), any_certificate).await?,
             frame: 4096,
-            exchange: name("name of the exchange", to.wish("exchange").unwrap_or("wigwag"))?,
+            exchange: name("name of the exchange", to.wish("exchange").unwrap_or("wavepost"))?,
             queue,
             key: to.wish("key").unwrap_or("{device}.{event}").to_owned(),
         };
@@ -166,13 +166,13 @@ impl Line {
         let about = Fields::default()
             .name("product")
             .byte(b'S')
-            .text("Wigwag")
+            .text("WavePost")
             .name("version")
             .byte(b'S')
             .text(env!("CARGO_PKG_VERSION"))
             .name("connection_name")
             .byte(b'S')
-            .text("Wigwag")
+            .text("WavePost")
             .name("capabilities")
             .byte(b'F')
             .table(able);
@@ -310,7 +310,7 @@ impl Line {
                 ACK if homeless => {
                     return Err(Trouble::Refused(format!(
                         "No queue takes \"{key}\" from the exchange \"{}\". Bind one to it, or write ?queue=NAME at the \
-                         end of the address and Wigwag makes it.",
+                         end of the address and WavePost makes it.",
                         self.exchange
                     )));
                 }

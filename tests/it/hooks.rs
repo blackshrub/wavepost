@@ -5,10 +5,10 @@ use std::sync::Arc;
 use axum::routing::post;
 use parking_lot::Mutex;
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::core::now;
-use wigwag::engine::{ChatChange, Inbound, LinkEvent, fake::Fake};
-use wigwag::keep::Keep;
+use wavepost::content::Content;
+use wavepost::core::now;
+use wavepost::engine::{ChatChange, Inbound, LinkEvent, fake::Fake};
+use wavepost::keep::Keep;
 
 use crate::automation::until;
 use crate::common::Api;
@@ -68,7 +68,7 @@ async fn a_webhook_holds_the_original_message_when_asked() {
     let hook = api.call("webhooks.create", json!({ "url": url, "events": ["message"], "embed_raw": true })).await;
     api.call("webhooks.create", json!({ "url": plain, "events": ["message"] })).await;
     let original = json!({ "extendedTextMessage": { "text": "Hello", "contextInfo": { "isForwarded": true } } });
-    let raw = Some(wigwag::form::write(&original).unwrap());
+    let raw = Some(wavepost::form::write(&original).unwrap());
     api.whatsapp.deliver("shop", Inbound { raw, ..received("T1", words("Hello"), None) }).await.unwrap();
     until("both receivers hear it", async || with.lock().len() == 1 && without.lock().len() == 1).await;
 
@@ -374,7 +374,7 @@ async fn a_name_that_is_no_event_is_refused_with_the_right_one() {
 
 #[tokio::test]
 async fn the_webhook_from_the_settings_is_listed_and_changed_only_there() {
-    let api = Api::set(Arc::new(wigwag::engine::fake::Fake::default()), |s| {
+    let api = Api::set(Arc::new(wavepost::engine::fake::Fake::default()), |s| {
         (s.webhook_url, s.webhook_secret) = (Some("http://127.0.0.1:9/in".into()), "shh".into());
     });
     let mut api = api.await.link().await;
@@ -389,7 +389,7 @@ async fn the_webhook_from_the_settings_is_listed_and_changed_only_there() {
     for (method, body) in [("PATCH", json!({ "url": "http://127.0.0.1:9/other" })), ("DELETE", Value::Null)] {
         let (status, answer) = api.ask("owner", method, "/v1/webhooks/server", body).await;
         let text = answer["error"]["message"].as_str().unwrap_or_default();
-        assert!(status == 409 && text.contains("WIGWAG_WEBHOOK"), "{status} {answer}");
+        assert!(status == 409 && text.contains("WAVEPOST_WEBHOOK"), "{status} {answer}");
     }
 }
 
@@ -432,7 +432,7 @@ async fn a_webhook_that_asks_gets_qr_codes_and_hears_of_a_removed_number() {
     );
 }
 
-/// With `WIGWAG_CALL_INSIDE=no` nobody with a key can make this server call one in its own network.
+/// With `WAVEPOST_CALL_INSIDE=no` nobody with a key can make this server call one in its own network.
 #[tokio::test]
 async fn nothing_calls_an_address_in_the_own_network_when_told_so() {
     let (heard, address) = receiver().await;
@@ -455,7 +455,7 @@ async fn nothing_calls_an_address_in_the_own_network_when_told_so() {
         assert_eq!((status, &answer["error"]["code"]), (400, &json!("ADDRESS_NOT_ALLOWED")), "{path} {body} {answer}");
     }
     // A name can point inside later, so the call itself is stopped too.
-    let guard = wigwag::media::Guard::new(false, &[]);
+    let guard = wavepost::media::Guard::new(false, &[]);
     let client = guard.put_on(reqwest::Client::builder()).build().unwrap();
     assert!(client.post(&address).json(&json!({})).send().await.is_err());
     assert!(client.post(&by_name).json(&json!({})).send().await.is_err());

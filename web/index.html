@@ -7,14 +7,14 @@
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#0e1a30" />
     <meta name="robots" content="noindex" />
-    <title>Wigwag</title>
+    <title>WavePost</title>
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="app.webmanifest" />
     <script>
       // The gateway writes the look of somebody who signed in. Before that, the last one of this browser counts.
-      document.documentElement.dataset.look ??= localStorage.getItem('wigwag.look') ?? '';
+      document.documentElement.dataset.look ??= localStorage.getItem('wavepost.look') ?? '';
       // Asked before the script of the page is here, so the first screen waits for one answer less.
-      if (!location.hash.startsWith('#start=')) window.early = fetch('../v1/session', { headers: { 'x-wigwag': '1' } }).catch(() => null);
+      if (!location.hash.startsWith('#start=')) window.early = fetch('../v1/session', { headers: { 'x-wavepost': '1' } }).catch(() => null);
     </script>
     <script type="module" src="/src/main.tsx"></script>
   </head>

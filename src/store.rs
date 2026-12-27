@@ -373,7 +373,7 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
 }
 
 /// Files that tell about a running gateway only: its lock, and the mark that it has not ended yet.
-pub(crate) const PASSING: [&str; 2] = ["wigwag.lock", "running"];
+pub(crate) const PASSING: [&str; 2] = ["wavepost.lock", "running"];
 
 /// The writer has set up the file. Doing it again here takes a lock, and the first readers would wait for each other.
 fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
@@ -392,12 +392,12 @@ pub fn alone(folder: &Path) -> Result<std::fs::File> {
     let file = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path)?;
     match file.try_lock() {
         Err(std::fs::TryLockError::WouldBlock) => anyhow::bail!(
-            "Another Wigwag works with the data folder {}. Stop that one, or give this one its own folder with WIGWAG_DATA.",
+            "Another WavePost works with the data folder {}. Stop that one, or give this one its own folder with WAVEPOST_DATA.",
             folder.display()
         ),
         // Some network disks know no locks. Then nobody can tell, and it starts as before.
         Err(std::fs::TryLockError::Error(e)) => {
-            tracing::warn!(error = %e, "this disk cannot keep a second Wigwag away")
+            tracing::warn!(error = %e, "this disk cannot keep a second WavePost away")
         }
         Ok(()) => {}
     }
@@ -418,12 +418,12 @@ const QUESTIONS_BEFORE_A_MAILING: &str = "UPDATE chats SET last_at = last_in_at,
         AND (SELECT max(metadata ->> '$.blast' IS NULL) FROM messages m WHERE m.device_id = chats.device_id
             AND m.chat = chats.chat AND created_at >= chats.last_in_at AND from_me = 1 AND state > 1) = 0";
 
-/// Brings an older folder up to date, in the transaction that is open. A folder of a newer Wigwag is left alone.
+/// Brings an older folder up to date, in the transaction that is open. A folder of a newer WavePost is left alone.
 fn upgrade(conn: &Connection, steps: &[&str], fresh: bool) -> Result<()> {
     let done: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
     anyhow::ensure!(
         done <= steps.len() as i64,
-        "A newer Wigwag worked with this data folder. Start that version or a later one, or restore a backup of before."
+        "A newer WavePost worked with this data folder. Start that version or a later one, or restore a backup of before."
     );
     // The tables of a new folder are made as they are today.
     let left = if fresh { &[] } else { &steps[done as usize..] };
@@ -433,7 +433,7 @@ fn upgrade(conn: &Connection, steps: &[&str], fresh: bool) -> Result<()> {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
-        Self::open_with(path, crate::settings::env(&["WIGWAG_SEAL_KEY"]).as_deref())
+        Self::open_with(path, crate::settings::env(&["WAVEPOST_SEAL_KEY"]).as_deref())
     }
 
     /// The same with this key for its secrets, whatever the settings say.
@@ -603,7 +603,7 @@ mod tests {
     #[tokio::test]
     async fn a_question_from_before_a_mailing_of_an_older_version_waits_again() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("wigwag.db");
+        let path = dir.path().join("wavepost.db");
         // Each has a question at 10 and a mailing at 20. The second one had its answer at 15, and of the third only the
         // mailing is left.
         let then = "INSERT INTO devices (id, session, name, created_at) VALUES ('shop', 1, 'Shop', 1);
@@ -638,7 +638,7 @@ mod tests {
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_long_write_needs_no_folder_but_the_one_with_the_data() {
-        const ALONE: &str = "WIGWAG_TEST_FOLDER";
+        const ALONE: &str = "WAVEPOST_TEST_FOLDER";
         let Some(folder) = std::env::var_os(ALONE) else {
             let dir = tempfile::tempdir().unwrap();
             let name = "store::tests::a_long_write_needs_no_folder_but_the_one_with_the_data";
@@ -648,7 +648,7 @@ mod tests {
             return;
         };
         let folder = PathBuf::from(folder);
-        let store = Store::open(&folder.join("wigwag.db")).unwrap();
+        let store = Store::open(&folder.join("wavepost.db")).unwrap();
         let fill = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
             INSERT INTO devices (id, session, name, created_at) SELECT i, i, hex(zeroblob(1500)), 1 FROM n";
         store.write(move |c| c.execute(fill, [])).await.unwrap();
@@ -668,7 +668,7 @@ mod tests {
     #[tokio::test]
     async fn a_write_that_loses_the_transaction_says_why_and_the_next_one_works() {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(&dir.path().join("wigwag.db")).unwrap();
+        let store = Store::open(&dir.path().join("wavepost.db")).unwrap();
         let lost = store.write(|c| {
             c.execute_batch("ROLLBACK")?;
             c.query_row("SELECT 1 FROM nowhere", [], |r| r.get::<_, i64>(0))
@@ -688,7 +688,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let first = alone(dir.path()).unwrap();
         let refused = alone(dir.path()).unwrap_err().to_string();
-        assert!(refused.starts_with("Another Wigwag works with the data folder"), "{refused}");
+        assert!(refused.starts_with("Another WavePost works with the data folder"), "{refused}");
         drop(first);
         // A program that another test starts holds the lock for a moment, until it runs.
         let free = (0..100).any(|_| {
@@ -711,7 +711,7 @@ mod tests {
         let mood: String = old.query_row("SELECT mood FROM messages", [], |r| r.get(0)).unwrap();
         assert_eq!(mood, "calm!");
         let refused = upgrade(&old, &steps[..1], false).unwrap_err().to_string();
-        assert!(refused.starts_with("A newer Wigwag worked with this data folder."), "{refused}");
+        assert!(refused.starts_with("A newer WavePost worked with this data folder."), "{refused}");
         // A new folder has the tables of today, so it only learns the number.
         let new = Connection::open_in_memory().unwrap();
         upgrade(&new, &steps, true).unwrap();

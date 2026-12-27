@@ -1,4 +1,4 @@
-# Wigwag for Python
+# WavePost for Python
 
 Every operation of the gateway as a method, with the types of what goes in and what comes back. It needs Python 3.10 or later and no
 other package.
@@ -8,7 +8,7 @@ other package.
 The package is not on PyPI yet. Install it from the folder of this repository:
 
 ```sh
-pip install ~/wigwag/clients/python
+pip install ~/wavepost/clients/python
 ```
 
 You also need a running gateway, its key, and a linked number, here `shop`. [First steps](../../docs/first-steps.md) shows all three. With `--demo`
@@ -18,19 +18,19 @@ the examples work without a phone.
 
 ```python
 import os
-from wigwag import Wigwag
+from wavepost import WavePost
 
-wigwag = Wigwag("http://localhost:3000", os.environ["WIGWAG_KEY"])
+wavepost = WavePost("http://localhost:3000", os.environ["WAVEPOST_KEY"])
 
-message = wigwag.messages.send_text(device="shop", to="6281200000001", text="Hello")
+message = wavepost.messages.send_text(device="shop", to="6281200000001", text="Hello")
 print(message["id"], message["state"])
 ```
 
-The groups and names are those of the API: `messages_send_text` is `wigwag.messages.send_text`. Answers are plain dicts, and your editor and mypy know
-their fields. The types are in `wigwag.types`. A name that Python keeps for itself gets a line behind it: `wigwag.devices.import_`.
+The groups and names are those of the API: `messages_send_text` is `wavepost.messages.send_text`. Answers are plain dicts, and your editor and mypy know
+their fields. The types are in `wavepost.types`. A name that Python keeps for itself gets a line behind it: `wavepost.devices.import_`.
 
 Give a `Path` or `bytes` wherever a file is asked for, also inside a list: `send_document(device="shop", to="6281200000001", file=Path("offer.pdf"))`.
-Methods that answer with a file, such as `messages.file`, return an open response: `with wigwag.messages.file(...) as file: file.read()`.
+Methods that answer with a file, such as `messages.file`, return an open response: `with wavepost.messages.file(...) as file: file.read()`.
 
 `idempotency_key="order-1042"` makes a repeated request send the message once.
 
@@ -40,11 +40,11 @@ Methods that answer with a file, such as `messages.file`, return an open respons
 
 ```python
 import os
-from wigwag import Wigwag
+from wavepost import WavePost
 
-wigwag = Wigwag("http://localhost:3000", os.environ["WIGWAG_KEY"])
+wavepost = WavePost("http://localhost:3000", os.environ["WAVEPOST_KEY"])
 
-for event in wigwag.follow(device="shop", events=["message"]):
+for event in wavepost.follow(device="shop", events=["message"]):
     if event["event"] == "message":
         print(event["data"].get("from"), event["data"].get("body"))
 ```
@@ -56,7 +56,7 @@ five minutes. It needs the body as it arrived, before anything parsed it:
 
 ```python
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from wigwag import read_webhook
+from wavepost import read_webhook
 
 class Hook(BaseHTTPRequestHandler):
     def do_POST(self):
@@ -74,19 +74,19 @@ HTTPServer(("", 8080), Hook).serve_forever()
 
 ```python
 import os
-from wigwag import Wigwag, WigwagError
+from wavepost import WavePost, WavePostError
 
-wigwag = Wigwag("http://localhost:3000", os.environ["WIGWAG_KEY"])
+wavepost = WavePost("http://localhost:3000", os.environ["WAVEPOST_KEY"])
 
 try:
-    wigwag.chats.list(device="none")
-except WigwagError as error:
+    wavepost.chats.list(device="none")
+except WavePostError as error:
     print(error.status, error.code, error.message)  # 404 DEVICE_NOT_FOUND ...
 ```
 
-No answer at all is an `OSError`, as everywhere in Python. The gateway gets 120 seconds for an answer, and `Wigwag(..., timeout=300)` changes that.
+No answer at all is an `OSError`, as everywhere in Python. The gateway gets 120 seconds for an answer, and `WavePost(..., timeout=300)` changes that.
 
 ## Change it
 
-`wigwag/_api.py` and `wigwag/types.py` are made from the description of a running gateway: `node clients/make.mjs http://localhost:3000`.
+`wavepost/_api.py` and `wavepost/types.py` are made from the description of a running gateway: `node clients/make.mjs http://localhost:3000`.
 `clients/try.sh PROGRAM` tests this client and the others.

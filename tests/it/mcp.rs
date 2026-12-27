@@ -6,10 +6,10 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::core::now;
-use wigwag::engine::Inbound;
-use wigwag::ops::Scope;
+use wavepost::content::Content;
+use wavepost::core::now;
+use wavepost::engine::Inbound;
+use wavepost::ops::Scope;
 
 use crate::common::Api;
 use crate::content::{received, words};
@@ -168,7 +168,7 @@ async fn an_agent_sees_what_its_key_may_do_and_no_secrets() {
     let reading = key(&api, json!({ "name": "Look", "permissions": ["read"] })).await;
     let few = tools(&api, &reading).await;
     assert!(few.len() > 40 && few.len() < all.len());
-    let registry = wigwag::ops::all();
+    let registry = wavepost::ops::all();
     for tool in &few {
         let name = tool["name"].as_str().unwrap();
         let op = registry.ops().iter().find(|op| op.name.replace('.', "_") == name).unwrap();
@@ -205,8 +205,8 @@ fn a_program_that_starts_others_gets_the_tools() {
     let (dir, port) = (tempfile::tempdir().unwrap(), free_port());
     let (_running, _) = started(dir.path(), &[("PORT", &port)]);
     let speak = |settings: &[(&str, &str)], args: &[&str], lines: &[Value]| {
-        let mut program = Command::new(env!("CARGO_BIN_EXE_wigwag"));
-        program.env_clear().env("WIGWAG_DATA", dir.path()).env("PORT", &port).envs(settings.iter().copied());
+        let mut program = Command::new(env!("CARGO_BIN_EXE_wavepost"));
+        program.env_clear().env("WAVEPOST_DATA", dir.path()).env("PORT", &port).envs(settings.iter().copied());
         program.arg("mcp").args(args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
         let mut child = program.spawn().unwrap();
         let mut input = child.stdin.take().unwrap();
@@ -240,7 +240,7 @@ fn a_program_that_starts_others_gets_the_tools() {
     let whole = format!("http://127.0.0.1:{port}/mcp?areas=devices");
     let (few, _) = speak(&[], &[&whole], &[ask(1, "tools/list", json!({}))]);
     assert!(few[0]["result"]["tools"].as_array().unwrap().len() < 60);
-    let (wrong, _) = speak(&[("WIGWAG_KEY", "wigwag_wrong")], &[], &[ask(1, "tools/list", json!({})), json!("x")]);
+    let (wrong, _) = speak(&[("WAVEPOST_KEY", "wavepost_wrong")], &[], &[ask(1, "tools/list", json!({})), json!("x")]);
     assert!(wrong.iter().any(|a| a["error"]["message"].as_str().is_some_and(|m| m.contains("key"))), "{wrong:?}");
     let nobody = format!("http://127.0.0.1:{}", free_port());
     let (away, _) = speak(&[], &[&nobody], &[ask(1, "tools/list", json!({}))]);

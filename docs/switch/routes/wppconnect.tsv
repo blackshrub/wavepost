@@ -4,10 +4,10 @@
 # commit: 00a0e57
 # date: 2026-12-25
 # counted: every route in its route file
-route	kind	wigwag	note
+route	kind	wavepost	note
 DELETE /api/{session}/newsletter/{id}	op	channels.delete	
 GET /api-docs	way	/v1/openapi.json	
-GET /api/{secretkey}/backup-sessions	way	wigwag backup	
+GET /api/{secretkey}/backup-sessions	way	wavepost backup	
 GET /api/{secretkey}/show-all-sessions	op	devices.list	
 GET /api/{session}/all-broadcast-list	op	chats.list	With `kind=list`
 GET /api/{session}/all-chats	op	chats.list	
@@ -61,9 +61,9 @@ GET /api/{session}/votes/{id}	op	messages.votes
 GET /healthz	way	/health	
 GET /metrics	way	/metrics	
 GET /unhealthy	op	server.health	
-POST /api/backup-sessions	way	wigwag backup	
+POST /api/backup-sessions	way	wavepost backup	
 POST /api/show-all-sessions	op	devices.list	
-POST /api/{secretkey}/restore-sessions	way	wigwag restore	
+POST /api/{secretkey}/restore-sessions	way	wavepost restore	
 POST /api/{secretkey}/start-all	op	devices.start_many	
 POST /api/{session}/add-community-subgroup	op	communities.link	
 POST /api/{session}/add-new-label	op	labels.save	
@@ -149,7 +149,7 @@ POST /api/{session}/send-video-storie	op	status.post_video
 POST /api/{session}/send-voice	op	messages.send_voice	
 POST /api/{session}/send-voice-base64	op	messages.send_voice	
 POST /api/{session}/set-cart-enabled	op	business.change	
-POST /api/{session}/set-limit	inner		It changes limits inside WhatsApp Web in a browser, which Wigwag does not run
+POST /api/{session}/set-limit	inner		It changes limits inside WhatsApp Web in a browser, which WavePost does not run
 POST /api/{session}/set-online-presence	op	profile.presence	
 POST /api/{session}/set-product-visibility	op	business.change_product	
 POST /api/{session}/set-profile-pic	op	profile.set_picture	

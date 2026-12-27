@@ -45,7 +45,7 @@ const ROWS: usize = 1000;
 const BYTES: usize = 4 << 20;
 const OFTEN: Duration = Duration::from_secs(1);
 /// The table that says whose copy it is and how far it is.
-const OWN: &str = "wigwag_copy";
+const OWN: &str = "wavepost_copy";
 
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
@@ -260,7 +260,7 @@ impl Table {
         let mut sql =
             format!("CREATE TABLE IF NOT EXISTS {schema}.{name} ({}, PRIMARY KEY ({key}));", columns.join(", "));
         for (n, index) in self.indexes.iter().enumerate() {
-            let _ = write!(sql, "CREATE INDEX IF NOT EXISTS {name}_wigwag_{n} ON {schema}.{name} ({index});");
+            let _ = write!(sql, "CREATE INDEX IF NOT EXISTS {name}_wavepost_{n} ON {schema}.{name} ({index});");
         }
         sql
     }
@@ -421,7 +421,7 @@ impl Target {
         }
     }
 
-    /// For `wigwag doctor`: everything a start does there, and nothing of it stays.
+    /// For `wavepost doctor`: everything a start does there, and nothing of it stays.
     pub fn try_it(&self, gateway: Option<&str>) -> Result<()> {
         match self {
             Self::Postgres(place) => place.try_it(gateway),
@@ -473,7 +473,7 @@ impl Place {
         let ours = has(OWN);
         if let Some(table) = TABLES.iter().find(|t| !ours && has(t.name)) {
             bail!(
-                "the schema {} already has a table {} of something else. Name another schema in WIGWAG_POSTGRES_SCHEMA",
+                "the schema {} already has a table {} of something else. Name another schema in WAVEPOST_POSTGRES_SCHEMA",
                 self.schema,
                 table.name
             );
@@ -488,7 +488,7 @@ impl Place {
             server.list(&sql)?;
         }
         let lines = server.list(&format!("SELECT concat_ws(' ', gateway, upto, run) FROM {schema}.{OWN}"))?;
-        let known = state(lines, gateway, ("schema", &self.schema), "WIGWAG_POSTGRES_SCHEMA")?;
+        let known = state(lines, gateway, ("schema", &self.schema), "WAVEPOST_POSTGRES_SCHEMA")?;
         Ok(known.filter(|_| whole))
     }
 
@@ -828,11 +828,11 @@ mod tests {
         assert!(sql.starts_with("BEGIN;") && sql.ends_with("COMMIT"));
     }
 
-    /// Runs with a server: WIGWAG_TEST_POSTGRES=postgres://postgres:password@127.0.0.1:5432
+    /// Runs with a server: WAVEPOST_TEST_POSTGRES=postgres://postgres:password@127.0.0.1:5432
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[ignore = "needs a server, see scripts/try-servers.sh"]
     async fn a_real_server_holds_the_same_rows_whatever_happens_to_it() {
-        let address = std::env::var("WIGWAG_TEST_POSTGRES").expect("WIGWAG_TEST_POSTGRES names a server");
+        let address = std::env::var("WAVEPOST_TEST_POSTGRES").expect("WAVEPOST_TEST_POSTGRES names a server");
         let address = Address::parse(&format!("{address}/postgres")).unwrap();
         let schema = format!("Copy '\"{}", uuid::Uuid::new_v4().simple());
         let place = Place { address: address.clone(), schema: schema.clone() };
@@ -917,11 +917,11 @@ mod tests {
         ask(format!("DROP SCHEMA {inside} CASCADE"));
     }
 
-    /// Runs with a server: WIGWAG_TEST_MYSQL=mysql://root:password@127.0.0.1:3306, once with MySQL and once with MariaDB.
+    /// Runs with a server: WAVEPOST_TEST_MYSQL=mysql://root:password@127.0.0.1:3306, once with MySQL and once with MariaDB.
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
     #[ignore = "needs a server, see scripts/try-servers.sh"]
     async fn a_real_mysql_holds_the_same_rows_whatever_happens_to_it() {
-        let server = std::env::var("WIGWAG_TEST_MYSQL").expect("WIGWAG_TEST_MYSQL names a server");
+        let server = std::env::var("WAVEPOST_TEST_MYSQL").expect("WAVEPOST_TEST_MYSQL names a server");
         let name = format!("copy-{}", uuid::Uuid::new_v4().simple());
         let at = |database: &str| mysql::Address::parse(&format!("{server}/{database}")).unwrap();
         let (root, address) = (at("mysql"), at(&name));
@@ -996,7 +996,7 @@ mod tests {
         cut();
         sql(&store, "UPDATE people SET note = 'one'").await;
         until("SELECT note FROM contacts", "one,one").await;
-        ask(&address, "UPDATE wigwag_copy SET upto = 1");
+        ask(&address, "UPDATE wavepost_copy SET upto = 1");
         ask(&address, "DELETE FROM messages");
         cut();
         sql(&store, "UPDATE devices SET name = 'Shop'").await;

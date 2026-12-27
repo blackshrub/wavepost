@@ -248,7 +248,7 @@ impl Core {
 async fn try_it(wish: &BucketWish) -> Result<(), ApiError> {
     let failed = |e: anyhow::Error| {
         // The words of the settings of the whole server would only confuse here.
-        let text = format!("{e:#}").replace("WIGWAG_S3_", "");
+        let text = format!("{e:#}").replace("WAVEPOST_S3_", "");
         ApiError::new(422, "BUCKET_REFUSED", format!("The bucket cannot be used: {text}."))
     };
     wish.open().map_err(failed)?.try_it().await.map_err(failed)

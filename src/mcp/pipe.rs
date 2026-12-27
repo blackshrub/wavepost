@@ -1,5 +1,5 @@
-//! `wigwag mcp`: the tools for a client that starts a program and talks to it over its input and output. Every line goes
-//! to a running Wigwag and its answer comes back as a line.
+//! `wavepost mcp`: the tools for a client that starts a program and talks to it over its input and output. Every line goes
+//! to a running WavePost and its answer comes back as a line.
 
 use std::io::{BufRead, Write};
 use std::path::Path;
@@ -10,15 +10,15 @@ use reqwest::{Client, Url};
 use serde_json::{Value, json};
 use tokio::task::JoinSet;
 
-const HELP: &str = "The tools of a running Wigwag for an MCP client that starts a program.
+const HELP: &str = "The tools of a running WavePost for an MCP client that starts a program.
 
-  wigwag mcp [address]
+  wavepost mcp [address]
 
-  address   Where Wigwag answers, such as https://wa.example.com. Left out: the one on this
+  address   Where WavePost answers, such as https://wa.example.com. Left out: the one on this
             computer. Choose tools and a time zone behind it:
             \"http://127.0.0.1:3000/mcp?areas=messages,contacts&timezone=Asia/Jakarta\"
 
-The key comes from WIGWAG_KEY, or from the file api-key in the data folder.";
+The key comes from WAVEPOST_KEY, or from the file api-key in the data folder.";
 
 struct Pipe {
     http: Client,
@@ -49,7 +49,7 @@ impl Pipe {
             }
         }
         let answer = post.send().await.map_err(reqwest::Error::without_url);
-        let answer = answer.with_context(|| format!("Wigwag at {} does not answer", self.place()))?;
+        let answer = answer.with_context(|| format!("WavePost at {} does not answer", self.place()))?;
         let status = answer.status();
         let body = answer.text().await?;
         let said: Value = serde_json::from_str(&body).unwrap_or_default();

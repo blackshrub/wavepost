@@ -1,5 +1,5 @@
 //! One number alone in one file: out of a gateway that keeps running, and into another one that keeps running. The file
-//! has the form of a backup, so `wigwag restore` opens it too.
+//! has the form of a backup, so `wavepost restore` opens it too.
 
 use std::collections::HashMap;
 use std::io::{BufReader, BufWriter};
@@ -247,7 +247,7 @@ impl Core {
         opened.await.map_err(|e| internal(e.into()))?.map_err(refused)?;
         let report: Restored = backup::ready(&scratch.0, false).await.map_err(refused)?;
         let [(old, jid)] = &report.numbers[..] else {
-            let text = "This file holds a whole gateway and not one number. Use `wigwag restore` for it.";
+            let text = "This file holds a whole gateway and not one number. Use `wavepost restore` for it.";
             return Err(ApiError::new(400, "NOT_A_NUMBER_FILE", text));
         };
         let name = name.unwrap_or_else(|| old.clone());

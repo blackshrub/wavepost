@@ -3,7 +3,7 @@ import { defineConfig } from 'astro/config';
 const gateway = process.env.GATEWAY ?? 'http://127.0.0.1:3000';
 
 export default defineConfig({
-  site: 'https://wigwag.tesarg.com',
+  site: 'https://wavepost.dev',
   compressHTML: false,
   build: { inlineStylesheets: 'always' },
   // Scripts stay in files, so that the page can forbid all others.

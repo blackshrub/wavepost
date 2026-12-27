@@ -6,7 +6,7 @@ import path from 'node:path';
 
 export const devices = 40, people = 25;
 const port = Number(process.env.BENCH_PORT ?? 18795), base = `http://127.0.0.1:${port}`;
-const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wigwag-bench-'));
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'wavepost-bench-'));
 let child, key, program;
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, Math.max(ms, 1)));
@@ -39,7 +39,7 @@ export const kill = () => new Promise((resolve) => { child.once('exit', resolve)
 
 /** Starts the program and waits until it answers. */
 export async function start() {
-  const env = { ...process.env, WIGWAG_LISTEN: `127.0.0.1:${port}`, WIGWAG_DATA: folder, WIGWAG_LOG: 'error' };
+  const env = { ...process.env, WAVEPOST_LISTEN: `127.0.0.1:${port}`, WAVEPOST_DATA: folder, WAVEPOST_LOG: 'error' };
   child = spawn(program, ['--demo'], { env, stdio: 'ignore' });
   for (;;) {
     try {

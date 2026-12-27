@@ -1,4 +1,4 @@
-// Small programs that run inside Wigwag: the ones that come with it, the ones that are installed, and one's own.
+// Small programs that run inside WavePost: the ones that come with it, the ones that are installed, and one's own.
 import { createResource, createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { ask, miss, playground } from '../api';
 import { back, go, href, parts } from '../route';
@@ -11,7 +11,7 @@ import { count, inText, moment } from '../words';
 import { MAY } from './keys';
 import { Days } from './schedules';
 
-/** What the plugins that come with Wigwag say about themselves, so that it can be said in other languages. */
+/** What the plugins that come with WavePost say about themselves, so that it can be said in other languages. */
 const OURS: Record<string, string> = {
   'Away calendar': 'Away calendar',
   'Answers people who write on a day you are closed, once a day each.':
@@ -36,7 +36,7 @@ const OURS: Record<string, string> = {
   'Word before the number': 'Word before the number',
   '"order" when you leave this empty': 'It is “order” when you leave this empty.',
   Token: 'Token',
-  'Sent as Authorization: Bearer': 'Your shop sees by it that Wigwag asks. It is sent as a Bearer token.',
+  'Sent as Authorization: Bearer': 'Your shop sees by it that WavePost asks. It is sent as a Bearer token.',
   'Answer when there is no such order': 'Answer when there is no such order',
 };
 const own = (text: string) => OURS[text] ?? text;
@@ -360,11 +360,11 @@ const FileSheet = (p: { was?: Plugin; all: Plugin[]; onClose: () => void; done: 
           />
         </Field>
         <p class="small">
-          <a href={helpAt('https://github.com/blackshrub/wigwag/blob/main/docs/plugins.md#write-one')} target="_blank" rel="noreferrer">
+          <a href={helpAt('https://github.com/blackshrub/wavepost/blob/main/docs/plugins.md#write-one')} target="_blank" rel="noreferrer">
             How to write a plugin
           </a>
         </p>
-        <Show when={!p.was} fallback={<p class="quiet small">Its settings stay. If Wigwag had paused it, it goes on.</p>}>
+        <Show when={!p.was} fallback={<p class="quiet small">Its settings stay. If WavePost had paused it, it goes on.</p>}>
           <Where />
           <div class="folds">
             <What />
@@ -506,7 +506,7 @@ const Page = (p: { one: Plugin; all: Plugin[]; newest?: string; changed: () => P
         <Match when={p.one.paused_because}>
           {(why) => (
             <Note kind="bad">
-              <b>Wigwag paused it.</b> {why()}
+              <b>WavePost paused it.</b> {why()}
               <GoOn />
             </Note>
           )}
@@ -551,7 +551,7 @@ const Page = (p: { one: Plugin; all: Plugin[]; newest?: string; changed: () => P
       <Show when={mayChange() && p.newest && p.newest !== p.one.version && p.newest}>
         {(version) => (
           <Note>
-            Wigwag comes with version {version()} of it. The settings stay.
+            WavePost comes with version {version()} of it. The settings stay.
             <div class="row">
               <Act run={renew}>Install the new version</Act>
             </div>
@@ -565,18 +565,18 @@ const Page = (p: { one: Plugin; all: Plugin[]; newest?: string; changed: () => P
       <section class="plug">
         <h2>Log</h2>
         <Show when={missed()}>
-          <Note kind="ask">It was too slow, so it never saw some events. Missed since Wigwag started: {count(missed())}</Note>
+          <Note kind="ask">It was too slow, so it never saw some events. Missed since WavePost started: {count(missed())}</Note>
         </Show>
         <Listing
           of={log}
           high={32}
           empty={
             <p class="quiet">
-              No notes since Wigwag started. The plugin writes one when it fails, or when its maker wants to know something.
+              No notes since WavePost started. The plugin writes one when it fails, or when its maker wants to know something.
             </p>
           }
         >
-          <p class="quiet small">The newest line is at the top. Only the last 50 stay, until Wigwag starts again.</p>
+          <p class="quiet small">The newest line is at the top. Only the last 50 stay, until WavePost starts again.</p>
           <ol class="wrote">
             <For each={log.all}>
               {(line) => (
@@ -632,12 +632,12 @@ export const Plugins = () => {
     <div class="page">
       <Head
         title="Plugins"
-        about="A plugin does one job by itself when a message comes in. It runs inside Wigwag, so it needs no other server."
+        about="A plugin does one job by itself when a message comes in. It runs inside WavePost, so it needs no other server."
       />
       <Show when={!mayChange()}>
         <Note>
           {playground()
-            ? 'Here you can see what there is. On a Wigwag of your own you can install it.'
+            ? 'Here you can see what there is. On a WavePost of your own you can install it.'
             : 'You can look here. To install or change a plugin, sign in with a key that may do everything of the server.'}
         </Note>
       </Show>

@@ -1,5 +1,5 @@
 //! The data endpoint of WhatsApp Flows. A phone that fills in a form asks here for the next screen. The questions come
-//! sealed with a key that Meta knows the public half of. Wigwag opens them, asks your own address, and seals the answer.
+//! sealed with a key that Meta knows the public half of. WavePost opens them, asks your own address, and seals the answer.
 
 use std::sync::Arc;
 use std::time::Duration;

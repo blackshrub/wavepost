@@ -46,7 +46,7 @@ fn bare(value: &str) -> &str {
     if is_quoted(value) { &value[1..value.len() - 1] } else { value }
 }
 
-/// The logins of `WIGWAG_BASIC_AUTH`. A part without a colon is no login, so that comma belongs to the password before it.
+/// The logins of `WAVEPOST_BASIC_AUTH`. A part without a colon is no login, so that comma belongs to the password before it.
 pub fn logins(text: &str) -> Vec<String> {
     let mut all: Vec<String> = Vec::new();
     let mut commas = String::new();
@@ -71,57 +71,57 @@ pub fn logins(text: &str) -> Vec<String> {
 
 /// Every setting there is. A name that is not here does nothing, and `unknown` finds it.
 const KNOWN: &[&str] = &[
-    "WIGWAG_BACKUP_KEY",
-    "WIGWAG_BACKUP_PASSWORD",
-    "WIGWAG_BASE_PATH",
-    "WIGWAG_CALL_INSIDE",
-    "WIGWAG_BASIC_AUTH",
-    "WIGWAG_BRAND_HELP",
-    "WIGWAG_BRAND_LOGO",
-    "WIGWAG_BRAND_NAME",
-    "WIGWAG_CA_FILE",
-    "WIGWAG_CORS_ORIGINS",
-    "WIGWAG_DATA",
-    "WIGWAG_DEVICE_NAME",
-    "WIGWAG_GUESTS",
-    "WIGWAG_KEEP_CONTACTS",
-    "WIGWAG_KEEP_CONTENT",
-    "WIGWAG_KEEP_EVENTS_DAYS",
-    "WIGWAG_KEEP_FILES_DAYS",
-    "WIGWAG_KEEP_MESSAGES_DAYS",
-    "WIGWAG_KEY",
-    "WIGWAG_LANGUAGE",
-    "WIGWAG_LISTEN",
-    "WIGWAG_LOG",
-    "WIGWAG_MEDIA_HOSTS",
-    "WIGWAG_MYSQL",
-    "WIGWAG_NEW_CHATS_PER_DAY",
-    "WIGWAG_NEW_CHATS_PER_MINUTE",
-    "WIGWAG_POSTGRES",
-    "WIGWAG_POSTGRES_SCHEMA",
-    "WIGWAG_OPEN_REFERENCE",
-    "WIGWAG_PROXY",
-    "WIGWAG_S3_BUCKET",
-    "WIGWAG_S3_ENDPOINT",
-    "WIGWAG_S3_KEY_ID",
-    "WIGWAG_S3_PATH_STYLE",
-    "WIGWAG_S3_PREFIX",
-    "WIGWAG_S3_REGION",
-    "WIGWAG_S3_SECRET",
-    "WIGWAG_SEAL_KEY",
-    "WIGWAG_SPEECH_KEY",
-    "WIGWAG_SPEECH_MODEL",
-    "WIGWAG_SPEECH_URL",
-    "WIGWAG_SPEECH_VOICE",
-    "WIGWAG_STANDBY",
-    "WIGWAG_THREADS",
-    "WIGWAG_TLS_CERT",
-    "WIGWAG_TLS_KEY",
-    "WIGWAG_TRANSCRIPT_MODEL",
-    "WIGWAG_UPDATE_CHECK",
-    "WIGWAG_WEBHOOK",
-    "WIGWAG_WEBHOOK_EVENTS",
-    "WIGWAG_WEBHOOK_SECRET",
+    "WAVEPOST_BACKUP_KEY",
+    "WAVEPOST_BACKUP_PASSWORD",
+    "WAVEPOST_BASE_PATH",
+    "WAVEPOST_CALL_INSIDE",
+    "WAVEPOST_BASIC_AUTH",
+    "WAVEPOST_BRAND_HELP",
+    "WAVEPOST_BRAND_LOGO",
+    "WAVEPOST_BRAND_NAME",
+    "WAVEPOST_CA_FILE",
+    "WAVEPOST_CORS_ORIGINS",
+    "WAVEPOST_DATA",
+    "WAVEPOST_DEVICE_NAME",
+    "WAVEPOST_GUESTS",
+    "WAVEPOST_KEEP_CONTACTS",
+    "WAVEPOST_KEEP_CONTENT",
+    "WAVEPOST_KEEP_EVENTS_DAYS",
+    "WAVEPOST_KEEP_FILES_DAYS",
+    "WAVEPOST_KEEP_MESSAGES_DAYS",
+    "WAVEPOST_KEY",
+    "WAVEPOST_LANGUAGE",
+    "WAVEPOST_LISTEN",
+    "WAVEPOST_LOG",
+    "WAVEPOST_MEDIA_HOSTS",
+    "WAVEPOST_MYSQL",
+    "WAVEPOST_NEW_CHATS_PER_DAY",
+    "WAVEPOST_NEW_CHATS_PER_MINUTE",
+    "WAVEPOST_POSTGRES",
+    "WAVEPOST_POSTGRES_SCHEMA",
+    "WAVEPOST_OPEN_REFERENCE",
+    "WAVEPOST_PROXY",
+    "WAVEPOST_S3_BUCKET",
+    "WAVEPOST_S3_ENDPOINT",
+    "WAVEPOST_S3_KEY_ID",
+    "WAVEPOST_S3_PATH_STYLE",
+    "WAVEPOST_S3_PREFIX",
+    "WAVEPOST_S3_REGION",
+    "WAVEPOST_S3_SECRET",
+    "WAVEPOST_SEAL_KEY",
+    "WAVEPOST_SPEECH_KEY",
+    "WAVEPOST_SPEECH_MODEL",
+    "WAVEPOST_SPEECH_URL",
+    "WAVEPOST_SPEECH_VOICE",
+    "WAVEPOST_STANDBY",
+    "WAVEPOST_THREADS",
+    "WAVEPOST_TLS_CERT",
+    "WAVEPOST_TLS_KEY",
+    "WAVEPOST_TRANSCRIPT_MODEL",
+    "WAVEPOST_UPDATE_CHECK",
+    "WAVEPOST_WEBHOOK",
+    "WAVEPOST_WEBHOOK_EVENTS",
+    "WAVEPOST_WEBHOOK_SECRET",
 ];
 
 /// A setting that has a value, and where it comes from.
@@ -137,7 +137,7 @@ pub struct Active {
 /// Every setting that is not left at its default. A password in an address is hidden, and so is the user before it.
 pub fn active() -> Vec<Active> {
     let hidden = |name: &str| {
-        ["WIGWAG_KEY", "WIGWAG_SEAL_KEY", "WIGWAG_SPEECH_KEY"].contains(&name)
+        ["WAVEPOST_KEY", "WAVEPOST_SEAL_KEY", "WAVEPOST_SPEECH_KEY"].contains(&name)
             || ["PASSWORD", "SECRET", "AUTH", "KEY_ID"].iter().any(|part| name.ends_with(part))
     };
     let shown = |value: String| match reqwest::Url::parse(&value) {
@@ -160,10 +160,10 @@ pub fn active() -> Vec<Active> {
 
 /// Web pages that may call the API from a browser, such as `https://app.example.com`.
 pub fn cors() -> Result<Vec<axum::http::HeaderValue>> {
-    let text = env(&["WIGWAG_CORS_ORIGINS"]).unwrap_or_default();
+    let text = env(&["WAVEPOST_CORS_ORIGINS"]).unwrap_or_default();
     let origin = |one: &str| {
         let whole = reqwest::Url::parse(one).is_ok_and(|u| u.has_host() && u.origin().ascii_serialization() == one);
-        anyhow::ensure!(whole, "WIGWAG_CORS_ORIGINS: {one:?} is no origin. Write it like https://app.example.com.");
+        anyhow::ensure!(whole, "WAVEPOST_CORS_ORIGINS: {one:?} is no origin. Write it like https://app.example.com.");
         Ok(axum::http::HeaderValue::from_str(one)?)
     };
     text.split(',').map(str::trim).filter(|o| !o.is_empty()).map(origin).collect()
@@ -179,14 +179,14 @@ pub fn unknown() -> Vec<String> {
     let mut names: Vec<String> = std::env::vars_os().filter_map(|(name, _)| name.into_string().ok()).collect();
     names.extend(KEPT.get().into_iter().flat_map(|kept| kept.keys().cloned()));
     let known = |n: &str| KNOWN.contains(&n) || n.strip_suffix("_FILE").is_some_and(|n| KNOWN.contains(&n));
-    names.retain(|n| n.starts_with("WIGWAG_") && !known(n));
+    names.retain(|n| n.starts_with("WAVEPOST_") && !known(n));
     names.sort();
     names.dedup();
     names
 }
 
 /// Reads the file once, before anything asks for a setting. A secret can stand in a file of its own, the way Docker
-/// and Kubernetes give them: `WIGWAG_POSTGRES_FILE` names the file with what belongs in `WIGWAG_POSTGRES`.
+/// and Kubernetes give them: `WAVEPOST_POSTGRES_FILE` names the file with what belongs in `WAVEPOST_POSTGRES`.
 pub fn load(data: &Path) -> Result<()> {
     let kept = read(data).inspect_err(|e| eprintln!("{e:#}. Its settings are not used."));
     let mut kept = kept.unwrap_or_default();
@@ -201,12 +201,12 @@ pub fn load(data: &Path) -> Result<()> {
 
 /// Trusts the certificates that the owner named, before anything speaks HTTPS.
 pub fn certificates() -> Result<()> {
-    env(&["WIGWAG_CA_FILE"]).map_or(Ok(()), |file| crate::tls::trust(&file).map(drop))
+    env(&["WAVEPOST_CA_FILE"]).map_or(Ok(()), |file| crate::tls::trust(&file).map(drop))
 }
 
 /// Where it listens. Hosting panels tell a program its port in `PORT`, and expect it to hear the whole network there.
 pub fn listen() -> Result<String> {
-    if let Some(at) = env(&["WIGWAG_LISTEN"]) {
+    if let Some(at) = env(&["WAVEPOST_LISTEN"]) {
         return Ok(at);
     }
     let Some(port) = std::env::var("PORT").ok().filter(|p| !p.trim().is_empty()) else {
@@ -218,16 +218,16 @@ pub fn listen() -> Result<String> {
 
 /// The certificate for HTTPS and its key. Nothing means plain HTTP.
 pub fn https() -> Result<Option<crate::https::Files>> {
-    match (env(&["WIGWAG_TLS_CERT"]), env(&["WIGWAG_TLS_KEY"])) {
+    match (env(&["WAVEPOST_TLS_CERT"]), env(&["WAVEPOST_TLS_KEY"])) {
         (None, None) => Ok(None),
         (Some(certificate), Some(key)) => {
             anyhow::ensure!(
                 !format!("{certificate}{key}").contains("-----BEGIN"),
-                "WIGWAG_TLS_CERT and WIGWAG_TLS_KEY take the path of a file, not what is in it."
+                "WAVEPOST_TLS_CERT and WAVEPOST_TLS_KEY take the path of a file, not what is in it."
             );
             Ok(Some(crate::https::Files { certificate: certificate.into(), key: key.into() }))
         }
-        _ => anyhow::bail!("WIGWAG_TLS_CERT and WIGWAG_TLS_KEY go together. Set both or none."),
+        _ => anyhow::bail!("WAVEPOST_TLS_CERT and WAVEPOST_TLS_KEY go together. Set both or none."),
     }
 }
 
@@ -253,14 +253,14 @@ pub fn yes(name: &str) -> Result<bool> {
 pub fn releases() -> Result<Option<String>> {
     // A test build may look elsewhere, and a release never.
     let other = cfg!(debug_assertions).then(|| std::env::var("TRY_RELEASES").ok()).flatten();
-    Ok(yes("WIGWAG_UPDATE_CHECK")?.then(|| other.unwrap_or_else(|| crate::update::RELEASES.to_owned())))
+    Ok(yes("WAVEPOST_UPDATE_CHECK")?.then(|| other.unwrap_or_else(|| crate::update::RELEASES.to_owned())))
 }
 
 /// A path as people write it, `whatsapp/` or `/whatsapp`, in the form that goes in front of an address.
 pub fn base_path(text: &str) -> Result<String> {
     let path = text.trim().trim_matches('/');
     let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '/');
-    anyhow::ensure!(path.chars().all(plain), "WIGWAG_BASE_PATH is a path such as /whatsapp");
+    anyhow::ensure!(path.chars().all(plain), "WAVEPOST_BASE_PATH is a path such as /whatsapp");
     Ok(if path.is_empty() { String::new() } else { format!("/{path}") })
 }
 
@@ -273,9 +273,9 @@ pub fn change(data: &Path, changes: BTreeMap<String, Option<String>>) -> Result<
             let text = format!("There is no setting {name}. The README lists all of them.");
             return Err(ApiError::new(422, "SETTING_UNKNOWN", text));
         }
-        if name == "WIGWAG_DATA" {
+        if name == "WAVEPOST_DATA" {
             let text =
-                "WIGWAG_DATA says where this file is, so it cannot stand in it. Set it where the server is started.";
+                "WAVEPOST_DATA says where this file is, so it cannot stand in it. Set it where the server is started.";
             return Err(ApiError::new(422, "SETTING_NOT_HERE", text));
         }
         if [name.clone(), format!("{name}_FILE")].iter().any(|n| std::env::var(n).is_ok_and(|v| !v.trim().is_empty())) {
@@ -297,14 +297,14 @@ pub fn change(data: &Path, changes: BTreeMap<String, Option<String>>) -> Result<
     let tried = with(next, || {
         let settings = server(false, "", "")?;
         let proxies = crate::engine::Proxy::several(settings.proxy.as_deref().unwrap_or_default());
-        proxies.map_err(|e| anyhow::anyhow!(e.message)).context("WIGWAG_PROXY")?;
+        proxies.map_err(|e| anyhow::anyhow!(e.message)).context("WAVEPOST_PROXY")?;
         settings.bucket.as_ref().map(crate::bucket::Remote::open).transpose()?;
         let port = listen()?.rsplit_once(':').is_some_and(|(_, port)| port.parse::<u16>().is_ok());
-        anyhow::ensure!(port, "WIGWAG_LISTEN is an address and a port, such as 0.0.0.0:3000");
+        anyhow::ensure!(port, "WAVEPOST_LISTEN is an address and a port, such as 0.0.0.0:3000");
         for file in https()?.into_iter().flat_map(|f| [f.certificate, f.key]) {
             std::fs::read(&file).with_context(|| format!("cannot read {}", file.display()))?;
         }
-        if let Some(file) = env(&["WIGWAG_CA_FILE"]) {
+        if let Some(file) = env(&["WAVEPOST_CA_FILE"]) {
             std::fs::read(&file).with_context(|| format!("cannot read {file}"))?;
         }
         threads(1)?;
@@ -320,8 +320,8 @@ const THREADS: usize = 8;
 
 /// How many threads answer.
 pub fn threads(cores: usize) -> Result<usize> {
-    let threads = env(&["WIGWAG_THREADS"]).map_or(Ok(cores.min(THREADS)), |v| v.trim().parse());
-    Ok(threads.context("WIGWAG_THREADS is a number")?.max(1))
+    let threads = env(&["WAVEPOST_THREADS"]).map_or(Ok(cores.min(THREADS)), |v| v.trim().parse());
+    Ok(threads.context("WAVEPOST_THREADS is a number")?.max(1))
 }
 
 /// Everything the server starts with. The two secrets come from files of their own.
@@ -331,44 +331,45 @@ pub fn server(demo: bool, key: &str, webhook_secret: &str) -> Result<Settings> {
         parsed.with_context(|| format!("{name} is a number{what}"))
     };
     let keep = crate::keep::Keep::days(
-        number("WIGWAG_KEEP_EVENTS_DAYS", " of days")?.unwrap_or(30),
-        number("WIGWAG_KEEP_MESSAGES_DAYS", " of days")?.unwrap_or(0),
-        number("WIGWAG_KEEP_FILES_DAYS", " of days")?,
-        turned_off("WIGWAG_KEEP_CONTENT"),
+        number("WAVEPOST_KEEP_EVENTS_DAYS", " of days")?.unwrap_or(30),
+        number("WAVEPOST_KEEP_MESSAGES_DAYS", " of days")?.unwrap_or(0),
+        number("WAVEPOST_KEEP_FILES_DAYS", " of days")?,
+        turned_off("WAVEPOST_KEEP_CONTENT"),
     );
-    let own = env(&["WIGWAG_BASIC_AUTH", "APP_BASIC_AUTH"]).map(|text| logins(&text)).unwrap_or_default();
+    let own = env(&["WAVEPOST_BASIC_AUTH", "APP_BASIC_AUTH"]).map(|text| logins(&text)).unwrap_or_default();
     if own.iter().any(|l| l.ends_with(':')) {
-        anyhow::bail!("WIGWAG_BASIC_AUTH has a user without a password. Write user:password.");
+        anyhow::bail!("WAVEPOST_BASIC_AUTH has a user without a password. Write user:password.");
     }
-    let guests: usize = env(&["WIGWAG_GUESTS"]).map_or(Ok(0), |v| v.parse()).context("WIGWAG_GUESTS is a number")?;
+    let guests: usize =
+        env(&["WAVEPOST_GUESTS"]).map_or(Ok(0), |v| v.parse()).context("WAVEPOST_GUESTS is a number")?;
     if guests > 0 && !demo {
-        anyhow::bail!("WIGWAG_GUESTS gives keys to anyone who asks, so it works only together with --demo.");
+        anyhow::bail!("WAVEPOST_GUESTS gives keys to anyone who asks, so it works only together with --demo.");
     }
     Ok(Settings {
         link_wait: None,
         guests,
         demo,
         keep,
-        base_path: base_path(&env(&["WIGWAG_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?,
+        base_path: base_path(&env(&["WAVEPOST_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?,
         owner_secrets: own.into_iter().chain([key.to_owned()]).collect(),
-        webhook_url: env(&["WIGWAG_WEBHOOK", "WHATSAPP_WEBHOOK"]),
+        webhook_url: env(&["WAVEPOST_WEBHOOK", "WHATSAPP_WEBHOOK"]),
         webhook_secret: webhook_secret.to_owned(),
-        webhook_events: env(&["WIGWAG_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]),
+        webhook_events: env(&["WAVEPOST_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]),
         chatwoot: chatwoot()?,
-        new_chats_per_minute: number("WIGWAG_NEW_CHATS_PER_MINUTE", "")?.unwrap_or(6),
-        new_chats_per_day: number("WIGWAG_NEW_CHATS_PER_DAY", "")?,
+        new_chats_per_minute: number("WAVEPOST_NEW_CHATS_PER_MINUTE", "")?.unwrap_or(6),
+        new_chats_per_day: number("WAVEPOST_NEW_CHATS_PER_DAY", "")?,
         answer_within: 30,
-        media_hosts: env(&["WIGWAG_MEDIA_HOSTS"])
+        media_hosts: env(&["WAVEPOST_MEDIA_HOSTS"])
             .map(|hosts| hosts.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect())
             .unwrap_or_default(),
-        stay_outside: !yes("WIGWAG_CALL_INSIDE")?,
+        stay_outside: !yes("WAVEPOST_CALL_INSIDE")?,
         bucket: bucket(),
         copy: copy()?,
         cors: cors()?,
-        proxy: env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]),
-        name_on_phone: env(&["WIGWAG_DEVICE_NAME", "APP_OS"]),
-        closed_reference: turned_off("WIGWAG_OPEN_REFERENCE"),
-        no_names: turned_off("WIGWAG_KEEP_CONTACTS"),
+        proxy: env(&["WAVEPOST_PROXY", "WHATSAPP_PROXY"]),
+        name_on_phone: env(&["WAVEPOST_DEVICE_NAME", "APP_OS"]),
+        closed_reference: turned_off("WAVEPOST_OPEN_REFERENCE"),
+        no_names: turned_off("WAVEPOST_KEEP_CONTACTS"),
         releases: releases()?.filter(|at| !demo || at != crate::update::RELEASES),
         speech: speech()?,
         face: face(&crate::cli::data())?.into(),
@@ -379,29 +380,29 @@ pub fn server(demo: bool, key: &str, webhook_secret: &str) -> Result<Settings> {
 /// The name, the logo and the language of the pages.
 pub fn face(data: &Path) -> Result<crate::face::Face> {
     let wish = crate::face::Wish {
-        name: env(&["WIGWAG_BRAND_NAME"]),
-        logo: env(&["WIGWAG_BRAND_LOGO"]),
-        help: env(&["WIGWAG_BRAND_HELP"]),
-        language: env(&["WIGWAG_LANGUAGE"]),
+        name: env(&["WAVEPOST_BRAND_NAME"]),
+        logo: env(&["WAVEPOST_BRAND_LOGO"]),
+        help: env(&["WAVEPOST_BRAND_HELP"]),
+        language: env(&["WAVEPOST_LANGUAGE"]),
     };
     crate::face::Face::new(wish, Some(data))
 }
 
 /// The server that speaks and listens. A key alone means OpenAI itself.
 pub fn speech() -> Result<Option<crate::speech::Place>> {
-    let (url, key) = (env(&["WIGWAG_SPEECH_URL"]), env(&["WIGWAG_SPEECH_KEY"]));
+    let (url, key) = (env(&["WAVEPOST_SPEECH_URL"]), env(&["WAVEPOST_SPEECH_KEY"]));
     if url.is_none() && key.is_none() {
         return Ok(None);
     }
     let url = url.unwrap_or_else(|| "https://api.openai.com/v1".into());
     let whole = reqwest::Url::parse(url.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host());
-    anyhow::ensure!(whole, "WIGWAG_SPEECH_URL is an address such as http://localhost:5050/v1");
+    anyhow::ensure!(whole, "WAVEPOST_SPEECH_URL is an address such as http://localhost:5050/v1");
     Ok(Some(crate::speech::Place {
         url: url.trim().trim_end_matches('/').to_owned(),
         key,
-        model: env(&["WIGWAG_SPEECH_MODEL"]).unwrap_or_else(|| "tts-1".into()),
-        voice: env(&["WIGWAG_SPEECH_VOICE"]).unwrap_or_else(|| "alloy".into()),
-        listens_with: env(&["WIGWAG_TRANSCRIPT_MODEL"]).unwrap_or_else(|| "whisper-1".into()),
+        model: env(&["WAVEPOST_SPEECH_MODEL"]).unwrap_or_else(|| "tts-1".into()),
+        voice: env(&["WAVEPOST_SPEECH_VOICE"]).unwrap_or_else(|| "alloy".into()),
+        listens_with: env(&["WAVEPOST_TRANSCRIPT_MODEL"]).unwrap_or_else(|| "whisper-1".into()),
     }))
 }
 
@@ -424,7 +425,7 @@ pub fn keep(data: &Path, new: &[(&str, String)]) -> Result<()> {
 pub(crate) fn adopt(data: &Path, brought: &Path) -> Result<bool> {
     let (now, mut all) = (read(data)?, read(brought)?);
     let own = ["S3_", "STANDBY", "BACKUP_PASSWORD", "LISTEN", "TLS_"];
-    let own = |name: &str| name.strip_prefix("WIGWAG_").is_some_and(|name| own.iter().any(|o| name.starts_with(o)));
+    let own = |name: &str| name.strip_prefix("WAVEPOST_").is_some_and(|name| own.iter().any(|o| name.starts_with(o)));
     all.retain(|name, _| !own(name));
     all.extend(now.iter().filter(|(name, _)| own(name)).map(|(name, value)| (name.clone(), value.clone())));
     if all == now {
@@ -457,32 +458,32 @@ pub fn bucket() -> Option<crate::bucket::Place> {
     let theirs = env(&["MEDIA_STORAGE"]).is_some_and(|v| v.trim().eq_ignore_ascii_case("s3"));
     let one = |ours: &str, name: &str| env(&[ours, name][..if theirs { 2 } else { 1 }]);
     Some(crate::bucket::Place {
-        bucket: one("WIGWAG_S3_BUCKET", "S3_BUCKET")?.trim().to_owned(),
-        endpoint: one("WIGWAG_S3_ENDPOINT", "S3_ENDPOINT").map(|e| e.trim().to_owned()),
-        region: one("WIGWAG_S3_REGION", "S3_REGION").map(|r| r.trim().to_owned()),
-        prefix: one("WIGWAG_S3_PREFIX", "S3_PREFIX").unwrap_or_default(),
-        in_path: env(&["WIGWAG_S3_PATH_STYLE"])
+        bucket: one("WAVEPOST_S3_BUCKET", "S3_BUCKET")?.trim().to_owned(),
+        endpoint: one("WAVEPOST_S3_ENDPOINT", "S3_ENDPOINT").map(|e| e.trim().to_owned()),
+        region: one("WAVEPOST_S3_REGION", "S3_REGION").map(|r| r.trim().to_owned()),
+        prefix: one("WAVEPOST_S3_PREFIX", "S3_PREFIX").unwrap_or_default(),
+        in_path: env(&["WAVEPOST_S3_PATH_STYLE"])
             .is_some_and(|v| matches!(v.trim().to_lowercase().as_str(), "yes" | "true" | "1" | "on")),
-        key_id: one("WIGWAG_S3_KEY_ID", "S3_ACCESS_KEY_ID").unwrap_or_default(),
-        secret: one("WIGWAG_S3_SECRET", "S3_SECRET_ACCESS_KEY").unwrap_or_default(),
+        key_id: one("WAVEPOST_S3_KEY_ID", "S3_ACCESS_KEY_ID").unwrap_or_default(),
+        secret: one("WAVEPOST_S3_SECRET", "S3_SECRET_ACCESS_KEY").unwrap_or_default(),
     })
 }
 
 /// Where a live copy goes for reports.
 pub fn copy() -> Result<Option<crate::mirror::Target>> {
     use crate::mirror::{Place, Target, mysql};
-    let (postgres, mysql) = (env(&["WIGWAG_POSTGRES"]), env(&["WIGWAG_MYSQL"]));
+    let (postgres, mysql) = (env(&["WAVEPOST_POSTGRES"]), env(&["WAVEPOST_MYSQL"]));
     // Only one list says which changes wait.
     anyhow::ensure!(
         postgres.is_none() || mysql.is_none(),
-        "WIGWAG_POSTGRES and WIGWAG_MYSQL are both set, and the copy goes to one server. Leave one of them out"
+        "WAVEPOST_POSTGRES and WAVEPOST_MYSQL are both set, and the copy goes to one server. Leave one of them out"
     );
     if let Some(address) = mysql {
-        return Ok(Some(Target::Mysql(mysql::Address::parse(address.trim()).context("WIGWAG_MYSQL")?)));
+        return Ok(Some(Target::Mysql(mysql::Address::parse(address.trim()).context("WAVEPOST_MYSQL")?)));
     }
     let Some(address) = postgres else { return Ok(None) };
-    let address = crate::moves::Address::parse(address.trim()).context("WIGWAG_POSTGRES")?;
-    let schema = env(&["WIGWAG_POSTGRES_SCHEMA"]).map_or_else(|| "wigwag".into(), |s| s.trim().to_owned());
+    let address = crate::moves::Address::parse(address.trim()).context("WAVEPOST_POSTGRES")?;
+    let schema = env(&["WAVEPOST_POSTGRES_SCHEMA"]).map_or_else(|| "wavepost".into(), |s| s.trim().to_owned());
     Ok(Some(Target::Postgres(Place { address, schema })))
 }
 
@@ -557,7 +558,7 @@ mod tests {
         ];
         let letter = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
         for text in texts {
-            for name in text.split(|c| !letter(c)).filter(|w| w.starts_with("WIGWAG_") && w.len() > 7) {
+            for name in text.split(|c| !letter(c)).filter(|w| w.starts_with("WAVEPOST_") && w.len() > 9) {
                 let in_a_file = name.strip_suffix("_FILE").is_some_and(|name| KNOWN.contains(&name));
                 assert!(in_a_file || KNOWN.contains(&name), "{name} is missing");
             }
@@ -574,26 +575,27 @@ mod tests {
             let changes = changes.iter().map(|(n, v)| ((*n).to_owned(), v.map(str::to_owned))).collect();
             change(dir.path(), changes).map_err(|e| (e.code, e.message))
         };
-        let good = try_it(&[("WIGWAG_KEEP_FILES_DAYS", Some("30")), ("WIGWAG_S3_SECRET", Some("quiet"))]).unwrap();
+        let good = try_it(&[("WAVEPOST_KEEP_FILES_DAYS", Some("30")), ("WAVEPOST_S3_SECRET", Some("quiet"))]).unwrap();
         let shown: Vec<_> = good.iter().map(|a| (a.name, a.value.as_deref(), a.from)).collect();
-        assert_eq!(shown, [("WIGWAG_KEEP_FILES_DAYS", Some("30"), "file"), ("WIGWAG_S3_SECRET", None, "file")]);
+        assert_eq!(shown, [("WAVEPOST_KEEP_FILES_DAYS", Some("30"), "file"), ("WAVEPOST_S3_SECRET", None, "file")]);
         for (name, value, code) in [
-            ("WIGWAG_KEEP_FILES_DAYS", "soon", "SETTING_INVALID"),
-            ("WIGWAG_LISTEN", "everywhere", "SETTING_INVALID"),
-            ("WIGWAG_TLS_CERT", "/no/such/file", "SETTING_INVALID"),
-            ("WIGWAG_CA_FILE", "/no/such/file", "SETTING_INVALID"),
-            ("WIGWAG_THREADS", "many", "SETTING_INVALID"),
-            ("WIGWAG_SPEECH_URL", "my server", "SETTING_INVALID"),
-            ("WIGWAG_GUESTS", "5", "SETTING_INVALID"),
-            ("WIGWAG_DATA", "/elsewhere", "SETTING_NOT_HERE"),
-            ("WIGWAG_KEEP_FILE_DAYS", "3", "SETTING_UNKNOWN"),
+            ("WAVEPOST_KEEP_FILES_DAYS", "soon", "SETTING_INVALID"),
+            ("WAVEPOST_LISTEN", "everywhere", "SETTING_INVALID"),
+            ("WAVEPOST_TLS_CERT", "/no/such/file", "SETTING_INVALID"),
+            ("WAVEPOST_CA_FILE", "/no/such/file", "SETTING_INVALID"),
+            ("WAVEPOST_THREADS", "many", "SETTING_INVALID"),
+            ("WAVEPOST_SPEECH_URL", "my server", "SETTING_INVALID"),
+            ("WAVEPOST_GUESTS", "5", "SETTING_INVALID"),
+            ("WAVEPOST_DATA", "/elsewhere", "SETTING_NOT_HERE"),
+            ("WAVEPOST_KEEP_FILE_DAYS", "3", "SETTING_UNKNOWN"),
         ] {
             assert_eq!(try_it(&[(name, Some(value))]).unwrap_err().0, code, "{name}");
         }
         assert_eq!(read(dir.path()).unwrap().len(), 2, "nothing of what was refused is there");
-        try_it(&[("WIGWAG_KEEP_FILES_DAYS", None), ("WIGWAG_BASE_PATH", Some("wa\r\nWIGWAG_GUESTS=5"))]).unwrap_err();
-        assert!(try_it(&[("WIGWAG_KEEP_FILES_DAYS", None)]).unwrap().iter().all(|a| a.name == "WIGWAG_S3_SECRET"));
-        assert_eq!(env(&["WIGWAG_S3_SECRET"]), None, "it counts from the next start on");
+        try_it(&[("WAVEPOST_KEEP_FILES_DAYS", None), ("WAVEPOST_BASE_PATH", Some("wa\r\nWAVEPOST_GUESTS=5"))])
+            .unwrap_err();
+        assert!(try_it(&[("WAVEPOST_KEEP_FILES_DAYS", None)]).unwrap().iter().all(|a| a.name == "WAVEPOST_S3_SECRET"));
+        assert_eq!(env(&["WAVEPOST_S3_SECRET"]), None, "it counts from the next start on");
     }
 
     #[test]

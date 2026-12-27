@@ -140,7 +140,7 @@ pub struct Metrics {
     /// Only when a copy goes to MySQL or MariaDB.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub mysql: Option<crate::mirror::MirrorMetrics>,
-    /// Faults in Wigwag since the start. The log names the place of each.
+    /// Faults in WavePost since the start. The log names the place of each.
     pub faults: u64,
     pub system: SystemMetrics,
 }
@@ -241,7 +241,8 @@ pub(crate) fn room(free: u64) -> (Mood, String, Option<&'static str>) {
             (Mood::Stopped, text, Some("Make room. Without it no message can be stored, so none is accepted."))
         }
         _ if free < 2 * GB => {
-            let next = "Make room soon, or let old files go with WIGWAG_KEEP_FILES_DAYS and WIGWAG_KEEP_EVENTS_DAYS.";
+            let next =
+                "Make room soon, or let old files go with WAVEPOST_KEEP_FILES_DAYS and WAVEPOST_KEEP_EVENTS_DAYS.";
             (Mood::Attention, text, Some(next))
         }
         _ => (Mood::Good, text, None),
@@ -264,15 +265,15 @@ fn facts(m: &Metrics, newer: Option<Release>, looked_up: Option<i64>, error: Opt
     if let Some(bucket) = &m.bucket {
         let what = match &bucket.error {
             Some(e) => {
-                let next = "Compare the WIGWAG_S3_ settings with your storage. Until then files stay on this disk.";
+                let next = "Compare the WAVEPOST_S3_ settings with your storage. Until then files stay on this disk.";
                 (Attention, format!("The bucket takes no files: {}.", e.trim_end_matches('.')), Some(next))
             }
             None => (Good, format!("Files go to the bucket.{}", waiting(bucket.waiting as i64, "are")), None),
         };
         add("bucket", what, None);
     }
-    let postgres = "Compare WIGWAG_POSTGRES with your server. Until then changes wait in the data folder.";
-    let mysql = "Compare WIGWAG_MYSQL with your server. Until then changes wait in the data folder.";
+    let postgres = "Compare WAVEPOST_POSTGRES with your server. Until then changes wait in the data folder.";
+    let mysql = "Compare WAVEPOST_MYSQL with your server. Until then changes wait in the data folder.";
     for (about, name, next, copy) in
         [("postgres", "PostgreSQL", postgres, &m.postgres), ("mysql", "MySQL", mysql, &m.mysql)]
     {
@@ -287,7 +288,7 @@ fn facts(m: &Metrics, newer: Option<Release>, looked_up: Option<i64>, error: Opt
     let mb = |bytes: u64| bytes / (1024 * 1024);
     let what = match s.container_memory_limit_bytes {
         Some(most) if s.memory_bytes * 10 > most * 9 => {
-            let next = "Give the container more memory. At the limit the system ends Wigwag, and what was sent waits for the next start.";
+            let next = "Give the container more memory. At the limit the system ends WavePost, and what was sent waits for the next start.";
             (Attention, format!("{} of {} MB of memory are in use.", mb(s.memory_bytes), mb(most)), Some(next))
         }
         Some(most) => (Good, format!("{} of {} MB of memory are in use.", mb(s.memory_bytes), mb(most)), None),
@@ -312,18 +313,18 @@ fn facts(m: &Metrics, newer: Option<Release>, looked_up: Option<i64>, error: Opt
         }
         (n, _) => {
             let times = if n == 1 { "One fault".to_owned() } else { format!("{n} faults") };
-            let next = "The last warnings name the place. Please report it: github.com/blackshrub/wigwag/issues";
-            (Attention, format!("{times} in Wigwag since the start. The work beside it went on."), Some(next))
+            let next = "The last warnings name the place. Please report it: github.com/blackshrub/wavepost/issues";
+            (Attention, format!("{times} in WavePost since the start. The work beside it went on."), Some(next))
         }
     };
     add("faults", what, error.map(|e| e.at));
     let what = match newer {
         Some(new) => {
             let next = "Read what is new, then update. Your numbers stay linked.";
-            (Attention, format!("Wigwag {} is out. This server runs {}.", new.version, m.version), Some(next))
+            (Attention, format!("WavePost {} is out. This server runs {}.", new.version, m.version), Some(next))
         }
-        None if looked_up.is_some() => (Good, format!("Wigwag {}, the newest version.", m.version), None),
-        None => (Good, format!("Wigwag {}. Not compared with the newest one.", m.version), None),
+        None if looked_up.is_some() => (Good, format!("WavePost {}, the newest version.", m.version), None),
+        None => (Good, format!("WavePost {}. Not compared with the newest one.", m.version), None),
     };
     add("version", what, looked_up);
     all
@@ -338,7 +339,7 @@ impl Core {
         let failed = crate::renew::failed(&self.store.folder);
         if let Some(failed) = failed.filter(|f| crate::update::newer(&f.version, crate::update::running())) {
             let text = format!(
-                "Wigwag {} was installed and did not start here, so {} goes on.",
+                "WavePost {} was installed and did not start here, so {} goes on.",
                 failed.version,
                 crate::update::running()
             );
@@ -368,7 +369,7 @@ impl Core {
                 n => format!("{n} webhooks do not take their events."),
             };
             let next = Some(
-                "Open the webhooks. Each call shows what your program answered, and Wigwag tries again for a day.",
+                "Open the webhooks. Each call shows what your program answered, and WavePost tries again for a day.",
             );
             all.push(Fact { about: "webhooks", state: Mood::Attention, text, next, at: None });
         }
@@ -445,9 +446,9 @@ impl Metrics {
     pub fn prometheus(&self) -> String {
         let mut out = String::new();
         let mut family = |name: &str, kind: &str, help: &str, values: Vec<(String, f64)>| {
-            let _ = writeln!(out, "# HELP wigwag_{name} {help}\n# TYPE wigwag_{name} {kind}");
+            let _ = writeln!(out, "# HELP wavepost_{name} {help}\n# TYPE wavepost_{name} {kind}");
             for (labels, value) in values {
-                let _ = writeln!(out, "wigwag_{name}{labels} {value}");
+                let _ = writeln!(out, "wavepost_{name}{labels} {value}");
             }
         };
         let one = |value: f64| vec![(String::new(), value)];
@@ -496,7 +497,7 @@ impl Metrics {
             family(&format!("{short}_up"), "gauge", &help, one(copy.error.is_none().into()));
         }
         let s = &self.system;
-        family("faults_total", "counter", "Faults in Wigwag.", one(self.faults as f64));
+        family("faults_total", "counter", "Faults in WavePost.", one(self.faults as f64));
         family("cpu_seconds_total", "counter", "Processor time used.", one(s.cpu_seconds));
         family("memory_bytes", "gauge", "Memory in use.", one(s.memory_bytes as f64));
         family("disk_free_bytes", "gauge", "Free space where the data is kept.", one(s.disk_free_bytes as f64));
@@ -544,10 +545,10 @@ mod tests {
         assert_eq!((well.state, well.summary.as_str(), well.next), (Mood::Good, "Works. Nothing needs you.", None));
         let about: Vec<_> = well.facts.iter().map(|f| f.about).collect();
         assert_eq!(about, ["disk", "memory", "faults", "version"]);
-        assert_eq!(well.facts[3].text, "Wigwag 1.1.0, the newest version.");
+        assert_eq!(well.facts[3].text, "WavePost 1.1.0, the newest version.");
         assert_eq!(
             facts(&metrics(40 * GB), None, None, None)[3].text,
-            "Wigwag 1.1.0. Not compared with the newest one."
+            "WavePost 1.1.0. Not compared with the newest one."
         );
 
         let line = Line { at: 7, level: "error", text: "could not read the webhook outbox".into(), times: 12 };
@@ -558,7 +559,7 @@ mod tests {
         let old = told(&metrics(40 * GB), Some("1.2.0"));
         assert_eq!(
             (old.state, old.summary.as_str()),
-            (Mood::Attention, "Wigwag 1.2.0 is out. This server runs 1.1.0.")
+            (Mood::Attention, "WavePost 1.2.0 is out. This server runs 1.1.0.")
         );
         // A disk that fills up matters more than a new version.
         assert_eq!(told(&metrics(GB), Some("1.2.0")).summary, "1.0 GB free on the disk.");

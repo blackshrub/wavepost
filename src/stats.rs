@@ -115,7 +115,7 @@ pub struct MemberStats {
     pub role: String,
     /// Messages in this time.
     pub messages: i64,
-    /// Their newest message here, also from before that time. Empty when Wigwag has none.
+    /// Their newest message here, also from before that time. Empty when WavePost has none.
     pub last_at: Option<i64>,
 }
 

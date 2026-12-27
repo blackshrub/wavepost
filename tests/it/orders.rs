@@ -4,11 +4,11 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::core::Core;
-use wigwag::engine::fake::Fake;
-use wigwag::engine::{Change, Inbound, LinkEvent, Mark};
-use wigwag::ops::whatsapp::Action;
+use wavepost::content::Content;
+use wavepost::core::Core;
+use wavepost::engine::fake::Fake;
+use wavepost::engine::{Change, Inbound, LinkEvent, Mark};
+use wavepost::ops::whatsapp::Action;
 
 use crate::common::{Api, settings};
 use crate::content::{received, sample, words};
@@ -196,7 +196,7 @@ async fn the_story_names_who_read_a_group_message() {
     let id = sent["id"].as_str().unwrap().to_owned();
     for (who, mark) in [(ANA, Mark::Read), (BUDI, Mark::Read), (FRIEND, Mark::Delivered)] {
         let (ids, from) = (vec![id.clone()], who.to_owned());
-        let event = LinkEvent::Receipt { ids, chat: TEAM.into(), from, lid: None, mark, at: wigwag::core::now() };
+        let event = LinkEvent::Receipt { ids, chat: TEAM.into(), from, lid: None, mark, at: wavepost::core::now() };
         api.whatsapp.tell("shop", event).await;
     }
     let people = api.call("messages.receipts", json!({ "id": id })).await["people"].clone();

@@ -257,7 +257,7 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
               on={raw()}
               set={setRaw}
               label="Also as WhatsApp sent it"
-              hint="Adds the untouched message to each event, for fields that Wigwag does not name."
+              hint="Adds the untouched message to each event, for fields that WavePost does not name."
             />
           </Fold>
           <Fold title="When your program does not answer" now={fails()}>
@@ -563,7 +563,7 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
         </Menu>
       </Head>
       <Show when={p.hook.from_environment}>
-        <Note>It comes from WIGWAG_WEBHOOK in the settings of the server. Change it there.</Note>
+        <Note>It comes from WAVEPOST_WEBHOOK in the settings of the server. Change it there.</Note>
       </Show>
       <Show when={p.hook.paused}>
         <Note kind="ask">Paused. New events are not sent to it until you let it go on.</Note>
@@ -703,7 +703,7 @@ export const Webhooks = () => (
       <Empty icon="hook" title="Only for whoever runs the gateway">
         <p>
           {me()?.demo
-            ? 'The playground has none. In your own Wigwag you make them here.'
+            ? 'The playground has none. In your own WavePost you make them here.'
             : 'Your key may not see them. Ask for one that may do everything.'}
         </p>
       </Empty>

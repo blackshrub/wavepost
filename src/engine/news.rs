@@ -1,4 +1,4 @@
-//! What happens around messages, in Wigwag's words: presence, typing, groups, calls, names, chat settings and history.
+//! What happens around messages, in WavePost's words: presence, typing, groups, calls, names, chat settings and history.
 
 use serde_json::{Map, Value, json};
 use whatsapp_rust::Jid;

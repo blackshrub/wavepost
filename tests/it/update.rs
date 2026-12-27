@@ -8,7 +8,7 @@ use axum::http::StatusCode;
 use axum::response::{IntoResponse, Redirect, Response};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
-use wigwag::engine::fake::Fake;
+use wavepost::engine::fake::Fake;
 
 use crate::common::Api;
 
@@ -20,8 +20,8 @@ struct Releases {
 }
 
 async fn latest(State(r): State<Releases>, headers: axum::http::HeaderMap, uri: axum::http::Uri) -> Response {
-    // Other programs on a machine knock on every open port. A question of Wigwag without its name would find no release.
-    if headers.get("user-agent").is_none_or(|name| name != "Wigwag") {
+    // Other programs on a machine knock on every open port. A question of WavePost without its name would find no release.
+    if headers.get("user-agent").is_none_or(|name| name != "WavePost") {
         return StatusCode::NOT_FOUND.into_response();
     }
     r.asked.fetch_add(1, Ordering::Relaxed);
@@ -72,7 +72,7 @@ async fn a_newer_version_is_told_and_an_older_one_is_not() {
     let key = api.call("keys.create", json!({ "name": "reader", "permissions": ["read"] })).await["secret"].clone();
     let open = async |key: &str| {
         let answer =
-            api.http.post(format!("{}/v1/session", api.base)).header("x-wigwag", "1").json(&json!({ "key": key }));
+            api.http.post(format!("{}/v1/session", api.base)).header("x-wavepost", "1").json(&json!({ "key": key }));
         answer.send().await.unwrap().json::<Value>().await.unwrap()
     };
     assert_eq!(open("owner").await["update"], told);

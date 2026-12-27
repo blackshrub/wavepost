@@ -12,10 +12,10 @@ use hmac::{Hmac, KeyInit, Mac};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
 use sha2::Sha256;
-use wigwag::content::Content;
-use wigwag::core::now;
-use wigwag::engine::{CallNews, Change, Inbound, LinkEvent, Mark};
-use wigwag::ops::types::Origin;
+use wavepost::content::Content;
+use wavepost::core::now;
+use wavepost::engine::{CallNews, Change, Inbound, LinkEvent, Mark};
+use wavepost::ops::types::Origin;
 
 use crate::common::Api;
 use crate::content::{received, sample, words};
@@ -311,7 +311,7 @@ async fn a_person_becomes_a_conversation_with_all_they_write() {
 
     api.whatsapp.deliver("shop", received("A1", words("*Hello* there"), None)).await.unwrap();
     let photo = api.core.media.put(&sample("photo.jpg")).await.unwrap();
-    let file = wigwag::ops::types::Media { id: Some(photo), mime: Some("image/jpeg".into()), ..Default::default() };
+    let file = wavepost::ops::types::Media { id: Some(photo), mime: Some("image/jpeg".into()), ..Default::default() };
     let picture = Content::Image { file, caption: Some("our roof".into()), view_once: false, compress: false };
     let quoting = Inbound { reply_to: Some("A1".into()), ..received("A2", picture, None) };
     api.whatsapp.deliver("shop", quoting).await.unwrap();
@@ -649,7 +649,7 @@ async fn the_messages_from_before_come_along_once() {
     let photo = api.core.media.put(&sample("photo.jpg")).await.unwrap();
     let name = Some("image.jpg".to_owned());
     let file =
-        wigwag::ops::types::Media { id: Some(photo), mime: Some("image/jpeg".into()), name, ..Default::default() };
+        wavepost::ops::types::Media { id: Some(photo), mime: Some("image/jpeg".into()), name, ..Default::default() };
     let picture = Content::Image { file, caption: Some("our roof".into()), view_once: false, compress: false };
     api.whatsapp.deliver("shop", received("PIC", picture, None)).await.unwrap();
     let there = Chatwoot::start().await;
@@ -827,8 +827,8 @@ async fn only_what_people_write_opens_a_conversation() {
     api.whatsapp.deliver("shop", own).await.unwrap();
 
     // A file that Chatwoot does not take is named, and the message comes all the same.
-    let facts = Some(wigwag::ops::types::Facts { size: 90 << 20, ..Default::default() });
-    let file = wigwag::ops::types::Media {
+    let facts = Some(wavepost::ops::types::Facts { size: 90 << 20, ..Default::default() });
+    let file = wavepost::ops::types::Media {
         name: Some("plan.psd".into()),
         mime: Some("image/vnd.adobe.photoshop".into()),
         facts,
@@ -867,7 +867,7 @@ async fn gowas_own_settings_still_work() {
     let there = Chatwoot::start().await;
     let inbox = json!({ "id": 7, "channel_type": "Channel::Api", "webhook_url": "https://gateway.example.com/chatwoot/webhook", "secret": "" });
     there.has.lock().inboxes.push(inbox);
-    let wish = wigwag::chatwoot::Wish {
+    let wish = wavepost::chatwoot::Wish {
         url: there.url.clone(),
         account_id: 4,
         token: Some("token".into()),
@@ -1156,7 +1156,7 @@ async fn an_answer_reads_the_chat_and_a_bot_signs_nothing() {
     there.wait("the word about it", |t| t.said().len() == 4).await;
     let note = there.said()[3].clone();
     assert_eq!(note["private"], true);
-    assert_eq!(note["content"], "This number is stopped in Wigwag. Answers wait and go out when it is back.");
+    assert_eq!(note["content"], "This number is stopped in WavePost. Answers wait and go out when it is back.");
     api.call("devices.start", json!({})).await;
     wait_sent(&api, 5).await;
     assert_eq!(there.said().len(), 4, "said once");

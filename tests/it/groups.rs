@@ -4,10 +4,10 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::engine::{Change, Inbound, LinkEvent};
-use wigwag::ops::types::Address;
-use wigwag::ops::whatsapp::Action;
+use wavepost::content::Content;
+use wavepost::engine::{Change, Inbound, LinkEvent};
+use wavepost::ops::types::Address;
+use wavepost::ops::whatsapp::Action;
 
 use crate::common::Api;
 use crate::content::{received, words};
@@ -226,7 +226,7 @@ async fn a_group_says_what_this_number_may_do_in_it() {
     let id = made["id"].as_str().unwrap().to_owned();
     let own = made["participants"][0]["id"].clone();
     api.call("groups.member_label", json!({ "group": id, "label": "Support" })).await;
-    let mut look = async |change: fn(&mut wigwag::ops::types::Group)| {
+    let mut look = async |change: fn(&mut wavepost::ops::types::Group)| {
         change(api.whatsapp.world.lock().groups.get_mut(&id).unwrap());
         // Another question than the last one, so that nothing kept answers it.
         api.call("groups.list", json!({ "details": true })).await[0].clone()

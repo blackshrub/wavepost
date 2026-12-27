@@ -105,7 +105,7 @@ fn broken(old: &Facts, new: &Facts) -> Vec<String> {
 #[test]
 fn nothing_a_client_uses_went_away() {
     let read = |text: &str| facts(&serde_json::from_str(text).unwrap());
-    let now = facts(&wigwag::ops::openapi::document(&wigwag::ops::all(), ""));
+    let now = facts(&wavepost::ops::openapi::document(&wavepost::ops::all(), ""));
     let file = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/updates/api.txt");
     if std::env::var_os("KEEP").is_some() {
         // OF is the description of another version, to begin from that one.

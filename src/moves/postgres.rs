@@ -154,7 +154,7 @@ impl Server {
         say("user", &address.user);
         say("database", &address.database);
         say("client_encoding", "UTF8");
-        say("application_name", "wigwag");
+        say("application_name", "wavepost");
         address.options.iter().for_each(|o| say("options", o));
         hello.push(0);
         self.send(None, &hello)?;

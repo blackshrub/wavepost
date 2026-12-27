@@ -1,9 +1,9 @@
 <?php
 // Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.
 
-namespace Wigwag\Api;
+namespace WavePost\Api;
 
-use Wigwag\{File, Gateway, NotGiven, Types};
+use WavePost\{File, Gateway, NotGiven, Types};
 
 /**
  * @phpstan-import-type CloudAccount from Types
@@ -110,9 +110,9 @@ final class Cloud
      * @param string $phone_number_id Meta's id of the phone number, a long number that is not the phone number itself.
      * @param string $token The access token of a system user, with the rights `whatsapp_business_messaging` and `whatsapp_business_management`. Nothing shows it again.
      * @param string|null|NotGiven $catalog_id The id of the catalog whose products this number shows.
-     * @param string|null|NotGiven $gateway Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, Wigwag points the webhook of the number here by itself, and you change nothing in Meta's dashboard.
+     * @param string|null|NotGiven $gateway Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, WavePost points the webhook of the number here by itself, and you change nothing in Meta's dashboard.
      * @param string|null|NotGiven $server Another address for Meta's API, for a proxy of your own or for tests.
-     * @param string|null|NotGiven $version The version of Meta's API, such as `v27.0`. The newest one that this Wigwag knows when left out.
+     * @param string|null|NotGiven $version The version of Meta's API, such as `v27.0`. The newest one that this WavePost knows when left out.
      * @return CloudAccount
      */
     public function connect(string $device, string $account_id, string $app_secret, string $phone_number_id, string $token, string|null|NotGiven $catalog_id = NotGiven::Value, string|null|NotGiven $gateway = NotGiven::Value, string|null|NotGiven $server = NotGiven::Value, string|null|NotGiven $version = NotGiven::Value, ?string $idempotencyKey = null): array
@@ -140,7 +140,7 @@ final class Cloud
      * @param list<string> $categories Such as `SIGN_UP`, `APPOINTMENT_BOOKING`, `CONTACT_US`, `SURVEY` or `OTHER`.
      * @param string $name What you call the flow. Customers do not see it.
      * @param string|null|NotGiven $copy_of Begin with a copy of this flow.
-     * @param string|null|NotGiven $endpoint_uri Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of Wigwag for it.
+     * @param string|null|NotGiven $endpoint_uri Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of WavePost for it.
      * @param mixed|NotGiven $json Its screens, in Meta's Flow JSON. They can come later, with `cloud.set_flow_json`.
      * @param bool|NotGiven $publish Publish it at once. Its screens have to be free of errors for that.
      * @return CloudMade
@@ -453,7 +453,7 @@ final class Cloud
     }
 
     /**
-     * Let Wigwag open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta.
+     * Let WavePost open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta.
      *
      * @param string $device The id of a device, or `default` for the only one there is.
      * @param string|null|NotGiven $forward_url Your address that says which screen comes next. It gets what the person filled in as JSON, and answers with `{"screen": "...", "data": {...}}`. Without it, this only answers Meta's checks.

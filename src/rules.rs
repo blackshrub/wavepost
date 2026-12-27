@@ -57,12 +57,12 @@ pub struct DeviceSettings {
     /// Seconds a number may be away before `device.disconnected` tells your programs. A cut that ends sooner stays quiet.
     /// 0 tells every cut at once.
     pub tell_offline_after: u32,
-    /// The name your phone shows for Wigwag under Linked devices. It counts the next time the number is linked.
+    /// The name your phone shows for WavePost under Linked devices. It counts the next time the number is linked.
     pub name_on_phone: Option<String>,
     /// The picture beside that name. It counts the next time the number is linked. With `history_days` above 90 it is always
     /// the one of Windows.
     pub icon_on_phone: Icon,
-    /// Let another number take over this device with its chats and history. Without it, Wigwag unlinks the other number again,
+    /// Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again,
     /// so the chats of two numbers never mix.
     pub allow_other_number: bool,
     /// The hours in which this number writes to people who did not write in the last 24 hours. Outside of them such a
@@ -88,7 +88,7 @@ pub struct DeviceSettings {
     pub tags: Vec<String>,
     /// Show a preview of the first link in every text this number sends, also when the request does not ask for one.
     pub link_previews: bool,
-    /// How many times in a row Wigwag opens a lost connection anew before it leaves the device stopped. 0 stops it at the
+    /// How many times in a row WavePost opens a lost connection anew before it leaves the device stopped. 0 stops it at the
     /// first cut. Without a number it never gives up.
     pub reconnect_tries: Option<u32>,
     /// Keep only so many of the newest messages in each chat. Older ones are removed once an hour. Without a number the

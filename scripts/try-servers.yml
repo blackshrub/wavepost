@@ -1,5 +1,5 @@
 # The servers of scripts/try-servers.sh. They listen on this computer only, keep everything in memory and are gone afterwards.
-name: wigwag-try-servers
+name: wavepost-try-servers
 x-all: &all { restart: "no", mem_limit: 1g }
 services:
   postgres18:
@@ -33,7 +33,7 @@ services:
   s3:
     <<: *all
     image: versity/versitygw:latest
-    entrypoint: [sh, -c, "mkdir -p /data/wigwag && exec versitygw posix /data"]
+    entrypoint: [sh, -c, "mkdir -p /data/wavepost && exec versitygw posix /data"]
     environment: { ROOT_ACCESS_KEY: shop, ROOT_SECRET_KEY: made-up-secret }
     ports: ["127.0.0.1:29000:7070"]
     tmpfs: [/data]

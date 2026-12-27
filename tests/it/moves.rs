@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use serde_json::json;
-use wigwag::core::Settings;
-use wigwag::engine::fake::Fake;
+use wavepost::core::Settings;
+use wavepost::engine::fake::Fake;
 
 use crate::common::Api;
 
@@ -41,15 +41,15 @@ async fn a_number_of_gowa_goes_on_here() {
     let (old, scratch) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     gowa(old.path());
     let before = bytes(old.path());
-    let mut found = wigwag::moves::read(old.path(), scratch.path()).unwrap();
+    let mut found = wavepost::moves::read(old.path(), scratch.path()).unwrap();
     assert_eq!(before, bytes(old.path()), "the old folder is only read");
     assert_eq!(std::fs::read_dir(scratch.path()).unwrap().count(), 0, "no copy of the keys stays behind");
 
     let setting = |name: &str| found.settings.iter().find(|s| s.0 == name).map(|s| s.1.as_str());
-    assert_eq!(setting("WIGWAG_BASIC_AUTH"), Some("admin:a-made-up-password,cashier:another-one"));
-    assert_eq!(setting("WIGWAG_LISTEN"), Some("0.0.0.0:3000"));
-    assert_eq!(setting("WIGWAG_WEBHOOK_SECRET"), Some("a-made-up-secret"));
-    assert_eq!(setting("WIGWAG_BASE_PATH"), Some("/gowa"));
+    assert_eq!(setting("WAVEPOST_BASIC_AUTH"), Some("admin:a-made-up-password,cashier:another-one"));
+    assert_eq!(setting("WAVEPOST_LISTEN"), Some("0.0.0.0:3000"));
+    assert_eq!(setting("WAVEPOST_WEBHOOK_SECRET"), Some("a-made-up-secret"));
+    assert_eq!(setting("WAVEPOST_BASE_PATH"), Some("/gowa"));
     assert_eq!(found.left.len(), 1, "{:?}", found.left);
 
     let mut api = Api::start().await;
@@ -112,9 +112,9 @@ async fn a_number_of_gowa_goes_on_here() {
     );
 
     // The same number is never taken twice, because WhatsApp ends a link that two sessions use.
-    let mut again = wigwag::moves::read(old.path(), scratch.path()).unwrap();
+    let mut again = wavepost::moves::read(old.path(), scratch.path()).unwrap();
     assert_eq!(api.core.take(again.numbers.remove(0)).await.unwrap_err().code, "DEVICE_ALREADY_EXISTS");
-    let mut again = wigwag::moves::read(old.path(), scratch.path()).unwrap();
+    let mut again = wavepost::moves::read(old.path(), scratch.path()).unwrap();
     again.numbers[0].id = "another-name".into();
     assert_eq!(api.core.take(again.numbers.remove(0)).await.unwrap_err().code, "DEVICE_ALREADY_EXISTS");
     api.called.clear();
@@ -125,11 +125,11 @@ fn a_running_gateway_is_noticed() {
     let old = tempfile::tempdir().unwrap();
     gowa(old.path());
     let open = std::fs::File::open(old.path().join("storages/whatsapp.db")).unwrap();
-    assert_ne!(wigwag::moves::in_use(old.path()), Some(false));
+    assert_ne!(wavepost::moves::in_use(old.path()), Some(false));
     #[cfg(target_os = "macos")]
-    assert_eq!(wigwag::moves::in_use(old.path()), Some(true));
+    assert_eq!(wavepost::moves::in_use(old.path()), Some(true));
     drop(open);
-    assert_ne!(wigwag::moves::in_use(old.path()), Some(true));
+    assert_ne!(wavepost::moves::in_use(old.path()), Some(true));
 }
 
 #[tokio::test]
@@ -138,12 +138,12 @@ async fn what_we_cannot_read_stops_the_move() {
     let edit = |file: &str, sql: &str| {
         rusqlite::Connection::open(old.path().join("storages").join(file)).unwrap().execute_batch(sql).unwrap();
     };
-    let doubts = || wigwag::moves::read(old.path(), data.path()).unwrap().doubts();
+    let doubts = || wavepost::moves::read(old.path(), data.path()).unwrap().doubts();
     let go = async |flags: &[&str]| {
         let args: Vec<String> = [old.path().to_str().unwrap()].iter().chain(flags).map(ToString::to_string).collect();
-        wigwag::cli::moving(&args, data.path(), Arc::new(Fake::default()), Settings::default()).await
+        wavepost::cli::moving(&args, data.path(), Arc::new(Fake::default()), Settings::default()).await
     };
-    let moved = || data.path().join("wigwag.db").exists();
+    let moved = || data.path().join("wavepost.db").exists();
     gowa(old.path());
     assert_eq!(doubts(), Vec::<String>::new());
 
@@ -152,7 +152,7 @@ async fn what_we_cannot_read_stops_the_move() {
         "whatsapp.db",
         "UPDATE whatsmeow_sender_keys SET sender_key = CAST('{}' AS BLOB) WHERE our_jid LIKE '6281100001001:%'",
     );
-    let shop = wigwag::moves::read(old.path(), data.path()).unwrap().numbers.remove(0);
+    let shop = wavepost::moves::read(old.path(), data.path()).unwrap().numbers.remove(0);
     assert_eq!((shop.conversations(), shop.unreadable()), (1, (0, 1)));
     assert_eq!(doubts(), Vec::<String>::new());
 
@@ -221,16 +221,16 @@ fn phone_backup(at: &Path) {
 fn the_backup_of_a_phone_fills_the_history_once() {
     let (data, phone) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
     phone_backup(phone.path());
-    let database = data.path().join("wigwag.db");
+    let database = data.path().join("wavepost.db");
     let sql =
         "INSERT INTO devices (id, session, jid, created_at) VALUES ('shop', 1, '6281100000001@s.whatsapp.net', 0),
         ('desk', 2, '6281100000009@s.whatsapp.net', 0), ('new', 3, NULL, 0)";
-    drop(wigwag::store::Store::open(&database).unwrap());
+    drop(wavepost::store::Store::open(&database).unwrap());
     let look = || rusqlite::Connection::open(&database).unwrap();
     look().execute_batch(sql).unwrap();
     let file = phone.path().join("msgstore.db.crypt15");
     let run = |key: &str, device: &str, more: &[&str]| {
-        let mut program = crate::start::wigwag(data.path(), &[("WIGWAG_BACKUP_KEY", key)]);
+        let mut program = crate::start::wavepost(data.path(), &[("WAVEPOST_BACKUP_KEY", key)]);
         let done = program.args(["history", device]).arg(&file).args(more).output().unwrap();
         let said = [done.stdout, done.stderr].map(|out| String::from_utf8(out).unwrap()).concat();
         (done.status.success(), said)

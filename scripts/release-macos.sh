@@ -1,5 +1,5 @@
 #!/bin/sh
-# Makes the program for macOS that people download, for Apple silicon and Intel in one file: wigwag-VERSION-macos-universal.zip,
+# Makes the program for macOS that people download, for Apple silicon and Intel in one file: wavepost-VERSION-macos-universal.zip,
 # and its checksums beside it.
 #   scripts/release-macos.sh [FOLDER]
 # Runs on a Mac with the command line tools of Xcode, CMake, and Rust for both processors:
@@ -27,34 +27,34 @@ export CARGO_PROFILE_RELEASE_STRIP=none CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STR
 # The oldest macOS it is made for.
 export MACOSX_DEPLOYMENT_TARGET=13.0
 for kind in aarch64 x86_64; do
-  cargo build --release --locked --quiet --target "$kind-apple-darwin" -p wigwag --bin wigwag
-  strip "$target/$kind-apple-darwin/release/wigwag"
+  cargo build --release --locked --quiet --target "$kind-apple-darwin" -p wavepost --bin wavepost
+  strip "$target/$kind-apple-darwin/release/wavepost"
 done
 
-name="wigwag-$version-macos-universal"
+name="wavepost-$version-macos-universal"
 folder="$out/$name"
 rm -rf "$folder" "$folder.zip" "$folder.sha256" && mkdir "$folder"
-lipo -create "$target/aarch64-apple-darwin/release/wigwag" "$target/x86_64-apple-darwin/release/wigwag" -output "$folder/wigwag"
+lipo -create "$target/aarch64-apple-darwin/release/wavepost" "$target/x86_64-apple-darwin/release/wavepost" -output "$folder/wavepost"
 cp LICENSE README.md "$folder/"
 # Apple wants the stricter rules of "runtime". Without a certificate they are on too, so that the try below shows whether it works with them.
 if [ -n "$signer" ]; then
-  codesign --force --options runtime --timestamp --sign "$signer" "$folder/wigwag"
+  codesign --force --options runtime --timestamp --sign "$signer" "$folder/wavepost"
 else
-  codesign --force --options runtime --sign - "$folder/wigwag"
+  codesign --force --options runtime --sign - "$folder/wavepost"
 fi
-codesign --verify --strict "$folder/wigwag"
+codesign --verify --strict "$folder/wavepost"
 
 # It has to start as a stranger would start it, and answer. Only this machine can reach it, and its folder goes away again.
-says=$("$folder/wigwag" --version)
-[ "$says" = "wigwag $version" ] || { echo "The program says it is $says, not $version." >&2; exit 1; }
+says=$("$folder/wavepost" --version)
+[ "$says" = "wavepost $version" ] || { echo "The program says it is $says, not $version." >&2; exit 1; }
 if [ -f /Library/Apple/usr/share/rosetta/rosetta ]; then
-  echo "The Intel half says it is $(arch -x86_64 "$folder/wigwag" --version)"
+  echo "The Intel half says it is $(arch -x86_64 "$folder/wavepost" --version)"
 elif [ "$(uname -m)" = arm64 ]; then
   echo "The Intel half was not started, because this Mac has no Rosetta."
 fi
 at=127.0.0.1:38471
 rm -rf "$out/try"
-WIGWAG_LISTEN=$at WIGWAG_DATA="$out/try" WIGWAG_UPDATE_CHECK=no "$folder/wigwag" --demo >"$out/try.log" 2>&1 </dev/null &
+WAVEPOST_LISTEN=$at WAVEPOST_DATA="$out/try" WAVEPOST_UPDATE_CHECK=no "$folder/wavepost" --demo >"$out/try.log" 2>&1 </dev/null &
 run=$!
 trap 'kill "$run" 2>/dev/null || true; wait "$run" 2>/dev/null || true; rm -rf "$out/try" "$out/try.log"' EXIT
 answer=
@@ -81,4 +81,4 @@ else
   echo "For a release set MAC_SIGNER and MAC_NOTARY_PROFILE."
 fi
 # release.sh takes the zip only with this list, so a file that Apple refused goes nowhere.
-(cd "$out" && shasum -a 256 "$name.zip" "$name/wigwag" >"$name.sha256" && cat "$name.sha256")
+(cd "$out" && shasum -a 256 "$name.zip" "$name/wavepost" >"$name.sha256" && cat "$name.sha256")

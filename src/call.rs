@@ -1,4 +1,4 @@
-//! `wigwag call`: every operation of a running Wigwag from the command line, with the names the API has.
+//! `wavepost call`: every operation of a running WavePost from the command line, with the names the API has.
 
 use std::io::Write;
 use std::path::Path;
@@ -13,28 +13,28 @@ use serde_json::Value;
 use crate::ops::{self, Op, Verb};
 use crate::settings::{self, env};
 
-const HELP: &str = "Runs an operation of the Wigwag that is running, and prints its answer as JSON.
+const HELP: &str = "Runs an operation of the WavePost that is running, and prints its answer as JSON.
 
-  wigwag call                          List every operation
-  wigwag call <operation> --help       What it does and which fields it takes
-  wigwag call <operation> [field=value]... [--at address]
+  wavepost call                          List every operation
+  wavepost call <operation> --help       What it does and which fields it takes
+  wavepost call <operation> [field=value]... [--at address]
 
   field=value    Such as to=6281234567890 or text=\"Good morning\". A list has commas between its
                  items, and what has parts is JSON.
   field=@path    Sends a file, such as file=@menu.pdf
-  --at address   Where Wigwag answers, such as https://wa.example.com. Left out: the one on this
+  --at address   Where WavePost answers, such as https://wa.example.com. Left out: the one on this
                  computer.
 
-  wigwag call messages.send_text to=6281234567890 text=\"Good morning\"
-  wigwag call messages.send_image device=shop to=6281234567890 file=@menu.jpg caption=Menu
-  wigwag call messages.list chat=6281234567890 limit=5
+  wavepost call messages.send_text to=6281234567890 text=\"Good morning\"
+  wavepost call messages.send_image device=shop to=6281234567890 file=@menu.jpg caption=Menu
+  wavepost call messages.list chat=6281234567890 limit=5
 
-With one device its name can be left out. The key comes from WIGWAG_KEY, or from the file api-key
+With one device its name can be left out. The key comes from WAVEPOST_KEY, or from the file api-key
 in the data folder. The program ends with 1 when the operation was refused.";
 
-/// Where the Wigwag of this computer answers.
+/// Where the WavePost of this computer answers.
 pub(crate) fn here() -> Result<String> {
-    let base = settings::base_path(&env(&["WIGWAG_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?;
+    let base = settings::base_path(&env(&["WAVEPOST_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?;
     let at = settings::listen()?.replace("0.0.0.0", "127.0.0.1").replace("[::]", "[::1]");
     let http = if settings::https()?.is_some() { "https" } else { "http" };
     Ok(format!("{http}://{at}{base}"))
@@ -42,10 +42,10 @@ pub(crate) fn here() -> Result<String> {
 
 pub(crate) fn key(data: &Path) -> Result<String> {
     let file = data.join("api-key");
-    let key = match env(&["WIGWAG_KEY"]) {
+    let key = match env(&["WAVEPOST_KEY"]) {
         Some(key) => key,
         None => std::fs::read_to_string(&file)
-            .with_context(|| format!("There is no key. Set WIGWAG_KEY, or let {} be read", file.display()))?,
+            .with_context(|| format!("There is no key. Set WAVEPOST_KEY, or let {} be read", file.display()))?,
     };
     Ok(key.trim().to_owned())
 }
@@ -153,7 +153,7 @@ async fn ask(op: &Op, fields: Vec<(String, String)>, at: Option<&str>, data: &Pa
     let request = http.request(method, url).bearer_auth(key(data)?);
     let request = if bodyless { request } else { request.multipart(form) };
     let answer = request.send().await.map_err(reqwest::Error::without_url);
-    let answer = answer.with_context(|| format!("Wigwag at {place} does not answer"))?;
+    let answer = answer.with_context(|| format!("WavePost at {place} does not answer"))?;
     let status = answer.status();
     let bytes = answer.bytes().await?;
     if !status.is_success() {
@@ -184,7 +184,7 @@ pub async fn run(args: &[String], data: &Path) -> Result<bool> {
     let Some(op) = all.find_either(name) else {
         let near: Vec<&str> = all.ops().iter().map(|op| op.name).filter(|n| n.contains(&**name)).collect();
         let near = if near.is_empty() { String::new() } else { format!(" Near it: {}.", near.join(", ")) };
-        bail!("Wigwag has no operation \"{name}\".{near} `wigwag call` lists them all.");
+        bail!("WavePost has no operation \"{name}\".{near} `wavepost call` lists them all.");
     };
     if helped {
         println!("{}", about(op));

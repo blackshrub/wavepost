@@ -1,4 +1,4 @@
-//! Wigwag, a self-hosted WhatsApp API gateway.
+//! WavePost, a self-hosted WhatsApp API gateway.
 #![recursion_limit = "512"]
 
 pub mod access;

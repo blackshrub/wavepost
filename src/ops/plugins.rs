@@ -1,4 +1,4 @@
-//! Small programs of the owner that run inside Wigwag.
+//! Small programs of the owner that run inside WavePost.
 
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -30,7 +30,7 @@ pub fn ops() -> Vec<Op> {
             Get,
             "/plugins/catalog",
             Read,
-            "List the plugins that come with Wigwag, with the settings each one has.",
+            "List the plugins that come with WavePost, with the settings each one has.",
             |cx, _: Nothing| async move { cx.core.plugin_catalog().await },
         ),
         op("plugins.get", Get, "/plugins/{id}", Read, "Read one plugin with its source.", |cx, i: One| async move {

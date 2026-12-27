@@ -1,14 +1,14 @@
 <?php
 
-// Runs against a practice gateway: clients/try.sh starts one and sets WIGWAG_URL and WIGWAG_KEY.
-use Wigwag\{File, Wigwag, WigwagError};
+// Runs against a practice gateway: clients/try.sh starts one and sets WAVEPOST_URL and WAVEPOST_KEY.
+use WavePost\{File, WavePost, WavePostError};
 
 spl_autoload_register(fn ($name) => require __DIR__ . '/../src/' . strtr(substr($name, 7), '\\', '/') . '.php');
 
 const DEVICE = 'php';
 const TO = '6281200000001';
-$url = getenv('WIGWAG_URL');
-$wigwag = new Wigwag($url, getenv('WIGWAG_KEY'));
+$url = getenv('WAVEPOST_URL');
+$wavepost = new WavePost($url, getenv('WAVEPOST_KEY'));
 
 function same(mixed $right, mixed $is): void
 {
@@ -28,7 +28,7 @@ function refused(callable $do): array
 {
     try {
         $do();
-    } catch (WigwagError $error) {
+    } catch (WavePostError $error) {
         return [$error->status, $error->code];
     }
 
@@ -55,40 +55,40 @@ function listen(): array
 }
 
 $tests = [
-    'a text is sent once and read' => function () use ($wigwag) {
-        $first = $wigwag->messages->sendText(device: DEVICE, to: TO, text: 'Hello', idempotencyKey: 'order-1');
-        $again = $wigwag->messages->sendText(device: DEVICE, to: TO, text: 'Hello', idempotencyKey: 'order-1');
+    'a text is sent once and read' => function () use ($wavepost) {
+        $first = $wavepost->messages->sendText(device: DEVICE, to: TO, text: 'Hello', idempotencyKey: 'order-1');
+        $again = $wavepost->messages->sendText(device: DEVICE, to: TO, text: 'Hello', idempotencyKey: 'order-1');
         same($first['id'], $again['id']);
-        until(fn () => in_array($wigwag->messages->get(device: DEVICE, id: $first['id'])['state'], ['delivered', 'read']));
-        same(true, in_array(TO . '@s.whatsapp.net', array_column($wigwag->chats->list(device: DEVICE, limit: 5)['chats'], 'id')));
+        until(fn () => in_array($wavepost->messages->get(device: DEVICE, id: $first['id'])['state'], ['delivered', 'read']));
+        same(true, in_array(TO . '@s.whatsapp.net', array_column($wavepost->chats->list(device: DEVICE, limit: 5)['chats'], 'id')));
     },
-    'any kind of message' => function () use ($wigwag) {
-        same('text', $wigwag->messages->send(['type' => 'text', 'to' => TO, 'text' => 'Any'], device: DEVICE)['kind']);
+    'any kind of message' => function () use ($wavepost) {
+        same('text', $wavepost->messages->send(['type' => 'text', 'to' => TO, 'text' => 'Any'], device: DEVICE)['kind']);
     },
-    'a file arrives as it was sent' => function () use ($wigwag) {
+    'a file arrives as it was sent' => function () use ($wavepost) {
         $offer = tempnam(sys_get_temp_dir(), 'offer');
         file_put_contents($offer, 'The offer');
         foreach ([File::path($offer), File::content('The offer')] as $file) {
-            $sent = $wigwag->messages->sendDocument(device: DEVICE, to: TO, file: $file, caption: 'For you');
+            $sent = $wavepost->messages->sendDocument(device: DEVICE, to: TO, file: $file, caption: 'For you');
             same('document', $sent['kind']);
-            same('The offer', stream_get_contents($wigwag->messages->file(device: DEVICE, id: $sent['id'])));
-            same(9, $wigwag->media->upload(file: $file)['size']);
+            same('The offer', stream_get_contents($wavepost->messages->file(device: DEVICE, id: $sent['id'])));
+            same(9, $wavepost->media->upload(file: $file)['size']);
         }
         unlink($offer);
     },
-    'an error has its status and code' => function () use ($wigwag, $url) {
-        same([404, 'DEVICE_NOT_FOUND'], refused(fn () => $wigwag->chats->list(device: 'none')));
-        same([401, 'UNKNOWN_KEY'], refused(fn () => (new Wigwag($url, 'wrong'))->follow()->current()));
+    'an error has its status and code' => function () use ($wavepost, $url) {
+        same([404, 'DEVICE_NOT_FOUND'], refused(fn () => $wavepost->chats->list(device: 'none')));
+        same([401, 'UNKNOWN_KEY'], refused(fn () => (new WavePost($url, 'wrong'))->follow()->current()));
     },
-    'live events arrive' => function () use ($wigwag) {
-        $wigwag->messages->sendText(device: DEVICE, to: TO, text: 'Live');
-        $event = $wigwag->follow(device: DEVICE, events: ['message'])->current();
+    'live events arrive' => function () use ($wavepost) {
+        $wavepost->messages->sendText(device: DEVICE, to: TO, text: 'Live');
+        $event = $wavepost->follow(device: DEVICE, events: ['message'])->current();
         same('message', $event['event']);
         same(true, str_starts_with($event['data']['body'], 'I read: '));
     },
     'a lost stream goes on after the last event' => function () {
         [$at, $folder] = listen();
-        $live = (new Wigwag($at, 'key'))->follow(events: ['message', 'call.*']);
+        $live = (new WavePost($at, 'key'))->follow(events: ['message', 'call.*']);
         same(1, $live->current()['id']);
         $live->next();
         same(2, $live->current()['id']);
@@ -97,29 +97,29 @@ $tests = [
     },
     'an empty list, an empty map and a cleared field are sent' => function () {
         [$at, $folder] = listen();
-        (new Wigwag($at, 'key'))->bots->update(device: DEVICE, id: '1', hours: null, pause_words: []);
+        (new WavePost($at, 'key'))->bots->update(device: DEVICE, id: '1', hours: null, pause_words: []);
         same('{"hours":null,"pause_words":[]}', json_decode(file_get_contents("$folder/1"), true)['body']);
-        (new Wigwag($at, 'key'))->webhooks->update(id: '1', chats: [], headers: []);
+        (new WavePost($at, 'key'))->webhooks->update(id: '1', chats: [], headers: []);
         same('{"chats":[],"headers":{}}', json_decode(file_get_contents("$folder/2"), true)['body']);
     },
-    'a webhook is believed only with the right signature' => function () use ($wigwag) {
+    'a webhook is believed only with the right signature' => function () use ($wavepost) {
         [$at, $folder] = listen();
-        $wigwag->webhooks->create(url: $at, device: DEVICE, events: ['message'], secret: 'a long secret');
-        $wigwag->messages->sendText(device: DEVICE, to: TO, text: 'Hook');
+        $wavepost->webhooks->create(url: $at, device: DEVICE, events: ['message'], secret: 'a long secret');
+        $wavepost->messages->sendText(device: DEVICE, to: TO, text: 'Hook');
         until(fn () => file_exists("$folder/1"));
         ['body' => $body, 'headers' => $headers] = json_decode(file_get_contents("$folder/1"), true);
-        $event = Wigwag::readWebhook($body, $headers, 'a long secret');
+        $event = WavePost::readWebhook($body, $headers, 'a long secret');
         same('message', $event['event']);
         same(true, $event['payload']['from'] !== '');
-        same(null, Wigwag::readWebhook($body, $headers, 'another secret'));
-        same(null, Wigwag::readWebhook("$body ", $headers, 'a long secret'));
-        same(null, Wigwag::readWebhook($body, ['x-webhook-timestamp' => '1700000000'] + array_change_key_case($headers), 'a long secret'));
+        same(null, WavePost::readWebhook($body, $headers, 'another secret'));
+        same(null, WavePost::readWebhook("$body ", $headers, 'a long secret'));
+        same(null, WavePost::readWebhook($body, ['x-webhook-timestamp' => '1700000000'] + array_change_key_case($headers), 'a long secret'));
     },
 ];
 
-$wigwag->devices->create(id: DEVICE);
-$wigwag->devices->qr(device: DEVICE);
-until(fn () => $wigwag->devices->get(device: DEVICE)['state'] === 'logged_in');
+$wavepost->devices->create(id: DEVICE);
+$wavepost->devices->qr(device: DEVICE);
+until(fn () => $wavepost->devices->get(device: DEVICE)['state'] === 'logged_in');
 $failed = 0;
 foreach ($tests as $name => $test) {
     try {

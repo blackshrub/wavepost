@@ -1,6 +1,6 @@
 # Events
 
-Wigwag tells your program what happens on WhatsApp. This page lists every event with its fields. The program reads the names
+WavePost tells your program what happens on WhatsApp. This page lists every event with its fields. The program reads the names
 from this page, and every test compares the events it sees with these tables, so the page and the program say the same.
 
 ## Ways to get them
@@ -18,10 +18,10 @@ curl -N 'http://localhost:3000/v1/events?events=message,call.*&device=shop' -H "
 ```
 
 Over a WebSocket it is the same address with `ws://`, or `wss://` behind a proxy with a certificate. Send the key in the `Authorization`
-header. A browser cannot set headers on a WebSocket, so there the key goes after the word `wigwag` in the list of protocols:
+header. A browser cannot set headers on a WebSocket, so there the key goes after the word `wavepost` in the list of protocols:
 
 ```js
-const live = new WebSocket("ws://localhost:3000/v1/events?events=message", ["wigwag", key]);
+const live = new WebSocket("ws://localhost:3000/v1/events?events=message", ["wavepost", key]);
 live.onmessage = ({ data }) => console.log(JSON.parse(data));
 ```
 
@@ -190,7 +190,7 @@ A message has new words. With the fields of [who and where](#who-and-where).
 | `original_message_id` | text | The message that changed |
 | `body` | text, null | Its new words |
 | `content` | object | Its new content |
-| `known` | yes or no, not always | No when Wigwag never saw that message |
+| `known` | yes or no, not always | No when WavePost never saw that message |
 
 ### `message.revoked`
 
@@ -391,7 +391,7 @@ A call was made or taken on the phone itself, and is over. `GET /v1/devices/{dev
 
 ### `call.connected`
 
-A call that Wigwag takes part in has sound.
+A call that WavePost takes part in has sound.
 
 | Field | Kind | What it says |
 | --- | --- | --- |
@@ -412,7 +412,7 @@ The recording of a call is ready.
 
 ### `call.ended`
 
-A call that Wigwag took part in is over.
+A call that WavePost took part in is over.
 
 | Field | Kind | What it says |
 | --- | --- | --- |

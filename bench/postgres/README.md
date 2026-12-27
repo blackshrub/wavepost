@@ -1,6 +1,6 @@
 # Which PostgreSQL client?
 
-`wigwag move` reads the tables of another gateway once, then never needs PostgreSQL again. It asks a handful of questions, in one
+`wavepost move` reads the tables of another gateway once, then never needs PostgreSQL again. It asks a handful of questions, in one
 transaction that cannot write, and copies the rows into a temporary SQLite file.
 
 ```sh

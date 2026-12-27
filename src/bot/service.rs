@@ -314,7 +314,7 @@ pub fn with_form(
     fields: &[(&str, &str)],
     (name, mime, bytes): (&str, &str, &[u8]),
 ) -> RequestBuilder {
-    let edge = format!("wigwag-{}", uuid::Uuid::new_v4().simple());
+    let edge = format!("wavepost-{}", uuid::Uuid::new_v4().simple());
     let mut form = Vec::with_capacity(bytes.len() + 1024);
     for (name, value) in fields {
         let part = format!("--{edge}\r\nContent-Disposition: form-data; name=\"{name}\"\r\n\r\n{value}\r\n");

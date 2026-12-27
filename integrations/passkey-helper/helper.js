@@ -1,7 +1,7 @@
 // Finishes linking a number when WhatsApp asks for its passkey. A browser signs with that passkey only on a page of
 // WhatsApp, so this runs there. It does nothing unless the address was opened from the link page of a gateway.
 (() => {
-  const given = /^#wigwag=([\w-]+)$/.exec(location.hash);
+  const given = /^#wavepost=([\w-]+)$/.exec(location.hash);
   if (!given) return;
   // Taken away before a script of the page runs. The link stays in this tab and goes with it.
   history.replaceState(history.state, '', location.pathname + location.search);

@@ -1,4 +1,4 @@
-//! Copies one table of a PostgreSQL server into SQLite, the way `wigwag move` does, with our reader or with the
+//! Copies one table of a PostgreSQL server into SQLite, the way `wavepost move` does, with our reader or with the
 //! `postgres` crate. Usage: postgres-bench <address> <table>
 #[allow(dead_code)]
 #[path = "../../../src/moves/postgres.rs"]

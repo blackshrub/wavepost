@@ -1,4 +1,4 @@
-"""Client for Wigwag, the self-hosted WhatsApp gateway."""
+"""Client for WavePost, the self-hosted WhatsApp gateway."""
 from __future__ import annotations
 
 import hashlib
@@ -9,16 +9,16 @@ from http.client import HTTPException
 from typing import TYPE_CHECKING, Any, Iterable, Iterator, Mapping, cast
 
 from ._api import Api
-from ._gateway import Gateway, WigwagError
+from ._gateway import Gateway, WavePostError
 
 if TYPE_CHECKING:
     from .types import Event, WebhookEvent
 
-__all__ = ["Wigwag", "WigwagError", "read_webhook"]
+__all__ = ["WavePost", "WavePostError", "read_webhook"]
 
 
-class Wigwag(Api):
-    """Every operation of the gateway, in groups: `wigwag.messages.send_text(...)`. Threads may share one."""
+class WavePost(Api):
+    """Every operation of the gateway, in groups: `wavepost.messages.send_text(...)`. Threads may share one."""
 
     def __init__(self, url: str, key: str, *, timeout: float = 120) -> None:
         self._gateway = Gateway(url, key, timeout)
@@ -46,7 +46,7 @@ class Wigwag(Api):
                             event: Any = json.loads(line[5:])
                             after = after if event["id"] is None else event["id"]
                             yield event
-            except WigwagError as error:
+            except WavePostError as error:
                 if not is_open or error.status < 500:
                     raise
             except (OSError, HTTPException):

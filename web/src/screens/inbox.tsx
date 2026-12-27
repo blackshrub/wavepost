@@ -44,10 +44,10 @@ export const Inbox = () => {
   const [chats, setChats] = createStore<Chat[]>([]);
   const [total, setTotal] = createSignal<number>();
   // Kept for this tab, so a reload or a look at another screen does not lose the choice.
-  const kept = JSON.parse(sessionStorage.getItem('wigwag.chats') ?? '{}') as { view?: View; only?: Only };
+  const kept = JSON.parse(sessionStorage.getItem('wavepost.chats') ?? '{}') as { view?: View; only?: Only };
   const [view, setView] = createSignal<View>(kept.view ?? 'all');
   const [only, setOnly] = createSignal(kept.only);
-  createEffect(() => sessionStorage.setItem('wigwag.chats', JSON.stringify({ view: view(), only: only() })));
+  createEffect(() => sessionStorage.setItem('wavepost.chats', JSON.stringify({ view: view(), only: only() })));
   const archive = () => view() === 'archived';
   const filter = () => ONLY.find(([name]) => name === only())?.[1] ?? (archive() ? 'Archived' : undefined);
   /** Back to the whole list, with the cursor in the search, because the button that was pressed goes away. */

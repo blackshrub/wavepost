@@ -1,5 +1,5 @@
 node_modules/
 dist/
 *.tgz
-nodes/Wigwag/operations.json
-nodes/Wigwag/wigwag.svg
+nodes/WavePost/operations.json
+nodes/WavePost/wavepost.svg

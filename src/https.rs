@@ -1,4 +1,4 @@
-//! HTTPS without a proxy in front: `WIGWAG_TLS_CERT` and `WIGWAG_TLS_KEY` name the certificate and its key. A renewed one
+//! HTTPS without a proxy in front: `WAVEPOST_TLS_CERT` and `WAVEPOST_TLS_KEY` name the certificate and its key. A renewed one
 //! is taken without a restart, so the files of certbot or acme.sh are named once and forgotten.
 
 use std::net::SocketAddr;
@@ -33,9 +33,9 @@ impl Files {
         let place = self.certificate.display();
         let chain = CertificateDer::pem_file_iter(&self.certificate).and_then(Iterator::collect::<Result<Vec<_>, _>>);
         let chain =
-            chain.map_err(|e| anyhow::anyhow!("WIGWAG_TLS_CERT names {place}, and that cannot be read: {e}"))?;
+            chain.map_err(|e| anyhow::anyhow!("WAVEPOST_TLS_CERT names {place}, and that cannot be read: {e}"))?;
         let key = PrivateKeyDer::from_pem_file(&self.key).map_err(|e| {
-            anyhow::anyhow!("WIGWAG_TLS_KEY names {}, and that cannot be read: {e}", self.key.display())
+            anyhow::anyhow!("WAVEPOST_TLS_KEY names {}, and that cannot be read: {e}", self.key.display())
         })?;
         crate::tls::serving(chain, key)
             .with_context(|| format!("The certificate in {place} and the key do not work together"))

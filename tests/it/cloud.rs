@@ -446,7 +446,7 @@ async fn a_number_that_meta_cannot_reach_says_so_until_a_message_comes_in() {
     assert!(incoming(&health), "{health}");
     assert!(health["facts"].as_array().unwrap().iter().any(|f| f["text"] == "Connected to Meta."), "{health}");
 
-    let hello = json!({ "messages": [{ "from": FRIEND, "id": "H1", "timestamp": wigwag::core::now().to_string(), "type": "text", "text": { "body": "Hello" } }] });
+    let hello = json!({ "messages": [{ "from": FRIEND, "id": "H1", "timestamp": wavepost::core::now().to_string(), "type": "text", "text": { "body": "Hello" } }] });
     assert_eq!(knock(&api, SECRET, "messages", hello).await, 200);
     assert!(!incoming(&api.call("devices.health", json!({})).await));
     assert_eq!(api.call("cloud.get", json!({})).await["todo"], Value::Null);

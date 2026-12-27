@@ -31,7 +31,7 @@ export const PairSteps = () => (
 /** WhatsApp Web with the link page in its address, for integrations/passkey-helper. What stands behind the # is sent to no server. */
 export const atWhatsApp = (page: string) => {
   const packed = btoa(JSON.stringify({ page })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  return `https://web.whatsapp.com/#wigwag=${packed}`;
+  return `https://web.whatsapp.com/#wavepost=${packed}`;
 };
 
 /** WhatsApp wants the passkey of the number. `code` is there when somebody has to compare it. */
@@ -51,7 +51,12 @@ export const PasskeySteps = (p: { compare: boolean; code?: string | null; open: 
             <Act class="go" run={async () => p.open()}>
               Open WhatsApp Web
             </Act>
-            <a class="btn" href={helpAt('https://github.com/blackshrub/wigwag/blob/main/docs/passkey.md')} target="_blank" rel="noreferrer">
+            <a
+              class="btn"
+              href={helpAt('https://github.com/blackshrub/wavepost/blob/main/docs/passkey.md')}
+              target="_blank"
+              rel="noreferrer"
+            >
               How to get the helper
             </a>
           </div>

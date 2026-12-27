@@ -11,9 +11,9 @@ use base64::engine::general_purpose::STANDARD;
 use reqwest::multipart::{Form, Part};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use wigwag::content::Content;
-use wigwag::engine::Inbound;
-use wigwag::ops::types::Media;
+use wavepost::content::Content;
+use wavepost::engine::Inbound;
+use wavepost::ops::types::Media;
 
 use crate::common::Api;
 use crate::content::{received, sample};

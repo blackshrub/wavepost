@@ -6,8 +6,8 @@
 // The three conditions:
 //   1  docs/complaints.json answers every issue of the other gateways, and no answer is "open"
 //   2  the tables of routes (docs/switch/routes, docs/parity.md) and of features (docs/switch/features.tsv) show
-//      nothing that Wigwag lacks
-//   3  each line that Wigwag answers has a test that stands as "ok" in the logs, and each table names what was read
+//      nothing that WavePost lacks
+//   3  each line that WavePost answers has a test that stands as "ok" in the logs, and each table names what was read
 // With CLAIM_MAP=1 it also prints which test calls which operation.
 // It prints a count for each table, then each line that fails and why. It ends with 1 when anything fails.
 // Not checked here: that the release people download is this version. Run it with the logs of the release commit.
@@ -114,22 +114,22 @@ const provenBy = (want) => {
 const opProof = new Map([...ops.keys()].map((name) => [name, provenBy(({ calls }) => calls.has(name))]));
 
 // A setting, an address, a command or a page.
-const settings = new Set(`${read('src/settings.rs')}\n${read('README.md')}`.match(/WIGWAG_[A-Z0-9_]+/g));
+const settings = new Set(`${read('src/settings.rs')}\n${read('README.md')}`.match(/WAVEPOST_[A-Z0-9_]+/g));
 const addresses = new Set([...['http', 'web', 'oauth', 'mcp/mod', 'gowa/devices'].map((file) => read(`src/${file}.rs`)).join('\n').matchAll(/"(\/[^"\s]*)"/g)].map(([, path]) => path));
 for (const { path } of ops.values()) addresses.add(path);
 const commands = read('src/cli.rs') + read('src/main.rs');
 const exists = (way) => {
-  if (way === 'always') return true; // Wigwag does it by itself, without a setting.
-  if (way.startsWith('WIGWAG_')) return settings.has(way);
+  if (way === 'always') return true; // WavePost does it by itself, without a setting.
+  if (way.startsWith('WAVEPOST_')) return settings.has(way);
   if (way.startsWith('/')) return addresses.has(way) || addresses.has(way.replace(/(.)\/$/, '$1'));
-  if (way.startsWith('wigwag ')) return commands.includes(`"${way.split(' ')[1]}"`);
+  if (way.startsWith('wavepost ')) return commands.includes(`"${way.split(' ')[1]}"`);
   return /^(docs|integrations|clients)\//.test(way) && has(way.split('#')[0]);
 };
 const wayProof = (way) => {
   // tests/it/backup.rs calls what these commands call.
-  const inside = { 'wigwag backup': /\bmake\(/, 'wigwag restore': /\brestore\(/ }[way];
+  const inside = { 'wavepost backup': /\bmake\(/, 'wavepost restore': /\brestore\(/ }[way];
   if (inside) return provenBy(({ body }, name) => name.startsWith('backup::') && inside.test(body));
-  if (way.startsWith('wigwag ')) return provenBy(({ body }) => body.includes(`"${way.split(' ')[1]}"`));
+  if (way.startsWith('wavepost ')) return provenBy(({ body }) => body.includes(`"${way.split(' ')[1]}"`));
   // A test may join the address from parts: "shop/bridge?token=...".
   const path = way.replace(/[.+]/g, '\\$&').replace(/\{\w+\}/g, '[^/"\\s]+').replace(/^\/v1\/devices\//, '["/]');
   const shape = new RegExp(`${path}["?#/]`);
@@ -170,7 +170,7 @@ for (const file of list('docs/switch/routes/', '.tsv')) {
     if (kind === 'op') why = ours.map((one) => [one, opProof.has(one) ? opProof.get(one) : 'is no operation']);
     else if (kind === 'way') why = ours.map((one) => [one, wayProof(one)]);
     else if (kind === 'forbidden' || kind === 'inner') why = note ? [] : [[kind, 'needs a reason']];
-    else why = [[kind || 'no kind', 'Wigwag lacks it']];
+    else why = [[kind || 'no kind', 'WavePost lacks it']];
     why = why.filter(([, reason]) => reason);
     if (why.length) bad += 1;
     for (const [one, reason] of why) fail(file, route, `${one}: ${reason}`);
@@ -192,7 +192,7 @@ counts.push(`docs/parity.md: ${parity.length} routes, ${parity.filter(([, tick])
 
 // The features.
 const FEATURES = 'docs/switch/features.tsv';
-const HEAD = 'area\tfeature\tgateways\tkind\twigwag\ttest\tnote';
+const HEAD = 'area\tfeature\tgateways\tkind\twavepost\ttest\tnote';
 if (!has(FEATURES)) fail(FEATURES, 'the file', 'is not there');
 else {
   const kinds = {};
@@ -215,7 +215,7 @@ else {
     const ours = answer.split(',').filter(Boolean);
     const proofs = named.split(',').filter(Boolean);
     if (kind === 'op' || kind === 'way') {
-      if (!ours.length) why.push('names nothing of Wigwag');
+      if (!ours.length) why.push('names nothing of WavePost');
       if (!proofs.length) why.push('names no test');
       const full = proofs.map((name) => nameOf(name));
       proofs.forEach((name, at) => {
@@ -231,9 +231,9 @@ else {
     } else if (kind === 'forbidden' || kind === 'inner') {
       if (!note) why.push(`${kind} needs a reason`);
     } else if (kind === 'left out') {
-      // The one thing that Wigwag refuses to do. A second one is a missing feature.
-      if (!feature.startsWith('Fake reply') || !note) why.push(`Wigwag lacks it. ${note}`);
-    } else if (kind === 'missing') why.push(`Wigwag lacks it. ${note}`);
+      // The one thing that WavePost refuses to do. A second one is a missing feature.
+      if (!feature.startsWith('Fake reply') || !note) why.push(`WavePost lacks it. ${note}`);
+    } else if (kind === 'missing') why.push(`WavePost lacks it. ${note}`);
     else why.push(`"${kind}" is no kind`);
     if (why.length) bad += 1;
     for (const one of why) fail(FEATURES, `${area}, ${feature}`, one);

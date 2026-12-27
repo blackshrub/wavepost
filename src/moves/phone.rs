@@ -65,7 +65,7 @@ fn load(path: &Path) -> Result<Vec<u8>> {
     let file = std::fs::File::open(path).with_context(|| format!("{} cannot be opened", path.display()))?;
     let about = file.metadata()?;
     ensure!(about.is_file(), "{} is not a file.", path.display());
-    ensure!(about.len() <= LARGEST, "{} is larger than 8 GB, which is more than Wigwag opens.", path.display());
+    ensure!(about.len() <= LARGEST, "{} is larger than 8 GB, which is more than WavePost opens.", path.display());
     let mut bytes = Vec::with_capacity(about.len() as usize);
     file.take(LARGEST).read_to_end(&mut bytes)?;
     Ok(bytes)
@@ -262,8 +262,8 @@ fn history(db: &Copy, own: &str, hidden: &mut HashMap<String, String>) -> Result
         for column in columns {
             ensure!(
                 db.has_column(table, column)? && db.has(table)?,
-                "The backup opened, but WhatsApp keeps its messages in other tables there than Wigwag knows ({table}, \
-                 {column}). Update WhatsApp on the phone, make a new backup, and look for an update of Wigwag."
+                "The backup opened, but WhatsApp keeps its messages in other tables there than WavePost knows ({table}, \
+                 {column}). Update WhatsApp on the phone, make a new backup, and look for an update of WavePost."
             );
         }
     }

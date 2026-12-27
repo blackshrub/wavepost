@@ -52,7 +52,7 @@ async fn take(State(p): State<Arc<Program>>, headers: HeaderMap, body: Bytes) ->
 async fn program() -> (Arc<Program>, String) {
     let program = Arc::new(Program::default());
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let url = format!("http://{}/wigwag", socket.local_addr().unwrap());
+    let url = format!("http://{}/wavepost", socket.local_addr().unwrap());
     let app = Router::new().fallback(take).with_state(program.clone());
     tokio::spawn(async { axum::serve(socket, app).await });
     (program, url)

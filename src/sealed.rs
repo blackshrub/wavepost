@@ -139,10 +139,10 @@ impl<R: BufRead> Opened<R> {
             let mut text = Vec::new();
             (&mut from).take(200).read_until(b'\n', &mut text)?;
             let text = String::from_utf8(text).ok().and_then(|t| t.strip_suffix('\n').map(str::to_owned));
-            text.ok_or_else(|| wrong("This is not a backup of Wigwag."))
+            text.ok_or_else(|| wrong("This is not a backup of WavePost."))
         };
         if line()? != FIRST {
-            return Err(wrong("This is not a backup of Wigwag."));
+            return Err(wrong("This is not a backup of WavePost."));
         }
         let (stanza, wrapped, end) = (line()?, line()?, line()?);
         let other =

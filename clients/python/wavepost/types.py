@@ -440,7 +440,7 @@ class Change(TypedDict):
 
 class ChangeSettings(TypedDict):
     settings: Dict[str, str | None]
-    "Such as `{\"WIGWAG_KEEP_FILES_DAYS\": \"90\"}`. `null` takes a setting away. The README lists all of them."
+    "Such as `{\"WAVEPOST_KEEP_FILES_DAYS\": \"90\"}`. `null` takes a setting away. The README lists all of them."
 
 
 class ChangeShop(TypedDict, total=False):
@@ -777,11 +777,11 @@ class CloudWish(_CloudWishRequired, total=False):
     catalog_id: str | None
     "The id of the catalog whose products this number shows."
     gateway: str | None
-    "Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, Wigwag points the webhook of the number here by itself, and you change nothing in Meta's dashboard."
+    "Where Meta reaches this gateway, such as `https://whatsapp.example.com`. With it, WavePost points the webhook of the number here by itself, and you change nothing in Meta's dashboard."
     server: str | None
     "Another address for Meta's API, for a proxy of your own or for tests."
     version: str | None
-    "The version of Meta's API, such as `v27.0`. The newest one that this Wigwag knows when left out."
+    "The version of Meta's API, such as `v27.0`. The newest one that this WavePost knows when left out."
 
 
 CodeBy: TypeAlias = Literal["sms", "voice"]
@@ -1391,7 +1391,7 @@ class ContentOther(_ContentOtherRequired, total=False):
 
 
 class ContentUnreadable(TypedDict):
-    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke Wigwag. When the words come later, they take this place."
+    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke WavePost. When the words come later, they take this place."
 
     reason: str
     type: Literal["unreadable"]
@@ -1787,7 +1787,7 @@ class ContentAnswerOther(TypedDict):
 
 
 class ContentAnswerUnreadable(TypedDict):
-    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke Wigwag. When the words come later, they take this place."
+    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke WavePost. When the words come later, they take this place."
 
     reason: str
     type: Literal["unreadable"]
@@ -1967,7 +1967,7 @@ class DeviceSettings(TypedDict):
     "How one device behaves. Send only the fields that change."
 
     allow_other_number: bool
-    "Let another number take over this device with its chats and history. Without it, Wigwag unlinks the other number again, so the chats of two numbers never mix."
+    "Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix."
     fetch_files_mb: int
     "Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files."
     fields: Dict[str, Any]
@@ -1991,7 +1991,7 @@ class DeviceSettings(TypedDict):
     mark_read: bool
     "Send read receipts for every message that arrives."
     name_on_phone: str | None
-    "The name your phone shows for Wigwag under Linked devices. It counts the next time the number is linked."
+    "The name your phone shows for WavePost under Linked devices. It counts the next time the number is linked."
     new_chats_per_day: int | None
     "New chats this device may start per day. When left out it grows with the age of the link: 20 on the first day, no limit after a month. 0 means no limit."
     new_chats_per_minute: int | None
@@ -2007,7 +2007,7 @@ class DeviceSettings(TypedDict):
     read_on_answer: bool
     "Mark a chat as read when this number writes in it, the way a phone does. People see then that you read them."
     reconnect_tries: int | None
-    "How many times in a row Wigwag opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up."
+    "How many times in a row WavePost opens a lost connection anew before it leaves the device stopped. 0 stops it at the first cut. Without a number it never gives up."
     refused_files: List[str]
     "Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`."
     reject_call_reply: str | None
@@ -2669,7 +2669,7 @@ class Listed(TypedDict):
     "Without its name and password."
     devices: List[str]
     from_environment: bool
-    "It stands in `WIGWAG_PROXY`, so only a restart with other settings takes it away."
+    "It stands in `WAVEPOST_PROXY`, so only a restart with other settings takes it away."
     id: str
     most: int | None
     "So many numbers go through it at most. When every proxy is full, the numbers that are left go through the emptiest one all the same, and never without a proxy."
@@ -2791,7 +2791,7 @@ class MediaAnswer(TypedDict, total=False):
 class MemberStats(TypedDict):
     id: str
     last_at: int | None
-    "Their newest message here, also from before that time. Empty when Wigwag has none."
+    "Their newest message here, also from before that time. Empty when WavePost has none."
     messages: int
     "Messages in this time."
     name: str | None
@@ -2846,7 +2846,7 @@ class Message(_MessageRequired, total=False):
 class _MetricsRequired(TypedDict):
     devices: List[DeviceMetrics]
     faults: int
-    "Faults in Wigwag since the start. The log names the place of each."
+    "Faults in WavePost since the start. The log names the place of each."
     requests: RequestMetrics
     started_at: int
     system: SystemMetrics
@@ -2932,7 +2932,7 @@ class NewChats(TypedDict):
     "The people a number wrote to first, which is what WhatsApp watches."
 
     allowed_per_day: int | None
-    "The most that Wigwag allows in 24 hours now. Nothing means no limit."
+    "The most that WavePost allows in 24 hours now. Nothing means no limit."
     allowed_per_minute: int | None
     days: List[NewChatDay]
     "Each day in UTC, the newest first. Days without any are left out."
@@ -2985,7 +2985,7 @@ class NewFlow(_NewFlowRequired, total=False):
     copy_of: str | None
     "Begin with a copy of this flow."
     endpoint_uri: str | None
-    "Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of Wigwag for it."
+    "Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of WavePost for it."
     json: Any
     "Its screens, in Meta's Flow JSON. They can come later, with `cloud.set_flow_json`."
     publish: bool
@@ -3428,7 +3428,7 @@ class Plugin(TypedDict):
     name: str
     paused: bool
     paused_because: str | None
-    "Why Wigwag paused it. Nothing when you did."
+    "Why WavePost paused it. Nothing when you did."
     permissions: List[Scope]
     "What it may do."
     secrets: List[str]
@@ -3475,7 +3475,7 @@ class PluginLine(TypedDict):
 
 
 class PluginLog(TypedDict):
-    "Since the start of Wigwag."
+    "Since the start of WavePost."
 
     dropped: int
     "Events it never heard, because 200 others were already waiting for it."
@@ -3788,7 +3788,7 @@ RelayState: TypeAlias = Union["Literal[\"delivered\", \"read\", \"failed\"]", "L
 
 class _RelayStatusRequired(TypedDict):
     ids: List[str]
-    "The ids that Wigwag gave with the messages, up to 100."
+    "The ids that WavePost gave with the messages, up to 100."
     state: RelayState
     "What became of them."
 
@@ -3817,11 +3817,11 @@ class RelayWish(_RelayWishRequired, total=False):
     "It has no `Debug`, so the secret cannot end up in a log."
 
     gateway: str | None
-    "Where your program reaches this gateway, such as `https://wigwag.example.com`. It stands in front of the links to files."
+    "Where your program reaches this gateway, such as `https://wavepost.example.com`. It stands in front of the links to files."
     name: str | None
     "The name of the device as others see it."
     secret: str | None
-    "Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. Wigwag makes one when you give none."
+    "Signs every request in the header `X-Hub-Signature-256`, as webhooks are signed. WavePost makes one when you give none."
 
 
 class Release(TypedDict):
@@ -7844,7 +7844,7 @@ class Webhook(_WebhookRequired, total=False):
     "What a webhook wants. Kept as JSON, so a new filter needs no change of the table."
 
     from_environment: bool
-    "Set by `WIGWAG_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own."
+    "Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own."
     last: Last | None
     "How the newest call that was tried went."
     paused_by_failures: Pause | None
@@ -7965,7 +7965,7 @@ class WithSource(TypedDict):
     name: str
     paused: bool
     paused_because: str | None
-    "Why Wigwag paused it. Nothing when you did."
+    "Why WavePost paused it. Nothing when you did."
     permissions: List[Scope]
     "What it may do."
     secrets: List[str]
@@ -8308,7 +8308,7 @@ class _CallConnectedEventRequired(TypedDict):
 
 
 class CallConnectedEvent(_CallConnectedEventRequired, total=False):
-    "A call that Wigwag takes part in has sound."
+    "A call that WavePost takes part in has sound."
 
     ids: List[str]
 
@@ -8321,7 +8321,7 @@ class _CallConnectedWebhookRequired(TypedDict):
 
 
 class CallConnectedWebhook(_CallConnectedWebhookRequired, total=False):
-    "A call that Wigwag takes part in has sound."
+    "A call that WavePost takes part in has sound."
 
     device_jid: str
 
@@ -8350,7 +8350,7 @@ class _CallEndedEventRequired(TypedDict):
 
 
 class CallEndedEvent(_CallEndedEventRequired, total=False):
-    "A call that Wigwag took part in is over."
+    "A call that WavePost took part in is over."
 
     ids: List[str]
 
@@ -8363,7 +8363,7 @@ class _CallEndedWebhookRequired(TypedDict):
 
 
 class CallEndedWebhook(_CallEndedWebhookRequired, total=False):
-    "A call that Wigwag took part in is over."
+    "A call that WavePost took part in is over."
 
     device_jid: str
 
@@ -9951,7 +9951,7 @@ class MessageEditedPayload(_MessageEditedPayloadRequired, total=False):
     from_username: str
     "Their WhatsApp username"
     known: bool
-    "No when Wigwag never saw that message"
+    "No when WavePost never saw that message"
 
 
 class _MessageEditedEventRequired(TypedDict):
@@ -11981,7 +11981,7 @@ class IncomingUpdateContentOther(_IncomingUpdateContentOtherRequired, total=Fals
 
 
 class IncomingUpdateContentUnreadable(TypedDict):
-    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke Wigwag. When the words come later, they take this place."
+    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke WavePost. When the words come later, they take this place."
 
     reason: str
     type: Literal["unreadable"]
@@ -12979,7 +12979,7 @@ class RulesUpdateReplyOther(_RulesUpdateReplyOtherRequired, total=False):
 
 
 class RulesUpdateReplyUnreadable(TypedDict):
-    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke Wigwag. When the words come later, they take this place."
+    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke WavePost. When the words come later, they take this place."
 
     reason: str
     type: Literal["unreadable"]
@@ -13940,7 +13940,7 @@ class TemplatesSaveContentOther(_TemplatesSaveContentOtherRequired, total=False)
 
 
 class TemplatesSaveContentUnreadable(TypedDict):
-    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke Wigwag. When the words come later, they take this place."
+    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke WavePost. When the words come later, they take this place."
 
     reason: str
     type: Literal["unreadable"]

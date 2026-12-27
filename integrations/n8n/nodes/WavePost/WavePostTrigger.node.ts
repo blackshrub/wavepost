@@ -10,7 +10,7 @@ import type {
   IWebhookFunctions,
   IWebhookResponseData,
 } from 'n8n-workflow';
-import { Wigwag } from './Wigwag.node';
+import { WavePost } from './WavePost.node';
 
 const EVENTS: Array<[string, string]> = [
   ['message', 'Message Received or Sent'],
@@ -37,28 +37,28 @@ const EVENTS: Array<[string, string]> = [
 type Kept = { id?: string; secret?: string };
 
 async function ask(this: IHookFunctions, method: IHttpRequestMethods, path: string, body?: IDataObject) {
-  const { url } = await this.getCredentials<{ url: string }>('wigwagApi');
+  const { url } = await this.getCredentials<{ url: string }>('wavepostApi');
   const options = { method, url: `${url.replace(/\/+$/, '')}/v1/webhooks${path}`, body, json: true, returnFullResponse: true, ignoreHttpStatusErrors: [404] };
-  return (await this.helpers.httpRequestWithAuthentication.call(this, 'wigwagApi', options as never)) as { statusCode: number; body: IDataObject };
+  return (await this.helpers.httpRequestWithAuthentication.call(this, 'wavepostApi', options as never)) as { statusCode: number; body: IDataObject };
 }
 
-export class WigwagTrigger implements INodeType {
+export class WavePostTrigger implements INodeType {
   description: INodeTypeDescription = {
-    displayName: 'Wigwag Trigger',
-    name: 'wigwagTrigger',
-    icon: 'file:wigwag.svg',
+    displayName: 'WavePost Trigger',
+    name: 'wavepostTrigger',
+    icon: 'file:wavepost.svg',
     group: ['trigger'],
     version: 1,
     subtitle: '={{$parameter["events"].join(", ")}}',
     description: 'Starts the workflow when something happens on WhatsApp',
-    defaults: { name: 'Wigwag Trigger' },
+    defaults: { name: 'WavePost Trigger' },
     inputs: [],
     outputs: ['main'],
-    credentials: [{ name: 'wigwagApi', required: true }],
+    credentials: [{ name: 'wavepostApi', required: true }],
     webhooks: [{ name: 'default', httpMethod: 'POST', responseMode: 'onReceived', path: 'webhook' }],
     properties: [
       {
-        displayName: 'Wigwag must reach this n8n server. When both run on one computer, set WEBHOOK_URL of n8n to an address Wigwag can open.',
+        displayName: 'WavePost must reach this n8n server. When both run on one computer, set WEBHOOK_URL of n8n to an address WavePost can open.',
         name: 'notice',
         type: 'notice',
         default: '',
@@ -100,7 +100,7 @@ export class WigwagTrigger implements INodeType {
   methods = {
     listSearch: {
       async devices(this: ILoadOptionsFunctions, filter?: string): Promise<INodeListSearchResult> {
-        return await new Wigwag().methods.listSearch.devices.call(this, filter);
+        return await new WavePost().methods.listSearch.devices.call(this, filter);
       },
     },
   };

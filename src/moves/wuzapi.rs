@@ -79,18 +79,18 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
         ],
     )?;
     let mut left = vec![
-        "Its paths and the form of its webhooks. Requests and events use the ones of Wigwag.".to_owned(),
-        "The admin token. Wigwag has logins of its own.".to_owned(),
+        "Its paths and the form of its webhooks. Requests and events use the ones of WavePost.".to_owned(),
+        "The admin token. WavePost has logins of its own.".to_owned(),
     ];
     // On a server it writes some times without a zone, on its own clock.
     let clock = env.get("TZ").filter(|_| own.server).and_then(|name| TimeZone::get(name).ok());
     let numbers =
         numbers(keys, own, clock.unwrap_or(TimeZone::UTC), &mut left).with_context(|| match newer.is_empty() {
             true => format!("could not read {}", keys.name),
-            false => format!("{} Look for an update of Wigwag", newer.join(" ")),
+            false => format!("{} Look for an update of WavePost", newer.join(" ")),
         })?;
     let all = env.get("WUZAPI_GLOBAL_WEBHOOK").filter(|url| !url.trim().is_empty());
-    let settings = all.map(|url| ("WIGWAG_WEBHOOK", url.clone())).into_iter().collect();
+    let settings = all.map(|url| ("WAVEPOST_WEBHOOK", url.clone())).into_iter().collect();
     Ok(Some(Old { name: "WuzAPI", numbers, settings, left, newer, ..Old::default() }))
 }
 
@@ -129,7 +129,7 @@ fn numbers(keys: &Copy, own: &Copy, clock: TimeZone, left: &mut Vec<String>) -> 
             left.push(format!("The key that signs the webhook of {id}. Give that webhook a new one."));
         }
         if user.pool {
-            left.push(format!("The shared proxy of {id}. Set it on the device before you start Wigwag."));
+            left.push(format!("The shared proxy of {id}. Set it on the device before you start WavePost."));
         }
         let token = user.token.clone().filter(|t| tokens.insert(t.clone()));
         if token.is_none() {
@@ -352,7 +352,7 @@ pub(crate) mod tests {
         let args = [folder(old.path(), false).to_str().unwrap().to_owned(), "--yes".into()];
         let engine = Arc::new(crate::engine::fake::Fake::default());
         crate::cli::moving(&args, data.path(), engine, crate::core::Settings::default()).await.unwrap();
-        let store = Store::open(&data.path().join("wigwag.db")).unwrap();
+        let store = Store::open(&data.path().join("wavepost.db")).unwrap();
         let access = Access::open(&store, &[]).await.unwrap();
         let caller = |token: &'static str| {
             access.caller(&HeaderMap::from_iter([(header::AUTHORIZATION, HeaderValue::from_static(token))]))

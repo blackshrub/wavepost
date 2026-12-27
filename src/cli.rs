@@ -18,16 +18,16 @@ use crate::store::Store;
 
 const HELP: &str = "Moves the numbers of another gateway here, without a new QR code.
 
-  wigwag move [folder] [address...] [--dry-run] [--yes] [--untested] [--stopped]
+  wavepost move [folder] [address...] [--dry-run] [--yes] [--untested] [--stopped]
 
   folder      Where the other gateway keeps its data, or the name of its container. Leave it
-              out and Wigwag looks for it, also in Docker.
+              out and WavePost looks for it, also in Docker.
   address     A PostgreSQL database it uses: postgres://user:password@host:5432/database
               Leave it out when the settings in the folder name it. Without a password in it,
-              Wigwag takes the one in PGPASSWORD.
+              WavePost takes the one in PGPASSWORD.
   --dry-run   Show what would come along and change nothing.
   --yes       Do not ask.
-  --untested  Move also when the other gateway is newer than Wigwag was tested with, or when
+  --untested  Move also when the other gateway is newer than WavePost was tested with, or when
               no key of a number can be read.
   --stopped   The old gateway is stopped, and whoever still uses its database is another
               program.
@@ -37,17 +37,17 @@ and with PostgreSQL.";
 
 const HISTORY: &str = "Puts the chats of an Android phone into the history of a number that is linked here.
 
-  wigwag history <device> <file> [--dry-run] [--yes] [--other-number]
+  wavepost history <device> <file> [--dry-run] [--yes] [--other-number]
 
-  device          The name of the number in Wigwag.
+  device          The name of the number in WavePost.
   file            msgstore.db.crypt15 from the phone, in
                   Android/media/com.whatsapp/WhatsApp/Databases
   --dry-run       Show what the backup holds and change nothing.
   --yes           Do not ask.
   --other-number  Take it also when the backup was made by another number.
 
-WhatsApp shows the 64-digit key when you turn on the end-to-end encrypted backup. Wigwag asks
-for it, or takes it from WIGWAG_BACKUP_KEY. Stop Wigwag first. The file is only read, the link
+WhatsApp shows the 64-digit key when you turn on the end-to-end encrypted backup. WavePost asks
+for it, or takes it from WAVEPOST_BACKUP_KEY. Stop WavePost first. The file is only read, the link
 with WhatsApp is not touched, and a message that is here already is not stored again.";
 
 /// Finds the other gateway: the named places, else one in Docker, else one near this folder.
@@ -70,7 +70,7 @@ fn find(named: &[&str], scratch: &Path) -> Result<Old> {
     if found.len() > 1 {
         let name = |place: &Place| place.container.as_ref().map(|c| c.0.clone()).unwrap_or_default();
         // An address on the command line would show its password, so a container is chosen by its name.
-        let list: Vec<_> = found.iter().map(|c| format!("  wigwag move {}   ({c})", name(c))).collect();
+        let list: Vec<_> = found.iter().map(|c| format!("  wavepost move {}   ({c})", name(c))).collect();
         bail!("There is more than one gateway in Docker. Choose one:\n{}", list.join("\n"));
     }
     if let Some(place) = found.pop() {
@@ -90,7 +90,7 @@ fn find(named: &[&str], scratch: &Path) -> Result<Old> {
     ];
     match near.iter().find_map(|folder| Place::near(Path::new(folder))) {
         Some(place) => moves::read(place, scratch),
-        None => bail!("Wigwag found no other gateway here. Name its folder: wigwag move /path/to/gowa"),
+        None => bail!("WavePost found no other gateway here. Name its folder: wavepost move /path/to/gowa"),
     }
 }
 
@@ -121,7 +121,7 @@ fn show(old: &Old, out: &mut impl Write) -> Result<()> {
     let webhooks = old.numbers.iter().filter(|n| n.webhook.is_some()).count();
     let has = |name: &str| old.settings.iter().find(|(n, _)| *n == name);
     let mut along = Vec::new();
-    if let Some((_, logins)) = has("WIGWAG_BASIC_AUTH") {
+    if let Some((_, logins)) = has("WAVEPOST_BASIC_AUTH") {
         along.push(format!("{} for the API", counted(settings::logins(logins).len(), "login")));
     }
     let tokens = old.numbers.iter().filter(|n| n.token.is_some()).count();
@@ -131,10 +131,10 @@ fn show(old: &Old, out: &mut impl Write) -> Result<()> {
     if webhooks > 0 {
         along.push(format!("{} of its own numbers", counted(webhooks, "webhook")));
     }
-    if has("WIGWAG_WEBHOOK").is_some() {
+    if has("WAVEPOST_WEBHOOK").is_some() {
         along.push("the webhook of all numbers".into());
     }
-    if let Some((_, listen)) = has("WIGWAG_LISTEN") {
+    if let Some((_, listen)) = has("WAVEPOST_LISTEN") {
         along.push(format!("the address {listen}"));
     }
     let plans = old.numbers.iter().map(|n| n.plans.len()).sum();
@@ -156,12 +156,12 @@ fn show(old: &Old, out: &mut impl Write) -> Result<()> {
     if !doubts.is_empty() {
         writeln!(out, "\nThis move could lose something:")?;
         doubts.iter().try_for_each(|why| writeln!(out, "  - {why}"))?;
-        writeln!(out, "Look for an update of Wigwag first. To move anyway, add --untested.")?;
+        writeln!(out, "Look for an update of WavePost first. To move anyway, add --untested.")?;
     }
     Ok(())
 }
 
-/// `wigwag move`. `engine` holds the sessions of this gateway.
+/// `wavepost move`. `engine` holds the sessions of this gateway.
 pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, settings: Settings) -> Result<()> {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!("{HELP}");
@@ -215,7 +215,7 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
             return Ok(());
         }
     }
-    let core = Core::start(Store::open(&data.join("wigwag.db"))?, engine, settings).await?;
+    let core = Core::start(Store::open(&data.join("wavepost.db"))?, engine, settings).await?;
     println!();
     let mut failed = 0;
     for number in old.numbers {
@@ -241,7 +241,7 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
                     counted(moved.conversations, "conversation")
                 );
                 if state == "moved" {
-                    println!("    WhatsApp has not answered yet. Wigwag tries again when it starts.");
+                    println!("    WhatsApp has not answered yet. WavePost tries again when it starts.");
                 }
                 if moved.plans > 0 {
                     println!("    {} for later will be sent from here.", counted(moved.plans, "text message"));
@@ -261,14 +261,14 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
     if failed > 0 {
         bail!("{} not moved", counted(failed, "number"));
     }
-    println!("\nDone. Now start Wigwag. Logins and device names are the same as before.");
+    println!("\nDone. Now start WavePost. Logins and device names are the same as before.");
     if !old.left.is_empty() {
         println!("Look at the list above for what you still have to set.");
     }
     Ok(())
 }
 
-/// `wigwag history`. It opens the database of messages, and never the one with the keys of the numbers.
+/// `wavepost history`. It opens the database of messages, and never the one with the keys of the numbers.
 pub async fn history(args: &[String], data: &Path) -> Result<()> {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!("{HISTORY}");
@@ -276,15 +276,15 @@ pub async fn history(args: &[String], data: &Path) -> Result<()> {
     }
     let flags = ["--dry-run", "--yes", "--other-number"];
     if let Some(other) = args.iter().find(|a| a.starts_with('-') && !flags.contains(&a.as_str())) {
-        bail!("There is no option {other}. `wigwag history --help` shows what there is.");
+        bail!("There is no option {other}. `wavepost history --help` shows what there is.");
     }
     let flag = |name: &str| args.iter().any(|a| a == name);
     let named: Vec<&str> = args.iter().filter(|a| !a.starts_with('-')).map(String::as_str).collect();
     let [device, file] = named[..] else {
-        bail!("Name the number and the backup: wigwag history <device> msgstore.db.crypt15");
+        bail!("Name the number and the backup: wavepost history <device> msgstore.db.crypt15");
     };
-    let database = data.join("wigwag.db");
-    ensure!(database.is_file(), "There is no Wigwag in {}. Name its folder with WIGWAG_DATA.", data.display());
+    let database = data.join("wavepost.db");
+    ensure!(database.is_file(), "There is no WavePost in {}. Name its folder with WAVEPOST_DATA.", data.display());
     crate::doctor::take_folder(data)?;
     let _alone = crate::store::alone(data)?;
     let store = Store::open(&database)?;
@@ -298,8 +298,9 @@ pub async fn history(args: &[String], data: &Path) -> Result<()> {
         c.prepare(sql)?.query_map([device], |r| Ok((user(r.get(0)?), user(r.get(1)?))))?.collect()
     })?;
 
-    let written = settings::env(&["WIGWAG_BACKUP_KEY"]);
-    let written = written.map_or_else(|| crate::backup::ask("64-digit key of the backup", "WIGWAG_BACKUP_KEY"), Ok)?;
+    let written = settings::env(&["WAVEPOST_BACKUP_KEY"]);
+    let written =
+        written.map_or_else(|| crate::backup::ask("64-digit key of the backup", "WAVEPOST_BACKUP_KEY"), Ok)?;
     let found = phone::read(Path::new(file), &phone::key(&written)?, data, &own, hidden)?;
     let number = own.split('@').next().unwrap_or_default();
     let messages = found.past.messages.len();
@@ -349,7 +350,7 @@ pub async fn history(args: &[String], data: &Path) -> Result<()> {
             Ok(((count()? - before) as usize, left_out))
         })
         .await?;
-    println!("{} added. Start Wigwag again.", grouped(new, "message"));
+    println!("{} added. Start WavePost again.", grouped(new, "message"));
     if new < messages {
         println!("The others are here already, or this number is set to keep no messages.");
     }
@@ -361,5 +362,5 @@ pub async fn history(args: &[String], data: &Path) -> Result<()> {
 
 /// The folder everything is kept in.
 pub fn data() -> PathBuf {
-    PathBuf::from(settings::env(&["WIGWAG_DATA"]).unwrap_or_else(|| "data".into()))
+    PathBuf::from(settings::env(&["WAVEPOST_DATA"]).unwrap_or_else(|| "data".into()))
 }

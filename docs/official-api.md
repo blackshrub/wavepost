@@ -28,12 +28,12 @@ curl -X PUT http://localhost:3000/v1/devices/support/cloud -H "Authorization: Be
   }'
 ```
 
-Wigwag asks Meta about the number before it keeps anything, so a wrong token is refused at once. `gateway` is the address where Meta reaches this
-gateway from the internet. With it, Wigwag points the webhook of this one number here by itself. Without it, enter `webhook` and `verify_token` from
+WavePost asks Meta about the number before it keeps anything, so a wrong token is refused at once. `gateway` is the address where Meta reaches this
+gateway from the internet. With it, WavePost points the webhook of this one number here by itself. Without it, enter `webhook` and `verify_token` from
 the answer in Meta's dashboard. The field `todo` in the answer says what is left to do, and `connection` of the device is `cloud`.
 
 All numbers share one address, `/cloud/webhook`. Every call has to carry the signature made with your app secret, and Meta gets its 200 only when
-the message is on the disk. When Wigwag is down, Meta keeps the message and knocks again.
+the message is on the disk. When WavePost is down, Meta keeps the message and knocks again.
 
 ## Send
 
@@ -51,7 +51,7 @@ curl -X POST http://localhost:3000/v1/devices/support/messages/template -H "Auth
   }'
 ```
 
-**No message goes out twice.** Wigwag writes down that it is about to ask Meta before it asks. When the connection breaks and nobody knows whether Meta
+**No message goes out twice.** WavePost writes down that it is about to ask Meta before it asks. When the connection breaks and nobody knows whether Meta
 took the message, it ends as `CLOUD_NO_ANSWER` and is not sent again by itself. When Meta is only busy, it is.
 
 Meta can also take a message and report later that it did not arrive. Then its state goes from `accepted` to `failed`, with the reason:
@@ -84,18 +84,18 @@ address gets plain JSON and answers with the next screen.
 
 ## What only a linked phone can do
 
-On an official number Wigwag sends no polls, status posts or messages in channels, takes no part in groups, makes no calls, and cannot edit a
+On an official number WavePost sends no polls, status posts or messages in channels, takes no part in groups, makes no calls, and cannot edit a
 message or take one back. Such a request gets status 422 with `NOT_ON_CLOUD_API` at once, and nothing waits in the queue.
 
 ## The WhatsApp Business app and the official API on one number
 
-Meta calls this coexistence: the shop goes on writing in the app on its phone while programs use the official API. Two things follow for Wigwag.
+Meta calls this coexistence: the shop goes on writing in the app on its phone while programs use the official API. Two things follow for WavePost.
 
 - **Connected as an official number**, what somebody writes in the app comes in as a message of your own and stands in the same chat. Tick
   `smb_message_echoes` in the webhook settings of your Meta app for that
 - **Linked by QR code**, the number may be on both. When a number joins the official API, Meta
   [ends all its linked devices once](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users#linked-devices),
-  and they can be linked again afterwards. Wigwag tells you with `device.logged_out` that this happened. Scan a new code and it goes on with the
+  and they can be linked again afterwards. WavePost tells you with `device.logged_out` that this happened. Scan a new code and it goes on with the
   same chats
 
 We read this in Meta's documents and tried the messages from the app against a pretend Meta. We have no number of our own that is on both.

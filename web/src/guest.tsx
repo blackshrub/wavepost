@@ -27,7 +27,7 @@ type Now = {
 const code = location.hash.slice(1);
 
 // While somebody types the code in WhatsApp, a phone may drop this page. It comes back with the same code.
-const KEPT = 'wigwag.pair';
+const KEPT = 'wavepost.pair';
 const kept: { pair: string; typed: string } = (() => {
   try {
     const found = JSON.parse(sessionStorage.getItem(KEPT) ?? '');

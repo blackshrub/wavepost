@@ -416,7 +416,7 @@ impl Core {
         let mirror = crate::mirror::Mirror::open(settings.copy.clone(), &store).await?;
         let proxies = Proxy::several(settings.proxy.as_deref().unwrap_or_default())?;
         let proxies = RwLock::new(store.read(move |c| crate::pool::open(c, proxies)).await?);
-        let name_on_phone = settings.name_on_phone.clone().unwrap_or_else(|| "Wigwag".into());
+        let name_on_phone = settings.name_on_phone.clone().unwrap_or_else(|| "WavePost".into());
         let wanted = settings.clone();
         let webhooks = Arc::new(store.read(move |c| Webhooks::open(c, &wanted)).await?);
         if settings.no_names {
@@ -1426,7 +1426,7 @@ impl Core {
                 if let Some(link) = line.link.lock().await.take() {
                     link.stop().await;
                 }
-                self.linking_over(device, &line, "WhatsApp refused the version that Wigwag uses.").await?;
+                self.linking_over(device, &line, "WhatsApp refused the version that WavePost uses.").await?;
                 // `renew` says true once per new version, so a refusal that a new version does not cure ends here.
                 let renewed = self.engine.renew().await.unwrap_or_else(|e| {
                     tracing::error!(error = %format!("{e:#}"), "could not read the current WhatsApp version");
@@ -1436,7 +1436,7 @@ impl Core {
                     self.connect(device, &line).await?;
                 } else {
                     let why =
-                        "WhatsApp refuses the version that Wigwag uses, and no newer one is known. Update Wigwag.";
+                        "WhatsApp refuses the version that WavePost uses, and no newer one is known. Update WavePost.";
                     line.away.lock().why = Some(why.into());
                 }
                 self.device_event(device, "device.outdated", json!({ "retrying": renewed })).await?;
@@ -1617,7 +1617,7 @@ impl Sink for Core {
                 done??;
                 continue;
             }
-            tracing::error!(device, id = m.id, "this message broke Wigwag, so only its place is kept");
+            tracing::error!(device, id = m.id, "this message broke WavePost, so only its place is kept");
             let done = guard::task(self.receive(device, Arc::new(vec![m.unreadable("fault")]))).await;
             if !broke(&done) {
                 done??;
@@ -1644,7 +1644,7 @@ mod tests {
         ] {
             assert_eq!(read(same).unwrap(), "6281234567890@s.whatsapp.net", "{same}");
         }
-        // Wigwag has no list of lengths. WhatsApp decides which short number exists.
+        // WavePost has no list of lengths. WhatsApp decides which short number exists.
         assert_eq!(read("62811234").unwrap(), "62811234@s.whatsapp.net");
         assert_eq!(read("12345678901234@lid").unwrap(), "12345678901234@lid", "also one of 14 digits");
         assert_eq!(read("12345678901234:5@lid").unwrap(), "12345678901234@lid");

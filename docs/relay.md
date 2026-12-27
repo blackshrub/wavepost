@@ -14,15 +14,15 @@ curl -X POST http://localhost:3000/v1/devices -H "Authorization: Bearer $KEY" \
 
 curl -X PUT http://localhost:3000/v1/devices/webchat/relay -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{
-    "url": "https://chat.example.com/wigwag",
+    "url": "https://chat.example.com/wavepost",
     "number": "628111111111",
     "name": "Web chat",
-    "gateway": "https://wigwag.example.com"
+    "gateway": "https://wavepost.example.com"
   }'
 ```
 
 The answer holds `secret`, once. Send your own `secret` if you prefer. When you change the address later and leave the secret out, the old one stays.
-`gateway` is the address where your program reaches Wigwag. It stands in front of the links to files, and without it a link is only a path.
+`gateway` is the address where your program reaches WavePost. It stands in front of the links to files, and without it a link is only a path.
 
 ## What your program gets
 
@@ -40,7 +40,7 @@ Each message is a POST:
 }
 ```
 
-`content` has the form that messages have everywhere in Wigwag. A file has a `url` that works for a day without a key.
+`content` has the form that messages have everywhere in WavePost. A file has a `url` that works for a day without a key.
 
 Check the header `X-Hub-Signature-256` before you believe a request. It is `sha256=` and the HMAC-SHA256 of the body with your secret, as in
 webhooks.

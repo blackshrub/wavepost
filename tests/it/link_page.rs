@@ -5,8 +5,8 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use wigwag::engine::fake::Fake;
-use wigwag::engine::{LinkEvent, Passkey};
+use wavepost::engine::fake::Fake;
+use wavepost::engine::{LinkEvent, Passkey};
 
 use crate::common::Api;
 
@@ -45,7 +45,7 @@ async fn somebody_links_their_own_number_with_a_link() {
     let (status, now) = talk(&api, "now", json!({ "code": code })).await;
     assert_eq!((status, &now["state"], &now["name"]), (200, &json!("ready"), &json!("Harbour Bakery")));
     assert!(!now.to_string().contains("shop"), "{now}");
-    assert_eq!(now["shown_as"], "Wigwag");
+    assert_eq!(now["shown_as"], "WavePost");
 
     let (_, begun) = talk(&api, "begin", json!({ "code": code })).await;
     assert_eq!((&begun["now"]["state"], &begun["now"]["tries_left"]), (&json!("codes"), &json!(1)));

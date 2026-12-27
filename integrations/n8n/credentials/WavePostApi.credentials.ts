@@ -1,10 +1,10 @@
 import type { IAuthenticateGeneric, ICredentialTestRequest, ICredentialType, INodeProperties } from 'n8n-workflow';
 
-export class WigwagApi implements ICredentialType {
-  name = 'wigwagApi';
-  displayName = 'Wigwag API';
-  documentationUrl = 'https://github.com/blackshrub/wigwag#connect-your-programs';
-  icon = 'file:../nodes/Wigwag/wigwag.svg' as const;
+export class WavePostApi implements ICredentialType {
+  name = 'wavepostApi';
+  displayName = 'WavePost API';
+  documentationUrl = 'https://github.com/blackshrub/wavepost#connect-your-programs';
+  icon = 'file:../nodes/WavePost/wavepost.svg' as const;
   properties: INodeProperties[] = [
     {
       displayName: 'Address',
@@ -12,7 +12,7 @@ export class WigwagApi implements ICredentialType {
       type: 'string',
       default: 'http://localhost:3000',
       required: true,
-      description: 'Where Wigwag answers, as n8n reaches it. Add the path if it has one, such as https://example.com/whatsapp.',
+      description: 'Where WavePost answers, as n8n reaches it. Add the path if it has one, such as https://example.com/whatsapp.',
     },
     {
       displayName: 'API Key',

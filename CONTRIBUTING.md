@@ -1,13 +1,13 @@
-# Help build Wigwag
+# Help build WavePost
 
 You need no phone and no WhatsApp number. The tests bring their own pretend WhatsApp.
 
 ## Start
 
 ```sh
-cargo test -p wigwag                          # about three minutes the first time, seconds after that
+cargo test -p wavepost                          # about three minutes the first time, seconds after that
 ./scripts/build.sh quick                      # a program to try things with
-./target/release/wigwag --demo                # the gateway with a pretend WhatsApp
+./target/release/wavepost --demo                # the gateway with a pretend WhatsApp
 cargo fmt && cargo clippy --all-targets -- -D warnings
 ```
 

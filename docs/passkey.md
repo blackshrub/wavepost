@@ -5,13 +5,13 @@ cannot ask for it on its own page. The passkey helper is a small browser extensi
 
 **What was tried:** the whole step runs in the tests, in Chrome, with a practice number and a test passkey that signs for `whatsapp.com`. It
 has not been tried yet with an account that WhatsApp asked for a passkey. If you have one, please [tell us how it
-went](https://github.com/blackshrub/wigwag/issues).
+went](https://github.com/blackshrub/wavepost/issues).
 
 ## Get the helper
 
 It works in Chrome and Edge on a computer. It is not in their stores, so you add it from a folder, once for each browser:
 
-1. Take the folder [`integrations/passkey-helper`](../integrations/passkey-helper/manifest.json) from the source of Wigwag.
+1. Take the folder [`integrations/passkey-helper`](../integrations/passkey-helper/manifest.json) from the source of WavePost.
 2. Open `chrome://extensions`, or `edge://extensions` in Edge.
 3. Turn on **Developer mode**.
 4. Choose **Load unpacked** and pick the folder.
@@ -39,7 +39,7 @@ WhatsApp gives little time for this. If it ran out, get a new code and begin aga
 ## For your own page
 
 The link of [a link page](../README.md) is all it needs. Open
-`https://web.whatsapp.com/#wigwag=` followed by `{"page": "https://gateway.example.com/link#CODE"}` in base64url. The gateway takes three
+`https://web.whatsapp.com/#wavepost=` followed by `{"page": "https://gateway.example.com/link#CODE"}` in base64url. The gateway takes three
 calls from that page, each a `POST` with `{"code": "CODE"}`:
 
 | Address | What it does |

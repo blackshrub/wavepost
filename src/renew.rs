@@ -18,11 +18,11 @@ use crate::update::{newer, running};
 
 const FOLDER: &str = "program";
 const STATE: &str = "state.json";
-const PROGRAM: &str = "wigwag";
+const PROGRAM: &str = "wavepost";
 const SUMS: &str = "SHA256SUMS";
 const SEAL: &str = "SHA256SUMS.sig";
 const COPY: &str = "before-the-update.db";
-const DATABASE: &str = "wigwag.db";
+const DATABASE: &str = "wavepost.db";
 const SESSIONS: &str = "sessions.db";
 /// Whoever holds the other half of this key makes our releases. It is not on GitHub.
 const SIGNERS: &str = include_str!("../docs/release-signers");
@@ -142,7 +142,7 @@ fn sum_of<'a>(sums: &'a str, name: &str) -> Result<&'a str> {
 
 fn name_of(version: &str) -> Result<String> {
     let kind = kind().context("there is no program for this kind of computer")?;
-    Ok(format!("wigwag-{version}-linux-{kind}"))
+    Ok(format!("wavepost-{version}-linux-{kind}"))
 }
 
 /// Whether the program that lies here is still the one we signed.
@@ -171,7 +171,7 @@ pub fn successor(data: &Path, starting: bool) -> Option<PathBuf> {
     let program = match is_whole(data, &version) {
         Ok(program) => program,
         Err(e) => {
-            eprintln!("Wigwag {version} in the folder \"{FOLDER}\" is left out: {e:#}. {} goes on.", running());
+            eprintln!("WavePost {version} in the folder \"{FOLDER}\" is left out: {e:#}. {} goes on.", running());
             return None;
         }
     };
@@ -204,7 +204,7 @@ fn go_back(data: &Path, state: &mut State) {
             eprintln!("The database of before the update could not be put back, it is {}: {e}", copy.display());
         }
     }
-    eprintln!("Wigwag {version} did not start here. The version before goes on with everything it had.");
+    eprintln!("WavePost {version} did not start here. The version before goes on with everything it had.");
     *state = State {
         now: state.before.take(),
         failed: Some(Failed { version: version.clone(), at: now() }),
@@ -224,8 +224,8 @@ pub fn is_ready(data: &Path) {
     }
     let mut state = State::read(data);
     if state.now.as_deref() == Some(running()) && state.trying {
-        let before = state.before.take().map_or_else(|| "The one before".into(), |v| format!("Wigwag {v}"));
-        tracing::info!("Updated to Wigwag {}. {before} is not needed any more.", running());
+        let before = state.before.take().map_or_else(|| "The one before".into(), |v| format!("WavePost {v}"));
+        tracing::info!("Updated to WavePost {}. {before} is not needed any more.", running());
         state = State { now: state.now, ..State::default() };
     } else if state.now.as_deref().is_some_and(|version| newer(running(), version)) {
         // Somebody updated the program itself, for example with a newer image.
@@ -265,7 +265,7 @@ fn tables(database: &Path) -> Result<i64> {
     Ok(open.query_row("PRAGMA user_version", [], |r| r.get(0))?)
 }
 
-/// `wigwag check FOLDER`, which the version before asks of a new one: whether it can work with this copy of the data and with
+/// `wavepost check FOLDER`, which the version before asks of a new one: whether it can work with this copy of the data and with
 /// the settings.
 pub async fn opens(folder: &Path) -> Result<()> {
     crate::settings::server(false, "", "")?;
@@ -308,7 +308,7 @@ async fn prepare(data: &Path, release: &crate::update::Release) -> Result<()> {
     let client = crate::tls::client(crate::tls::trusting())
         .timeout(Duration::from_secs(600))
         .connect_timeout(Duration::from_secs(20))
-        .user_agent("Wigwag")
+        .user_agent("WavePost")
         .build()?;
     let archive = format!("{name}.tar.gz");
     let (sums, seal, packed) =
@@ -347,7 +347,7 @@ async fn prepare(data: &Path, release: &crate::update::Release) -> Result<()> {
     let ended = match tokio::time::timeout(TRIAL, run).await.context("it did not open a copy of your data in time")? {
         Ok(ended) => ended,
         Err(e) if e.kind() == std::io::ErrorKind::PermissionDenied => {
-            bail!("no program may run from the data folder. Update the way you installed Wigwag")
+            bail!("no program may run from the data folder. Update the way you installed WavePost")
         }
         Err(e) => return Err(e.into()),
     };
@@ -364,7 +364,7 @@ impl Core {
     /// Fetches and tries the newest release. After this the program has to start again.
     pub async fn renew(&self) -> Result<crate::update::Release, ApiError> {
         if kind().is_none() || self.settings.releases.is_none() {
-            let text = "This Wigwag cannot update itself. Update it the way you installed it.";
+            let text = "This WavePost cannot update itself. Update it the way you installed it.";
             return Err(ApiError::new(409, "UPDATE_NOT_HERE", text));
         }
         let Ok(_only) = self.renewing.try_lock() else {
@@ -388,9 +388,9 @@ impl Core {
             return Err(ApiError::new(507, "DISK_FULL", text));
         }
         if let Err(e) = prepare(data, &release).await {
-            tracing::warn!("Wigwag {} was not installed: {e:#}", release.version);
+            tracing::warn!("WavePost {} was not installed: {e:#}", release.version);
             let _ = std::fs::remove_dir_all(place(data, &release.version));
-            let text = format!("Wigwag {} was not installed, and nothing was changed: {e:#}.", release.version);
+            let text = format!("WavePost {} was not installed, and nothing was changed: {e:#}.", release.version);
             return Err(ApiError::new(502, "UPDATE_FAILED", text));
         }
         Ok(release)

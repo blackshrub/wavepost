@@ -9,7 +9,7 @@ export interface Told { id: number | null; event: string; device: string; at: nu
 
 /** One pretend number of this visitor. Eka gets one of its own, because a refusal there holds back new chats. */
 export function visitor(name = '') {
-  const KEEP = `wigwag-sandbox${name}`;
+  const KEEP = `wavepost-sandbox${name}`;
   let current: Promise<Guest> | undefined;
 
   function kept(): Guest | undefined {
@@ -98,7 +98,7 @@ export const { sandbox, call, follow } = visitor();
 /** Signs this visitor in to the dashboard of their own number. The gateway trades the key for a cookie. */
 export async function openDashboard(guest: Promise<Guest>, chat?: string) {
   const { key, device } = await guest;
-  const enter = { method: 'POST', headers: { 'content-type': 'application/json', 'x-wigwag': '1' }, body: JSON.stringify({ key }) };
+  const enter = { method: 'POST', headers: { 'content-type': 'application/json', 'x-wavepost': '1' }, body: JSON.stringify({ key }) };
   const answer = await fetch('/v1/session', enter);
   if (!answer.ok) throw new Error(reason(await answer.json().catch(() => undefined)) ?? 'The sandbox does not answer. Try again in a minute.');
   location.href = `/dashboard/n/${device}/inbox${chat ? `/${chat}` : ''}`;

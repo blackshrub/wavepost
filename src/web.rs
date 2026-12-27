@@ -24,7 +24,7 @@ struct File {
 
 static FILES: &[File] = include!(concat!(env!("OUT_DIR"), "/web.rs"));
 
-const MISSING: &str = "<!doctype html><meta charset=utf-8><title>Wigwag</title><body style='font:1rem/1.6 sans-serif;margin:3rem auto;max-width:34rem;padding:0 1rem'>
+const MISSING: &str = "<!doctype html><meta charset=utf-8><title>WavePost</title><body style='font:1rem/1.6 sans-serif;margin:3rem auto;max-width:34rem;padding:0 1rem'>
 <h1>The dashboard is not in this build</h1><p>The API works. To add the dashboard, run this in the folder of the source and build again:</p><pre>cd web && pnpm install && pnpm build</pre>";
 
 fn named(name: &str) -> Option<&'static File> {
@@ -120,7 +120,7 @@ fn written(index: &File, base: &str, face: &Face, language: &str, look: &str) ->
     }
     if let Some(name) = &face.name {
         let name = name.replace('&', "&amp;").replace('<', "&lt;");
-        text = text.replacen("<title>Wigwag</title>", &format!("<title>{name}</title>"), 1);
+        text = text.replacen("<title>WavePost</title>", &format!("<title>{name}</title>"), 1);
     }
     text
 }

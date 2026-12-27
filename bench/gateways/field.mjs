@@ -26,7 +26,7 @@ const post = (url, headers, body = {}) =>
 const wahaKey = { 'x-api-key': secret };
 const openwaKey = { 'x-api-key': `${secret}-${secret}-${secret}` };
 const gateways = {
-  wigwag: { url: 'http://10.213.77.10:3000', route: '/v1/devices', headers: basic },
+  wavepost: { url: 'http://10.213.77.10:3000', route: '/v1/devices', headers: basic },
   gowa: { url: 'http://10.213.77.11:3000', route: '/devices', headers: basic },
   waha: {
     url: 'http://10.213.77.12:3000', route: '/api/sessions?all=true', headers: wahaKey,

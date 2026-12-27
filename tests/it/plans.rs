@@ -6,7 +6,7 @@ use std::sync::Mutex;
 
 use rusqlite::ffi;
 use serde_json::{Value, json};
-use wigwag::core::now;
+use wavepost::core::now;
 
 use crate::common::Api;
 use crate::content::{received, words};
@@ -75,7 +75,7 @@ async fn no_list_reads_a_whole_table() {
     for (name, input) in lists {
         api.call(name, input).await;
     }
-    let file = api.folder().join("wigwag.db").canonicalize().unwrap();
+    let file = api.folder().join("wavepost.db").canonicalize().unwrap();
     let asked: Vec<String> = {
         let all = ASKED.lock().unwrap();
         all.iter().filter(|(_, f)| std::path::Path::new(f) == file).map(|(text, _)| text.clone()).collect()

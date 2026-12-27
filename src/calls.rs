@@ -22,7 +22,7 @@ pub struct Call {
     pub video: bool,
     /// `ringing`, `answered`, `declined`, `missed` or `ended`, and `calling` or `unanswered` for an outgoing one.
     pub state: String,
-    /// Wigwag declined it, because the device is set to do that.
+    /// WavePost declined it, because the device is set to do that.
     pub auto_rejected: bool,
     pub reason: Option<String>,
     pub platform: Option<String>,
@@ -161,7 +161,7 @@ impl Core {
         Ok(())
     }
 
-    /// A call from the list of the phone. What Wigwag saw of it itself stays.
+    /// A call from the list of the phone. What WavePost saw of it itself stays.
     pub(crate) async fn past_call(&self, device: &str, call: PastCall) -> Result<()> {
         let own = self.store.read_now(|c| crate::person::own_ids(c, device))?;
         let known = |id: String| self.known_as(device, id.clone()).unwrap_or(id);

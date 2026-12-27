@@ -208,7 +208,7 @@ def banner(name, w, h, scene):
         + row
         + "</g>"
     )
-    svg(name, w, h, body, "Wigwag: a carrier pigeon waves a signal flag that spells W, I, G, W, A, G, and flags on far hills pass it on", css)
+    svg(name, w, h, body, "WavePost: a carrier pigeon waves a signal flag that spells W, I, G, W, A, G, and flags on far hills pass it on", css)
 
 
 def relay(x, y, scale, delay):
@@ -221,7 +221,7 @@ def relay(x, y, scale, delay):
 
 def words(x, y, size):
     return (
-        text("Wigwag", x, y, size, CREAM, 800)
+        text("WavePost", x, y, size, CREAM, 800)
         + text("10,000 messages.", x + 4, y + size * 0.47, size * 0.232, "#DCE5F8", 500)
         + text("100 crashes. 0 lost.", x + 4, y + size * 0.47 + size * 0.31, size * 0.232, "#DCE5F8", 500)
     )
@@ -272,7 +272,7 @@ def journey():
 
 # Name, MB at rest, MB with one browser open. From bench/gateways/field.json.
 FIELD = [
-    ("Wigwag", 21.1, 0),
+    ("WavePost", 21.1, 0),
     ("WuzAPI", 27.1, 0),
     ("waxum", 31, 0),
     ("GOWA", 34.7, 0),
@@ -283,7 +283,7 @@ FIELD = [
     ("WAHA, engine GOWS", 528, 0),
     ("WAHA as it comes", 574.1, 939.1),
 ]
-STORAGE = [("Wigwag journal", 27043), ("fjall 3.1", 10463), ("redb 5.0", 9592), ("SQLite, tuned", 8859), ("LMDB", 7893)]
+STORAGE = [("WavePost journal", 27043), ("fjall 3.1", 10463), ("redb 5.0", 9592), ("SQLite, tuned", 8859), ("LMDB", 7893)]
 # Bars of ours and of the others, on the dark card that every picture has.
 OURS, THEIRS = "#F0553D", "#7F8FB3"
 
@@ -316,12 +316,12 @@ def overview_narrow():
         y = 20 + i * 54
         body += f'<rect x="20" y="{y}" width="350" height="46" rx="11" fill="{NIGHT}"/>' + text(name, 34, y + 29, 17, CREAM, 700) + text(about, 356, y + 29, 14.5, MIST, 500, anchor="end")
     body += f'<g transform="translate(187 296)">{bubble(0, 0, 16)}</g><rect x="20" y="326" width="350" height="326" rx="18" fill="{CREAM}"/><g transform="translate(44 396)">{pole(46, 38)}</g>'
-    body += text("Wigwag", 100, 374, 32, INK, 800) + text("one program, one folder", 100, 397, 15, "#4A5674", 500)
+    body += text("WavePost", 100, 374, 32, INK, 800) + text("one program, one folder", 100, 397, 15, "#4A5674", 500)
     for i, (name, about) in enumerate(inside):
         y = 418 + i * 57
         body += f'<rect x="34" y="{y}" width="322" height="50" rx="10" fill="#fff"/>' + text(name, 46, y + 22, 16.5, INK, 700) + text(about, 46, y + 41, 14.5, "#4A5674", 500)
     body += f'<g transform="translate(187 662)">{bubble(0, 0, 16)}</g><rect x="20" y="690" width="350" height="38" rx="11" fill="{NIGHT}"/>' + text("WhatsApp, as a linked device", 195, 715, 16.5, CREAM, 700, anchor="middle")
-    svg("overview-narrow.svg", w, h, body, "Apps, clients of other gateways, AI agents, live events and webhooks connect to one Wigwag program, which talks to WhatsApp as a linked device", ".x{opacity:1}")
+    svg("overview-narrow.svg", w, h, body, "Apps, clients of other gateways, AI agents, live events and webhooks connect to one WavePost program, which talks to WhatsApp as a linked device", ".x{opacity:1}")
 
 
 def field(name, w, row, left, top, size):
@@ -381,7 +381,7 @@ def overview():
         body += f'<path d="M436 {y + 41}h100" stroke="#3B5083" stroke-width="3" stroke-dasharray="1 9" stroke-linecap="round"/>'
         body += f'<g style="animation:{"home" if back else "there"} 2.6s {-i * 0.55:.2f}s ease-in-out infinite"><g transform="translate(434 {y + 33})">{bubble(0, 0, 15, "#F7C65B" if back else RED)}</g></g>'
     body += f'<rect x="548" y="40" width="424" height="474" rx="20" fill="{CREAM}"/><g transform="translate(588 134)">{pole(62, 50)}</g>'
-    body += text("Wigwag", 660, 102, 44, INK, 800) + text("one program, one folder", 660, 131, 17, "#4A5674", 500)
+    body += text("WavePost", 660, 102, 44, INK, 800) + text("one program, one folder", 660, 131, 17, "#4A5674", 500)
     for i, (name, about) in enumerate(inside):
         y = 172 + i * 82
         body += f'<rect x="572" y="{y}" width="376" height="70" rx="12" fill="#fff"/>' + text(name, 592, y + 31, 21, INK, 700) + text(about, 592, y + 55, 16, "#4A5674", 500)
@@ -390,7 +390,7 @@ def overview():
     for y, x, width, fill in ((196, 1106, 84, "#3B5083"), (232, 1130, 96, "#5C79BE"), (268, 1106, 68, "#3B5083"), (304, 1146, 80, "#5C79BE")):
         body += f'<rect x="{x}" y="{y}" width="{width}" height="26" rx="9" fill="{fill}"/>'
     body += text("their phone", 1166, 370, 17, MIST, 500, anchor="middle") + text("linked device", 1028, 254, 15, MIST, 500, anchor="middle")
-    svg("overview.svg", w, h, body, "Apps, clients of other gateways, AI agents, live events and webhooks connect to one Wigwag program, which talks to WhatsApp as a linked device", css)
+    svg("overview.svg", w, h, body, "Apps, clients of other gateways, AI agents, live events and webhooks connect to one WavePost program, which talks to WhatsApp as a linked device", css)
 
 
 def site():
@@ -418,7 +418,7 @@ def main():
     banner("banner.svg", 1280, 440, scene)
     icon = flag("flag", still=True) + f'<rect width="256" height="256" rx="56" fill="{INK}"/><g transform="translate(80 216) rotate(9)">'
     icon += f'<rect x="-7" y="-168" width="14" height="188" rx="7" fill="#C98B4B"/><circle cy="-171" r="11.5" fill="#F7C65B"/><use href="#flag" transform="translate(7 -160) scale(1.2)"/></g>'
-    svg("logo.svg", 256, 256, icon, "Wigwag")
+    svg("logo.svg", 256, 256, icon, "WavePost")
     journey()
     journey_narrow()
     overview()

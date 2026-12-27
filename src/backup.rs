@@ -23,26 +23,26 @@ use crate::sealed::{Opened, Sealer, WORK};
 use crate::settings::env;
 use crate::store::{PASSING, Store};
 
-const HELP: &str = "Everything in one file. Wigwag can keep running while you make one.
+const HELP: &str = "Everything in one file. WavePost can keep running while you make one.
 
-  wigwag backup [file] [--without-files]
+  wavepost backup [file] [--without-files]
               Numbers, messages, settings and files, sealed with a password. Without a name
-              it is written here as wigwag-<date>.tar.gz.age. A folder is fine too, and - writes
+              it is written here as wavepost-<date>.tar.gz.age. A folder is fine too, and - writes
               to the output, for another program.
-  wigwag restore <file> [--look]
+  wavepost restore <file> [--look]
               Puts a backup into the empty data folder of a new server, without a new QR code.
               With --look it only opens the file and says what is in it.
-  wigwag export [file] [--without-files]
+  wavepost export [file] [--without-files]
               Messages, chats, contacts and the rest as JSON Lines, to read with other programs.
               Not sealed, and without the keys of your numbers.
 
-The password comes from WIGWAG_BACKUP_PASSWORD, or Wigwag asks for it. Nobody can open a backup
+The password comes from WAVEPOST_BACKUP_PASSWORD, or WavePost asks for it. Nobody can open a backup
 without it. The file has the format of age (https://age-encryption.org), so `age --decrypt` opens
 it as well.";
 
-pub(crate) const DATABASE: &str = "wigwag.db";
+pub(crate) const DATABASE: &str = "wavepost.db";
 pub(crate) const SESSIONS: &str = "sessions.db";
-pub(crate) const ABOUT: &str = "wigwag.json";
+pub(crate) const ABOUT: &str = "wavepost.json";
 /// Shorter ones can be guessed by a program that tries them all.
 const SHORTEST: usize = 12;
 
@@ -51,7 +51,7 @@ pub(crate) struct Scratch(pub PathBuf);
 
 impl Scratch {
     pub fn new(within: &Path) -> Result<Self> {
-        let folder = within.join(format!(".wigwag-{}", Uuid::new_v4().simple()));
+        let folder = within.join(format!(".wavepost-{}", Uuid::new_v4().simple()));
         #[cfg_attr(windows, expect(unused_mut, reason = "only Unix sets who may look inside"))]
         let mut new = std::fs::DirBuilder::new();
         #[cfg(unix)]
@@ -104,7 +104,7 @@ fn others(folder: &Path, under: &str, found: &mut Vec<(String, PathBuf)>) -> Res
         // Windows lets nobody read the lock of a running gateway, and a copy of it says nothing.
         let passing = own || (under.is_empty() && PASSING.contains(&name.as_str()));
         // Earlier backups that somebody keeps in the same folder would make each one twice as large as the last.
-        if passing || [".part", ".new", ".age", ".tar.gz", ".wigwag"].iter().any(|end| name.ends_with(end)) {
+        if passing || [".part", ".new", ".age", ".tar.gz", ".wavepost"].iter().any(|end| name.ends_with(end)) {
             continue;
         }
         // A file can be gone again by now.
@@ -148,7 +148,7 @@ pub(crate) fn pack(
     files: &[(String, PathBuf)],
 ) -> Result<()> {
     let mut to = archive(Sealer::new(to, password, work)?);
-    let about = json!({ "made_by": concat!("wigwag ", env!("CARGO_PKG_VERSION")), "made_at": now(), "files": media });
+    let about = json!({ "made_by": concat!("wavepost ", env!("CARGO_PKG_VERSION")), "made_at": now(), "files": media });
     let about = about.to_string();
     add(&mut to, ABOUT, about.len() as u64, about.as_bytes())?;
     for name in [SESSIONS, DATABASE] {
@@ -168,8 +168,8 @@ pub(crate) fn unpack(folder: &Path, from: impl BufRead, password: &str) -> Resul
     let mut files = tar::Archive::new(GzDecoder::new(Opened::new(from, password)?));
     for file in files.entries()? {
         let mut file = file?;
-        ensure!(file.header().entry_type().is_file(), "This is not a backup of Wigwag.");
-        ensure!(file.unpack_in(folder)?, "This is not a backup of Wigwag.");
+        ensure!(file.header().entry_type().is_file(), "This is not a backup of WavePost.");
+        ensure!(file.unpack_in(folder)?, "This is not a backup of WavePost.");
     }
     // The last part proves that nothing is missing.
     std::io::copy(&mut files.into_inner(), &mut std::io::sink())?;
@@ -195,7 +195,7 @@ pub(crate) fn strong(password: &str) -> Result<(), crate::core::ApiError> {
 pub fn make<W: Write>(data: &Path, to: W, password: &str, work: u8, media: bool) -> Result<(W, usize)> {
     let scratch = Scratch::new(data)?;
     let mut to = archive(Sealer::new(to, password, work)?);
-    let about = json!({ "made_by": concat!("wigwag ", env!("CARGO_PKG_VERSION")), "made_at": now(), "files": media });
+    let about = json!({ "made_by": concat!("wavepost ", env!("CARGO_PKG_VERSION")), "made_at": now(), "files": media });
     let about = about.to_string();
     add(&mut to, ABOUT, about.len() as u64, about.as_bytes())?;
     // The sessions first. A message that comes in between is then known, and WhatsApp may bring it again.
@@ -307,7 +307,7 @@ pub async fn restore(data: &Path, from: impl BufRead, password: &str, look: bool
 pub(crate) async fn ready(folder: &Path, look: bool) -> Result<Restored> {
     let at = |name: &str| folder.join(name);
     let about = std::fs::read(at(ABOUT)).ok().and_then(|text| serde_json::from_slice::<Value>(&text).ok());
-    let about = about.filter(|_| at(DATABASE).is_file()).context("This is not a backup of Wigwag.")?;
+    let about = about.filter(|_| at(DATABASE).is_file()).context("This is not a backup of WavePost.")?;
     let mut report = Restored {
         made_at: about["made_at"].as_i64().unwrap_or(0),
         made_by: about["made_by"].as_str().unwrap_or_default().into(),
@@ -368,13 +368,13 @@ const HIDDEN: &[&str] = &["raw", "request_hash", "idempotency_key", "request_key
 /// Columns that hold JSON. A message that only looks like it stays text.
 const JSON: &[&str] = &["settings", "content", "extras", "metadata", "options", "config", "data", "plan", "variables"];
 
-const READ_ME: &str = "This is everything a Wigwag gateway stored, for other programs.
+const READ_ME: &str = "This is everything a WavePost gateway stored, for other programs.
 
 One line of JSON for each row. Times are Unix seconds in UTC, or milliseconds when the name ends in _ms.
 device_id is the name of the number in the API. The files of messages are in the folder media, and the
 messages name them.
 
-The keys of the numbers and of the API are not in here. A backup has them: wigwag backup.
+The keys of the numbers and of the API are not in here. A backup has them: wavepost backup.
 This file is not sealed. Whoever has it can read the messages.
 ";
 
@@ -511,20 +511,20 @@ pub(crate) fn ask(question: &str, setting: &str) -> Result<String> {
 }
 
 fn password(new: bool) -> Result<String> {
-    let given = env(&["WIGWAG_BACKUP_PASSWORD"]);
+    let given = env(&["WAVEPOST_BACKUP_PASSWORD"]);
     let asked = given.is_none();
-    let password = given.map_or_else(|| ask("Password of the backup", "WIGWAG_BACKUP_PASSWORD"), Ok)?;
+    let password = given.map_or_else(|| ask("Password of the backup", "WAVEPOST_BACKUP_PASSWORD"), Ok)?;
     if new {
         ensure!(password.chars().count() >= SHORTEST, "The password needs {SHORTEST} characters or more.");
         ensure!(
-            !asked || ask("Once more", "WIGWAG_BACKUP_PASSWORD")? == password,
+            !asked || ask("Once more", "WAVEPOST_BACKUP_PASSWORD")? == password,
             "The two passwords are not the same."
         );
     }
     Ok(password)
 }
 
-/// `wigwag backup`, `restore` and `export`.
+/// `wavepost backup`, `restore` and `export`.
 pub async fn run(command: &str, args: &[String], data: &Path) -> Result<()> {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!("{HELP}");
@@ -533,28 +533,28 @@ pub async fn run(command: &str, args: &[String], data: &Path) -> Result<()> {
     let flags = if command == "restore" { "--look" } else { "--without-files" };
     let named: Vec<&str> = args.iter().map(String::as_str).filter(|a| *a == "-" || !a.starts_with('-')).collect();
     if let Some(other) = args.iter().find(|a| a.starts_with('-') && *a != "-" && *a != flags) {
-        bail!("There is no option {other}. `wigwag {command} --help` shows what there is.");
+        bail!("There is no option {other}. `wavepost {command} --help` shows what there is.");
     }
     ensure!(named.len() <= 1, "Name one file.");
     let flag = args.iter().any(|a| a == flags);
     if command == "restore" {
-        let file = *named.first().context("Name the backup: wigwag restore <file>")?;
+        let file = *named.first().context("Name the backup: wavepost restore <file>")?;
         return put_back(data, file, flag).await;
     }
     let is_there = data.join(DATABASE).is_file();
-    ensure!(is_there, "There is no Wigwag in {}. Name its folder with WIGWAG_DATA.", data.display());
+    ensure!(is_there, "There is no WavePost in {}. Name its folder with WAVEPOST_DATA.", data.display());
     let started = std::time::Instant::now();
     let made = |to: Target, what: String| -> Result<()> {
         eprintln!("{} holds {what}. It took {:.1} s.", to.done()?, started.elapsed().as_secs_f64());
         Ok(())
     };
     if command == "export" {
-        let to = Target::new(named.first().copied(), "wigwag-export", "tar.gz")?;
+        let to = Target::new(named.first().copied(), "wavepost-export", "tar.gz")?;
         let (to, rows, files) = export(data, to, !flag)?;
         return made(to, format!("{} and {}", counted(rows, "row"), counted(files, "file")));
     }
     let password = password(true)?;
-    let to = Target::new(named.first().copied(), "wigwag", "tar.gz.age")?;
+    let to = Target::new(named.first().copied(), "wavepost", "tar.gz.age")?;
     let (to, files) = make(data, to, &password, WORK, !flag)?;
     let files = if flag { "no files of messages".into() } else { counted(files, "file") };
     made(to, format!("the numbers with their keys, the messages, the settings and {files}"))
@@ -562,9 +562,9 @@ pub async fn run(command: &str, args: &[String], data: &Path) -> Result<()> {
 
 async fn put_back(data: &Path, file: &str, look: bool) -> Result<()> {
     let filled = data.join(DATABASE).exists() || data.join(SESSIONS).exists();
-    ensure!(look || !filled, "There is a Wigwag in {} already. Choose an empty folder.", data.display());
+    ensure!(look || !filled, "There is a WavePost in {} already. Choose an empty folder.", data.display());
     let password = if file == "-" {
-        env(&["WIGWAG_BACKUP_PASSWORD"]).context("Set WIGWAG_BACKUP_PASSWORD, because the input is the backup.")?
+        env(&["WAVEPOST_BACKUP_PASSWORD"]).context("Set WAVEPOST_BACKUP_PASSWORD, because the input is the backup.")?
     } else {
         password(false)?
     };
@@ -601,7 +601,7 @@ async fn put_back(data: &Path, file: &str, look: bool) -> Result<()> {
     if found.schedules > 0 {
         println!("  - The missed runs of {}.", counted(found.schedules, "schedule"));
     }
-    println!("\nStop the old Wigwag for good: WhatsApp ends a link that two programs use at once.");
+    println!("\nStop the old WavePost for good: WhatsApp ends a link that two programs use at once.");
     println!("Then start this one. API keys, logins and webhooks are the same as before.");
     Ok(())
 }
@@ -614,7 +614,7 @@ mod tests {
     fn a_backup_leaves_out_what_only_tells_about_a_running_gateway() {
         let data = tempfile::tempdir().unwrap();
         std::fs::create_dir(data.path().join("media")).unwrap();
-        for name in ["wigwag.lock", "running", "api-key", "media/running"] {
+        for name in ["wavepost.lock", "running", "api-key", "media/running"] {
             std::fs::write(data.path().join(name), "x").unwrap();
         }
         let mut found = Vec::new();
@@ -648,7 +648,7 @@ mod tests {
         let file = tar::EntryType::Regular;
         for (name, kind) in [("../evil", file), ("media/../../evil", file), ("media", tar::EntryType::Symlink)] {
             let why = restore(&data, &*made(name, kind), "password", false).await.unwrap_err();
-            assert_eq!(why.to_string(), "This is not a backup of Wigwag.", "{name}");
+            assert_eq!(why.to_string(), "This is not a backup of WavePost.", "{name}");
         }
         // A name from the root loses its root and lands inside.
         let root = format!("{}/evil", place.path().display());

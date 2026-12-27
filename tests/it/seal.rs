@@ -1,4 +1,4 @@
-//! With `WIGWAG_SEAL_KEY` no secret can be read in the files of the database, and everything works as before.
+//! With `WAVEPOST_SEAL_KEY` no secret can be read in the files of the database, and everything works as before.
 
 use std::path::Path;
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use hmac::{Hmac, KeyInit, Mac};
 use rusqlite::Connection;
 use serde_json::json;
 use sha2::Sha256;
-use wigwag::store::Store;
+use wavepost::store::Store;
 
 use crate::common::{Api, settings};
 use crate::fleet::base64;
@@ -108,7 +108,7 @@ fn refused(database: &Path, key: Option<&str>) -> String {
 #[tokio::test]
 async fn the_first_start_with_a_key_seals_every_secret_of_an_older_folder() {
     let dir = tempfile::tempdir().unwrap();
-    let database = dir.path().join("wigwag.db");
+    let database = dir.path().join("wavepost.db");
     before(&database).await;
     for (table, column, _) in PLACES {
         assert!(readable(&database, &secret(table, column)), "{table}.{column} was not there to begin with");
@@ -135,13 +135,13 @@ async fn the_first_start_with_a_key_seals_every_secret_of_an_older_folder() {
 #[tokio::test]
 async fn a_sealed_folder_opens_only_with_its_key() {
     let dir = tempfile::tempdir().unwrap();
-    let database = dir.path().join("wigwag.db");
+    let database = dir.path().join("wavepost.db");
     before(&database).await;
     assert!(refused(&database, Some("too short")).contains("12 characters or more"));
     drop(Store::open_with(&database, Some(KEY)).unwrap());
     closed(&database).await;
     let wrong = refused(&database, Some("another key of this test"));
-    assert!(wrong.starts_with("WIGWAG_SEAL_KEY is not the key"), "{wrong}");
+    assert!(wrong.starts_with("WAVEPOST_SEAL_KEY is not the key"), "{wrong}");
     let none = refused(&database, None);
     assert!(none.starts_with("The secrets in this database are sealed."), "{none}");
     Store::open_with(&database, Some(KEY)).unwrap();
@@ -150,7 +150,7 @@ async fn a_sealed_folder_opens_only_with_its_key() {
 #[tokio::test]
 async fn without_a_key_everything_stays_as_it_was() {
     let dir = tempfile::tempdir().unwrap();
-    let database = dir.path().join("wigwag.db");
+    let database = dir.path().join("wavepost.db");
     before(&database).await;
     let store = Store::open_with(&database, None).unwrap();
     let sql = "SELECT config, seal(config), unseal(config), seal(NULL) IS NULL FROM webhooks";
@@ -176,7 +176,7 @@ async fn a_gateway_with_a_key_works_and_writes_no_secret_readable() {
     tokio::spawn(async { axum::serve(socket, program).await });
 
     let dir = tempfile::tempdir().unwrap();
-    let database = dir.path().join("wigwag.db");
+    let database = dir.path().join("wavepost.db");
     let store = Store::open_with(&database, Some(KEY)).unwrap();
     let mut api = Api::over(dir, store, Arc::default(), settings()).await.link().await;
 
@@ -209,7 +209,7 @@ async fn a_gateway_with_a_key_works_and_writes_no_secret_readable() {
 
 async fn gateway(key: Option<&str>) -> Api {
     let dir = tempfile::tempdir().unwrap();
-    let store = Store::open_with(&dir.path().join("wigwag.db"), key).unwrap();
+    let store = Store::open_with(&dir.path().join("wavepost.db"), key).unwrap();
     Api::over(dir, store, Arc::default(), settings()).await
 }
 
@@ -224,7 +224,7 @@ async fn one_number_goes_to_a_gateway_with_another_key_or_none() {
         let mut new = gateway(key).await;
         let file = new.call("media.upload", json!({ "file": { "base64": base64(&bytes) } })).await;
         new.call("devices.import", json!({ "file": file["id"], "password": password, "id": "shop-2" })).await;
-        let store = Store::open_with(&new.folder().join("wigwag.db"), key).unwrap();
+        let store = Store::open_with(&new.folder().join("wavepost.db"), key).unwrap();
         let row = |r: &rusqlite::Row| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?));
         let sql = "SELECT proxy, unseal(proxy) FROM devices WHERE id = 'shop-2'";
         let (kept, open) = store.read(move |c| c.query_row(sql, [], row)).await.unwrap();

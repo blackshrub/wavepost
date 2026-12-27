@@ -267,7 +267,7 @@ struct NewFlow {
     /// Its screens, in Meta's Flow JSON. They can come later, with `cloud.set_flow_json`.
     #[serde(default)]
     json: Option<Value>,
-    /// Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of Wigwag for it.
+    /// Where phones ask for the next screen. `cloud.flow_endpoint` shows the address of WavePost for it.
     #[serde(default)]
     endpoint_uri: Option<String>,
     /// Begin with a copy of this flow.
@@ -1134,7 +1134,7 @@ fn flows() -> Vec<Op> {
             Put,
             "/devices/{device}/cloud/flow-endpoint",
             Manage,
-            "Let Wigwag open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta.",
+            "Let WavePost open the sealed questions of forms and ask your own address for the next screen. It makes the key and gives it to Meta.",
             |cx, i: FlowEndpointWish| async move { cx.core.set_flow_endpoint(&cx.device, i).await },
         )
         .not_a_tool(),

@@ -1,10 +1,10 @@
 //! What can be done with one message: press it, call it off, comment on it, report it, read it as it really is.
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::engine::Change;
-use wigwag::form;
-use wigwag::ops::types::Reported;
+use wavepost::content::Content;
+use wavepost::engine::Change;
+use wavepost::form;
+use wavepost::ops::types::Reported;
 
 use crate::common::Api;
 use crate::content::{received, words};
@@ -48,7 +48,7 @@ async fn a_button_that_came_in_can_be_pressed() {
 #[tokio::test]
 async fn a_plan_can_be_called_off_once() {
     let mut api = Api::linked().await;
-    let at = wigwag::core::now() + 3600;
+    let at = wavepost::core::now() + 3600;
     let event = json!({ "to": FRIEND, "name": "Tasting", "starts_at": at, "wait_seconds": 5 });
     let event = api.call("messages.send_event", event).await["id"].clone();
     let call = json!({ "to": FRIEND, "title": "Review", "starts_at": at, "wait_seconds": 5 });
@@ -91,7 +91,7 @@ async fn the_whole_message_can_be_read_and_sent() {
     let mut api = Api::linked().await;
     let message = json!({ "extendedTextMessage": { "text": "Hello", "contextInfo": { "isForwarded": true } } });
     let raw = form::write(&message).unwrap();
-    let came = wigwag::engine::Inbound { raw: Some(raw), ..received("3A000000000000000000", words("Hello"), None) };
+    let came = wavepost::engine::Inbound { raw: Some(raw), ..received("3A000000000000000000", words("Hello"), None) };
     api.whatsapp.deliver("shop", came).await.unwrap();
     let whole = api.call("messages.raw", json!({ "id": "3A000000000000000000" })).await;
     assert_eq!(whole["message"], message);
@@ -117,7 +117,7 @@ async fn a_report_says_what_it_is_about() {
     api.whatsapp.deliver("shop", in_group("G1", 0)).await.unwrap();
     api.whatsapp.deliver("shop", in_group("G2", 1)).await.unwrap();
     let mut status = received("S1", words("Buy now"), None);
-    status.chat = wigwag::core::STATUS.into();
+    status.chat = wavepost::core::STATUS.into();
     api.whatsapp.deliver("shop", status).await.unwrap();
     api.call("messages.report", json!({ "id": "G1" })).await;
     api.call("groups.report_to_whatsapp", json!({ "group": GROUP })).await;
@@ -161,7 +161,7 @@ async fn a_forwarded_post_names_its_channel() {
     let mut api = Api::linked().await;
     let mut post = received("N1", words("News"), None);
     post.chat = CHANNEL.into();
-    post.origin = Some(wigwag::ops::types::Origin { server_id: Some(7), ..Default::default() });
+    post.origin = Some(wavepost::ops::types::Origin { server_id: Some(7), ..Default::default() });
     api.whatsapp.deliver("shop", post).await.unwrap();
     api.call("messages.forward", json!({ "id": "N1", "to": FRIEND, "wait_seconds": 5 })).await;
     let from = api.whatsapp.sent.lock()[0].extras.from_channel.clone().unwrap();

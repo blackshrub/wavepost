@@ -3,9 +3,9 @@
 use std::collections::BTreeSet;
 
 use serde_json::{Value, json};
-use wigwag::content::Content;
-use wigwag::core::now;
-use wigwag::engine::{Change, ChatChange, Inbound, LinkEvent};
+use wavepost::content::Content;
+use wavepost::core::now;
+use wavepost::engine::{Change, ChatChange, Inbound, LinkEvent};
 
 use crate::common::Api;
 use crate::content::{received, words};

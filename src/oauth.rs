@@ -98,7 +98,7 @@ async fn resource(State(core): State<Arc<Core>>, headers: HeaderMap) -> Response
     let at = home(&core, &headers);
     let body = json!({
         "resource": format!("{at}/mcp"),
-        "resource_name": "Wigwag",
+        "resource_name": "WavePost",
         "authorization_servers": [at],
         "bearer_methods_supported": ["header"],
         "scopes_supported": USUAL,
@@ -199,7 +199,7 @@ impl Program {
             }
             return Self::described(id, &core.media.document(id).await?);
         }
-        let unknown = || refused("This program is not known here. Remove Wigwag from it and add it again.");
+        let unknown = || refused("This program is not known here. Remove WavePost from it and add it again.");
         let (text, sign) = id.split_once('.').ok_or_else(unknown)?;
         let sign = BASE64_URL_SAFE_NO_PAD.decode(sign).map_err(|_| unknown())?;
         mac(&core.link_secret().await?, text).verify_slice(&sign).map_err(|_| unknown())?;

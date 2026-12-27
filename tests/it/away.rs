@@ -5,9 +5,9 @@ use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
-use wigwag::core::Core;
-use wigwag::engine::fake::Fake;
-use wigwag::engine::{LinkEvent, Passkey, Sink};
+use wavepost::core::Core;
+use wavepost::engine::fake::Fake;
+use wavepost::engine::{LinkEvent, Passkey, Sink};
 
 use crate::common::{Api, settings};
 
@@ -343,7 +343,7 @@ async fn a_code_that_does_not_come_says_why() {
     api.whatsapp.refuses.lock().insert("renew");
     let (status, _, said) = asks_for_qr(&api).await;
     assert_eq!(status, 409);
-    assert!(said.contains("Update Wigwag."), "{said}");
+    assert!(said.contains("Update WavePost."), "{said}");
 
     // Codes that ran out while somebody waited: new ones are asked for.
     let api = unlinked(true).await;

@@ -1,6 +1,6 @@
-# Mulai dengan Wigwag
+# Mulai dengan WavePost
 
-Wigwag adalah gateway WhatsApp yang berjalan di server Anda sendiri: satu program dengan satu folder data, tanpa database terpisah.
+WavePost adalah gateway WhatsApp yang berjalan di server Anda sendiri: satu program dengan satu folder data, tanpa database terpisah.
 Aplikasi Anda mengirim dan menerima pesan lewat REST API dan webhook, dan status setiap pesan bisa diikuti sampai dibaca.
 
 ## Coba tanpa ponsel
@@ -8,30 +8,30 @@ Aplikasi Anda mengirim dan menerima pesan lewat REST API dan webhook, dan status
 Dengan `--demo`, WhatsApp di belakangnya hanya tiruan. Tidak ada pesan yang keluar dari komputer Anda.
 
 ```sh
-docker run -d --name wigwag -p 127.0.0.1:3000:3000 -v wigwag:/data -e WIGWAG_LANGUAGE=id ghcr.io/blackshrub/wigwag --demo
-docker logs wigwag
+docker run -d --name wavepost -p 127.0.0.1:3000:3000 -v wavepost:/data -e WAVEPOST_LANGUAGE=id ghcr.io/blackshrub/wavepost --demo
+docker logs wavepost
 ```
 
 Log menampilkan tautan untuk membuka dashboard. Tautan itu berlaku satu kali, dalam satu jam. Tekan **Tautkan nomor**, isi **Nama** dengan `toko`,
 lalu tekan **Lanjut**. Ponsel tiruan memindai kodenya sendiri, jadi Anda bisa langsung [mengirim pesan](#kirim-pesan-pertama).
 Nomor `6281200000001` membaca dan membalas. Nomor yang berakhiran 463 menunjukkan seperti apa pesan yang ditolak.
 
-Selesai mencoba? Hapus semuanya, supaya port 3000 bebas lagi: `docker rm -f wigwag && docker volume rm wigwag`
+Selesai mencoba? Hapus semuanya, supaya port 3000 bebas lagi: `docker rm -f wavepost && docker volume rm wavepost`
 
 ## Jalankan dengan Docker
 
 ```sh
-curl -O https://raw.githubusercontent.com/blackshrub/wigwag/main/compose.yaml
+curl -O https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wigwag
+docker compose logs wavepost
 ```
 
-Buka tautan dari log. Setelah itu Anda masuk dengan API key, yang ditampilkan oleh `docker compose exec wigwag cat /data/api-key`.
+Buka tautan dari log. Setelah itu Anda masuk dengan API key, yang ditampilkan oleh `docker compose exec wavepost cat /data/api-key`.
 
 Port 3000 hanya bisa dibuka dari server itu sendiri. Dari laptop, jalankan dulu `ssh -L 3000:127.0.0.1:3000 anda@server`, lalu buka
 tautannya. Untuk alamat publik dengan HTTPS, lihat [contoh Caddy, nginx, dan Traefik](../install.md#behind-a-proxy).
 
-Semua data ada di volume `wigwag`. Jika volume itu dihapus, nomor Anda harus dipindai ulang.
+Semua data ada di volume `wavepost`. Jika volume itu dihapus, nomor Anda harus dipindai ulang.
 
 ## Tautkan nomor WhatsApp
 
@@ -46,7 +46,7 @@ banyak mengirim ke orang yang belum pernah menghubungi Anda.
 
 ```sh
 B=http://localhost:3000/v1
-KEY=$(docker compose exec wigwag cat /data/api-key)    # saat mencoba dengan --demo: docker exec wigwag cat /data/api-key
+KEY=$(docker compose exec wavepost cat /data/api-key)    # saat mencoba dengan --demo: docker exec wavepost cat /data/api-key
 
 curl -X POST $B/devices/toko/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"to": "6281200000001", "text": "Pesanan Anda sudah siap.", "wait_seconds": 5}'
@@ -74,22 +74,22 @@ curl -N "$B/events?device=toko&events=message" -H "Authorization: Bearer $KEY"
 
 ## Dashboard berbahasa Indonesia
 
-Buka menu dengan nama Anda, pilih **Bahasa**, lalu Bahasa Indonesia. Supaya berlaku untuk semua orang, tambahkan ini di bawah `wigwag:` dalam
+Buka menu dengan nama Anda, pilih **Bahasa**, lalu Bahasa Indonesia. Supaya berlaku untuk semua orang, tambahkan ini di bawah `wavepost:` dalam
 `compose.yaml`, lalu jalankan `docker compose up -d` lagi:
 
 ```yaml
     environment:
-      WIGWAG_LANGUAGE: id
+      WAVEPOST_LANGUAGE: id
 ```
 
 ## Perbarui
 
 ```sh
-docker compose exec wigwag wigwag backup /data    # meminta kata sandi, minimal 12 karakter
+docker compose exec wavepost wavepost backup /data    # meminta kata sandi, minimal 12 karakter
 docker compose pull && docker compose up -d
 ```
 
-Nomor Anda tetap tertaut. Pesan yang masuk selama pembaruan datang setelah Wigwag berjalan lagi.
+Nomor Anda tetap tertaut. Pesan yang masuk selama pembaruan datang setelah WavePost berjalan lagi.
 
 ## Baca selanjutnya
 

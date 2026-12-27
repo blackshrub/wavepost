@@ -14,7 +14,7 @@ use axum::extract::State;
 use axum::http::{HeaderMap, Method, StatusCode, Uri};
 use parking_lot::Mutex;
 use serde_json::{Value, json};
-use wigwag::engine::linked::Linked;
+use wavepost::engine::linked::Linked;
 
 use crate::start::{Running, free_port};
 
@@ -93,12 +93,12 @@ struct Machine {
 fn start(data: &Path, bucket: &str, change: &[(&str, &str)]) -> Machine {
     std::fs::create_dir_all(data).unwrap();
     let (port, log) = (free_port(), std::fs::File::create(data.join(".log")).unwrap());
-    let mut program = Command::new(env!("CARGO_BIN_EXE_wigwag"));
+    let mut program = Command::new(env!("CARGO_BIN_EXE_wavepost"));
     program.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());
-    program.env("WIGWAG_DATA", data).env("PORT", &port).env("TRY_LEASE", LEASE.as_millis().to_string());
-    program.env("WIGWAG_STANDBY", "yes").env("WIGWAG_BACKUP_PASSWORD", "a long enough password");
-    program.env("WIGWAG_S3_BUCKET", "files").env("WIGWAG_S3_ENDPOINT", bucket);
-    program.env("WIGWAG_S3_KEY_ID", "me").env("WIGWAG_S3_SECRET", "quiet").envs(change.iter().copied());
+    program.env("WAVEPOST_DATA", data).env("PORT", &port).env("TRY_LEASE", LEASE.as_millis().to_string());
+    program.env("WAVEPOST_STANDBY", "yes").env("WAVEPOST_BACKUP_PASSWORD", "a long enough password");
+    program.env("WAVEPOST_S3_BUCKET", "files").env("WAVEPOST_S3_ENDPOINT", bucket);
+    program.env("WAVEPOST_S3_KEY_ID", "me").env("WAVEPOST_S3_SECRET", "quiet").envs(change.iter().copied());
     program.arg("--demo").stderr(log.try_clone().unwrap()).stdout(log);
     Machine { data: data.to_owned(), port, program: Running(program.spawn().unwrap()) }
 }
@@ -203,7 +203,7 @@ async fn after_a_crash_the_other_one_goes_on_with_the_same_numbers() {
     b.is_linked("shop").await;
     let key = |m: &Machine| std::fs::read_to_string(m.data.join("api-key")).unwrap();
     assert_eq!(key(&a), key(&b), "programs go on with the key they have");
-    let db = rusqlite::Connection::open(b.data.join("wigwag.db")).unwrap();
+    let db = rusqlite::Connection::open(b.data.join("wavepost.db")).unwrap();
     let known: i64 =
         db.query_row("SELECT count(*) FROM messages WHERE body = 'the price is five'", [], |r| r.get(0)).unwrap();
     assert_eq!(known, 1);
@@ -250,7 +250,7 @@ async fn two_at_once_take_turns() {
     back.says("/dashboard/").await;
     back.is_linked("late").await;
     let aside = back.replaced();
-    assert!(aside.len() == 1 && aside[0].join("wigwag.db").is_file(), "the old folder is kept: {aside:?}");
+    assert!(aside.len() == 1 && aside[0].join("wavepost.db").is_file(), "the old folder is kept: {aside:?}");
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -306,10 +306,10 @@ async fn an_older_copy_never_replaces_a_newer_folder() {
 async fn it_refuses_what_cannot_keep_two_apart() {
     let (dir, (bucket, at)) = (tempfile::tempdir().unwrap(), bucket().await);
     bucket.simple.store(true, Ordering::Relaxed);
-    let without = [("WIGWAG_S3_BUCKET", ""), ("WIGWAG_BACKUP_PASSWORD", "")];
+    let without = [("WAVEPOST_S3_BUCKET", ""), ("WAVEPOST_BACKUP_PASSWORD", "")];
     let cases: [(&[(&str, &str)], &str); 2] = [
         (&[], "conditional writes"),
-        (&without, "WIGWAG_STANDBY needs WIGWAG_S3_BUCKET and WIGWAG_BACKUP_PASSWORD as well."),
+        (&without, "WAVEPOST_STANDBY needs WAVEPOST_S3_BUCKET and WAVEPOST_BACKUP_PASSWORD as well."),
     ];
     for (change, why) in cases {
         let mut a = start(&dir.path().join("a"), &at, change);
