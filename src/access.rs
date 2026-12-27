@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 use std::collections::HashMap;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::sync::atomic::{AtomicI64, Ordering::Relaxed};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -19,6 +19,7 @@ use sha2::{Digest, Sha256};
 use tokio::sync::watch;
 
 use crate::core::{ApiError, Core, now};
+use crate::https::Visitor;
 use crate::limits::{self, Bound, Limits};
 use crate::ops::{Caller, Scope};
 use crate::session::Sessions;
@@ -53,7 +54,7 @@ pub(crate) struct From {
 
 /// Nothing when the server was started in a way that does not tell, as the tests do.
 pub(crate) fn from(extensions: &Extensions, headers: &HeaderMap) -> Option<From> {
-    let peer = extensions.get::<ConnectInfo<SocketAddr>>()?.0.ip().to_canonical();
+    let peer = extensions.get::<ConnectInfo<Visitor>>()?.0.0.ip().to_canonical();
     let near = match peer {
         IpAddr::V4(ip) => ip.is_loopback() || ip.is_private(),
         IpAddr::V6(ip) => ip.is_loopback() || ip.is_unique_local(),

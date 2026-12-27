@@ -6,8 +6,8 @@ use std::sync::{Arc, LazyLock, OnceLock};
 use tokio_rustls::rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use tokio_rustls::rustls::crypto::{CryptoProvider, aws_lc_rs, verify_tls12_signature, verify_tls13_signature};
 use tokio_rustls::rustls::pki_types::pem::PemObject;
-use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName, UnixTime};
-use tokio_rustls::rustls::{ClientConfig, DigitallySignedStruct, Error, RootCertStore, SignatureScheme};
+use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use tokio_rustls::rustls::{ClientConfig, DigitallySignedStruct, Error, RootCertStore, ServerConfig, SignatureScheme};
 
 static PROVIDER: LazyLock<Arc<CryptoProvider>> = LazyLock::new(|| Arc::new(aws_lc_rs::default_provider()));
 
@@ -60,7 +60,15 @@ pub fn trusting_only(certificates: Vec<CertificateDer<'static>>) -> ClientConfig
     builder().with_root_certificates(roots).with_no_client_auth()
 }
 
-/// Accepts any certificate. Only for a receiver whose owner asked for it.
+/// Shows this certificate to visitors.
+pub fn serving(chain: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>) -> anyhow::Result<ServerConfig> {
+    let config = ServerConfig::builder_with_provider(PROVIDER.clone()).with_safe_default_protocol_versions()?;
+    let mut config = config.with_no_client_auth().with_single_cert(chain, key)?;
+    config.alpn_protocols = vec![b"http/1.1".to_vec()];
+    Ok(config)
+}
+
+/// Accepts any certificate. Only for a receiver whose owner asked for it, and for this computer itself.
 pub fn accepting_anything() -> ClientConfig {
     builder().dangerous().with_custom_certificate_verifier(Arc::new(Anything)).with_no_client_auth()
 }

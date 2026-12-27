@@ -2,7 +2,7 @@
 //! Pictures are handled here. Sound and video need `ffmpeg`, and files that already fit are sent without it.
 
 use std::io::Cursor;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -145,15 +145,20 @@ async fn ffmpeg(
         // Its own output is a pipe, which the list of allowed inputs does not cover.
         return run("ffmpeg", args, what).await;
     };
-    let out = store.part().with_extension(extension);
-    args.push(out.display().to_string());
+    let out = Unfinished(store.part().with_extension(extension));
+    args.push(out.0.display().to_string());
     let ran = run("ffmpeg", args, what).await;
-    let bytes = match ran {
-        Ok(_) => tokio::fs::read(&out).await.map_err(internal),
-        Err(e) => Err(e),
-    };
-    let _ = tokio::fs::remove_file(&out).await;
-    bytes
+    ran?;
+    tokio::fs::read(&out.0).await.map_err(internal)
+}
+
+/// What ffmpeg writes. It goes in every case, also when the one who asked went away in the middle.
+struct Unfinished(PathBuf);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
 }
 
 #[derive(Default)]
@@ -608,5 +613,61 @@ pub fn kind_in(head: &[u8]) -> Option<&'static str> {
         // OGG is only a container. WhatsApp plays Opus inside it and nothing else.
         Some("audio/ogg; codecs=opus") if !head.windows(8).any(|w| w == b"OpusHead") => Some("audio/ogg"),
         kind => kind,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The one who sent the file went away in the middle of the work.
+    #[tokio::test]
+    async fn nothing_is_left_of_a_conversion_that_was_broken_off() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = MediaStore::open(dir.path().join("media"), Vec::new(), None).unwrap();
+        let from = dir.path().join("long.wav");
+        // An hour and a half of silence, which takes no room on the disk.
+        let size = 1_000_000_000u32;
+        let mut head = b"RIFF".to_vec();
+        head.extend((size + 36).to_le_bytes());
+        head.extend(b"WAVEfmt \x10\0\0\0\x01\0\x02\0");
+        head.extend(48_000u32.to_le_bytes());
+        head.extend(192_000u32.to_le_bytes());
+        head.extend(b"\x04\0\x10\0data");
+        head.extend(size.to_le_bytes());
+        std::fs::write(&from, head).unwrap();
+        std::fs::File::options().append(true).open(&from).unwrap().set_len(u64::from(size) + 44).unwrap();
+
+        let ours = || {
+            let all = std::process::Command::new("pgrep").arg("-f").arg(dir.path()).output().unwrap();
+            !all.stdout.is_empty()
+        };
+        let made = || walk(dir.path()).into_iter().filter(|p| p.extension().is_some_and(|e| e == "ogg")).count();
+        {
+            let work = ffmpeg(&store, &from, "audio/wav", "sound", "-c:a libopus", Some("ogg"));
+            let mut work = std::pin::pin!(work);
+            while made() == 0 {
+                let soon = tokio::time::timeout(Duration::from_millis(20), work.as_mut()).await;
+                assert!(soon.is_err(), "it ended before it could be broken off");
+            }
+            assert!(ours());
+        }
+        assert_eq!(made(), 0);
+        for _ in 0..100 {
+            if !ours() {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        panic!("ffmpeg still runs");
+    }
+
+    fn walk(dir: &Path) -> Vec<PathBuf> {
+        let mut found = Vec::new();
+        for entry in std::fs::read_dir(dir).unwrap().flatten() {
+            let path = entry.path();
+            if path.is_dir() { found.extend(walk(&path)) } else { found.push(path) }
+        }
+        found
     }
 }

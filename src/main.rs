@@ -8,6 +8,7 @@ use tracing_subscriber::util::SubscriberInitExt;
 use wigwag::core::{Core, Settings};
 use wigwag::engine::{Engine, fake::Fake, linked::Linked};
 use wigwag::http::router;
+use wigwag::https::Visitor;
 use wigwag::keep::Keep;
 use wigwag::settings::env;
 use wigwag::store::Store;
@@ -78,7 +79,7 @@ fn main() -> Result<()> {
     wigwag::settings::load(&wigwag::cli::data())?;
     wigwag::settings::certificates()?;
     if std::env::args().nth(1).as_deref() == Some("health") {
-        return wigwag::doctor::answers(&wigwag::settings::listen()?);
+        return wigwag::doctor::answers(&wigwag::settings::listen()?, wigwag::settings::https()?.is_some());
     }
     if std::env::args().nth(1).as_deref() == Some("mcp") {
         // What it prints is read by a program, so nothing else may print.
@@ -211,7 +212,13 @@ async fn run() -> Result<()> {
         tracing::warn!("WIGWAG_WEBHOOK_EVENTS: {text}");
     }
     let socket = tokio::net::TcpListener::bind(&listen).await.with_context(|| format!("listen on {listen}"))?;
-    tracing::info!("Wigwag {} is ready on http://{listen}", env!("CARGO_PKG_VERSION"));
+    let look_every = std::time::Duration::from_secs(60);
+    let (plain, secure) = match wigwag::settings::https()? {
+        None => (Some(socket), None),
+        Some(files) => (None, Some(wigwag::https::Listener::new(socket, files, look_every)?)),
+    };
+    let http = if secure.is_some() { "https" } else { "http" };
+    tracing::info!("Wigwag {} is ready on {http}://{listen}", env!("CARGO_PKG_VERSION"));
     if first {
         tracing::info!("Your API key is in {}", key_file.display());
     }
@@ -220,18 +227,35 @@ async fn run() -> Result<()> {
     if core.access.is_new() {
         let code = core.access.link(&key);
         tracing::info!("Open the dashboard with this link. It works once, within an hour:");
-        tracing::info!("http://{place}{}/dashboard/#start={code}", core.settings.base_path);
+        tracing::info!("{http}://{place}{}/dashboard/#start={code}", core.settings.base_path);
     } else {
-        tracing::info!("Dashboard: http://{place}{}/dashboard/", core.settings.base_path);
+        tracing::info!("Dashboard: {http}://{place}{}/dashboard/", core.settings.base_path);
     }
+    // Docker and systemd start a program again when it ends, but not when it hangs.
+    let store = core.clone();
+    wigwag::guard::answering(std::time::Duration::from_secs(30), 10, move || {
+        let core = store.clone();
+        async move { core.store.read(|c| c.query_row("SELECT 1", [], |_| Ok(()))).await.is_ok() }
+    });
     // Built once here. Given as a plain router, axum copies and rebuilds every route for each new connection.
     let told = Arc::new(tokio::sync::Notify::new());
     let stop = told.clone();
-    let app = router(core).with_state(()).into_make_service_with_connect_info::<std::net::SocketAddr>();
-    let serve = axum::serve(socket, app).with_graceful_shutdown(async move {
+    let ending = async move {
         asked_to_stop().await;
         stop.notify_one();
-    });
+    };
+    let app = router(core).with_state(());
+    let serve = async move {
+        if let Some(socket) = plain {
+            let app = app.into_make_service_with_connect_info::<Visitor>();
+            axum::serve(socket, app).with_graceful_shutdown(ending).await
+        } else if let Some(socket) = secure {
+            let app = wigwag::https::told(app).into_make_service_with_connect_info::<Visitor>();
+            axum::serve(socket, app).with_graceful_shutdown(ending).await
+        } else {
+            Ok(())
+        }
+    };
     // A live stream of events never ends by itself, and Docker kills a program that takes ten seconds.
     let patience = async {
         told.notified().await;

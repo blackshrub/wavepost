@@ -63,7 +63,7 @@ pub fn take_folder(data: &Path) -> anyhow::Result<()> {
 }
 
 /// Asks the Wigwag that listens here whether it answers. Small and quick, because Docker does it twice a minute.
-pub fn answers(listen: &str) -> anyhow::Result<()> {
+pub fn answers(listen: &str, https: bool) -> anyhow::Result<()> {
     use std::io::{Read, Write};
     use std::net::ToSocketAddrs;
     let at = listen.replace("0.0.0.0", "127.0.0.1").replace("[::]", "[::1]");
@@ -71,9 +71,19 @@ pub fn answers(listen: &str) -> anyhow::Result<()> {
     let wait = Duration::from_secs(4);
     let mut line = std::net::TcpStream::connect_timeout(&place, wait)?;
     line.set_read_timeout(Some(wait))?;
-    line.write_all(format!("GET /health HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n").as_bytes())?;
+    let ask = format!("GET /health HTTP/1.1\r\nHost: {at}\r\nConnection: close\r\n\r\n");
     let mut said = String::new();
-    line.read_to_string(&mut said)?;
+    if https {
+        // The certificate is for the name that others use, not for this address.
+        let config = std::sync::Arc::new(crate::tls::accepting_anything());
+        let mut talk = tokio_rustls::rustls::ClientConnection::new(config, place.ip().into())?;
+        let mut line = tokio_rustls::rustls::Stream::new(&mut talk, &mut line);
+        line.write_all(ask.as_bytes())?;
+        line.read_to_string(&mut said)?;
+    } else {
+        line.write_all(ask.as_bytes())?;
+        line.read_to_string(&mut said)?;
+    }
     let first = said.lines().next().unwrap_or("nothing");
     anyhow::ensure!(first.contains(" 200"), "Wigwag at {at} answered with {first}");
     Ok(())
@@ -160,18 +170,21 @@ fn stored(file: &Path) -> rusqlite::Result<Vec<Finding>> {
     Ok(found)
 }
 
-async fn running(listen: &str) -> Finding {
+async fn running(listen: &str, https: bool) -> Finding {
     // A server on every address is reached here through this computer itself.
     let near = listen.replace("0.0.0.0", "127.0.0.1").replace("[::]", "[::1]");
-    let client = crate::tls::client(crate::tls::trusting()).no_proxy().timeout(Duration::from_secs(5)).build();
+    let near = format!("{}://{near}", if https { "https" } else { "http" });
+    // The certificate is for the name that others use, not for this address.
+    let client =
+        crate::tls::client(crate::tls::accepting_anything()).no_proxy().timeout(Duration::from_secs(5)).build();
     let Ok(client) = client else { return broken("The HTTP client did not start.", "Report this as a bug.") };
-    match client.get(format!("http://{near}/health")).send().await {
-        Ok(answer) if answer.status().is_success() => fine(format!("Wigwag answers on http://{near}.")),
+    match client.get(format!("{near}/health")).send().await {
+        Ok(answer) if answer.status().is_success() => fine(format!("Wigwag answers on {near}.")),
         Ok(answer) => broken(
-            format!("Something else answers on http://{near} with {}.", answer.status()),
+            format!("Something else answers on {near} with {}.", answer.status()),
             "Stop the other program, or give Wigwag another port with WIGWAG_LISTEN.",
         ),
-        Err(_) => look(format!("Wigwag is not running on http://{near}."), "Start it with `wigwag`."),
+        Err(_) => look(format!("Wigwag is not running on {near}."), "Start it with `wigwag`."),
     }
 }
 
@@ -263,7 +276,10 @@ pub async fn local(data: &Path, listen: &str) -> Vec<Finding> {
             }
         }
     }
-    found.push(running(listen).await);
+    found.push(match settings::https() {
+        Ok(files) => running(listen, files.is_some()).await,
+        Err(e) => broken(e.to_string(), "Correct this setting."),
+    });
     found
 }
 

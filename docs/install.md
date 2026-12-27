@@ -49,10 +49,24 @@ A volume that belongs to another user stops the start, and the log names the fol
 
 Services that let a program sleep, or that lose their disk at a restart, do not fit. Google Cloud Run and shared web hosting are two of them.
 
+## HTTPS without a proxy
+
+Two settings name a certificate and its key, and Wigwag speaks HTTPS by itself:
+
+```sh
+WIGWAG_LISTEN=0.0.0.0:443
+WIGWAG_TLS_CERT=/etc/letsencrypt/live/wa.example.com/fullchain.pem
+WIGWAG_TLS_KEY=/etc/letsencrypt/live/wa.example.com/privkey.pem
+```
+
+Both files are PEM, the form that certbot and acme.sh write. The user that runs Wigwag has to be able to read them. A renewed certificate is in use
+within a minute, without a restart. With Docker, put the folder of the certificate into the container with `-v` and give the port with
+`-p 443:443`.
+
 ## Behind a proxy
 
-The dashboard needs HTTPS to use the microphone, and your key should not travel without it. Wigwag speaks plain HTTP on port 3000, so a proxy
-with a certificate stands in front. Three things matter: WebSocket has to pass, answers should not be held back, and files may be 100 MB.
+The dashboard needs HTTPS to use the microphone, and your key should not travel without it. Without the two settings above Wigwag speaks plain
+HTTP on port 3000, and a proxy with a certificate stands in front. Three things matter: WebSocket has to pass, answers should not be held back, and files may be 100 MB.
 
 **Caddy** gets the certificate by itself:
 
@@ -106,6 +120,52 @@ A proxy may ask for a password of its own in front. The dashboard still opens wi
 `X-Api-Key`, because the proxy uses the `Authorization` header for itself.
 
 Does the name already serve something else? Set `WIGWAG_BASE_PATH=/whatsapp` and send only that path here, without cutting it off.
+
+## Reach WhatsApp through a proxy
+
+Your server speaks to WhatsApp with its own address. To use another one, give a number a proxy:
+
+```sh
+curl -X POST localhost:3000/v1/devices/shop/proxy/check -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"proxy": "socks5://name:password@proxy.example.com:1080"}'    # can WhatsApp be reached this way?
+curl -X PUT localhost:3000/v1/devices/shop/proxy -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"proxy": "socks5://name:password@proxy.example.com:1080"}'
+```
+
+`http://`, `https://` and `socks5://` work, with a name or an IPv4 or IPv6 address. `WIGWAG_PROXY` is for every number without a proxy of its
+own.
+
+- **All of it goes through**: the connection, the files and the question which version of WhatsApp Web is current. When the proxy is down, the
+  number waits for it. It never goes around it
+- **Calls do not.** Their sound travels over UDP, which these proxies do not carry, so calls are refused while a number has a proxy
+- **Webhooks and files from other sites** come and go from your server as before
+- **One address for many numbers** is what a company network does too. WhatsApp sees that they belong together. One proxy for each number keeps
+  them apart
+- **An address that never changes** comes with most rented servers. In a cloud, book a fixed address for the server or for its NAT gateway, and
+  you need no proxy for that
+
+## What lies where
+
+Everything is in the data folder, `/data` in the container:
+
+| Name | What is in it |
+| --- | --- |
+| `wigwag.db` | Devices, chats, messages, contacts, webhooks, bots, settings and the queue |
+| `sessions.db` | The keys that link your numbers with WhatsApp. Whoever has this file can read and write as you |
+| `media` | Files, each named after the SHA-256 hash of what is in it |
+| `api-key` | The key of the owner. Write another one into it and restart to change it |
+| `webhook-secret` | Signs webhooks that have no secret of their own |
+| `wigwag.lock` | Empty. It keeps a second Wigwag out of the same folder |
+| `running` | Empty. It is there while Wigwag runs, and one that is left tells the next start that the last run was cut off |
+
+Files that end in `-wal` and `-shm` belong to the database next to them. Copy the folder with `wigwag backup`, or while Wigwag is stopped: a
+copy of one file from a running server can be broken.
+
+Do not write into the databases yourself. The running program holds part of them in memory, so your change is lost or does harm. For your
+own reports there is [a copy in PostgreSQL](../README.md#a-copy-in-postgresql), and for changes the API.
+
+In [a bucket](../README.md#files-in-a-bucket) an object has the same name as in `media`. To find the message it belongs to, look for the
+name in `content.file.id`. The message also has the chat and the name the sender gave the file.
 
 ## Without Docker
 

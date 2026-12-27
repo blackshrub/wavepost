@@ -384,6 +384,27 @@ fn the_description_is_valid_openapi() {
         // The live streams have no name.
         assert!(op["operationId"].as_str().is_none_or(|name| names.insert(name)), "{}", op["operationId"]);
     }
+    // What a webhook sends is in it, with every field.
+    let ack = &document["webhooks"]["message.ack"]["post"]["requestBody"]["content"]["application/json"]["schema"];
+    let payload = &ack["properties"]["payload"];
+    assert_eq!(payload["properties"]["at"]["format"], "date-time");
+    assert!(payload["required"].as_array().unwrap().contains(&json!("receipt_type")), "{payload}");
+    assert!(
+        document["webhooks"].as_object().unwrap().len() > 60 && document["webhooks"].get("message.state").is_none()
+    );
+    // Where a file goes, a form is offered that takes it as it is.
+    let form = |path: &str| {
+        let op = &document["paths"][path];
+        let body = &op.get("post").unwrap_or(&op["put"])["requestBody"]["content"];
+        body["multipart/form-data"]["schema"]["properties"].clone()
+    };
+    for path in ["/v1/devices/{device}/messages/image", "/v1/media", "/v1/devices/{device}/groups/{group}/picture"] {
+        let fields = form(path);
+        let binary = |f: &Value| f["format"] == "binary";
+        assert!(fields.as_object().is_some_and(|f| f.values().any(binary)), "{path}: {fields}");
+    }
+    assert_eq!(form("/v1/devices/{device}/messages/album")["items"]["items"]["format"], "binary");
+    assert!(form("/v1/devices/{device}/messages/text").is_null());
 }
 
 #[tokio::test]

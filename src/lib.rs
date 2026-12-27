@@ -23,6 +23,7 @@ pub mod guard;
 pub mod guests;
 pub mod health;
 pub mod http;
+pub mod https;
 mod inbox;
 pub mod keep;
 pub mod labels;

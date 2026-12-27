@@ -154,6 +154,7 @@ impl Place {
             .replace("https://example.com/hook", &format!("{}/hook", self.helper))
             .replace("https://chat.example.com", &self.helper)
             .replace("your access token", "token")
+            .replace("@proxy.example.com:1080", "@127.0.0.1:9")
             .replace("-f release-signers", "-f own-signers")
             .replace("/path/to/gowa", &folder("old"))
             .replace(" /gowa", &format!(" {}/storages", folder("old")))
@@ -336,14 +337,30 @@ fn the_site_and_the_readme_know_every_operation() {
 #[tokio::test]
 async fn the_requests_for_buttons_and_the_steps_of_an_update_work() {
     let place = Place::new().await;
-    place.run("docs/install.md", &blocks(&page("docs/install.md"))).await;
-    assert!(place.at("data/before.wigwag").is_file(), "the backup before an update is there");
     let made = blocks(
         "```sh\nB=http://localhost:3000/v1\nKEY=$(docker exec wigwag cat /data/api-key)\n\
          curl -X POST $B/devices -H \"Authorization: Bearer $KEY\" -H 'Content-Type: application/json' -d '{\"id\": \"shop\"}'\n\
          curl $B/devices/shop/qr -H \"Authorization: Bearer $KEY\"\n```\n",
     );
-    place.run("a device", &made).await;
+    // The install page speaks of a number that is there already.
+    let steps: Vec<Block> = made.into_iter().chain(blocks(&page("docs/install.md"))).collect();
+    let out = place.run("docs/install.md", &steps).await;
+    assert!(place.at("data/before.wigwag").is_file(), "the backup before an update is there");
+    assert!(out.iter().any(|(_, said)| said.contains("\"reachable\":")), "the proxy was tried");
+    assert!(
+        out.iter().any(|(_, said)| said.contains("\"in_use\":\"socks5://***@")),
+        "the proxy is in use, without its password"
+    );
+    // Every name in the data folder is explained on the page.
+    let text = page("docs/install.md");
+    for file in std::fs::read_dir(place.at("data")).unwrap() {
+        let name = file.unwrap().file_name().to_string_lossy().into_owned();
+        let name = name.trim_end_matches("-wal").trim_end_matches("-shm");
+        assert!(
+            name == "before.wigwag" || text.contains(&format!("| `{name}` |")),
+            "docs/install.md does not explain {name}"
+        );
+    }
     let requests: Vec<Block> = blocks(&page("docs/buttons.md")).into_iter().filter(|b| b.kind == "json").collect();
     assert_eq!(requests.len(), 3);
     for request in requests {

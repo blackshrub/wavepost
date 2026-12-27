@@ -11,6 +11,7 @@ use schemars::JsonSchema;
 use serde::Serialize;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
+use tokio_rustls::rustls::ClientConfig;
 use tokio_rustls::rustls::pki_types::ServerName;
 use whatsapp_rust::http::UreqHttpClient;
 use whatsapp_rust_tokio_transport::{BoxedStream, StreamDialer, TokioTransportError};
@@ -18,7 +19,7 @@ use whatsapp_rust_tokio_transport::{BoxedStream, StreamDialer, TokioTransportErr
 use crate::core::ApiError;
 
 const WHATSAPP: &str = "https://web.whatsapp.com/";
-const PATIENCE: Duration = Duration::from_secs(10);
+const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 
 /// Holds a password, so it is never printed as a whole.
 #[derive(Clone, PartialEq)]
@@ -85,7 +86,7 @@ impl Proxy {
     }
 
     /// A connection to `host` with nothing on it yet.
-    async fn tunnel(&self, host: &str, port: u16) -> io::Result<BoxedStream> {
+    async fn tunnel(&self, tls: ClientConfig, host: &str, port: u16) -> io::Result<BoxedStream> {
         let at = self.0.host_str().unwrap_or_default().trim_matches(['[', ']']).to_owned();
         let own_port = self.0.port_or_known_default().unwrap_or(1080);
         let mut stream = TcpStream::connect((at.as_str(), own_port)).await?;
@@ -94,8 +95,7 @@ impl Proxy {
             "http" => connect(&mut stream, host, port, self.login()).await?,
             "https" => {
                 let name = ServerName::try_from(at).map_err(io::Error::other)?;
-                let mut stream =
-                    tokio_rustls::TlsConnector::from(Arc::new(crate::tls::trusting())).connect(name, stream).await?;
+                let mut stream = tokio_rustls::TlsConnector::from(Arc::new(tls)).connect(name, stream).await?;
                 connect(&mut stream, host, port, self.login()).await?;
                 return Ok(Box::new(stream));
             }
@@ -184,7 +184,9 @@ where
 #[async_trait]
 impl StreamDialer for Proxy {
     async fn dial(&self, host: &str, port: u16) -> Result<BoxedStream, TokioTransportError> {
-        self.tunnel(host, port).await.map_err(TokioTransportError::TcpConnect)
+        let way = tokio::time::timeout(PATIENCE, self.tunnel(crate::tls::trusting(), host, port)).await;
+        way.unwrap_or_else(|_| Err(io("the proxy took the connection and says nothing")))
+            .map_err(TokioTransportError::TcpConnect)
     }
 }
 
@@ -269,16 +271,70 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_proxy_may_speak_ipv6_or_tls() {
+        use tokio_rustls::rustls::pki_types::pem::PemObject;
+        use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
+
+        async fn carries(mut line: impl AsyncRead + AsyncWrite + Unpin) {
+            let mut ask = Vec::new();
+            while !ask.ends_with(b"\r\n\r\n") {
+                ask.push(line.read_u8().await.unwrap());
+            }
+            assert!(ask.starts_with(b"CONNECT web.example.com:443 HTTP/1.1\r\n"));
+            line.write_all(b"HTTP/1.1 200 Connection established\r\n\r\nhello").await.unwrap();
+            line.flush().await.unwrap();
+        }
+        let hears = async |proxy: String, tls: ClientConfig| {
+            let mut stream = Proxy::parse(&proxy).unwrap().tunnel(tls, "web.example.com", 443).await.unwrap();
+            let mut hello = [0u8; 5];
+            stream.read_exact(&mut hello).await.unwrap();
+            assert_eq!(&hello, b"hello", "{proxy}");
+        };
+
+        let listener = TcpListener::bind("[::1]:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move { carries(listener.accept().await.unwrap().0).await });
+        hears(format!("http://[::1]:{port}"), crate::tls::trusting()).await;
+
+        let dir = tempfile::tempdir().unwrap();
+        let make = "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2 -keyout own.key -out own.pem \
+                    -subj /CN=localhost -addext subjectAltName=DNS:localhost -addext basicConstraints=critical,CA:FALSE";
+        let made = std::process::Command::new("openssl").current_dir(dir.path()).args(make.split_whitespace()).output();
+        assert!(made.unwrap().status.success());
+        let certificate = CertificateDer::from_pem_file(dir.path().join("own.pem")).unwrap();
+        let secret = PrivateKeyDer::from_pem_file(dir.path().join("own.key")).unwrap();
+        let provider = tokio_rustls::rustls::crypto::aws_lc_rs::default_provider();
+        let config = tokio_rustls::rustls::ServerConfig::builder_with_provider(Arc::new(provider));
+        let config = config.with_safe_default_protocol_versions().unwrap().with_no_client_auth();
+        let config = config.with_single_cert(vec![certificate.clone()], secret).unwrap();
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let tls = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+        tokio::spawn(async move { carries(tls.accept(listener.accept().await.unwrap().0).await.unwrap()).await });
+        hears(format!("https://localhost:{port}"), crate::tls::trusting_only(vec![certificate])).await;
+    }
+
+    #[tokio::test]
+    async fn a_silent_proxy_is_given_up() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let way = Proxy::parse(&format!("socks5://127.0.0.1:{}", listener.local_addr().unwrap().port())).unwrap();
+        // It takes the connection and never says a word.
+        let asked = way.dial("web.example.com", 443);
+        let answer = tokio::time::timeout(PATIENCE * 5, asked).await.expect("it is given up in time");
+        assert!(answer.err().unwrap().to_string().contains("says nothing"));
+    }
+
+    #[tokio::test]
     async fn both_kinds_of_proxy_carry_the_connection() {
         for (scheme, socks) in [("http", false), ("socks5", true)] {
             let port = proxy(socks).await;
             let way = Proxy::parse(&format!("{scheme}://sales:s3cret@127.0.0.1:{port}")).unwrap();
-            let mut stream = way.tunnel("web.example.com", 443).await.unwrap();
+            let mut stream = way.tunnel(crate::tls::trusting(), "web.example.com", 443).await.unwrap();
             let mut hello = [0u8; 5];
             stream.read_exact(&mut hello).await.unwrap();
             assert_eq!(&hello, b"hello", "{scheme}");
             let wrong = Proxy::parse(&format!("{scheme}://sales:wrong1@127.0.0.1:{port}")).unwrap();
-            let refused = wrong.tunnel("web.example.com", 443).await.err().unwrap().to_string();
+            let refused = wrong.tunnel(crate::tls::trusting(), "web.example.com", 443).await.err().unwrap().to_string();
             assert!(refused.contains("another name or password"), "{scheme}: {refused}");
         }
     }

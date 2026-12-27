@@ -106,6 +106,68 @@ fn streams(paths: &mut Map<String, Value>) {
     paths.insert("/v1/devices/{device}/calls/{call}/video".into(), json!({ "get": pictures }));
 }
 
+/// How a form holds the file that this field takes: as it is, or several under one name. Nothing for other fields.
+fn sent(schema: &Value) -> Option<Value> {
+    let binary = |about: &Value| json!({ "type": "string", "format": "binary", "description": about });
+    let is_file = |s: &Value| s["properties"].get("base64").is_some() && s["properties"].get("url").is_some();
+    let one = |s: &Value| is_file(s) || s["anyOf"].as_array().is_some_and(|any| any.iter().any(is_file));
+    if one(schema) {
+        return Some(binary(&"The file itself.".into()));
+    }
+    let item = schema.get("items")?.get("properties")?.get("file")?;
+    let about = "The files themselves, each in a part of its own with this name.";
+    one(item).then(|| json!({ "type": "array", "items": binary(&"One file.".into()), "description": about }))
+}
+
+/// What Wigwag sends to the address of a webhook, one entry for each event of `docs/events.md`.
+fn webhooks() -> Value {
+    let field = |[_, kind, words]: &[&str; 3]| {
+        let all = [
+            ("text", "string"),
+            ("time", "string"),
+            ("yes or no", "boolean"),
+            ("number", "number"),
+            ("list", "array"),
+            ("object", "object"),
+            ("null", "null"),
+        ];
+        let kinds: Vec<&str> = all.iter().filter(|(word, _)| kind.contains(word)).map(|(_, name)| *name).collect();
+        let mut schema = json!({ "type": if let [one] = kinds[..] { json!(one) } else { json!(kinds) } });
+        schema["description"] = json!(words);
+        if kind.contains("time") {
+            schema["format"] = "date-time".into();
+        }
+        schema
+    };
+    let one = |event: &crate::events::Told| {
+        let fields: Map<String, Value> = event.fields.iter().map(|f| (f[0].to_owned(), field(f))).collect();
+        let always = event.fields.iter().filter(|f| !f[1].ends_with("not always")).map(|f| f[0]);
+        let payload = json!({ "type": "object", "properties": fields, "required": always.collect::<Vec<_>>() });
+        let body = json!({
+            "type": "object",
+            "required": ["event", "device_id", "timestamp", "payload"],
+            "properties": {
+                "event": { "const": event.name },
+                "device_id": { "type": "string", "description": "The device it happened at." },
+                "device_jid": { "type": "string", "description": "Its number, once it is linked." },
+                "timestamp": { "type": "string", "format": "date-time" },
+                "payload": payload,
+            },
+        });
+        let post = json!({
+            "summary": event.words,
+            "tags": ["webhooks"],
+            "security": [],
+            "requestBody": { "required": true, "content": { "application/json": { "schema": body } } },
+            "responses": { "2XX": { "description": "Taken. After any other answer it comes again." } },
+        });
+        (event.name.to_owned(), json!({ "post": post }))
+    };
+    // This one has no webhook, because `message.ack` and the others say the same there.
+    let live = |event: &&crate::events::Told| !event.words.contains("Live stream only");
+    Value::Object(crate::events::list().iter().filter(live).map(one).collect())
+}
+
 pub fn document(registry: &Registry, base: &str) -> Value {
     let named = |path: &str| SchemaSettings::draft2020_12().with(|s| s.definitions_path = path.to_owned().into());
     let mut generator = named("/components/schemas").into_generator();
@@ -156,8 +218,17 @@ pub fn document(registry: &Registry, base: &str) -> Value {
                 let needed: Vec<&&str> = required.iter().filter(|r| !in_path.contains(r)).collect();
                 json!({ "type": "object", "properties": kept, "required": needed })
             };
-            operation["requestBody"] =
-                json!({ "required": true, "content": { "application/json": { "schema": body } } });
+            let mut content = json!({ "application/json": { "schema": body } });
+            let mut form = Map::new();
+            for (name, schema) in rest() {
+                form.insert(name.clone(), sent(schema).unwrap_or_else(|| schema.clone()));
+            }
+            if rest().any(|(_, schema)| sent(schema).is_some()) {
+                let needed: Vec<&&str> = required.iter().filter(|r| !in_path.contains(r)).collect();
+                let form = json!({ "type": "object", "properties": form, "required": needed });
+                content["multipart/form-data"] = json!({ "schema": form });
+            }
+            operation["requestBody"] = json!({ "required": true, "content": content });
         }
         if !matches!(op.verb, Verb::Get) {
             parameters.push(json!({ "$ref": "#/components/parameters/IdempotencyKey" }));
@@ -204,6 +275,7 @@ pub fn document(registry: &Registry, base: &str) -> Value {
         "security": [{ "key": [] }, { "login": [] }],
         "tags": areas.iter().map(|a| json!({ "name": a })).collect::<Vec<_>>(),
         "paths": paths,
+        "webhooks": webhooks(),
         "components": {
             "schemas": schemas,
             "securitySchemes": {

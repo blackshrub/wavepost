@@ -32,6 +32,49 @@ pub fn watch() {
     }));
 }
 
+/// Asks from a thread of its own whether this program still gets anything done. After `times` questions in a row that
+/// nobody answered within `every`, it ends the program, and whoever started it starts it again.
+pub fn answering<F: Future<Output = bool> + Send + 'static>(
+    every: Duration,
+    times: u32,
+    ask: impl Fn() -> F + Send + 'static,
+) {
+    let program = tokio::runtime::Handle::current();
+    std::thread::spawn(move || {
+        hung(&program, every, times, ask);
+        // Not through the log alone: it may hang with the rest.
+        eprintln!(
+            "Wigwag got nothing done for {} seconds. It ends now, to be started again.",
+            (every * times).as_secs()
+        );
+        std::process::exit(70);
+    });
+}
+
+/// Comes back when nothing was answered for that long.
+fn hung<F: Future<Output = bool> + Send + 'static>(
+    program: &tokio::runtime::Handle,
+    every: Duration,
+    times: u32,
+    ask: impl Fn() -> F,
+) {
+    let mut missed = 0;
+    while missed < times {
+        let (to, from) = std::sync::mpsc::channel();
+        let question = ask();
+        program.spawn(async move { to.send(question.await) });
+        match from.recv_timeout(every) {
+            Ok(_) => {
+                missed = 0;
+                std::thread::sleep(every);
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => missed += 1,
+            // The question went away without an answer, as at the end of the program.
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => std::thread::sleep(every),
+        }
+    }
+}
+
 pub fn work<T>(f: impl FnOnce() -> T) -> Result<T, Broken> {
     catch_unwind(AssertUnwindSafe(f)).map_err(|_| Broken)
 }
@@ -63,6 +106,28 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
+
+    #[test]
+    fn a_program_that_hangs_is_noticed_and_one_that_is_busy_is_not() {
+        let every = Duration::from_millis(40);
+        let program = tokio::runtime::Builder::new_multi_thread().worker_threads(1).enable_all().build().unwrap();
+        let ends = |handle: tokio::runtime::Handle| {
+            let (to, from) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                hung(&handle, every, 5, || async { true });
+                let _ = to.send(());
+            });
+            from
+        };
+        let watched = ends(program.handle().clone());
+        assert!(watched.recv_timeout(every * 15).is_err(), "it answers");
+        // Shorter than five questions, then forever.
+        program.spawn(async move { std::thread::sleep(every * 2) });
+        assert!(watched.recv_timeout(every * 10).is_err(), "it was only busy");
+        program.spawn(async { std::thread::sleep(Duration::from_secs(5)) });
+        assert!(watched.recv_timeout(every * 60).is_ok(), "nothing gets done any more");
+        program.shutdown_background();
+    }
 
     #[tokio::test]
     async fn a_fault_comes_back_as_an_answer() {

@@ -341,6 +341,26 @@ async fn a_page_of_a_named_host_may_call_the_api_and_another_may_not() {
     assert!(preflight("https://other.example.com").await.headers().get("access-control-allow-origin").is_none());
 }
 
+fn openssl(dir: &Path, line: &str) {
+    let new = "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2";
+    let args = new.split(' ').chain(line.split(' '));
+    assert!(Command::new("openssl").current_dir(dir).args(args).output().unwrap().status.success(), "{line}");
+}
+
+/// Somebody who signs certificates, as `ca.pem`.
+fn authority(dir: &Path) {
+    openssl(dir, "-keyout ca.key -out ca.pem -subj /CN=Company");
+}
+
+/// A certificate for this computer, as `name.pem` and `name.key`.
+fn certificate(dir: &Path, name: &str, subject: &str) {
+    let line = format!(
+        "-keyout {name}.key -out {name}.pem -subj /CN={subject} -CA ca.pem -CAkey ca.key \
+         -addext subjectAltName=DNS:localhost -addext basicConstraints=critical,CA:FALSE"
+    );
+    openssl(dir, &line);
+}
+
 /// A company signs the certificates of its own servers. The receiver of a webhook has such a one here.
 #[tokio::test]
 async fn a_certificate_of_an_own_authority_is_trusted() {
@@ -352,19 +372,8 @@ async fn a_certificate_of_an_own_authority_is_trusted() {
     use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
     let dir = tempfile::tempdir().unwrap();
-    let make = |line: &str| {
-        let new = "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2";
-        let args = new.split(' ').chain(line.split(' '));
-        assert!(
-            Command::new("openssl").current_dir(dir.path()).args(args).output().unwrap().status.success(),
-            "{line}"
-        );
-    };
-    make("-keyout ca.key -out ca.pem -subj /CN=Company");
-    make(
-        "-keyout own.key -out own.pem -subj /CN=localhost -CA ca.pem -CAkey ca.key \
-         -addext subjectAltName=DNS:localhost -addext basicConstraints=critical,CA:FALSE",
-    );
+    authority(dir.path());
+    certificate(dir.path(), "own", "localhost");
     let certificate = CertificateDer::from_pem_file(dir.path().join("own.pem")).unwrap();
     let secret = PrivateKeyDer::from_pem_file(dir.path().join("own.key")).unwrap();
     let config = ServerConfig::builder_with_provider(std::sync::Arc::new(aws_lc_rs::default_provider()));
@@ -406,4 +415,151 @@ async fn a_certificate_of_an_own_authority_is_trusted() {
     let (data, port) = (tempfile::tempdir().unwrap(), free_port());
     let wrong = wigwag(data.path(), &[("PORT", &port), ("WIGWAG_CA_FILE", "/nowhere.pem")]).output().unwrap();
     assert!(!wrong.status.success() && self::told(&wrong).contains("WIGWAG_CA_FILE names /nowhere.pem"));
+}
+
+/// The dashboard sends it with every request.
+const OURS: &str = "x-wigwag: 1";
+
+/// Two settings and no proxy. What asks from this computer itself finds the way too.
+#[test]
+fn it_speaks_https_by_itself() {
+    let dir = tempfile::tempdir().unwrap();
+    authority(dir.path());
+    certificate(dir.path(), "own", "localhost");
+    let at = |name: &str| dir.path().join(name).to_str().unwrap().to_owned();
+    let (data, port, cert, key) = (dir.path().join("data"), free_port(), at("own.pem"), at("own.key"));
+    let settings = [("PORT", port.as_str()), ("WIGWAG_TLS_CERT", &cert), ("WIGWAG_TLS_KEY", &key)];
+    let (_running, log) = started(&data, &settings);
+    assert!(log.contains(&format!("https://localhost:{port}/dashboard/#start=")), "{log}");
+
+    let ask = |url: &str, more: &[&str]| {
+        let done = Command::new("curl").args(["-s", "-i", "--cacert", &at("ca.pem")]).args(more).arg(url).output();
+        String::from_utf8_lossy(&done.unwrap().stdout).into_owned()
+    };
+    let safe = format!("https://localhost:{port}");
+    assert!(ask(&format!("{safe}/health"), &[]).ends_with("OK"));
+    let secret = std::fs::read_to_string(data.join("api-key")).unwrap();
+    let body = format!(r#"{{"key":"{}"}}"#, secret.trim());
+    // Somebody who claims to come over plain HTTP gets the safe cookie all the same.
+    let more = ["-H", OURS, "-H", "Content-Type: application/json", "-H", "X-Forwarded-Proto: http", "-d", &body];
+    let inside = ask(&format!("{safe}/v1/session"), &more);
+    assert!(inside.lines().any(|l| l.starts_with("set-cookie:") && l.trim_end().ends_with("; Secure")), "{inside}");
+    let upgrade = [
+        "--http1.1",
+        "-m",
+        "2",
+        "-H",
+        "Connection: Upgrade",
+        "-H",
+        "Upgrade: websocket",
+        "-H",
+        "Sec-WebSocket-Version: 13",
+        "-H",
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+        "-H",
+        &format!("X-Api-Key: {}", secret.trim()),
+    ];
+    assert!(ask(&format!("{safe}/v1/events"), &upgrade).starts_with("HTTP/1.1 101"), "the live stream opens");
+    let plain = ask(&format!("http://localhost:{port}/health"), &[]);
+    assert!(plain.starts_with("HTTP/1.1 400") && plain.contains("Write https:// in front of it"), "{plain}");
+
+    assert!(wigwag(&data, &settings).arg("health").status().unwrap().success());
+    let doctor = wigwag(&data, &settings).args(["doctor", "--offline"]).output().unwrap();
+    let doctor = String::from_utf8_lossy(&doctor.stdout).into_owned();
+    assert!(doctor.contains(&format!("Wigwag answers on https://127.0.0.1:{port}.")), "{doctor}");
+    let mut tools = wigwag(&data, &settings).arg("mcp").stdin(Stdio::piped()).spawn().unwrap();
+    std::io::Write::write_all(
+        &mut tools.stdin.take().unwrap(),
+        b"{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"ping\"}\n",
+    )
+    .unwrap();
+    let tools = String::from_utf8_lossy(&tools.wait_with_output().unwrap().stdout).into_owned();
+    assert!(tools.contains("\"result\""), "{tools}");
+
+    let refused = |settings: &[(&str, &str)]| {
+        let done = wigwag(&dir.path().join("other"), settings).arg("--demo").output().unwrap();
+        assert!(!done.status.success());
+        told(&done)
+    };
+    let free = free_port();
+    let half = refused(&[("PORT", &free), ("WIGWAG_TLS_CERT", &cert)]);
+    assert!(half.contains("go together"), "{half}");
+    let gone = refused(&[("PORT", &free), ("WIGWAG_TLS_CERT", "/nowhere.pem"), ("WIGWAG_TLS_KEY", &key)]);
+    assert!(gone.contains("WIGWAG_TLS_CERT names /nowhere.pem"), "{gone}");
+    certificate(dir.path(), "other", "localhost");
+    let mixed = refused(&[("PORT", &free), ("WIGWAG_TLS_CERT", &cert), ("WIGWAG_TLS_KEY", &at("other.key"))]);
+    assert!(mixed.contains("do not work together"), "{mixed}");
+    // Written into the setting itself, the key may not come back in the answer.
+    let inside = std::fs::read_to_string(&key).unwrap();
+    let inside = refused(&[("PORT", &free), ("WIGWAG_TLS_CERT", &cert), ("WIGWAG_TLS_KEY", &inside)]);
+    assert!(inside.contains("the path of a file") && !inside.contains("BEGIN"), "{inside}");
+}
+
+/// certbot writes new files, and nobody starts the gateway again for them. Half of a change breaks nothing.
+#[tokio::test]
+async fn a_renewed_certificate_is_taken_without_a_restart() {
+    use wigwag::https::{Files, Listener};
+    let dir = tempfile::tempdir().unwrap();
+    authority(dir.path());
+    for name in ["first", "second"] {
+        certificate(dir.path(), name, name);
+    }
+    let put = |name: &str, end: &str| {
+        std::fs::copy(dir.path().join(format!("{name}.{end}")), dir.path().join(format!("live.{end}"))).unwrap();
+    };
+    put("first", "pem");
+    put("first", "key");
+    let files = Files { certificate: dir.path().join("live.pem"), key: dir.path().join("live.key") };
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let place = socket.local_addr().unwrap();
+    let listener = Listener::new(socket, files, Duration::from_millis(50)).unwrap();
+    let app = axum::Router::new().route("/", axum::routing::get(async || "OK"));
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    // Somebody who opens a connection and says nothing holds nobody up.
+    let _silent = tokio::net::TcpStream::connect(place).await.unwrap();
+
+    let ca = dir.path().join("ca.pem");
+    let shown = async || {
+        let mut ask = tokio::process::Command::new("curl");
+        ask.args(["-s", "-v", "--cacert"]).arg(&ca).arg(format!("https://localhost:{}/", place.port()));
+        let done = ask.output().await.unwrap();
+        assert_eq!(String::from_utf8_lossy(&done.stdout), "OK", "{}", told(&done));
+        ["first", "second"].into_iter().find(|name| told(&done).contains(&format!("CN={name}"))).unwrap()
+    };
+    assert_eq!(shown().await, "first");
+    put("second", "pem");
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(shown().await, "first", "the key is still the old one");
+    put("second", "key");
+    let from = Instant::now();
+    while shown().await != "second" {
+        assert!(from.elapsed() < Duration::from_secs(10), "the new certificate is not used");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
+
+/// What nginx, Caddy and Traefik add to a request: how the visitor came, and from where.
+#[test]
+fn what_a_proxy_says_of_a_visitor_counts() {
+    let dir = tempfile::tempdir().unwrap();
+    let (data, port) = (dir.path().join("data"), free_port());
+    let settings = [("PORT", port.as_str()), ("WIGWAG_BASIC_AUTH", "ana:secret"), ("WIGWAG_BASE_PATH", "/whatsapp")];
+    let (_running, _) = started(&data, &settings);
+    let cookie = |how: &str| {
+        let (how, url) = (format!("X-Forwarded-Proto: {how}"), format!("http://127.0.0.1:{port}/whatsapp/v1/session"));
+        let more = ["-H", OURS, "-H", "Content-Type: application/json", "-d", r#"{"key":"ana:secret"}"#, "-H", &how];
+        let done = Command::new("curl").args(["-s", "-i"]).args(more).arg(url).output().unwrap();
+        let done = String::from_utf8_lossy(&done.stdout).into_owned();
+        done.lines().find(|l| l.starts_with("set-cookie:")).unwrap_or_else(|| panic!("{done}")).trim().to_owned()
+    };
+    assert!(cookie("https").ends_with("; Secure") && cookie("https").contains("Path=/whatsapp/"));
+    assert!(!cookie("http").contains("Secure"), "a browser would throw it away");
+
+    let guess = |from: &str, word: usize| {
+        let from = format!("X-Forwarded-For: 198.51.100.200, {from}");
+        curl(&port, "/whatsapp/v1/devices", &["-u", &format!("ana:{word}"), "-H", &from])
+    };
+    let first: Vec<String> = (0..12).map(|word| guess("203.0.113.7", word)).collect();
+    assert!(first[..10].iter().all(|a| a == "401") && first[11].starts_with("429"), "{first:?}");
+    assert_eq!(guess("203.0.113.8", 1), "401", "somebody else behind the same proxy does not wait");
 }

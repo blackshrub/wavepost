@@ -486,6 +486,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `WIGWAG_LISTEN` | `127.0.0.1:3000` | Address and port. Without it, a `PORT` from a hosting panel is used on every address |
+| `WIGWAG_TLS_CERT`, `WIGWAG_TLS_KEY` | none | The paths of a certificate and its key, for [HTTPS without a proxy](docs/install.md#https-without-a-proxy) |
 | `WIGWAG_BASE_PATH` | none | A path in front of every address, such as `/whatsapp`, for a server behind a proxy that shares its name |
 | `WIGWAG_DATA` | `data` | The folder everything is kept in |
 | `WIGWAG_WEBHOOK` | none | Where events go: a web address or [a queue server](#into-a-queue), more than one with commas between them |

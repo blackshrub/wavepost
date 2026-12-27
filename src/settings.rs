@@ -84,6 +84,8 @@ const KNOWN: &[&str] = &[
     "WIGWAG_S3_REGION",
     "WIGWAG_S3_SECRET",
     "WIGWAG_THREADS",
+    "WIGWAG_TLS_CERT",
+    "WIGWAG_TLS_KEY",
     "WIGWAG_UPDATE_CHECK",
     "WIGWAG_WEBHOOK",
     "WIGWAG_WEBHOOK_EVENTS",
@@ -102,7 +104,9 @@ pub struct Active {
 
 /// Every setting that is not left at its default. A password in an address is hidden, and so is the user before it.
 pub fn active() -> Vec<Active> {
-    let hidden = |name: &str| ["PASSWORD", "SECRET", "AUTH", "KEY_ID", "_KEY"].iter().any(|part| name.ends_with(part));
+    let hidden = |name: &str| {
+        name == "WIGWAG_KEY" || ["PASSWORD", "SECRET", "AUTH", "KEY_ID"].iter().any(|part| name.ends_with(part))
+    };
     let shown = |value: String| match reqwest::Url::parse(&value) {
         Ok(mut url) if url.password().is_some() || url.query().is_some() => {
             let _ = (url.set_username(""), url.set_password(None));
@@ -172,6 +176,21 @@ pub fn listen() -> Result<String> {
     };
     let port: u16 = port.trim().parse().with_context(|| format!("PORT is a number, not \"{port}\""))?;
     Ok(format!("0.0.0.0:{port}"))
+}
+
+/// The certificate for HTTPS and its key. Nothing means plain HTTP.
+pub fn https() -> Result<Option<crate::https::Files>> {
+    match (env(&["WIGWAG_TLS_CERT"]), env(&["WIGWAG_TLS_KEY"])) {
+        (None, None) => Ok(None),
+        (Some(certificate), Some(key)) => {
+            anyhow::ensure!(
+                !format!("{certificate}{key}").contains("-----BEGIN"),
+                "WIGWAG_TLS_CERT and WIGWAG_TLS_KEY take the path of a file, not what is in it."
+            );
+            Ok(Some(crate::https::Files { certificate: certificate.into(), key: key.into() }))
+        }
+        _ => anyhow::bail!("WIGWAG_TLS_CERT and WIGWAG_TLS_KEY go together. Set both or none."),
+    }
 }
 
 /// The first of these names that has a value. The environment wins over the file.

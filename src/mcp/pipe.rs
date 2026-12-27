@@ -34,7 +34,8 @@ fn address(named: Option<&str>) -> Result<Url> {
     let base = settings::base_path(&env(&["WIGWAG_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?;
     let here = || {
         let at = settings::listen()?.replace("0.0.0.0", "127.0.0.1").replace("[::]", "[::1]");
-        anyhow::Ok(format!("http://{at}{base}"))
+        let http = if settings::https()?.is_some() { "https" } else { "http" };
+        anyhow::Ok(format!("{http}://{at}{base}"))
     };
     let text = named.map_or_else(here, |text| Ok(text.to_owned()))?;
     let mut url = Url::parse(&text).with_context(|| format!("\"{text}\" is no web address"))?;
@@ -105,7 +106,9 @@ pub async fn run(args: &[String], data: &Path) -> Result<()> {
     };
     let address = address(args.first().map(String::as_str))?;
     let near = matches!(address.host_str(), Some("127.0.0.1" | "localhost" | "[::1]"));
-    let http = crate::tls::client(crate::tls::trusting()).connect_timeout(Duration::from_secs(10));
+    // Without an address it is the one on this computer, and its certificate is for the name that others use.
+    let trust = if args.is_empty() { crate::tls::accepting_anything() } else { crate::tls::trusting() };
+    let http = crate::tls::client(trust).connect_timeout(Duration::from_secs(10));
     let http = if near { http.no_proxy() } else { http };
     let pipe = Arc::new(Pipe { http: http.build()?, address, key: key.trim().to_owned() });
 
