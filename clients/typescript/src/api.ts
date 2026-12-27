@@ -2505,6 +2505,8 @@ export type Origin = {
   album?: AlbumSize | null;
   /** The message that opened the album this picture is in. */
   album_id?: string | null;
+  /** On an answer of Meta AI, which grows while it is written: `false` while more words follow, `true` when it is whole. */
+  complete?: boolean | null;
   /** The way into the chat, such as `entry_point_conversion_source` and `entry_point_conversion_app`. */
   conversion?: Record<string, unknown>;
   /** Seconds until it disappears. */
@@ -7127,6 +7129,8 @@ export interface Events {
     buttons?: Record<string, unknown>;
     /** The chat: a person, a group, a channel, or `status@broadcast` for a status */
     chat_id: string;
+    /** On an answer of Meta AI, which grows while it is written. No while more words follow, yes when it is whole */
+    complete?: boolean;
     /** A card with name, number and vCard */
     contact?: Record<string, unknown>;
     /** Your own fields of this person, such as `city` */
@@ -7274,6 +7278,8 @@ export interface Events {
     body: string | null;
     /** The chat: a person, a group, a channel, or `status@broadcast` for a status */
     chat_id: string;
+    /** On an answer of Meta AI, which grows while it is written. No while more words follow, yes when it is whole */
+    complete?: boolean;
     /** Your own fields of this person, such as `city` */
     contact_fields?: Record<string, unknown>;
     /** Its new content */

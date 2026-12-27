@@ -194,8 +194,11 @@ async fn new_chats_go_out_slowly_unless_the_limit_is_zero() {
     let mut sent = Vec::new();
     for n in 1..=3 {
         sent.push(core.send(to(&format!("628120000010{n}"), "hello")).await.unwrap().id);
-        core.settle("shop", &sent[n - 1], Duration::from_millis(if n < 3 { 5000 } else { 300 })).await.unwrap();
+        if n < 3 {
+            core.settle("shop", &sent[n - 1], Duration::from_secs(5)).await.unwrap();
+        }
     }
+    until(|| async { core.message("shop", &sent[2]).await.unwrap().error_code.is_some() }).await;
     let third = core.message("shop", &sent[2]).await.unwrap();
     assert_eq!((third.state, third.error_code.as_deref()), ("queued", Some("NEW_CHATS_PACED")));
     assert_eq!(core.message("shop", &sent[1]).await.unwrap().error_code, None);

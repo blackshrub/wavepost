@@ -3222,6 +3222,9 @@ type Origin struct {
 	// The message that opened the album this picture is in.
 	AlbumID *string `json:"album_id,omitempty"`
 
+	// On an answer of Meta AI, which grows while it is written: `false` while more words follow, `true` when it is whole.
+	Complete *bool `json:"complete,omitempty"`
+
 	// The way into the chat, such as `entry_point_conversion_source` and `entry_point_conversion_app`.
 	Conversion map[string]any `json:"conversion,omitempty"`
 
@@ -8409,6 +8412,9 @@ type MessagePayload struct {
 	// The chat: a person, a group, a channel, or `status@broadcast` for a status
 	ChatID string `json:"chat_id"`
 
+	// On an answer of Meta AI, which grows while it is written. No while more words follow, yes when it is whole
+	Complete *bool `json:"complete,omitempty"`
+
 	// A card with name, number and vCard
 	Contact map[string]any `json:"contact,omitempty"`
 
@@ -8624,6 +8630,9 @@ type MessageEditedPayload struct {
 
 	// The chat: a person, a group, a channel, or `status@broadcast` for a status
 	ChatID string `json:"chat_id"`
+
+	// On an answer of Meta AI, which grows while it is written. No while more words follow, yes when it is whole
+	Complete *bool `json:"complete,omitempty"`
 
 	// Your own fields of this person, such as `city`
 	ContactFields map[string]any `json:"contact_fields,omitempty"`

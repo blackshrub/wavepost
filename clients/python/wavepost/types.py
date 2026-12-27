@@ -3150,6 +3150,8 @@ class Origin(TypedDict, total=False):
     "How many pictures and videos follow, on the message that opens an album."
     album_id: str | None
     "The message that opened the album this picture is in."
+    complete: bool | None
+    "On an answer of Meta AI, which grows while it is written: `false` while more words follow, `true` when it is whole."
     conversion: Dict[str, Any]
     "The way into the chat, such as `entry_point_conversion_source` and `entry_point_conversion_app`."
     expiration: int | None
@@ -9770,6 +9772,8 @@ class MessagePayload(_MessagePayloadRequired, total=False):
     "The same for sound"
     buttons: Dict[str, Any]
     "Text and buttons"
+    complete: bool
+    "On an answer of Meta AI, which grows while it is written. No while more words follow, yes when it is whole"
     contact: Dict[str, Any]
     "A card with name, number and vCard"
     contact_fields: Dict[str, Any]
@@ -9944,6 +9948,8 @@ _MessageEditedPayloadRequired = TypedDict("_MessageEditedPayloadRequired", {"bod
 
 
 class MessageEditedPayload(_MessageEditedPayloadRequired, total=False):
+    complete: bool
+    "On an answer of Meta AI, which grows while it is written. No while more words follow, yes when it is whole"
     contact_fields: Dict[str, Any]
     "Your own fields of this person, such as `city`"
     from_lid: str

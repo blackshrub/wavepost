@@ -546,6 +546,7 @@ const FLOWS = {
   async server(browser) {
     const page = await enter(browser, DESKTOP, 'server');
     const words = () => page.run(() => document.body.innerText);
+    await until('the settings are there', async () => /Startup settings/.test(await words()));
     await page.press('Startup settings', false);
     await page.press('Add a setting');
     await page.write('Setting', 'WAVEPOST_NOTHING');

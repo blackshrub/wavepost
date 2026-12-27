@@ -1,7 +1,7 @@
 #!/bin/sh
 # Starts real queue servers in Docker, lets the gateway send events to each and says how long that took:
-#   scripts/try-queues.sh
-# The servers listen on this computer only and are gone afterwards.
+#   scripts/try-queues.sh [TEST PROGRAM]
+# Without a test program it builds one. The servers listen on this computer only and are gone afterwards.
 set -eu
 cd "$(dirname "$0")/.."
 names="wavepost-try-rabbit wavepost-try-nats wavepost-try-sqs wavepost-try-kafka"
@@ -34,4 +34,6 @@ ready kafka "Kafka Server started"
 WAVEPOST_TEST_QUEUES="amqp://shop:p/w@d@127.0.0.1:25672/?queue=orders
 nats://shop:p/w@d@127.0.0.1:24222/
 sqs+http://KEY:SECRET@127.0.0.1:29324/000000000000/orders
-kafka://127.0.0.1:29092/sales" cargo test --test it real_queue_servers -- --ignored --nocapture
+kafka://127.0.0.1:29092/sales"
+export WAVEPOST_TEST_QUEUES
+if [ "${1:-}" ]; then "$1" real_queue_servers --ignored --nocapture; else cargo test --test it real_queue_servers -- --ignored --nocapture; fi

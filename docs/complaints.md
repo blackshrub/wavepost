@@ -5,8 +5,8 @@ behind it. This page says what WavePost does about every one of them. "Yes" mean
 
 | | Kinds of trouble | Issues |
 | --- | ---: | ---: |
-| Works here, with a test | 663 | 5,008 |
-| Still to do | 2 | 18 |
+| Works here, with a test | 664 | 5,011 |
+| Still to do | 1 | 15 |
 | Outside WavePost, with the reason | 59 | 322 |
 
 Most of these issues were solved over there as well, often within days. They are here because the same thing can go wrong in any gateway.
@@ -478,7 +478,7 @@ All numbers are in [complaints.json](complaints.json). Is yours missing, or is a
 | --- | --- | --- |
 | Add, change and delete products, their images and collections, and turn the cart on or off | [WPPConnect 2301](https://github.com/wppconnect-team/wppconnect-server/issues/2301), [WAHA 2026](https://github.com/devlikeapro/waha/issues/2026), [Evolution API 649](https://github.com/EvolutionAPI/evolution-api/issues/649) and 12 more | Yes. Add, change, hide and delete products, sort them into collections and switch the cart, with the requests WhatsApp Web makes. A product needs a picture and may go without a price. A change keeps what you do not name, and a refusal says why. |
 | An order arrives without its products, and nothing reads them by order or message | [Evolution API 1819](https://github.com/EvolutionAPI/evolution-api/issues/1819), [WPPConnect 1993](https://github.com/wppconnect-team/wppconnect-server/issues/1993), [GOWA 455](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/455) and 5 more | Yes. An order arrives with its id, token, number of items and total. `messages.order` takes the id of that message and gives each product with its price, and `business.order` does the same with the id and token of the order. |
-| Reading the catalog fails or gives an empty list although there are products | [Evolution API 1993](https://github.com/EvolutionAPI/evolution-api/issues/1993), [OpenWA 1524](https://github.com/rmyndharis/OpenWA/issues/1524), [WPPConnect 1665](https://github.com/wppconnect-team/wppconnect-server/issues/1665) | **Not yet.** Only a real business number can prove this. `business.products` and `business.collections` read the catalog, but the test gets its products from a pretend WhatsApp. |
+| Reading the catalog fails or gives an empty list although there are products | [Evolution API 1993](https://github.com/EvolutionAPI/evolution-api/issues/1993), [OpenWA 1524](https://github.com/rmyndharis/OpenWA/issues/1524), [WPPConnect 1665](https://github.com/wppconnect-team/wppconnect-server/issues/1665) | Yes. `business.products` and `business.collections` read the shop of any business, page by page to the last one, and not only the one of your own number. Seen on 27 December 2026 with a real number: four shops in Indonesia came back whole, with 147 products and 16 collections. |
 | Create, read and confirm WhatsApp payments | [Evolution API 244](https://github.com/EvolutionAPI/evolution-api/issues/244), [WAHA 1351](https://github.com/devlikeapro/waha/issues/1351) | Yes. WavePost sends a bill with its items, tax and a Pix key or code, tells how an order goes on, reads the payment messages that come in, and answers a request for payment. The money itself moves in WhatsApp or at the bank, not through WavePost. |
 | Reading stops at 50 products, and at 20 for each collection | [Evolution API 2589](https://github.com/EvolutionAPI/evolution-api/issues/2589) | Yes. `business.products` gives up to 100 products and a `next` for the following page. `business.collections` takes `products_limit` up to 500, and `more` says when a collection may hold further ones. |
 | The sale price of a product is lost in the webhook, which shows the regular price | [GOWA 997](https://github.com/aldinokemal/go-whatsapp-web-multidevice/issues/997) | Yes. A product in a message shows `sale_price` beside `price`, also when it is zero, and you can send one. |

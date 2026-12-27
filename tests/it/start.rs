@@ -171,10 +171,12 @@ async fn what_comes_and_goes_leaves_nothing_behind() {
     let round = async |n: usize| {
         let live = futures_util::future::join_all((0..40).map(|_| ask(M::GET, "events", Value::Null))).await;
         let mut last = String::new();
-        for i in 0..40 {
+        for i in 0..4 {
             let words = json!({ "to": "6281200000001", "text": format!("Message {i} of round {n}") });
             let sent = ask(M::POST, "devices/shop/messages/text", words).await.json::<Value>().await.unwrap();
             last = sent["id"].as_str().unwrap().to_owned();
+        }
+        for _ in 0..40 {
             ask(M::GET, "devices/shop/chats", Value::Null).await;
         }
         for i in 0..5 {

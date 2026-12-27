@@ -1498,9 +1498,12 @@
    "id": "catalog-read",
    "area": "catalog",
    "trouble": "Reading the catalog fails or gives an empty list although there are products",
-   "state": "open",
-   "answer": "Only a real business number can prove this. `business.products` and `business.collections` read the catalog, but the test gets its products from a pretend WhatsApp.",
-   "tests": [],
+   "state": "done",
+   "answer": "`business.products` and `business.collections` read the shop of any business, page by page to the last one, and not only the one of your own number. Seen on 27 December 2026 with a real number: four shops in Indonesia came back whole, with 147 products and 16 collections.",
+   "tests": [
+    "another_business_shows_its_profile_and_catalog",
+    "a_shop_keeps_its_catalog_through_the_api"
+   ],
    "issues": {
     "evo": [
      1993
