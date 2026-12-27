@@ -9,6 +9,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 image=ghcr.io/blackshrub/wavepost
+former=ghcr.io/blackshrub/wigwag    # former-name
 work=$(mktemp -d)
 boxes=""
 trap 'for b in $boxes; do docker rm --force "$b" >/dev/null 2>&1 || true; done; rm -rf "$work"' EXIT
@@ -95,15 +96,17 @@ source() {
 
 published() {
   version=$1
-  digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}'; }
-  [ "$(digest latest)" = "$(digest "$version")" ] || { echo "latest is not $version" >&2; return 1; }
-  # As a stranger: without a login, for each processor.
+  digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
   mkdir "$work/nobody"
-  for kind in amd64 arm64 arm/v7; do
-    DOCKER_CONFIG="$work/nobody" docker pull --quiet --platform "linux/$kind" "$image:$version" >/dev/null
+  for name in "$image" "$former"; do
+    [ "$(digest "$name:latest")" = "$(digest "$name:$version")" ] || { echo "$name:latest is not $version" >&2; return 1; }
+    # As a stranger: without a login, for each processor.
+    for kind in amd64 arm64 arm/v7; do
+      DOCKER_CONFIG="$work/nobody" docker pull --quiet --platform "linux/$kind" "$name:$version" >/dev/null
+    done
+    got=$(docker run --rm --platform linux/amd64 "$name:$version" --version)
+    case "$got" in *"$version"*) ;; *) echo "$name says $got" >&2 && return 1 ;; esac
   done
-  got=$(docker run --rm --platform linux/amd64 "$image:$version" --version)
-  case "$got" in *"$version"*) ;; *) echo "The image says $got" >&2 && return 1 ;; esac
   site=https://github.com/blackshrub/wavepost/releases/download/v$version
   for file in "wavepost-$version-linux-amd64.tar.gz" "wavepost-$version-linux-arm64.tar.gz" "wavepost-$version-linux-armv7.tar.gz" \
     "wavepost-$version-windows-amd64.zip" "wavepost-$version-macos-universal.zip" "wavepost-$version-parts.json" SHA256SUMS SHA256SUMS.sig; do

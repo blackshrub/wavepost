@@ -8,6 +8,8 @@ set -eu
 cd "$(dirname "$0")/.."
 root=$(pwd)
 image=ghcr.io/blackshrub/wavepost
+# Until 2.0 the image also goes out under the name it had up to 1.2, with the same tags.
+former=ghcr.io/blackshrub/wigwag    # former-name
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 case $version in *-*) echo "Cargo.toml says $version. Give the release its number first." >&2; exit 1 ;; esac
 out=${OUT:-$root/target/release-files}
@@ -20,7 +22,7 @@ macos="${MACOS:-$out/macos}/$mac"
 for file in "$windows.zip" "$windows.sha256" "$macos.zip" "$macos.sha256"; do
   [ -f "$file" ] || { echo "$file is missing. Make it first, with scripts/release-windows.ps1 on Windows or scripts/release-macos.sh on a Mac." >&2; exit 1; }
 done
-key=${KEY:-$HOME/.config/wavepost/release-key}
+key=${KEY:-$HOME/.config/wigwag/release-key}    # former-name
 if [ "${1:-}" = publish ]; then
   [ -z "$(git status --porcelain)" ] || { echo "Commit first, a release is made from a commit." >&2; exit 1; }
   [ -f "$key" ] || { echo "The key that signs is not at $key." >&2; exit 1; }
@@ -89,13 +91,15 @@ wait $source
 
 [ "${1:-}" = publish ] || exit 0
 gh auth token | docker login ghcr.io --username blackshrub --password-stdin >/dev/null
-for kind in amd64 arm64 armv7; do
-  docker tag "wavepost-try:$kind" "$image:$version-$kind" && docker push --quiet "$image:$version-$kind"
+digest() { docker buildx imagetools inspect "$1" --format '{{.Manifest.Digest}}'; }
+for name in "$image" "$former"; do
+  for kind in amd64 arm64 armv7; do
+    docker tag "wavepost-try:$kind" "$name:$version-$kind" && docker push --quiet "$name:$version-$kind"
+  done
+  docker buildx imagetools create --tag "$name:$version" --tag "$name:latest" "$name:$version-amd64" "$name:$version-arm64" "$name:$version-armv7"
+  # Who pulls without a version must get this one.
+  [ "$(digest "$name:latest")" = "$(digest "$name:$version")" ] || { echo "$name:latest is not $version in the registry" >&2; exit 1; }
 done
-docker buildx imagetools create --tag "$image:$version" --tag "$image:latest" "$image:$version-amd64" "$image:$version-arm64" "$image:$version-armv7"
-# Who pulls without a version must get this one.
-digest() { docker buildx imagetools inspect "$image:$1" --format '{{.Manifest.Digest}}'; }
-[ "$(digest latest)" = "$(digest "$version")" ] || { echo "latest is not $version in the registry" >&2; exit 1; }
 docker logout ghcr.io >/dev/null
 rm -f "$out/SHA256SUMS.sig" && ssh-keygen -q -Y sign -f "$key" -n file "$out/SHA256SUMS"
 # shellcheck disable=SC2086

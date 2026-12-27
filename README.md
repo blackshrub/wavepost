@@ -763,7 +763,8 @@ WhatsApp Web. [The libraries inside](docs/libraries.md) tells how old ones and s
 No. There is no telemetry and no server of ours that it needs. [What your server connects to](docs/network.md) lists every host, for the rules
 of your firewall, and a test compares that list with the source.
 
-**Why the name?**
+**Why does the pigeon wave another name?**
+WavePost was called Wigwag up to version 1.2. [The guide](docs/install.md#update) says what to do when you come from there. <!-- former-name -->
 A wigwag is a message sent by waving one flag. The US Army Signal Corps used it in the 1860s, and flags on hilltops passed the
 words on. The pigeon in the picture waves the word WIGWAG in the code of 1864: a wave to its right is a 1, to its left a 2.
 
