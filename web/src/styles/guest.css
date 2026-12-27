@@ -1,4 +1,4 @@
-/* The page of a link. One column that begins at the flag, and the flag climbs as the number gets linked. */
+/* The page of a link. One column that begins at a rising line with three stops: opened, code, linked. */
 .guest {
   height: 100%;
   overflow: auto;
@@ -14,57 +14,23 @@
   padding: clamp(28px, 9vh, 88px) max(24px, env(safe-area-inset-right)) max(40px, env(safe-area-inset-bottom))
     max(24px, env(safe-area-inset-left));
 }
-.climbs {
-  overflow: visible;
-}
-.climbs .mast-line {
-  stroke: var(--quiet);
-  stroke-width: 4;
+.rises path {
+  fill: none;
+  stroke: var(--edge);
+  stroke-width: 3;
   stroke-linecap: round;
 }
-.climbs .knob {
-  fill: var(--quiet);
-}
-.climbs .cloth {
-  fill: var(--cloth);
+.rises circle {
+  fill: var(--ground);
   stroke: var(--edge);
-  stroke-width: 1.5;
-  transition: fill 0.5s;
+  stroke-width: 3;
+  transition:
+    fill 0.4s,
+    stroke 0.4s;
 }
-.climbs .heart {
-  fill: var(--flag);
-  transition: fill 0.5s;
-}
-.climbs .cloth-up {
-  transform: translateY(50px);
-  transition: transform 0.9s var(--ease);
-}
-.climbs .cloth-wave {
-  transform-origin: 6px 16px;
-}
-.climbs[data-state="codes"] .cloth-up {
-  transform: translateY(29px);
-}
-.climbs[data-state="codes"] .cloth-wave {
-  animation: guest-wave 1.6s ease-in-out infinite alternate;
-}
-.climbs[data-state="linked"] .cloth-up {
-  transform: translateY(8px);
-}
-.climbs[data-state="linked"] .cloth {
-  fill: var(--sun);
-}
-.climbs[data-state="ended"] .cloth,
-.climbs[data-state="ended"] .heart {
-  fill: var(--sunk);
-}
-@keyframes guest-wave {
-  from {
-    transform: skewY(-3deg);
-  }
-  to {
-    transform: skewY(4deg) scaleX(0.95);
-  }
+.rises .on {
+  fill: var(--text);
+  stroke: var(--text);
 }
 @keyframes guest-in {
   from {

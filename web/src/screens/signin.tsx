@@ -2,6 +2,7 @@
 import { createSignal, Show } from 'solid-js';
 import { kept, playground } from '../api';
 import { practise, signIn } from '../state';
+import { Logo } from '../ui/logo';
 import { Field } from '../ui/parts';
 
 export const SignIn = (p: { why?: string }) => {
@@ -42,7 +43,7 @@ export const SignIn = (p: { why?: string }) => {
         when={own() || !playground()}
         fallback={
           <div class="form">
-            <img src="icon.svg" alt="" width="56" height="56" />
+            <Logo height={36} />
             <h1>Try the dashboard</h1>
             <p>You get a practice number of your own for an hour. Nothing you send reaches WhatsApp.</p>
             <button class="btn go" type="button" aria-busy={busy()} onClick={tryIt}>
@@ -61,7 +62,7 @@ export const SignIn = (p: { why?: string }) => {
         }
       >
         <form onSubmit={enter} class="form" novalidate>
-          <img src="icon.svg" alt="" width="56" height="56" />
+          <Logo height={36} />
           <h1>Sign in to WavePost</h1>
           <Show when={login()}>
             <Field label="User name">

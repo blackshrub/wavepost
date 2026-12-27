@@ -271,7 +271,7 @@
   margin-top: 18px;
   padding: 8px 8px 8px 16px;
   border-radius: 14px;
-  background: var(--raised);
+  background: var(--panel);
   border: 1px solid var(--line);
   box-shadow: var(--shadow);
   animation: rise 0.2s var(--ease);
@@ -291,7 +291,7 @@
   inset: 0;
   z-index: -1;
   border-radius: 13px;
-  background: var(--raised);
+  background: var(--panel);
 }
 .unsaved > span {
   flex: 1;

@@ -9,7 +9,7 @@ import { id, may, device as number } from '../state';
 import type { Chat, Message } from '../types';
 import { Inside, Line } from '../ui/content';
 import { Icon } from '../ui/icons';
-import { copy, Empty, Face, Mast, Menu, sure, tell, Waiting, wrong } from '../ui/parts';
+import { copy, Dots, Empty, Face, Menu, sure, tell, Waiting, wrong } from '../ui/parts';
 import { clock, dayInText, dayOf, isGroup, kind, phone, said, titleOf } from '../words';
 import { BotHere } from './bothere';
 import { type Extra, ExtraSheet } from './extras';
@@ -368,7 +368,13 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                           <div
                             class="bubble"
                             classList={{
-                              short: m.kind === 'text' && !m.edited_at && !m.deleted_at && m.state !== 'queued' && m.id !== mine()?.id,
+                              short:
+                                m.kind === 'text' &&
+                                !m.edited_at &&
+                                !m.deleted_at &&
+                                m.state !== 'queued' &&
+                                m.state !== 'failed' &&
+                                m.id !== mine()?.id,
                             }}
                             onClick={touched}
                           >
@@ -394,12 +400,12 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                                 </span>
                               </Show>
                               <time>{clock(m.send_at && m.state === 'queued' ? m.send_at : m.created_at)}</time>
-                              <Show when={m.id === mine()?.id}>
+                              <Show when={m.id === mine()?.id && m.state !== 'failed'}>
                                 <span>{said(m.state)}</span>
                               </Show>
                               <Show when={m.from_me}>
                                 <button type="button" onClick={() => story(m)} aria-label="What happened to this message">
-                                  <Mast state={m.state} />
+                                  <Dots state={m.state} />
                                 </button>
                               </Show>
                             </footer>
@@ -502,7 +508,7 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                         </p>
                         <footer class="small num">
                           <time>{clock(s.at)}</time>
-                          <Mast state="queued" />
+                          <Dots state="queued" />
                         </footer>
                       </div>
                     </li>

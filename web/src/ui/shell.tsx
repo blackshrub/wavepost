@@ -8,6 +8,7 @@ import type { Device } from '../types';
 import { alerts, followUnread, turnAlerts, unread } from '../unread';
 import { clock, phone } from '../words';
 import { Icon, type IconName } from './icons';
+import { Logo } from './logo';
 import { Face, Menu, Sheet, wrong } from './parts';
 
 /** How a number is doing, in words a person can act on. */
@@ -254,6 +255,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
         Skip the menu
       </button>
       <aside>
+        <Logo height={24} />
         <Numbers />
         <nav aria-label="Screens">
           <For each={mine(PLACES)}>{(x) => <To place={x} />}</For>

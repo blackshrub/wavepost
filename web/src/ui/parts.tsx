@@ -4,21 +4,16 @@ import { Refusal } from '../api';
 import { said } from '../words';
 import { Icon, type IconName } from './icons';
 
-/** A flag that climbs with the message and lies on the ground when it failed. */
-export const Mast = (p: { state: string; word?: boolean }) => (
-  <span class="state" title={said(p.state)}>
-    <svg class="mast" viewBox="0 0 14 16" data-state={p.state} role="img" aria-label={said(p.state)} aria-hidden={p.word}>
-      <g class="all">
-        <path class="pole" d="M2 1v14" />
-        <g class="up">
-          <g class="flag">
-            <path class="cloth" d="M2 1h10v6H2z" />
-            <path class="heart" d="M5.200 2.700h3.600v2.600H5.200z" />
-          </g>
-        </g>
-      </g>
-    </svg>
-    <Show when={p.word}>
+const STOPS = ['queued', 'sending', 'accepted', 'delivered', 'read'];
+/** How far a message got: five dots, full up to the stop it reached. What failed says so in words. */
+export const Dots = (p: { state: string; word?: boolean }) => (
+  <span class="state" classList={{ worded: p.word }} data-state={p.state} title={said(p.state)}>
+    <Show when={p.state !== 'failed'} fallback={<Icon name="warn" size={14} />}>
+      <span class="stops" role="img" aria-label={said(p.state)} aria-hidden={p.word}>
+        <For each={STOPS}>{(_, i) => <i classList={{ on: i() <= STOPS.indexOf(p.state) }} />}</For>
+      </span>
+    </Show>
+    <Show when={p.word || p.state === 'failed'}>
       <span>{said(p.state)}</span>
     </Show>
   </span>

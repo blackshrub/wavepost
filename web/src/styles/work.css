@@ -205,19 +205,19 @@ button.cells:hover {
   background: var(--sunk);
 }
 .bar .read {
-  fill: light-dark(#e0a526, #f7c65b);
+  fill: var(--share-read);
 }
 .bar .delivered {
-  fill: light-dark(#22345c, #e9eefb);
+  fill: var(--share-delivered);
 }
 .bar .sent {
-  fill: var(--edge);
+  fill: var(--share-sent);
 }
 .bar .failed {
-  fill: var(--flag);
+  fill: var(--bad);
 }
 .bar .skipped {
-  fill: light-dark(#c3cbdc, #3c4d74);
+  fill: var(--share-skipped);
 }
 .bar .pending {
   fill: transparent;
@@ -245,19 +245,19 @@ button.cells:hover {
   width: 9px;
   height: 9px;
   border-radius: 3px;
-  background: light-dark(#c3cbdc, #3c4d74);
+  background: var(--share-skipped);
 }
 .how .read i {
-  background: light-dark(#e0a526, #f7c65b);
+  background: var(--share-read);
 }
 .how .delivered i {
-  background: light-dark(#22345c, #e9eefb);
+  background: var(--share-delivered);
 }
 .how .sent i {
-  background: var(--edge);
+  background: var(--share-sent);
 }
 .how .failed i {
-  background: var(--flag);
+  background: var(--bad);
 }
 .how .pending i {
   background: none;
@@ -480,8 +480,8 @@ dl.came {
 }
 .code {
   border-radius: 10px;
-  background: var(--night);
-  color: var(--night-text);
+  background: var(--sunk);
+  color: var(--text);
   overflow: hidden;
 }
 .rows .code {
@@ -492,8 +492,8 @@ dl.came {
   justify-content: space-between;
   align-items: center;
   padding: 0 4px 0 14px;
-  border-bottom: 1px solid var(--night-line);
-  color: var(--night-quiet);
+  border-bottom: 1px solid var(--line);
+  color: var(--quiet);
   font-size: 0.8125rem;
 }
 .code .codehead button {
@@ -502,15 +502,14 @@ dl.came {
   gap: 8px;
   min-height: 44px;
   padding: 0 10px;
-  color: var(--night-text);
+  color: var(--text);
   font-weight: 600;
   transition: background 0.15s;
 }
 .code .codehead button:hover {
-  background: var(--night-2);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 .code .codehead button:focus-visible {
-  outline-color: var(--night-text);
   outline-offset: -3px;
 }
 .code pre {
@@ -548,7 +547,7 @@ dl.came {
   align-items: center;
   gap: 12px;
   padding: 8px 20px;
-  background: light-dark(#0b5c3c, #16392f);
+  background: light-dark(#2b1033, #3b1748);
   color: #fff;
   animation: rise 0.25s var(--ease);
 }
@@ -565,7 +564,7 @@ dl.came {
 .shell aside nav h3 {
   padding: 16px 12px 4px;
   font-size: 0.8125rem;
-  color: var(--night-quiet);
+  color: var(--quiet);
   font-weight: 500;
 }
 @media (max-width: 760px) {

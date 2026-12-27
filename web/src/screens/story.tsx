@@ -6,7 +6,7 @@ import { go, href } from '../route';
 import { id, limited, may } from '../state';
 import type { Delivery, Story } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, copy, Mast, Note, tell, Waiting } from '../ui/parts';
+import { Act, copy, Dots, Note, tell, Waiting } from '../ui/parts';
 import { clock, inText, lasts, moment, phone, said } from '../words';
 import { ANSWER, about } from './deliveries';
 import { NewMessage } from './new';
@@ -126,7 +126,7 @@ export const StoryPanel = (p: {
                 <For each={s().steps}>
                   {(step, n) => (
                     <li>
-                      <Mast state={step.state} />
+                      <Dots state={step.state} />
                       <b>{said(step.state)}</b>
                       <span class="quiet small num">{n() ? `after ${gap(step.after_ms)}` : moment(step.at)}</span>
                       <Show when={step.why}>

@@ -25,19 +25,19 @@ const MESSAGE = 'Hello Ana, your order is ready. You can pick it up until 18:00.
 
 /** The page the film is drawn on. `show` draws one moment of it. */
 const stage = (dark) => `<!doctype html><meta charset="utf-8"><style>
-@font-face { font-family: Film; src: url(file://${HERE}web/public/fonts/bricolage.woff2); font-weight: 200 800 }
-@font-face { font-family: Term; src: url(file://${HERE}web/public/fonts/plexmono.woff2) }
+@font-face { font-family: Film; src: url(file://${HERE}web/public/fonts/reddit-sans.woff2); font-weight: 400 700 }
+@font-face { font-family: Term; src: url(file://${HERE}web/public/fonts/reddit-mono.woff2) }
 :root { ${
   dark
-    ? '--back:#070d1a; --bar:#16264a; --line:#24365f; --ink:#fff4df; --soft:#93a4c8; --term:#0e1a30; --link:#8fb4ff'
-    : '--back:#dfe7f5; --bar:#f7f9fd; --line:#c3cfe4; --ink:#0e1a30; --soft:#566687; --term:#fff; --link:#1d4fc4'
+    ? '--back:#130c17; --bar:#2d2034; --line:#3b2c42; --ink:#f7eff5; --soft:#c9bacb; --term:#241929; --link:#ffb088'
+    : '--back:#f3ece6; --bar:#fbf7f3; --line:#e8ddd8; --ink:#26132f; --soft:#5a4a60; --term:#fff; --link:#6b2680'
 } }
 * { box-sizing: border-box; margin: 0 }
 body { width: 832px; height: 658px; background: var(--back); color: var(--ink); font: 14px/1.5 Film; overflow: hidden; position: relative }
 header { position: absolute; left: 20px; right: 20px; top: 0; height: 58px; display: flex; align-items: center; justify-content: space-between }
 h1 { font-size: 21px; font-weight: 700; letter-spacing: -.01em }
 ol { display: flex; gap: 18px; list-style: none; padding: 0; color: var(--soft); font-size: 15px; font-weight: 500 }
-li.on { color: var(--ink); font-weight: 700; box-shadow: 0 2px #e23d28 }
+li.on { color: var(--ink); font-weight: 700; box-shadow: 0 2px #ff8a4c }
 main { position: absolute; left: 19px; top: 63px; width: 794px; height: 576px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--term) }
 nav { height: 34px; background: var(--bar); border-bottom: 1px solid var(--line); padding: 0 14px; font-size: 13px; line-height: 33px; color: var(--soft) }
 section, main img { position: absolute; left: 0; top: 34px; width: 792px; height: 540px }
@@ -49,7 +49,7 @@ section u { text-decoration: none; background: var(--ink) }
 svg { position: absolute; left: 0; top: 0; width: 22px; height: 26px }
 </style><header><h1></h1><ol><li>Start<li>Open<li>Link<li>Send</ol></header>
 <main><nav></nav><section></section><img></main>
-<svg viewBox="0 0 22 26"><path d="M2 2v18.5l4.9-4.6 3 7 3.6-1.5-3-6.9h6.8z" fill="#0e1a30" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
+<svg viewBox="0 0 22 26"><path d="M2 2v18.5l4.9-4.6 3 7 3.6-1.5-3-6.9h6.8z" fill="#26132f" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/></svg>
 <script>
 const $ = (s) => document.querySelector(s);
 const safe = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
@@ -269,11 +269,11 @@ async function film(browser, dark, folder) {
   await press('Send', { most: 1 });
   const all = (word) => {
     const named = [...document.querySelectorAll('main [aria-label], main [title]')].map((e) => e.getAttribute('aria-label') || e.title);
-    const flags = named.filter((w) => ['Queued', 'Sending', 'Accepted', 'Delivered', 'Read'].includes(w));
-    return !document.querySelector('dialog[open]') && flags.length > 0 && flags.every((w) => w === word);
+    const stops = named.filter((w) => ['Queued', 'Sending', 'Accepted', 'Delivered', 'Read'].includes(w));
+    return !document.querySelector('dialog[open]') && stops.length > 0 && stops.every((w) => w === word);
   };
   for (const [word, title, ms] of [
-    ['Sending', 'The flag tells how far it is', 250],
+    ['Sending', 'The dots tell how far it is', 250],
     ['Accepted', 'Accepted by WhatsApp', 500],
     ['Delivered', 'Delivered', 700],
     ['Read', 'Read', 450],

@@ -1,5 +1,5 @@
 // The page where somebody links their own number. It knows its link, and nothing of the gateway behind it.
-import { createSignal, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
+import { createSignal, For, Match, onCleanup, onMount, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import './styles/base.css';
 import './styles/shell.css';
@@ -59,19 +59,16 @@ const PROBLEMS: Record<string, string> = {
     'WhatsApp stopped the linking. Try again with a new code. If that fails too, update WhatsApp, and look under Linked devices: a phone takes four of them.',
 };
 
-/** Climbs from the ground to the top while the number gets linked. */
-const Flag = (p: { state: string }) => (
-  <svg class="climbs" data-state={p.state} viewBox="0 0 60 88" width="60" height="88" aria-hidden="true">
-    <path class="mast-line" d="M4 5v80" />
-    <circle class="knob" cx="4" cy="4" r="4" />
-    <g class="cloth-up">
-      <g class="cloth-wave">
-        <path class="cloth" d="M6 0c9-4 15 4 25 1s15-4 23-1v32c-8-3-13-2-23 1s-16-5-25-1z" />
-        <path class="heart" d="M20 9.500c6-1 11 1 19-1v15c-8 2-13 0-19 1z" />
-      </g>
-    </g>
-  </svg>
-);
+/** A line that rises from the opened link over the code to the linked number. */
+const Rise = (p: { state: string }) => {
+  const at = () => ['ready', 'codes', 'linked'].indexOf(p.state);
+  return (
+    <svg class="rises" viewBox="0 0 128 52" width="128" height="52" aria-hidden="true">
+      <path d="M8 44C34 44 38 26 64 26S94 8 120 8" />
+      <For each={[44, 26, 8]}>{(y, i) => <circle classList={{ on: i() <= at() }} cx={8 + 56 * i()} cy={y} r="6" />}</For>
+    </svg>
+  );
+};
 
 document.title = 'Link your WhatsApp number';
 const Page = () => {
@@ -164,7 +161,7 @@ const Page = () => {
   return (
     <main class="guest">
       <div class="sheet-of">
-        <Flag state={!code || ended() || used() ? 'ended' : (now()?.state ?? 'ready')} />
+        <Rise state={!code || ended() || used() ? 'ended' : (now()?.state ?? 'ready')} />
         <Show when={away()}>
           <div role="status">
             <Note kind="ask">No connection. This page tries again by itself.</Note>

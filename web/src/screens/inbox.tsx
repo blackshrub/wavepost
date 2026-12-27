@@ -9,7 +9,7 @@ import { id, may, me } from '../state';
 import type { Chat, Message } from '../types';
 import { Line } from '../ui/content';
 import { Icon, type IconName } from '../ui/icons';
-import { Empty, Face, Mast, Menu, Waiting, wrong } from '../ui/parts';
+import { Dots, Empty, Face, Menu, Waiting, wrong } from '../ui/parts';
 import { isGroup, kind, titleOf, when } from '../words';
 import { NewMessage } from './new';
 import { Thread } from './thread';
@@ -272,7 +272,7 @@ export const Inbox = () => {
                         when={!isOpen(c.id) && draft(id(), c.id)}
                         fallback={
                           <>
-                            <Show when={c.last_state}>{(state) => <Mast state={state()} />}</Show>
+                            <Show when={c.last_state}>{(state) => <Dots state={state()} />}</Show>
                             {c.last_by_bot ? 'Bot: ' : c.last_from_me ? 'You: ' : ''}
                             <Line text={c.last_text || kind(c.last_kind) || 'No messages yet'} />
                           </>

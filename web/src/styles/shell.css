@@ -8,8 +8,8 @@
   flex-direction: column;
   gap: 14px;
   padding: 12px 10px;
-  background: var(--night);
-  color: var(--night-text);
+  border-right: 1px solid var(--line);
+  background: var(--sunk);
   min-height: 0;
 }
 .shell > aside .which,
@@ -25,31 +25,32 @@
 }
 .shell > aside .mine-menu {
   min-height: 44px;
-  color: var(--night-quiet);
+  color: var(--quiet);
 }
 .shell > aside .which:hover,
 .shell > aside .mine-menu:hover,
 .shell > aside [aria-expanded="true"] {
-  background: var(--night-2);
+  background: color-mix(in srgb, var(--text) 7%, transparent);
 }
 .shell > aside > button > svg:last-child {
   margin-left: auto;
-  color: var(--night-quiet);
+  color: var(--quiet);
 }
 .shell > aside > .mine-menu > svg:first-child {
   margin: 0;
 }
 .shell > aside small.good {
-  color: #7fd6b4;
+  color: var(--quiet);
 }
 .shell > aside small.ask {
-  color: #f7c65b;
+  color: var(--ask);
 }
 .shell > aside small.bad {
-  color: #ff9d8c;
+  color: var(--bad);
 }
-.shell > aside :focus-visible {
-  outline-color: var(--sun);
+.shell > aside > .wavepost {
+  align-self: start;
+  margin: 6px 8px 0;
 }
 .names {
   display: grid;
@@ -74,7 +75,7 @@
   min-height: 40px;
   padding: 0 12px;
   border-radius: 10px;
-  color: var(--night-quiet);
+  color: var(--quiet);
   font-weight: 600;
   text-decoration: none;
   transition:
@@ -84,16 +85,13 @@
 /* A finger leaves its hover behind, and two places would look open. */
 @media (hover: hover) {
   .shell aside nav a:hover {
-    background: var(--night-2);
-    color: var(--night-text);
+    background: color-mix(in srgb, var(--text) 7%, transparent);
+    color: var(--text);
   }
 }
 .shell aside nav a[aria-current] {
-  background: var(--night-2);
-  color: var(--night-text);
-}
-.shell aside nav a[aria-current] svg {
-  color: var(--sun);
+  background: var(--chosen);
+  color: var(--text);
 }
 .shell > main {
   display: flex;
@@ -253,7 +251,7 @@ main.door img {
   height: 296px;
   border-radius: 18px;
   background: #fff;
-  color: #53617d;
+  color: #5a4a60;
   border: 1px solid var(--line);
 }
 .elsewhere {
@@ -316,9 +314,6 @@ main.door img {
 nav .rest {
   display: none;
 }
-nav .rest.here > svg {
-  color: var(--sun);
-}
 @media (max-width: 760px) {
   .shell aside nav > h3,
   .shell aside nav > a:nth-of-type(n + 4) {
@@ -331,14 +326,14 @@ nav .rest.here > svg {
     justify-content: center;
     gap: 2px;
     min-height: 52px;
-    color: var(--night-quiet);
+    color: var(--quiet);
     font-size: 0.75rem;
     font-weight: 600;
   }
   .shell aside nav .rest.here {
     border-radius: 10px;
-    background: var(--night-2);
-    color: var(--night-text);
+    background: var(--chosen);
+    color: var(--text);
   }
   .shell aside nav .menu a {
     flex-direction: row;
@@ -359,12 +354,16 @@ nav .rest.here > svg {
   .shell > aside {
     display: contents;
   }
+  .shell > aside > .wavepost {
+    display: none;
+  }
   .shell > aside > .which {
     grid-row: 1;
     border-radius: 0;
     min-height: 60px;
     padding: 8px 60px 8px 14px;
-    background: var(--night);
+    border-bottom: 1px solid var(--line);
+    background: var(--sunk);
   }
   .shell > aside > .mine-menu {
     position: fixed;
@@ -376,7 +375,7 @@ nav .rest.here > svg {
     display: none;
   }
   .shell > aside > .which:hover {
-    background: var(--night);
+    background: var(--sunk);
   }
   .shell > main {
     grid-row: 2;
@@ -386,7 +385,8 @@ nav .rest.here > svg {
     grid-auto-flow: column;
     grid-auto-columns: 1fr;
     padding: 4px 6px calc(4px + env(safe-area-inset-bottom));
-    background: var(--night);
+    border-top: 1px solid var(--line);
+    background: var(--sunk);
   }
   .shell aside nav a {
     flex-direction: column;
@@ -431,7 +431,7 @@ nav .rest.here > svg {
   height: 9px;
   margin-left: auto;
   border-radius: 50%;
-  background: var(--sun);
+  background: var(--ask-mark);
 }
 .menu .names small {
   color: var(--ask);

@@ -6,7 +6,7 @@ import { back, go, href, parts } from '../route';
 import { id, may } from '../state';
 import type { Message, Waiting } from '../types';
 import { Inside, Line } from '../ui/content';
-import { Act, Empty, Head, Mast, tell } from '../ui/parts';
+import { Act, Dots, Empty, Head, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { count, inText, isGroup, kind, many, moment, phone } from '../words';
 import { StoryPanel } from './story';
@@ -118,7 +118,7 @@ export const Outbox = () => {
               {(m) => (
                 <li>
                   <a class="cells out" href={href('n', id(), 'outbox', view(), m.id)} aria-current={chosen() === m.id ? 'true' : undefined}>
-                    <Mast state={m.state} word />
+                    <Dots state={m.state} word />
                     <span class="to">
                       <Show when={names()[m.chat]}>
                         {(name) => (

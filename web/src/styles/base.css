@@ -1,61 +1,74 @@
 @font-face {
-  font-family: Bricolage;
-  src: url("/fonts/bricolage.woff2") format("woff2");
-  font-weight: 400 800;
+  font-family: Gabarito;
+  src: url("/fonts/gabarito.woff2") format("woff2");
+  font-weight: 500 700;
   font-display: swap;
 }
 @font-face {
-  font-family: "Bricolage before";
-  src: local("Arial");
-  size-adjust: 96%;
-  ascent-override: 97%;
-  descent-override: 28%;
-  line-gap-override: 0%;
+  font-family: "Reddit Sans";
+  src: url("/fonts/reddit-sans.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
 }
 @font-face {
-  font-family: Plex;
-  src: url("/fonts/plexmono.woff2") format("woff2");
-  font-weight: 500;
+  font-family: "Reddit Mono";
+  src: url("/fonts/reddit-mono.woff2") format("woff2");
+  font-weight: 400 600;
   font-display: swap;
+}
+@font-face {
+  font-family: "Gabarito before";
+  src: local("Arial Bold"), local("Liberation Sans Bold");
+  size-adjust: 94.0%;
+  ascent-override: 100.0%;
+  descent-override: 27.7%;
+  line-gap-override: 0.0%;
+}
+@font-face {
+  font-family: "Reddit Sans before";
+  src: local("Arial"), local("Liberation Sans");
+  size-adjust: 101.6%;
+  ascent-override: 99.4%;
+  descent-override: 28.5%;
+  line-gap-override: 0.0%;
 }
 
-/* Ink is the night, the flag is the only thing in full colour. Yellow asks for you, red says that something did not work. */
+/* The values are those of brand/tokens.css. What is in order keeps the colour of the text. Yellow asks for you and red says
+   that something did not work, both with a word. Orange is only the chosen item and, in the dark, the main action. */
 :root {
   color-scheme: light dark;
-  --night: #0e1a30;
-  --night-2: #1a2844;
-  --night-line: #2b3d68;
-  --night-text: #e9eefb;
-  --night-quiet: #a9b8d8;
-  --ground: light-dark(#f3f5fa, #0b1424);
-  --panel: light-dark(#ffffff, #111d34);
-  --raised: light-dark(#ffffff, #182641);
-  --sunk: light-dark(#e9edf5, #0b1424);
-  --hover: light-dark(#eef1f8, #182641);
-  --chosen: light-dark(#dfe6f4, #22345c);
-  --line: light-dark(#dbe1ed, #243556);
-  --edge: light-dark(#8491ad, #6379a8);
-  --text: light-dark(#101c33, #eef2fb);
-  --quiet: light-dark(#53617d, #a4b3d3);
-  --mine: light-dark(#dde6f7, #22375f);
-  --go: light-dark(#14223f, #fff4df);
-  --go-text: light-dark(#ffffff, #101c33);
-  --go-hover: light-dark(#25375f, #ffe9c0);
-  --link: light-dark(#23479b, #a9c3ff);
-  --good: light-dark(#0b7a4e, #7fd6b4);
-  --good-soft: light-dark(#dcf3e8, #16392f);
-  --bad: light-dark(#b52b19, #ff9d8c);
-  --bad-soft: light-dark(#fce6e1, #42211f);
-  --ask: light-dark(#7a5200, #f7c65b);
-  --ask-soft: light-dark(#fdf0cf, #3b3014);
-  --sent: light-dark(#2f62c4, #5b8def);
-  --received: light-dark(#d0721c, #c98a12);
-  --flag: #e23d28;
-  --cloth: #fff4df;
-  --sun: #f7c65b;
-  --shadow: 0 1px 2px rgb(14 26 48 / 0.08), 0 8px 28px rgb(14 26 48 / 0.14);
-  --sans: Bricolage, "Bricolage before", system-ui, sans-serif;
-  --mono: Plex, ui-monospace, Menlo, Consolas, monospace;
+  --ground: light-dark(#fbf7f3, #1a111f);
+  --panel: light-dark(#ffffff, #241929);
+  --sunk: light-dark(#f3ece6, #130c17);
+  --hover: light-dark(#f7f0ea, #2d2034);
+  --chosen: light-dark(#ffe6d6, #4a2a30);
+  --line: light-dark(#e8ddd8, #3b2c42);
+  --edge: light-dark(#8b7b8f, #836f8b);
+  --text: light-dark(#26132f, #f7eff5);
+  --quiet: light-dark(#5a4a60, #c9bacb);
+  --mine: light-dark(#f1eaf0, #33253b);
+  --go: light-dark(#2b1033, #ff8a4c);
+  --go-text: light-dark(#ffffff, #2b1033);
+  --go-hover: light-dark(#4a2157, #ffa273);
+  --link: light-dark(#6b2680, #ffb088);
+  --good: var(--text);
+  --good-soft: var(--mine);
+  --bad: light-dark(#b3123a, #ff9db0);
+  --bad-soft: light-dark(#fde8ed, #4a1428);
+  --ask: light-dark(#765000, #ffd566);
+  --ask-soft: light-dark(#ffedb0, #3a2d08);
+  --ask-mark: light-dark(#b37c00, #ffc933);
+  --sent: light-dark(#6b2680, #dcb9f2);
+  --received: var(--edge);
+  /* How far the messages of one mailing got: the further, the fuller. */
+  --share-read: var(--text);
+  --share-delivered: color-mix(in srgb, var(--text) 62%, var(--panel));
+  --share-sent: color-mix(in srgb, var(--text) 40%, var(--panel));
+  --share-skipped: color-mix(in srgb, var(--text) 22%, var(--panel));
+  --shadow: 0 1px 2px rgb(43 16 51 / 0.1), 0 12px 32px rgb(43 16 51 / 0.16);
+  --head: Gabarito, "Gabarito before", system-ui, sans-serif;
+  --sans: "Reddit Sans", "Reddit Sans before", system-ui, sans-serif;
+  --mono: "Reddit Mono", ui-monospace, Menlo, Consolas, monospace;
   --r: 10px;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -104,6 +117,11 @@ ul,
 ol {
   list-style: none;
 }
+h1,
+h2,
+h3 {
+  font-family: var(--head);
+}
 h1 {
   font-size: 1.375rem;
   line-height: 1.2;
@@ -119,7 +137,7 @@ h2 {
 h3 {
   font-size: 0.9375rem;
   line-height: 1.4;
-  font-weight: 650;
+  font-weight: 600;
 }
 a {
   color: var(--link);
@@ -208,7 +226,7 @@ video {
   padding: 0 14px;
   border-radius: var(--r);
   border: 1px solid var(--line);
-  background: var(--raised);
+  background: var(--panel);
   font-weight: 600;
   white-space: nowrap;
   text-decoration: none;
@@ -399,7 +417,7 @@ select.in {
 .switch input:checked::after,
 .lever:checked::after {
   transform: translateX(16px);
-  background: light-dark(#fff, #0b1424);
+  background: var(--panel);
 }
 .form {
   display: grid;
@@ -475,8 +493,8 @@ select.in {
   height: 20px;
   padding: 0 6px;
   border-radius: 10px;
-  background: var(--sun);
-  color: #101c33;
+  background: var(--ask-soft);
+  color: var(--ask);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 20px;
@@ -525,7 +543,7 @@ select.in {
   border-radius: 50%;
   font-weight: 700;
   font-size: 0.9375rem;
-  color: light-dark(#1b2b4c, #eaf0ff);
+  color: var(--text);
   overflow: hidden;
 }
 .face img {
@@ -534,103 +552,64 @@ select.in {
   object-fit: cover;
 }
 .face.tone0 {
-  background: light-dark(#d6e2fb, #2c4274);
+  background: light-dark(#eadff0, #43304d);
 }
 .face.tone1 {
-  background: light-dark(#fbe0b0, #5e4714);
+  background: light-dark(#f0e2da, #4d3a38);
 }
 .face.tone2 {
-  background: light-dark(#cfeedd, #1f4f40);
+  background: light-dark(#e2dee6, #3b3446);
 }
 .face.tone3 {
-  background: light-dark(#f8d5cd, #6a322a);
+  background: light-dark(#f3dde4, #512f3e);
 }
 .face.tone4 {
-  background: light-dark(#e3daf6, #45386d);
+  background: light-dark(#e8e2d6, #433d34);
 }
 .face.tone5 {
-  background: light-dark(#d4ebf2, #20505f);
+  background: light-dark(#ddd6ec, #38305a);
 }
 
-/* The mast: how high the flag is tells how far the message got. */
-.mast {
-  width: 14px;
-  height: 16px;
-  overflow: visible;
-  color: var(--quiet);
-}
-.mast .pole {
-  stroke: currentcolor;
-  stroke-width: 1.5;
-  stroke-linecap: round;
-  transform-origin: 2px 15px;
-}
-.mast .cloth {
-  fill: var(--panel);
-  stroke: currentcolor;
-  stroke-width: 1.2;
-}
-.mast .heart {
-  fill: none;
-}
-.mast .up {
-  transition: transform 0.45s var(--ease);
-  transform: translateY(8px);
-}
-.mast .all {
-  transition: transform 0.35s var(--ease);
-  transform-origin: 2px 15px;
-}
-.mast[data-state="sending"] .flag {
-  animation: wave 0.9s ease-in-out infinite alternate;
-  transform-origin: 2px 3px;
-}
-.mast[data-state="accepted"] .up {
-  transform: translateY(5px);
-}
-.mast[data-state="accepted"] .cloth {
-  fill: var(--edge);
-}
-.mast[data-state="delivered"] .up {
-  transform: translateY(2.5px);
-}
-.mast[data-state="delivered"] {
+/* The sign of a message: five stops, queued, sending, accepted, delivered and read. A stop that is reached is full. */
+.stops {
+  display: inline-flex;
+  flex: none;
+  gap: 2px;
   color: var(--text);
 }
-.mast[data-state="delivered"] .cloth {
-  fill: var(--text);
+.stops i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentcolor;
+  opacity: 0.25;
+  transition: opacity 0.3s var(--ease);
 }
-.mast[data-state="read"] .up {
-  transform: translateY(0);
+.stops i.on {
+  opacity: 1;
 }
-.mast[data-state="read"] {
-  color: light-dark(#7c5a1c, #c98b4b);
+/* On its way: the stop it is heading for comes and goes. */
+.state[data-state="sending"] i.on + i:not(.on) {
+  animation: heading 0.8s ease-in-out infinite alternate;
 }
-.mast[data-state="read"] .cloth {
-  fill: var(--sun);
-}
-.mast[data-state="read"] .heart {
-  fill: var(--flag);
-}
-.mast[data-state="failed"] {
-  color: var(--bad);
-}
-.mast[data-state="failed"] .all {
-  transform: rotate(68deg) translateY(1px);
-}
-.mast[data-state="failed"] .cloth {
-  fill: var(--bad);
-}
-.mast[data-state="failed"] .up {
-  transform: translateY(0);
-}
-@keyframes wave {
-  from {
-    transform: rotate(-9deg);
-  }
+@keyframes heading {
   to {
-    transform: rotate(12deg);
+    opacity: 0.7;
   }
+}
+.state[data-state="failed"] {
+  color: var(--bad);
+  font-weight: 600;
+}
+.state.worded {
+  gap: 8px;
+}
+.state.worded .stops {
+  gap: 4px;
+}
+.state.worded .stops i {
+  width: 9px;
+  height: 9px;
 }
 .state {
   display: inline-flex;
@@ -732,7 +711,7 @@ dialog::backdrop {
   max-height: min(70vh, 480px);
   overflow: auto;
   border-radius: 12px;
-  background: var(--raised);
+  background: var(--panel);
   color: var(--text);
   box-shadow: var(--shadow);
   animation: rise 0.15s var(--ease);
@@ -817,8 +796,8 @@ dialog::backdrop {
   max-width: 560px;
   padding: 10px 16px;
   border-radius: 12px;
-  background: var(--night);
-  color: var(--night-text);
+  background: light-dark(#2b1033, #3b1748);
+  color: #ffffff;
   box-shadow: var(--shadow);
   pointer-events: auto;
   animation: rise 0.25s var(--ease);
@@ -830,12 +809,14 @@ dialog::backdrop {
   }
 }
 .toast.bad {
-  background: #8f2314;
+  background: #b3123a;
   color: #fff;
 }
 .toast button {
   font-weight: 700;
-  color: var(--sun);
+  color: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
   min-height: 28px;
 }
 @keyframes slide {
@@ -876,15 +857,12 @@ dialog::backdrop {
 }
 .wait {
   border-radius: 8px;
-  background: linear-gradient(90deg, var(--sunk) 25%, var(--hover) 50%, var(--sunk) 75%) 0 0 / 300% 100%;
-  animation: glow 1.6s linear infinite;
+  background: var(--sunk);
+  animation: breathe 0.9s ease-in-out infinite alternate;
 }
-@keyframes glow {
-  from {
-    background-position: 100% 0;
-  }
+@keyframes breathe {
   to {
-    background-position: 0 0;
+    opacity: 0.55;
   }
 }
 @media (prefers-reduced-motion: reduce) {

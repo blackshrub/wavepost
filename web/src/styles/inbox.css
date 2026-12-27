@@ -302,7 +302,7 @@ kbd {
   height: 1px;
 }
 .mine .bubble.short .text::after {
-  width: 92px;
+  width: 112px;
 }
 .bubble.short > footer {
   position: absolute;
@@ -459,7 +459,7 @@ a.doc:hover .cut {
   gap: 2px;
   padding: 1px 7px;
   border-radius: 12px;
-  background: var(--raised);
+  background: var(--panel);
   border: 1px solid var(--line);
   font-size: 0.8125rem;
 }
@@ -738,7 +738,7 @@ a.doc:hover .cut {
     width: 28px;
     height: 28px;
     opacity: 0;
-    /* A finger means what lies under it: a link, a picture, the flag. */
+    /* A finger means what lies under it: a link, a picture, the dots. */
     pointer-events: none;
   }
   .line .act:focus-visible {
