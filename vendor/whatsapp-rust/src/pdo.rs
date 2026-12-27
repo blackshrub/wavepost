@@ -2476,13 +2476,18 @@ impl Client {
             request_id
         );
 
-        // PDO recovery is event-only (its ack runs on the PDO path, not the
-        // message pipeline), so this bypasses the commit batcher on purpose.
+        // Its ack runs on the PDO path, not the message pipeline, so this
+        // bypasses the commit batcher on purpose and stores through the hook here.
         let item = wacore::types::events::InboundMessage::builder()
             .message(Arc::from(message))
             .info(Arc::clone(&message_info))
             .maybe_ephemeral_expiration(ephemeral_expiration)
             .build();
+        // The phone answers once. When storing fails, the claim stays open and
+        // the next request for this message is answered again.
+        if !Box::pin(self.store_outside_batch(&item)).await {
+            return;
+        }
         self.core
             .event_bus
             .dispatch(wacore::types::events::Event::Messages(

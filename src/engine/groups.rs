@@ -211,7 +211,12 @@ pub(super) async fn for_hidden(client: &Client, message: &Outgoing) -> Option<Ou
     let mut message = message.clone();
     rename_mentions(&mut message.extras.mentions, &names);
     let words = serde_json::to_string(&message.content).ok()?;
-    message.content = serde_json::from_str::<Content>(&renamed(&words, &names)).ok()?;
+    let mut content = serde_json::from_str::<Content>(&renamed(&words, &names)).ok()?;
+    // Where a file lies on this disk is not part of the words.
+    for (new, old) in content.files().into_iter().zip(message.content.files()) {
+        new.file = old.file.take();
+    }
+    message.content = content;
     Some(message)
 }
 

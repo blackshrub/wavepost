@@ -66,11 +66,11 @@ pub type HookResult<T = ()> = Result<T, HookError>;
 /// maintenance from a separate control task and retry the durable batch.
 ///
 /// Scope and known limitations:
-/// - Covers end-to-end encrypted messages (1:1 and group). Newsletter / broadcast
-///   channel messages are not encrypted and are acked on their own path, so the
-///   hook does not gate them (they dispatch event-only). The same applies to PDO
-///   placeholder recoveries (`info.unavailable_request_id` is set): their ack runs
-///   on the PDO path, so the hook never sees them.
+/// - Covers end-to-end encrypted messages (1:1 and group), posts of channels,
+///   and the copies that the phone sends of messages this device could not open
+///   (`info.unavailable_request_id` is set). A refused channel post is not
+///   acked, so the server sends it again. A refused copy is lost until somebody
+///   asks for the message again, because its ack runs on the PDO path.
 /// - Live plaintext backing is admitted before Signal decryption under a
 ///   4 MiB budget and 400 reservations. Admission accounts for both the carrier
 ///   and consumer projection plus metadata; the maximum ciphertext size is

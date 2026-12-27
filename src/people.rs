@@ -314,12 +314,17 @@ fn each<T>(c: &Connection, rows: &[T], keep: impl Fn(&T) -> rusqlite::Result<()>
 impl Core {
     /// The phone lists its chats after linking. That is no news.
     pub(crate) async fn apply_old(&self, device: &str, chat: String, change: ChatChange) -> Result<()> {
+        let chat = self.known_as(device, chat).map_err(|e| anyhow::anyhow!(e.message))?;
         let device = device.to_owned();
         self.store.write(move |c| set_chat(c, &device, &chat, &change)).await
     }
 
     /// Notes a change that was made on the phone or through an operation.
-    pub(crate) async fn apply_echo(&self, device: &str, echo: Echo) -> Result<()> {
+    pub(crate) async fn apply_echo(&self, device: &str, mut echo: Echo) -> Result<()> {
+        if let Echo::Chat(id, _) | Echo::Timer(id, _) | Echo::Person(Known { id, .. }) = &mut echo {
+            // Named by its hidden id, a chat is still the one that is kept under the phone number.
+            *id = self.known_as(device, std::mem::take(id)).map_err(|e| anyhow::anyhow!(e.message))?;
+        }
         if let Echo::Label(event, data) = echo {
             return self.device_event(device, event, data).await;
         }

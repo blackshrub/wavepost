@@ -354,6 +354,11 @@ impl Realm {
         self.world.lock().people[phone].device0.as_ref().unwrap().read.clone()
     }
 
+    /// The next message for the linked devices of this number is damaged on the way. Its phone still gets it whole.
+    pub fn damages_next(&self, phone: &str) {
+        self.world.lock().people.get_mut(phone).unwrap().damaged = true;
+    }
+
     /// The phone loses the keys it had with others, as after a repair or a backup that was put back.
     pub fn forgets(&self, phone: &str) {
         let mut world = self.world.lock();
@@ -420,6 +425,35 @@ impl Realm {
         id
     }
 
+    /// Gives a linked device the message that it could not open itself.
+    fn hands_over(
+        &self,
+        world: &mut World,
+        phone: &str,
+        to: u16,
+        asked: &str,
+        key: wa::MessageKey,
+        message: wa::Message,
+    ) {
+        use wa::message::peer_data_operation_request_response_message as answer;
+        let mut whole = wa::WebMessageInfo::default();
+        (whole.key, whole.message) = (key.into(), message.into());
+        whole.message_timestamp = now().parse().ok();
+        let mut found = answer::peer_data_operation_result::PlaceholderMessageResendResponse::default();
+        found.web_message_info_bytes = Some(whole.encode_to_vec());
+        let mut result = answer::PeerDataOperationResult::default();
+        result.placeholder_message_resend_response = found.into();
+        let mut told = wa::message::PeerDataOperationRequestResponseMessage::default();
+        told.peer_data_operation_request_type =
+            Some(wa::message::PeerDataOperationRequestType::PLACEHOLDER_MESSAGE_RESEND);
+        told.stanza_id = Some(asked.into());
+        told.peer_data_operation_result = vec![result];
+        let mut protocol = wa::message::ProtocolMessage::default();
+        protocol.r#type = Some(wa::message::protocol_message::Type::PEER_DATA_OPERATION_REQUEST_RESPONSE_MESSAGE);
+        protocol.peer_data_operation_request_response_message = told.into();
+        self.tells_own(world, phone, to, protocol);
+    }
+
     /// Hands a new device the key for what the devices of one number share: names, pins, archived chats.
     pub(super) fn share_key(&self, world: &mut World, phone: &str, device: u16) {
         use wa::message::{AppStateSyncKey, AppStateSyncKeyData, AppStateSyncKeyId, AppStateSyncKeyShare};
@@ -436,8 +470,13 @@ impl Realm {
         let mut told = wa::message::ProtocolMessage::default();
         told.r#type = Some(wa::message::protocol_message::Type::APP_STATE_SYNC_KEY_SHARE);
         told.app_state_sync_key_share = share.into();
+        self.tells_own(world, phone, device, told);
+    }
+
+    /// From the phone to one of its own linked devices.
+    fn tells_own(&self, world: &mut World, phone: &str, device: u16, what: wa::message::ProtocolMessage) {
         let mut message = wa::Message::default();
-        message.protocol_message = told.into();
+        message.protocol_message = what.into();
         let sealed = world.sealed_for(phone, &[(phone.to_owned(), device)], |_| message.clone());
         let sealed = sealed[0].children().unwrap().to_vec();
         let person = &world.people[phone];
@@ -482,10 +521,20 @@ impl Realm {
             if many { told.attr("participant", writer.clone()) } else { told }
         };
         let mut phone = world.people.get_mut(number).unwrap().device0.take().unwrap();
-        let mut again = None;
+        let (mut again, mut wanted) = (None, None);
         for sealed in node.get_children_by_tag("enc") {
             match phone.open(&address, &chat, sealed) {
                 Ok(message) => {
+                    if let Some(asked) = message.protocol_message.as_option().filter(|_| from == number)
+                        && let Some(asked) = asked.peer_data_operation_request_message.as_option()
+                    {
+                        wanted = asked.placeholder_message_resend_request.first().and_then(|a| {
+                            let key = a.message_key.as_option()?.clone();
+                            let found = phone.shows.iter().find(|s| Some(&s.id) == key.id.as_ref())?;
+                            Some((key, found.message.clone()))
+                        });
+                        continue;
+                    }
                     let mut only_key = message.clone();
                     only_key.sender_key_distribution_message = Default::default();
                     only_key.message_context_info = Default::default();
@@ -510,6 +559,9 @@ impl Realm {
             }
         }
         world.people.get_mut(number).unwrap().device0 = Some(phone);
+        if let Some((key, message)) = wanted {
+            self.hands_over(world, number, writer.device, &id, key, message);
+        }
         if let Some(again) = again {
             self.receipt(world, number, 0, &again);
         } else if attr(node, "category") != "peer" && from != number {

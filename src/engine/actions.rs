@@ -48,6 +48,9 @@ fn explain(error: &(dyn std::error::Error + 'static)) -> ApiError {
             let text = "Somebody else changed the description at the same moment. Try again.";
             return ApiError::new(409, "WA_CONFLICT", text);
         }
+        if let Some(NewsletterError::NotFound(channel)) = e.downcast_ref() {
+            return ApiError::new(404, "WA_NOT_FOUND", format!("WhatsApp knows no channel {channel}."));
+        }
         match e.downcast_ref::<IqError>() {
             Some(IqError::Timeout) => {
                 return ApiError::new(504, "WA_NO_ANSWER", "WhatsApp did not answer in time. Try again.");

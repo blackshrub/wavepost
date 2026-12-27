@@ -159,6 +159,42 @@ async fn a_file_is_the_same_on_the_other_side() {
     assert!(std::fs::read(here).unwrap() == body, "another file came out");
 }
 
+/// A message is damaged on its way to the gateway, and the writer does not send it again. The own phone has it, and hands
+/// it over: the words take the place of the closed message, under the same id.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_the_gateway_cannot_open_comes_from_the_own_phone() {
+    let town = two().await;
+    town.realm.person(CITRA, "Citra");
+    town.realm.damages_next(BUDI);
+    let id = town.realm.types(CITRA, &format!("{BUDI}@{SERVER}"), &text("Can you read this?"));
+    let got = town.reads("budi", CITRA, "Can you read this?").await;
+    assert_eq!((&got["id"], &got["kind"]), (&json!(id), &json!("text")), "{got:#}");
+    let all = town.call("budi", "messages.list", json!({ "chat": CITRA })).await;
+    assert_eq!(all["messages"].as_array().unwrap().len(), 1, "{all:#}");
+}
+
+/// The phone says twice that it has read a message, as phones do after a bad connection. It is told once.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_receipt_that_comes_twice_is_told_once() {
+    let town = two().await;
+    let id = town.send("ana", BUDI, "Read me").await;
+    town.shows(BUDI, "Read me").await;
+    let mut notices = town.core.subscribe();
+    for _ in 0..3 {
+        town.realm.looks_at(BUDI, &id);
+    }
+    town.stands("ana", &id, "read").await;
+    // Something that comes later has arrived, so the repeats have too.
+    town.send("budi", ANA, "Done").await;
+    town.reads("ana", BUDI, "Done").await;
+    let mut told = 0;
+    while let Ok(notice) = notices.try_recv() {
+        let about = notice.device_id == "ana" && notice.ids.contains(&id);
+        told += usize::from(about && notice.data.to_string().contains("\"read\""));
+    }
+    assert_eq!(told, 1);
+}
+
 /// A new text, a reaction and a deletion reach the phone as what they are, and name the message they are about.
 #[tokio::test(flavor = "multi_thread")]
 async fn edits_reactions_and_deletions_reach_the_phone() {

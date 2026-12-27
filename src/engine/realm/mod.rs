@@ -2,6 +2,7 @@
 //! a QR code, keys, messages, receipts, groups and the queue of a number that is away. So the real engine is tried from
 //! one end to the other, with two numbers that talk to each other, and no number of anybody is needed.
 
+mod channels;
 mod groups;
 mod phone;
 mod sync;
@@ -26,6 +27,7 @@ use whatsapp_rust::wacore_binary::{Node, NodeContent, NodeValue};
 use whatsapp_rust::waproto::{codec, whatsapp as wa};
 use whatsapp_rust::{Jid, NodeBuilder};
 
+use channels::Channel;
 use groups::Group;
 use phone::Phone;
 use wire::Wire;
@@ -44,6 +46,7 @@ struct World {
     codes: HashMap<String, Arc<Wire>>,
     people: BTreeMap<String, Person>,
     groups: BTreeMap<String, Group>,
+    channels: BTreeMap<String, Channel>,
     files: HashMap<String, Vec<u8>>,
     /// Every stanza that came in, by the phone number that sent it.
     log: Vec<(String, Node)>,
@@ -66,6 +69,8 @@ struct Person {
     stuck: bool,
     /// Only by an invitation into a group.
     private: bool,
+    /// Its linked devices cannot open the next message.
+    damaged: bool,
 }
 
 struct Device {
@@ -227,7 +232,17 @@ impl World {
         self.people.get_mut(phone)?.devices.get_mut(&device)
     }
 
-    fn give(&mut self, phone: &str, device: u16, node: Node) {
+    fn give(&mut self, phone: &str, device: u16, mut node: Node) {
+        if let Some(person) = self.people.get_mut(phone).filter(|p| p.damaged && device > 0 && node.tag == "message")
+            && let Some(NodeContent::Nodes(parts)) = &mut node.content
+        {
+            person.damaged = false;
+            for part in parts.iter_mut().filter(|p| p.tag == "enc") {
+                if let Some(NodeContent::Bytes(sealed)) = &mut part.content {
+                    *sealed.last_mut().unwrap() ^= 1;
+                }
+            }
+        }
         if let Some(device) = self.device(phone, device) {
             device.give(node);
         }
@@ -270,6 +285,7 @@ impl Realm {
             shared: BTreeMap::new(),
             stuck: false,
             private: false,
+            damaged: false,
         };
         self.world.lock().people.insert(phone, person);
     }
@@ -460,6 +476,8 @@ impl Realm {
             }
             ("usync", _) => usync(world, node),
             ("w:g2", _) => self.group(world, phone, node),
+            ("w:mex", _) => self.ask_in_json(world, phone, node),
+            ("newsletter", _) => self.posts(world, phone, node),
             ("w:sync:app:state", _) => self.shared(world, phone, device, node),
             ("w:m", _) => {
                 let host =
@@ -489,6 +507,9 @@ impl Realm {
     }
 
     fn message(&self, world: &mut World, phone: &str, device: u16, node: &Node) -> Node {
+        if attr(node, "to").ends_with("@newsletter") {
+            return self.post(world, phone, device, node);
+        }
         let to = jid(&attr(node, "to"));
         let sealed: Vec<(Jid, Vec<Node>)> = node.get_optional_child("participants").map_or_else(Vec::new, |list| {
             list.get_children_by_tag("to")
@@ -798,7 +819,9 @@ impl HttpClient for Realm {
         let mut world = self.world.lock();
         let (status_code, body) = if request.method == "POST" {
             world.files.insert(path.clone(), request.body.map(|b| b.to_vec()).unwrap_or_default());
-            let told = serde_json::json!({ "url": format!("https://mmg.whatsapp.net{path}"), "direct_path": path });
+            let told = serde_json::json!({
+                "url": format!("https://mmg.whatsapp.net{path}"), "direct_path": path, "handle": format!("handle:{path}"),
+            });
             (200, told.to_string().into_bytes())
         } else {
             world.files.get(&path).map_or((404, Vec::new()), |file| (200, file.clone()))

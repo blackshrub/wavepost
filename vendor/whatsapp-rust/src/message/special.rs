@@ -37,7 +37,12 @@ impl Client {
             return true;
         };
 
-        if let Some(bytes) = plaintext_node.content_bytes() {
+        // A deleted post comes without words. The consumer still has to hear of it.
+        let deleted = info.edit == wacore::types::message::EditAttribute::AdminRevoke;
+        if let Some(bytes) = plaintext_node
+            .content_bytes()
+            .or(deleted.then_some(&[][..]))
+        {
             match waproto::codec::message_decode(bytes) {
                 Ok(msg) => {
                     log::info!(

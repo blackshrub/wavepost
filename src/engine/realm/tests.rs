@@ -112,7 +112,9 @@ impl Town {
     }
 }
 
+mod channels;
 mod groups;
+mod kinds;
 mod phones;
 mod sharing;
 

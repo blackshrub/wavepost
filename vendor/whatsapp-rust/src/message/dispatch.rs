@@ -500,6 +500,10 @@ impl Client {
                 }
                 return InboundCommitState::Failed;
             }
+            // A refusal withholds the ack, and the server sends the post again.
+            if !Box::pin(self.store_outside_batch(&item)).await {
+                return InboundCommitState::Failed;
+            }
             let mut publication = PublicationGuard::default();
             self.admit_message_dispatch(
                 info,

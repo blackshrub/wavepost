@@ -304,6 +304,17 @@ fn inbound(m: &InboundMessage) -> Inbound {
     if let Some(Change::Revoke { by_admin, .. }) = &mut change {
         *by_admin = m.info.edit == EditAttribute::AdminRevoke;
     }
+    // A post that changes comes whole and under its old id. Only its envelope says that it is not a new one.
+    if change.is_none() && source.chat.to_string().ends_with("@newsletter") {
+        let target = m.info.id.to_string();
+        change = match m.info.edit {
+            EditAttribute::AdminEdit => {
+                Some(Change::Edit { target, content: Box::new(super::read::content(&m.message)) })
+            }
+            EditAttribute::AdminRevoke => Some(Change::Revoke { target, by_admin: true }),
+            _ => None,
+        };
+    }
     Inbound {
         id: m.info.id.to_string(),
         chat: place(source),

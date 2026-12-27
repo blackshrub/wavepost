@@ -74,6 +74,42 @@ impl Client {
         }
         Ok(())
     }
+
+    /// Hands messages to the storage hook, with the marker that keeps the hook
+    /// from waiting for the permit it already holds.
+    pub(crate) async fn run_inbound_hook(
+        self: &Arc<Self>,
+        hook: &dyn crate::types::durability_hook::InboundDurabilityHook,
+        items: &[InboundMessage],
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        let mut hook_future = std::pin::pin!(hook.on_messages(self.clone(), items));
+        std::future::poll_fn(|cx| {
+            let previous =
+                INBOUND_HOOK_CLIENT.replace(Some(std::ptr::from_ref(self.as_ref()) as usize));
+            let _restore =
+                scopeguard::guard(previous, |previous| INBOUND_HOOK_CLIENT.set(previous));
+            hook_future.as_mut().poll(cx)
+        })
+        .await
+    }
+
+    /// The storage hook for one message that skips the commit batcher: a
+    /// channel post, or a copy the phone sent. Says whether it is stored.
+    pub(crate) async fn store_outside_batch(self: &Arc<Self>, item: &InboundMessage) -> bool {
+        let Some(hook) = self.inbound_durability_hook() else {
+            return true;
+        };
+        match self
+            .run_inbound_hook(hook.as_ref(), std::slice::from_ref(item))
+            .await
+        {
+            Ok(()) => true,
+            Err(e) => {
+                log::warn!("[msg:{}] Inbound durability hook failed: {e:?}", item.info.id);
+                false
+            }
+        }
+    }
 }
 
 /// Poll one future under the same hook marker the commit path installs.
@@ -2388,16 +2424,7 @@ impl Client {
             if !items.is_empty()
                 && let Some(hook) = self.inbound_durability_hook()
             {
-                let mut hook_future = std::pin::pin!(hook.on_messages(self.clone(), &items));
-                let result = std::future::poll_fn(|cx| {
-                    let previous = INBOUND_HOOK_CLIENT
-                        .replace(Some(std::ptr::from_ref(self.as_ref()) as usize));
-                    let _restore =
-                        scopeguard::guard(previous, |previous| INBOUND_HOOK_CLIENT.set(previous));
-                    hook_future.as_mut().poll(cx)
-                })
-                .await;
-                if let Err(e) = result {
+                if let Err(e) = self.run_inbound_hook(hook.as_ref(), &items).await {
                     log::warn!(
                         "Inbound durability hook failed for batch of {}; suppressing acks for redelivery: {e:?}",
                         items.len()
