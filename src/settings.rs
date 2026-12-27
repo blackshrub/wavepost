@@ -63,6 +63,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_DATA",
     "WIGWAG_DEVICE_NAME",
     "WIGWAG_GUESTS",
+    "WIGWAG_KEEP_CONTACTS",
     "WIGWAG_KEEP_CONTENT",
     "WIGWAG_KEEP_EVENTS_DAYS",
     "WIGWAG_KEEP_FILES_DAYS",
@@ -75,6 +76,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_NEW_CHATS_PER_MINUTE",
     "WIGWAG_POSTGRES",
     "WIGWAG_POSTGRES_SCHEMA",
+    "WIGWAG_OPEN_REFERENCE",
     "WIGWAG_PROXY",
     "WIGWAG_S3_BUCKET",
     "WIGWAG_S3_ENDPOINT",
@@ -134,6 +136,11 @@ pub fn cors() -> Result<Vec<axum::http::HeaderValue>> {
         Ok(axum::http::HeaderValue::from_str(one)?)
     };
     text.split(',').map(str::trim).filter(|o| !o.is_empty()).map(origin).collect()
+}
+
+/// Whether somebody turned a setting off that is on by itself.
+pub fn turned_off(name: &str) -> bool {
+    env(&[name]).is_some_and(|v| matches!(v.to_lowercase().as_str(), "no" | "false" | "0" | "off"))
 }
 
 /// Names that look like a setting and are none, usually a typing error.

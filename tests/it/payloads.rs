@@ -142,6 +142,8 @@ fn from_an_ad() -> Origin {
         album_id: text("ALBUM"),
         album: Some(AlbumSize { expected_image_count: 2, expected_video_count: 1 }),
         quoted_body: text("Before"),
+        quoted_type: text("image"),
+        replied_to_status: true,
         replied_to_sender: text(FRIEND_JID),
         server_id: None,
     }

@@ -479,3 +479,65 @@ fn a_release_is_tried_before_it_goes_out() {
     assert!(of_others.clone().count() >= 5 && of_others.clone().all(|l| l.contains("@sha256:")));
     assert_eq!(read("docs/release-signers").lines().count(), 1);
 }
+
+/// Every host that stands in the source, of the gateway and of the WhatsApp library, is on the page about them.
+#[test]
+fn the_page_about_the_network_names_every_host() {
+    const NOT_ASKED: &[(&str, &str)] = &[
+        ("age-encryption.org", "the name of a file format"),
+        ("agent.meta.ai", "the name of an experiment of WhatsApp"),
+        ("call.whatsapp.com", "links for people"),
+        ("chat.whatsapp.com", "links for people"),
+        ("docs.rs", "documentation"),
+        ("faq.whatsapp.com", "the name of an experiment of WhatsApp"),
+        ("maps.google.com", "links for people"),
+        ("meta-ohttp-relay-prod.fastly-edge.com", "the name of an experiment of WhatsApp"),
+        ("muse.ai", "the name of an experiment of WhatsApp"),
+        ("s.whatsapp.net", "the end of an address"),
+        ("type.googleapis.com", "the name of a format"),
+        ("vimeo.com", "links in the answers of a bot"),
+        ("wa.me", "links for people"),
+        ("whatsapp.com", "links for people"),
+        ("whatsapp.net", "the end of a host"),
+        ("wigwag.tesarg.com", "the page this program is sent from"),
+        ("www.googleapis.com", "the name of a right"),
+        ("www.whatsapp.com", "links for people"),
+        ("youtu.be", "links in the answers of a bot"),
+        ("www.youtube.com", "links in the answers of a bot"),
+    ];
+    fn sources(folder: &Path, into: &mut Vec<PathBuf>) {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            if path.is_dir() && !matches!(&*name, "tests" | "benches" | "examples" | "target") {
+                sources(&path, into);
+            } else if name.ends_with(".rs") && !name.contains("test") {
+                into.push(path);
+            }
+        }
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    sources(&root.join("src"), &mut files);
+    sources(&root.join("vendor"), &mut files);
+    let mut hosts = BTreeSet::new();
+    for file in &files {
+        let text = std::fs::read_to_string(file).unwrap();
+        let code = text.split("#[cfg(test)]").next().unwrap();
+        for line in code.lines().map(str::trim).filter(|l| !l.starts_with("//")) {
+            for after in line.split("://").skip(1) {
+                let end = after.find(|c: char| !(c.is_ascii_alphanumeric() || ".-".contains(c))).unwrap_or(after.len());
+                hosts.insert(after[..end].trim_end_matches('.').to_owned());
+            }
+        }
+    }
+    let page = page("docs/network.md");
+    let example = |host: &str| {
+        ["example.com", "example", "invalid", "localhost"].iter().any(|end| host.ends_with(end))
+            || !host.contains('.')
+            || host.chars().all(|c| c.is_ascii_digit() || c == '.')
+    };
+    let known = |host: &str| page.contains(&format!("`{host}`")) || NOT_ASKED.iter().any(|(name, _)| *name == host);
+    let silent: Vec<_> = hosts.iter().filter(|h| !example(h) && !known(h)).collect();
+    assert!(hosts.len() > 20 && silent.is_empty(), "docs/network.md does not name {silent:?}");
+}

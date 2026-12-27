@@ -91,8 +91,12 @@ pub struct Settings {
     pub postgres: Option<crate::mirror::Place>,
     /// Web pages of other hosts that may call the API from a browser.
     pub cors: Vec<axum::http::HeaderValue>,
-    /// The proxy of every device that has none of its own.
+    /// The proxy of every device that has none of its own. With several, each device takes one of them.
     pub proxy: Option<String>,
+    /// The description of the API is only for people with a key.
+    pub closed_reference: bool,
+    /// Names of people and chats are told in events and not stored.
+    pub no_names: bool,
     /// How many visitors a `--demo` server takes at once. None means that it is no playground.
     pub guests: usize,
     /// What phones show under Linked devices, for devices without a name of their own.
@@ -288,7 +292,7 @@ pub struct Core {
     pub media: MediaStore,
     pub mirror: Option<Arc<crate::mirror::Mirror>>,
     pub access: Access,
-    proxy: Option<Proxy>,
+    proxies: Vec<Proxy>,
     pub(crate) name_on_phone: String,
     engine: Arc<dyn Engine>,
     lines: RwLock<HashMap<String, Arc<Line>>>,
@@ -350,10 +354,13 @@ impl Core {
         let bucket = settings.bucket.as_ref().map(|b| Bucket::open(b, store.clone(), files.clone())).transpose()?;
         let media = MediaStore::open(files, settings.media_hosts.clone(), bucket)?;
         let mirror = crate::mirror::Mirror::open(settings.postgres.clone(), &store).await?;
-        let proxy = settings.proxy.as_deref().map(Proxy::parse).transpose()?;
+        let proxies = Proxy::several(settings.proxy.as_deref().unwrap_or_default())?;
         let name_on_phone = settings.name_on_phone.clone().unwrap_or_else(|| "Wigwag".into());
         let wanted = settings.clone();
         let webhooks = Arc::new(store.read(move |c| Webhooks::open(c, &wanted)).await?);
+        if settings.no_names {
+            store.write(|c| c.execute_batch(crate::person::NO_NAMES)).await?;
+        }
         let core = Arc::new_cyclic(|me| Self {
             store,
             media,
@@ -367,7 +374,7 @@ impl Core {
             health: Health::default(),
             update: Default::default(),
             bots: crate::bot::Desk::default(),
-            proxy,
+            proxies,
             name_on_phone,
             engine,
             lines: RwLock::default(),
@@ -695,7 +702,7 @@ impl Core {
 
     /// The proxy a device goes through.
     pub(crate) fn proxy(&self, id: &str) -> Result<Option<Proxy>, ApiError> {
-        Ok(self.own_proxy(id)?.or_else(|| self.proxy.clone()))
+        Ok(self.own_proxy(id)?.or_else(|| Proxy::of(&self.proxies, id).cloned()))
     }
 
     pub(crate) async fn reach(&self, proxy: Option<&Proxy>) -> Reach {
@@ -1368,7 +1375,16 @@ impl Core {
                 }
                 self.device_event(device, event, data).await?;
             }
-            LinkEvent::Channel { event, data } => self.device_event(device, event, data).await?,
+            LinkEvent::Channel { event, mut data } => {
+                self.channel_votes(device, &mut data).await?;
+                self.device_event(device, event, data).await?
+            }
+            LinkEvent::Unarchives(on) => {
+                let row = device.to_owned();
+                let sql = "INSERT INTO devices_more (device_id, unarchives) VALUES (?1, ?2)
+                    ON CONFLICT DO UPDATE SET unarchives = excluded.unarchives";
+                self.store.write(move |c| c.execute(sql, params![row, on])).await?;
+            }
             LinkEvent::Passkey(news) => {
                 let step = match news {
                     Passkey::Asked(options) => PasskeyStep {

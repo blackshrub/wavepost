@@ -85,6 +85,7 @@ const KINDS: Record<string, string> = {
   link: 'Link',
   product: 'Product',
   group_invite: 'Invitation to a group',
+  channel_admin_invite: 'Invitation to run a channel',
   location_request: 'Asks for a location',
   phone_request: 'Asks for a phone number',
   order: 'Order',

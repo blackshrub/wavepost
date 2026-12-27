@@ -522,6 +522,16 @@ impl World {
             A::ChannelReact(a) => self.channel(&a.channel).map(|_| DONE),
             A::ChannelTransfer(a) => self.channel(&a.channel).map(|_| DONE),
             A::ChannelDemote(a) => self.channel(&a.channel).map(|_| DONE),
+            A::ChannelUninviteAdmin(a) => self.channel(&a.channel).map(|_| DONE),
+            A::ChannelBecomeAdmin(a) => self.channel(&a.channel).map(|_| DONE),
+            A::ChannelInviteAdmin(a) => {
+                let name = self.channel(&a.channel)?.name.clone();
+                return answer(AdminInvite { channel: a.channel, name, expires_at: Some(now() + 7 * 86_400) });
+            }
+            A::ProfileDevices(_) => {
+                let one = |number, this| LinkedDevice { number, phone: number == 0, this };
+                return answer([one(0, false), one(4, true)]);
+            }
 
             A::LabelList(_) => return answer(self.labels.values().collect::<Vec<_>>()),
             A::LabelSave(a) => {

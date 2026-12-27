@@ -534,3 +534,42 @@ async fn put_back(data: &Path, file: &str, look: bool) -> Result<()> {
     println!("Then start this one. API keys, logins and webhooks are the same as before.");
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A backup with one file under a name that a normal program refuses to write.
+    fn made(name: &str, kind: tar::EntryType) -> Vec<u8> {
+        let mut archive = archive(Sealer::new(Vec::new(), "password", 2).unwrap());
+        let mut head = tar::Header::new_gnu();
+        head.as_mut_bytes()[..name.len()].copy_from_slice(name.as_bytes());
+        head.set_entry_type(kind);
+        if kind.is_symlink() {
+            head.set_link_name("/etc").unwrap();
+        }
+        head.set_size(4);
+        head.set_mode(0o600);
+        head.set_cksum();
+        archive.append(&head, &b"evil"[..]).unwrap();
+        archive.into_inner().unwrap().finish().unwrap().finish().unwrap()
+    }
+
+    #[tokio::test]
+    async fn an_archive_cannot_write_outside_its_folder() {
+        let place = tempfile::tempdir().unwrap();
+        let data = place.path().join("data");
+        std::fs::create_dir(&data).unwrap();
+        let file = tar::EntryType::Regular;
+        for (name, kind) in [("../evil", file), ("media/../../evil", file), ("media", tar::EntryType::Symlink)] {
+            let why = restore(&data, &*made(name, kind), "password", false).await.unwrap_err();
+            assert_eq!(why.to_string(), "This is not a backup of Wigwag.", "{name}");
+        }
+        // A name from the root loses its root and lands inside.
+        let root = format!("{}/evil", place.path().display());
+        assert!(restore(&data, &*made(&root, file), "password", false).await.is_err());
+        let left: Vec<_> = std::fs::read_dir(place.path()).unwrap().map(|f| f.unwrap().file_name()).collect();
+        assert_eq!(left, ["data"]);
+        assert_eq!(std::fs::read_dir(&data).unwrap().count(), 0);
+    }
+}

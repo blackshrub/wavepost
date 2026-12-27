@@ -204,7 +204,7 @@ fn matches(wish: &Wish, event: &str, payload: &Value) -> bool {
         && !(wish.skip_groups && chat.ends_with("@g.us"))
         && !(wish.skip_direct && (chat.ends_with("@s.whatsapp.net") || chat.ends_with("@lid")))
         && !(wish.skip_channels && (chat.ends_with("@newsletter") || event.starts_with("newsletter.")))
-        && !(wish.skip_statuses && chat == STATUS)
+        && !(wish.skip_statuses && (chat == STATUS || payload["group_status"] == true))
         && (wish.kinds.is_empty()
             || payload["type"].is_null()
             || !matches!(event, "message" | "message.sent")

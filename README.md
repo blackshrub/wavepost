@@ -254,7 +254,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-292 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 288 of them are tools for AI agents too.
+297 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 293 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
@@ -314,6 +314,8 @@ curl -X POST localhost:3000/v1/webhooks -H "Authorization: Bearer $KEY" -H 'Cont
   }
 }
 ```
+
+[All 66 events](docs/events.md) stand on one page with every field.
 
 `X-Hub-Signature-256` signs the body the way GitHub does. `X-Webhook-Signature-256` signs the time and the body, so your receiver can refuse an
 old one that is sent again. `X-Webhook-Request-Id` stays the same when a
@@ -499,11 +501,13 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_CORS_ORIGINS` | none | Web pages that may call the API from a browser, such as `https://app.example.com`. A key in a page can be read by everybody who opens it, so give it one that may do little |
 | `WIGWAG_GUESTS` | `0` | With `--demo`: how many visitors may each get a device and key of their own for an hour, from `POST /v1/guests` |
 | `WIGWAG_DEVICE_NAME` | `Wigwag` | The name phones show under Linked devices. A device can have its own, `name_on_phone` in its settings |
-| `WIGWAG_PROXY` | none | A proxy for everything that goes to WhatsApp: the connection, the files and the question for its version. A number can have its own |
+| `WIGWAG_PROXY` | none | A proxy for everything that goes to WhatsApp: the connection, the files and the question for its version. A number can have its own. Several with commas between them share the numbers |
 | `WIGWAG_KEEP_EVENTS_DAYS` | `30` | How long events and finished webhook deliveries stay. `0` means forever, here and below |
 | `WIGWAG_KEEP_MESSAGES_DAYS` | `0` | How long messages stay. One that still has to go out is never removed |
 | `WIGWAG_KEEP_FILES_DAYS` | as messages | How long a file stays after its last use. Templates, schedules, rules and blasts keep theirs |
 | `WIGWAG_KEEP_CONTENT` | `yes` | With `no`, texts and files are erased ten minutes after a message was sent or received. Its id, chat and state stay |
+| `WIGWAG_KEEP_CONTACTS` | `yes` | With `no`, names of people and chats are told in events and never stored. Those that were stored are erased at the next start |
+| `WIGWAG_OPEN_REFERENCE` | `yes` | With `no`, the description of the API at `/v1/openapi.json` needs a key |
 | `WIGWAG_BACKUP_PASSWORD` | asked for | The password of `wigwag backup` and `wigwag restore`. Keep it outside this server too |
 | `WIGWAG_CA_FILE` | none | A PEM file with the certificates of your own authority. They count for webhooks, files, bots and everything else over HTTPS |
 | `WIGWAG_KEY` | the file `api-key` | The key that `wigwag mcp` uses. The gateway itself does not read it |
@@ -621,6 +625,10 @@ chats and stops them when WhatsApp restricts a number. It has no tricks for hidi
 **Which WhatsApp library is inside?**
 [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), kept in `vendor/` with our changes. The protocol tables are renewed from the live
 WhatsApp Web.
+
+**Does it send anything to you?**
+No. There is no telemetry and no server of ours that it needs. [What your server connects to](docs/network.md) lists every host, for the rules
+of your firewall, and a test compares that list with the source.
 
 **Why the name?**
 A wigwag is a message sent by waving one flag. The US Army Signal Corps used it in the 1860s, and flags on hilltops passed the

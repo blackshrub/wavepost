@@ -88,6 +88,8 @@ A message came in, or somebody wrote one on the phone of this number. With the f
 | `replied_to_id` | text, null | The message it answers |
 | `replied_to_sender` | text, not always | Who wrote that one |
 | `quoted_body` | text, not always | The words of that one |
+| `quoted_type` | text, not always | What kind of message that one is, such as `image` |
+| `replied_to_status` | yes or no, not always | Yes when it answers a status |
 | `mentions` | list | Everybody named with an @ |
 | `mentions_lid` | list | Those of them with a hidden id |
 | `mentioned_jids` | list, not always | The same as `mentions`, when there are any |
@@ -600,7 +602,7 @@ Posts in a channel are new, or their reactions changed.
 | Field | Kind | What it says |
 | --- | --- | --- |
 | `newsletter_id` | text | The channel |
-| `messages` | list | For each post `server_id`, `forwards_count` and `reaction_counts` |
+| `messages` | list | For each post `server_id`, `forwards_count` and `reaction_counts`. A poll has `votes` too: each `option` with its `count`, and `message_id` when the post is stored here |
 
 ### `label.edit`
 

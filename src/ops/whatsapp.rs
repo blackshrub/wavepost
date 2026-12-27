@@ -306,6 +306,8 @@ actions! {
         "devices.new_chat_limit" Get "/new-chat-limit" Read DeviceNewChatLimit {} -> NewChatLimit;
 
         // Privacy
+        /// List the phone and the programs that are linked to this number. WhatsApp tells their numbers, not their names.
+        "profile.devices" Get "/profile/devices" Read ProfileDevices {} -> Vec<LinkedDevice>;
         /// Read who can see what of this number.
         "privacy.get" Get "/privacy" Read PrivacyGet {} -> Privacy;
         /// Change who can see or do one thing.
@@ -496,6 +498,18 @@ actions! {
         /// Take the admin role from a person in a channel.
         "channels.demote" Post "/channels/{channel}/admins/demote" Manage ChannelDemote {
             channel: Address, user: Address,
+        } -> Done;
+        /// Allow a person to become an admin of a channel. Send them the answer with `messages.send_channel_admin_invite`.
+        "channels.invite_admin" Post "/channels/{channel}/admins/invites" Manage ChannelInviteAdmin {
+            channel: Address, user: Address,
+        } -> AdminInvite;
+        /// Take back such an invitation.
+        "channels.uninvite_admin" Delete "/channels/{channel}/admins/invites/{user}" Manage ChannelUninviteAdmin {
+            channel: Address, user: Address,
+        } -> Done;
+        /// Accept an invitation to become an admin of a channel.
+        "channels.become_admin" Post "/channels/{channel}/admins/accept" Manage ChannelBecomeAdmin {
+            channel: Address,
         } -> Done;
 
         // Labels and quick replies

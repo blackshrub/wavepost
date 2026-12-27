@@ -23,8 +23,48 @@ CREATE TABLE IF NOT EXISTS people_more (
     favorite INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (device_id, id)
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS devices_more (
+    device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+    unarchives INTEGER NOT NULL
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS chats_set (
+    device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    chat TEXT NOT NULL,
+    PRIMARY KEY (device_id, chat)
+) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS channel_votes (
+    device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    message TEXT NOT NULL,
+    option TEXT NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (device_id, message, option)
+) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS messages_hidden ON messages (device_id, sender) WHERE sender GLOB '*@lid';
 CREATE INDEX IF NOT EXISTS people_lid ON people (device_id, lid) WHERE lid IS NOT NULL;
+";
+
+/// Takes every name away in the moment it is written, wherever that happens. The connection that writes keeps these rules,
+/// and what an earlier start stored goes too.
+pub(crate) const NO_NAMES: &str = "
+UPDATE people SET saved_name = NULL, own_name = NULL, username = NULL
+    WHERE coalesce(saved_name, own_name, username) IS NOT NULL;
+UPDATE chats SET name = NULL WHERE name IS NOT NULL;
+CREATE TEMP TRIGGER no_new_name AFTER INSERT ON main.people
+    WHEN coalesce(new.saved_name, new.own_name, new.username) IS NOT NULL BEGIN
+    UPDATE people SET saved_name = NULL, own_name = NULL, username = NULL
+        WHERE device_id = new.device_id AND id = new.id;
+END;
+CREATE TEMP TRIGGER no_other_name AFTER UPDATE OF saved_name, own_name, username ON main.people
+    WHEN coalesce(new.saved_name, new.own_name, new.username) IS NOT NULL BEGIN
+    UPDATE people SET saved_name = NULL, own_name = NULL, username = NULL
+        WHERE device_id = new.device_id AND id = new.id;
+END;
+CREATE TEMP TRIGGER no_new_chat_name AFTER INSERT ON main.chats WHEN new.name IS NOT NULL BEGIN
+    UPDATE chats SET name = NULL WHERE device_id = new.device_id AND chat = new.chat;
+END;
+CREATE TEMP TRIGGER no_other_chat_name AFTER UPDATE OF name ON main.chats WHEN new.name IS NOT NULL BEGIN
+    UPDATE chats SET name = NULL WHERE device_id = new.device_id AND chat = new.chat;
+END;
 ";
 
 const MOST_FIELDS: usize = 50;
@@ -91,6 +131,7 @@ pub(crate) fn same_person(c: &Connection, device: &str, id: &str, lid: &str) -> 
             last_in_at = coalesce(max(last_in_at, excluded.last_in_at), last_in_at, excluded.last_in_at),
             last_out_at = coalesce(max(last_out_at, excluded.last_out_at), last_out_at, excluded.last_out_at),
             last_at = coalesce(max(last_at, excluded.last_at), last_at, excluded.last_at)",
+        "INSERT OR IGNORE INTO chats_set SELECT device_id, ?2 FROM chats_set WHERE device_id = ?1 AND chat = ?3",
         "UPDATE OR IGNORE messages SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
         "UPDATE messages SET sender = ?2 WHERE device_id = ?1 AND sender = ?3 AND sender GLOB '*@lid'",
         "UPDATE OR IGNORE reactions SET sender = ?2 WHERE device_id = ?1 AND sender = ?3",

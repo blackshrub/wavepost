@@ -218,6 +218,11 @@ fn set_chat(c: &Connection, device: &str, chat: &str, change: &ChatChange) -> ru
         ChatChange::Read(false) => ("unread", Some(1)),
         ChatChange::Cleared | ChatChange::Deleted => return Ok(()),
     };
+    // What the history says about this chat is older from now on.
+    if field != "unread" {
+        c.prepare_cached("INSERT OR IGNORE INTO chats_set (device_id, chat) VALUES (?1, ?2)")?
+            .execute([device, chat])?;
+    }
     c.prepare_cached(&format!("UPDATE chats SET {field} = ?3 WHERE device_id = ?1 AND chat = ?2"))?
         .execute(params![device, chat, value])?;
     Ok(())
@@ -404,7 +409,11 @@ impl Core {
                             disappearing, last_in_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, coalesce(?4, 1))
                          ON CONFLICT DO UPDATE SET name = coalesce(name, excluded.name),
                             last_at = max(coalesce(last_at, 0), coalesce(excluded.last_at, 0)),
-                            last_in_at = coalesce(last_in_at, excluded.last_in_at)",
+                            last_in_at = coalesce(last_in_at, excluded.last_in_at),
+                            (archived, pinned_at, muted_until) = (SELECT iif(told, chats.archived, excluded.archived),
+                                iif(told, chats.pinned_at, coalesce(excluded.pinned_at, chats.pinned_at)),
+                                iif(told, chats.muted_until, coalesce(excluded.muted_until, chats.muted_until))
+                                FROM (SELECT EXISTS (SELECT 1 FROM chats_set s WHERE s.device_id = ?1 AND s.chat = ?2) told))",
                     )?
                     .execute(params![
                         row,

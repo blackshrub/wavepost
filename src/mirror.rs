@@ -233,12 +233,16 @@ impl Table {
     fn triggers(&self) -> String {
         let Self { name, here, .. } = self;
         let plain = |c: &&(&str, &'static str, Kind)| c.1.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
-        let watched = self.columns.iter().filter(plain).map(|c| c.1).collect::<Vec<_>>().join(", ");
+        let watched: Vec<_> = self.columns.iter().filter(plain).map(|c| c.1).collect();
+        // The same words written again are no change, and the server hears nothing of them.
+        let of = |row: &str| watched.iter().map(|c| format!("{row}.{c}")).collect::<Vec<_>>().join(", ");
+        let (was, is, watched) = (of("old"), of("new"), watched.join(", "));
         let (new, old) = (self.note("new."), self.note("old."));
         let (now, before) = (self.key("new."), self.key("old."));
         format!(
             "CREATE TRIGGER mirror_{name}_new AFTER INSERT ON {here} BEGIN {new} END;
-             CREATE TRIGGER mirror_{name}_changed AFTER UPDATE OF {watched} ON {here} BEGIN {new} END;
+             CREATE TRIGGER mirror_{name}_changed AFTER UPDATE OF {watched} ON {here}
+             WHEN ({was}) IS NOT ({is}) BEGIN {new} END;
              CREATE TRIGGER mirror_{name}_moved AFTER UPDATE ON {here} WHEN {now} <> {before} BEGIN {old} END;
              CREATE TRIGGER mirror_{name}_gone AFTER DELETE ON {here} BEGIN {old} END;"
         )
@@ -678,6 +682,19 @@ mod tests {
         assert!(mirror.is_none());
         sql(&store, "UPDATE mirror_state SET run = run; UPDATE messages SET state = 2").await;
         assert_eq!(waiting(&store), []);
+    }
+
+    #[tokio::test]
+    async fn nothing_is_asked_of_the_server_while_nothing_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let (store, mirror) = opened(dir.path(), true).await;
+        let mirror = mirror.unwrap();
+        sql(&store, DEVICE).await;
+        assert!(mirror.batch().unwrap().is_some());
+        sql(&store, "DELETE FROM mirror_waiting").await;
+        // What is read, and what is written in the same words as before, is no change.
+        sql(&store, "SELECT * FROM devices; UPDATE devices SET created_at = created_at").await;
+        assert!(mirror.batch().unwrap().is_none(), "{:?}", waiting(&store));
     }
 
     #[tokio::test]

@@ -1,0 +1,34 @@
+# What your server connects to
+
+Wigwag has no telemetry. It counts nothing for us, sends no report when it fails, and there is no server of ours that it needs. This is
+the whole list of what it reaches, so that you can write the rules of a firewall. All of it is HTTPS on port 443 unless something else stands here.
+
+## By itself
+
+| Host | When | Turn it off |
+| --- | --- | --- |
+| `web.whatsapp.com` | The connection of every number, on port 443 or 5222, and the question which version of WhatsApp Web is current | No |
+| `connect.facebook.net` | The same question, when the first host does not answer | No |
+| `mmg.whatsapp.net`, `mmg-fallback.whatsapp.net` and other names under `whatsapp.net` | Files, in and out. WhatsApp names the host for your place | No |
+| `pps.whatsapp.net` | Profile pictures | No |
+| `static.whatsapp.net` | Packs of stickers, when you ask for one | Do not ask |
+| `graph.whatsapp.com`, `graph.facebook.com` | The catalog of a business, when you ask for it | Do not ask |
+| `github.com` | Once a day, whether a newer version is out. The question says nothing about your server | `WIGWAG_UPDATE_CHECK=no` |
+
+A call sends its sound over UDP to an address WhatsApp names for that call. With a [proxy](install.md#reach-whatsapp-through-a-proxy), everything
+for WhatsApp goes through it, and calls are refused.
+
+## When you connect something
+
+| What | Where to |
+| --- | --- |
+| Webhooks, queues, Chatwoot, a bucket, PostgreSQL | The address you gave |
+| A bot | The address you gave. `api.openai.com`, `dialogflow.googleapis.com` with `oauth2.googleapis.com`, `general-runtime.voiceflow.com` and `directline.botframework.com` are asked when you choose that service |
+| A file you send by its address | That address. Addresses inside your own network are refused, see `WIGWAG_MEDIA_HOSTS` |
+| A link you send with a preview | The page behind the link |
+
+A test reads the source of every release and fails when it names a host that is not on this page.
+
+## What comes in
+
+One port, 3000, for the API, the dashboard, webhooks of Chatwoot and the page where a customer links a number. With HTTPS of its own it is the same port.

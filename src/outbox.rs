@@ -549,7 +549,7 @@ impl Core {
             // The search index gives its rows in the order of arrival, so a common word stops at the end of the page.
             (from, row) = ("words CROSS JOIN messages ON seq = words.rowid", "words.rowid");
             (order, below) = ("words.rowid DESC", "words.rowid < ?");
-            and("words MATCH ? AND deleted_at IS NULL", people::words(&query).into());
+            and("words MATCH ?", people::words(&query).into());
         }
         let count = which.count.then(|| (format!("SELECT count(*) FROM {from} WHERE {fits}"), values.clone()));
         let mut and = |condition: &str, value: i64| {
@@ -623,6 +623,10 @@ impl Core {
             media.file = Some(path);
             return Ok(media);
         }
+        if !found.from_me && self.device_settings(device)?.refuses(media.name.as_deref(), media.mime.as_deref()) {
+            let text = "This kind of file is refused in the settings of the device.";
+            return Err(ApiError::new(403, "FILE_REFUSED", text));
+        }
         let raw = self.raw_message(device, id)?.ok_or_else(none)?;
         let of = Key { chat: found.chat.clone(), id: id.into(), sender: found.sender.clone(), from_me: found.from_me };
         let stored = self.fetch(device, &raw, Some(of)).await?;
@@ -660,7 +664,9 @@ impl Core {
             ids.collect::<rusqlite::Result<Vec<String>>>()
         });
         for id in waiting.await.unwrap_or_default() {
-            if let Err(e) = self.message_file(device, &id).await {
+            if let Err(e) = self.message_file(device, &id).await
+                && e.code != "FILE_REFUSED"
+            {
                 tracing::warn!(device, message = id, error = e.message, "a file could not be fetched ahead");
             }
         }

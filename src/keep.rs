@@ -389,6 +389,32 @@ impl Core {
     }
 }
 
+impl Core {
+    /// Whether a key for these devices may open a stored file: one of their messages has it, or nobody's message does, as
+    /// with a file that was just uploaded. The id alone proves nothing, because it is the same for everybody.
+    pub(crate) async fn may_open(&self, devices: &[String], file: &str) -> Result<bool, ApiError> {
+        if devices.is_empty() || self.media.here(file).await?.is_none() {
+            return Ok(true);
+        }
+        let (own, file) = (devices.to_vec(), format!("\"{file}\""));
+        let search = move |c: &Connection| {
+            // The newest first, because those are opened most.
+            let mut has = c.prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM messages WHERE device_id = ?1 AND instr(content, ?2)
+                 ORDER BY created_at DESC, seq DESC)",
+            )?;
+            for device in &own {
+                if has.query_row([device, &file], |r| r.get(0))? {
+                    return Ok(true);
+                }
+            }
+            let anybody = "SELECT NOT EXISTS (SELECT 1 FROM messages WHERE instr(content, ?1))";
+            c.query_row(anybody, [&file], |r| r.get(0))
+        };
+        Ok(self.store.read(search).await?)
+    }
+}
+
 /// The files in the messages of a device.
 pub(crate) fn files_of(c: &rusqlite::Connection, device: &str) -> rusqlite::Result<HashSet<String>> {
     let mut files = HashSet::new();

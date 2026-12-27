@@ -63,6 +63,9 @@ export const Settings = (p: { device: string; may: boolean }) => {
           [
             [s.ignore_groups, 'No groups'],
             [s.ignore_statuses, 'No status updates'],
+            [s.ignore_channels, 'No channels'],
+            [s.keep_deleted, 'Deleted messages too'],
+            [s.refused_files?.length, `No ${s.refused_files?.join(', ')} files`],
             [s.history_days === 0, 'No old messages when linked'],
             [s.history_days, `${many(s.history_days ?? 0, 'day')} of old messages when linked`],
             [s.fetch_files_mb, `Downloads files up to ${s.fetch_files_mb} MB`],
@@ -132,6 +135,13 @@ export const Settings = (p: { device: string; may: boolean }) => {
             set={(on) => save({ ignore_groups: on })}
           />
           <Switch label="Keep status updates out" on={!!s.ignore_statuses} set={(on) => save({ ignore_statuses: on })} />
+          <Switch label="Keep channels out" on={!!s.ignore_channels} set={(on) => save({ ignore_channels: on })} />
+          <Switch
+            label="Keep messages that people delete"
+            hint="They stay here with a mark, also when their writer deleted them for everyone."
+            on={!!s.keep_deleted}
+            set={(on) => save({ keep_deleted: on })}
+          />
           <Switch
             label="Only send from this number"
             hint="What people write to it stays on the phone. It is not stored here, not told to your programs, and no reply goes out by itself."
@@ -145,6 +155,14 @@ export const Settings = (p: { device: string; may: boolean }) => {
             value={s.fetch_files_mb || null}
             set={(n) => save({ fetch_files_mb: n ?? 0 })}
           />
+          <Field label="Files that nobody may open" hint="By ending, such as exe or apk. Wigwag never downloads them.">
+            <input
+              class="in mono"
+              value={(s.refused_files ?? []).join(', ')}
+              placeholder="exe, apk, bat"
+              onChange={(e) => save({ refused_files: e.currentTarget.value.split(/[\s,]+/).filter(Boolean) })}
+            />
+          </Field>
           <Amount
             label="Days of old messages to load when you link again"
             hint="It counts when you link the number again. Empty lets WhatsApp choose, 0 loads none."

@@ -77,8 +77,22 @@ pub struct DeviceSettings {
     /// How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left
     /// out WhatsApp chooses. It counts the next time the number is linked.
     pub history_days: Option<u32>,
+    /// Keep the words and the file of a message that its writer deletes for everyone. `deleted_at` says that it was deleted.
+    pub keep_deleted: bool,
+    /// Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`.
+    pub refused_files: Vec<String>,
     /// Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
     pub fields: Map<String, Value>,
+}
+
+impl DeviceSettings {
+    /// Whether a file is one of those nobody here may open. The ending counts too, because the writer chooses the type.
+    pub fn refuses(&self, name: Option<&str>, mime: Option<&str>) -> bool {
+        let (name, mime) = (name.unwrap_or_default().to_lowercase(), mime.unwrap_or_default().to_lowercase());
+        let kind = mime.split(';').next().unwrap_or_default().trim();
+        let ending = name.trim_end_matches(['.', ' ']).rsplit_once('.').map_or("", |(_, ending)| ending);
+        self.refused_files.iter().any(|f| if f.contains('/') { f == kind } else { f == ending })
+    }
 }
 
 /// What a phone shows beside a linked device.
@@ -122,6 +136,8 @@ impl Default for DeviceSettings {
             only_send: false,
             fetch_files_mb: 0,
             history_days: None,
+            keep_deleted: false,
+            refused_files: Vec::new(),
             fields: Map::new(),
         }
     }
@@ -438,7 +454,7 @@ impl Core {
         Ok(self.store.read_now(|c| settings(c, device))?)
     }
 
-    pub async fn set_device_settings(&self, device: &str, new: DeviceSettings) -> Result<DeviceSettings, ApiError> {
+    pub async fn set_device_settings(&self, device: &str, mut new: DeviceSettings) -> Result<DeviceSettings, ApiError> {
         let line = self.line(device)?;
         if new.name_on_phone.as_ref().is_some_and(|n| n.trim().is_empty() || n.chars().count() > 40) {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "name_on_phone: 1 to 40 characters."));
@@ -459,6 +475,11 @@ impl Core {
         }
         new.send_hours.as_ref().map_or(Ok(()), Hours::check)?;
         crate::person::check_fields(&new.fields)?;
+        new.refused_files.iter_mut().for_each(|f| *f = f.trim().trim_start_matches('.').to_lowercase());
+        new.refused_files.retain(|f| !f.is_empty());
+        if new.refused_files.len() > 100 || new.refused_files.iter().any(|f| f.len() > 100) {
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "refused_files: at most 100 endings or types."));
+        }
         let old = self.device_settings(device)?;
         let shown = |s: &DeviceSettings| (s.name_on_phone.clone(), s.icon_on_phone, s.history_days);
         let renamed = shown(&old) != shown(&new);

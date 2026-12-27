@@ -38,8 +38,8 @@ impl Asked {
     }
 }
 
-struct Program {
-    url: String,
+pub struct Program {
+    pub url: String,
     asked: Arc<Mutex<Vec<Asked>>>,
 }
 
@@ -89,11 +89,11 @@ impl Program {
 }
 
 /// Answers with the words it got, so a test sees what arrived.
-async fn echo() -> Program {
+pub async fn echo() -> Program {
     Program::new(|a| json!({ "text": format!("You said: {}", a.body["text"].as_str().unwrap_or_default()) })).await
 }
 
-async fn bot(api: &mut Api, service: Value, more: Value) -> String {
+pub async fn bot(api: &mut Api, service: Value, more: Value) -> String {
     let mut wish = json!({ "name": "Helper", "service": service });
     wish.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     api.call("bots.create", wish).await["id"].as_str().unwrap().to_owned()

@@ -13,6 +13,7 @@ pub mod people;
 pub mod rest;
 pub mod types;
 pub mod whatsapp;
+pub mod words;
 
 use std::collections::HashMap;
 use std::future::Future;

@@ -168,6 +168,38 @@ fn webhooks() -> Value {
     Value::Object(crate::events::list().iter().filter(live).map(one).collect())
 }
 
+/// Gives a sentence to every field that has none of its own.
+fn explain(registry: &Registry, paths: &mut Map<String, Value>, schemas: &mut Map<String, Value>) {
+    let missing = |schema: &Value| {
+        let more = ["anyOf", "allOf"].iter().filter_map(|of| schema[of].as_array()).flatten();
+        std::iter::once(schema).chain(more).all(|s| s["description"].is_null())
+    };
+    for op in registry.ops() {
+        let Some(there) = paths.get_mut(&format!("/v1{}", op.path)).and_then(|p| p.get_mut(op.verb.name())) else {
+            continue;
+        };
+        for one in there.get_mut("parameters").and_then(Value::as_array_mut).into_iter().flatten() {
+            let Some(name) = one["name"].as_str() else { continue };
+            if let Some(words) = super::words::of(op.name, name).filter(|_| missing(&one["schema"])) {
+                one["description"] = words.into();
+            }
+        }
+        let bodies = there.pointer_mut("/requestBody/content").and_then(Value::as_object_mut);
+        for body in bodies.into_iter().flat_map(|c| c.values_mut()) {
+            let mut schema = &mut body["schema"];
+            if let Some(name) = schema["$ref"].as_str().and_then(|r| r.strip_prefix("#/components/schemas/")) {
+                let Some(shared) = schemas.get_mut(name) else { continue };
+                schema = shared;
+            }
+            for (name, field) in schema.get_mut("properties").and_then(Value::as_object_mut).into_iter().flatten() {
+                if let Some(words) = super::words::of(op.name, name).filter(|_| missing(field)) {
+                    field["description"] = words.into();
+                }
+            }
+        }
+    }
+}
+
 pub fn document(registry: &Registry, base: &str) -> Value {
     let named = |path: &str| SchemaSettings::draft2020_12().with(|s| s.definitions_path = path.to_owned().into());
     let mut generator = named("/components/schemas").into_generator();
@@ -250,6 +282,7 @@ pub fn document(registry: &Registry, base: &str) -> Value {
         path[op.verb.name()] = operation;
     }
     let mut schemas = generator.take_definitions(true);
+    explain(registry, &mut paths, &mut schemas);
     let found = answers.take_definitions(true);
     let places = places(&schemas, &found);
     let to = |link: &str| {

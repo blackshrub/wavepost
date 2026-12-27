@@ -442,6 +442,47 @@ async fn answer_event(client: &Arc<Client>, key: Key, secret: &[u8], author: &Ji
     sent(client.send_message(chat, message).await.map_err(failed)?)
 }
 
+/// WhatsApp knows the admins of a channel only by their hidden id.
+async fn hidden(client: &Client, who: &Jid) -> Result<String, ApiError> {
+    if who.is_lid() {
+        return Ok(who.to_non_ad().to_string());
+    }
+    let known = client.get_lid_pn_entry(who).await.map_err(failed)?;
+    let missing = "user: WhatsApp has not told the hidden id of this person yet. Write to them once, then try again.";
+    known.map(|k| format!("{}@lid", k.lid)).ok_or_else(|| ApiError::new(409, "NOT_KNOWN_YET", missing))
+}
+
+/// The answer to a change of a channel. One without its field changed nothing.
+fn field(reply: whatsapp_rust::MexResponse, name: &str) -> Result<Value, ApiError> {
+    let found = reply.data.and_then(|mut data| data.get_mut(name).map(Value::take)).filter(|v| !v.is_null());
+    found.ok_or_else(|| ApiError::new(502, "WA_REFUSED", "WhatsApp did not take this change."))
+}
+
+async fn invite_admin(client: &Client, a: crate::ops::whatsapp::ChannelInviteAdmin) -> Answer {
+    use whatsapp_rust::wacore::iq::mex_operations::create_newsletter_admin_invite as create;
+    let channel = jid(&a.channel.0)?;
+    let user = hidden(client, &jid(&a.user.0)?).await?;
+    let ask = mex_operation!(create).raw_request(json!({ "newsletter_id": a.channel.0, "user_id": user }));
+    let invite = field(client.mex().execute(ask).await.map_err(failed)?, "xwa2_newsletter_admin_invite_create")?;
+    let ends = &invite["invite_expiration_time"];
+    let expires_at = ends.as_i64().or_else(|| ends.as_str().and_then(|t| t.parse().ok()));
+    let name = client.newsletter().get_metadata(&channel).await.map_err(failed)?.name;
+    answer(t::AdminInvite { channel: a.channel, name, expires_at })
+}
+
+/// The phone tells this among its settings. WhatsApp's servers do not know it.
+fn who_sees_statuses(client: &Client) -> Option<t::PrivacyValue> {
+    use wa::sync_action_value::status_privacy_action::StatusDistributionMode as Mode;
+    let device = client.persistence_manager().get_device_snapshot();
+    Some(match device.status_privacy.as_ref()?.mode?.as_known()? {
+        Mode::ALLOW_LIST => t::PrivacyValue::ChosenContacts,
+        Mode::DENY_LIST => t::PrivacyValue::ContactsExcept,
+        Mode::CONTACTS => t::PrivacyValue::Contacts,
+        // Close friends, a list of one's own, and what a later phone may add.
+        _ => t::PrivacyValue::ChosenList,
+    })
+}
+
 async fn picture(client: &Arc<Client>, target: ProfilePictureTarget<'_>, small: bool) -> Answer {
     let size = if small { ProfilePictureType::Preview } else { ProfilePictureType::Full };
     let found = client.pictures().lookup(ProfilePictureRequest::new(target, size)).await.map_err(failed)?;
@@ -888,6 +929,31 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
         A::ChannelDemote(a) => Box::pin(async move {
             channels.demote_admin(&jid(&a.channel.0)?, &jid(&a.user.0)?).await.map_err(failed).and_then(done)
         }),
+        A::ChannelInviteAdmin(a) => Box::pin(async move { invite_admin(client, a).await }),
+        A::ChannelUninviteAdmin(a) => Box::pin(async move {
+            use whatsapp_rust::wacore::iq::mex_operations::revoke_newsletter_admin_invite as take_back;
+            let user = hidden(client, &jid(&a.user.0)?).await?;
+            let ask = mex_operation!(take_back).raw_request(json!({ "newsletter_id": a.channel.0, "user_id": user }));
+            field(client.mex().execute(ask).await.map_err(failed)?, "xwa2_newsletter_admin_invite_revoke")?;
+            answer(DONE)
+        }),
+        A::ChannelBecomeAdmin(a) => Box::pin(async move {
+            use whatsapp_rust::wacore::iq::mex_operations::accept_newsletter_admin_invite as accept;
+            let ask = mex_operation!(accept).raw_request(json!({ "newsletter_id": a.channel.0 }));
+            field(client.mex().execute(ask).await.map_err(failed)?, "xwa2_newsletter_admin_invite_accept")?;
+            answer(DONE)
+        }),
+        A::ProfileDevices(_) => Box::pin(async move {
+            let own = client.pn().ok_or_else(|| ApiError::new(409, "DEVICE_OFFLINE", "This device is not linked."))?;
+            let all = client.signal().get_user_devices(&[own.to_non_ad()]).await.map_err(failed)?;
+            let mut all: Vec<_> = all
+                .iter()
+                .map(|d| t::LinkedDevice { number: d.device, phone: d.device == 0, this: d.device == own.device })
+                .collect();
+            all.sort_by_key(|d| d.number);
+            all.dedup_by_key(|d| d.number);
+            answer(all)
+        }),
 
         A::LabelList(_) => Box::pin(async move { super::labels::list(client).await }),
         A::LabelSave(a) => Box::pin(async move { super::labels::save(client, a).await }),
@@ -1102,14 +1168,16 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
                 messages: read(S::Messages),
                 defense: read(S::Defense),
                 stickers: read(S::Stickers),
+                status: who_sees_statuses(client),
             })
         }),
         A::PrivacyChange(a) => Box::pin(async move {
             let category = PrivacyCategory::from(privacy_name(a.setting));
             let word = PRIVACY.iter().find(|(v, _)| *v == a.value).map(|(_, word)| *word);
             // Never "everybody" for a word that is missing here.
-            let word = word
-                .ok_or_else(|| ApiError::new(500, "INTERNAL_ERROR", "WhatsApp's word for this value is not known."))?;
+            let word = word.ok_or_else(|| {
+                ApiError::new(400, "VALIDATION_ERROR", "value: this can only be chosen on the phone.")
+            })?;
             let value = PrivacyValue::from(word);
             // The library lets every choice through for a setting it does not know.
             let stickers = matches!(word, "contacts" | "contact_allowlist" | "none");

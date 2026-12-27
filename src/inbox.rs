@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, params};
 use schemars::JsonSchema;
 use serde::Serialize;
 use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
 
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, STATUS, now};
@@ -120,6 +121,12 @@ fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Op
     )?
     // The place of a message without its words was counted when it came.
     .execute(params![device, m.chat, name, m.at, m.from_me, !words])?;
+    if !m.from_me {
+        let sql = "UPDATE chats SET archived = 0 WHERE device_id = ?1 AND chat = ?2 AND archived
+            AND (muted_until IS NULL OR (muted_until > 0 AND muted_until < ?3))
+            AND EXISTS (SELECT 1 FROM devices_more WHERE device_id = ?1 AND unarchives)";
+        c.prepare_cached(sql)?.execute(params![device, m.chat, now()])?;
+    }
     // Every message in such a chat says how long it stays, so a timer set before the number was linked is known too.
     if let Some(seconds) = m.origin.as_ref().and_then(|o| o.expiration)
         && m.chat != "status@broadcast"
@@ -267,10 +274,11 @@ fn changed(
             if !wrote(&found) && !(found.is_some() && *by_admin && m.chat.ends_with("@g.us")) {
                 return Ok(None);
             }
-            c.prepare_cached(
-                "UPDATE messages SET body = NULL, content = NULL, raw = NULL, deleted_at = ?4
-                 WHERE device_id = ?1 AND id = ?2 AND chat = ?3",
-            )?
+            let kept =
+                if rules::settings(c, device)?.keep_deleted { "" } else { "body = NULL, content = NULL, raw = NULL," };
+            c.prepare_cached(&format!(
+                "UPDATE messages SET {kept} deleted_at = ?4 WHERE device_id = ?1 AND id = ?2 AND chat = ?3"
+            ))?
             .execute(params![device, target, m.chat, m.at])?;
             let from_me = found.is_some_and(|(_, from_me)| from_me);
             let more = json!({ "revoked_message_id": target, "revoked_from_me": from_me, "revoked_chat": m.chat });
@@ -717,6 +725,54 @@ impl Core {
         Ok(self.store.read_now(|c| c.prepare_cached(sql)?.query_map([device, id], read)?.collect())?)
     }
 
+    /// The votes in a channel come as numbers for each answer, never with who gave them.
+    pub(crate) async fn channel_votes(&self, device: &str, data: &mut Value) -> anyhow::Result<()> {
+        let Some(channel) = data["newsletter_id"].as_str().map(str::to_owned) else { return Ok(()) };
+        for post in data["messages"].as_array_mut().into_iter().flatten() {
+            if post["votes"].as_array().is_none_or(Vec::is_empty) {
+                if let Some(post) = post.as_object_mut() {
+                    post.remove("votes");
+                }
+                continue;
+            }
+            let (row, chat, number) = (device.to_owned(), channel.clone(), post["server_id"].as_i64());
+            let sql = "SELECT id, content FROM messages WHERE device_id = ?1 AND chat = ?2 AND kind IN ('poll', 'quiz')
+                AND json_extract(extras, '$.origin.server_id') = ?3";
+            let found: Option<(String, Option<String>)> = self
+                .store
+                .read(move |c| {
+                    c.prepare_cached(sql)?
+                        .query_row(params![row, chat, number], |r| Ok((r.get(0)?, r.get(1)?)))
+                        .optional()
+                })
+                .await?;
+            let Some((id, text)) = found else { continue };
+            let options = match text.and_then(|t| serde_json::from_str(&t).ok()) {
+                Some(Content::Poll { options, .. } | Content::Quiz { options, .. }) => options,
+                _ => continue,
+            };
+            let mut counts = Vec::new();
+            for vote in post["votes"].as_array_mut().into_iter().flatten() {
+                let hash = |option: &&String| vote["option"] == hex::encode(Sha256::digest(option.as_bytes()));
+                if let Some(option) = options.iter().find(hash).cloned() {
+                    counts.push((option.clone(), vote["count"].as_i64().unwrap_or(0)));
+                    vote["option"] = option.into();
+                }
+            }
+            post["message_id"] = id.clone().into();
+            let row = device.to_owned();
+            let sql = "INSERT INTO channel_votes (device_id, message, option, count) VALUES (?1, ?2, ?3, ?4)
+                ON CONFLICT DO UPDATE SET count = excluded.count";
+            let keep = move |c: &Connection| {
+                counts
+                    .iter()
+                    .try_for_each(|(option, n)| c.prepare_cached(sql)?.execute(params![row, id, option, n]).map(drop))
+            };
+            self.store.write(keep).await?;
+        }
+        Ok(())
+    }
+
     pub async fn votes(&self, device: &str, id: &str) -> Result<Vec<Tally>, ApiError> {
         let options = match self.message(device, id).await?.content {
             Some(Content::Poll { options, .. } | Content::Quiz { options, .. }) => options,
@@ -729,10 +785,15 @@ impl Core {
             .read_now(|c| c.prepare_cached(sql)?.query_map([device, id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())?;
         let picked: Vec<(String, Vec<String>)> =
             rows.into_iter().map(|(voter, text)| (voter, serde_json::from_str(&text).unwrap_or_default())).collect();
+        let sql = "SELECT option, count FROM channel_votes WHERE device_id = ?1 AND message = ?2";
+        let counted: BTreeMap<String, u32> = self
+            .store
+            .read_now(|c| c.prepare_cached(sql)?.query_map([device, id], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())?;
         let count = |option: String| {
             let voters: Vec<String> =
                 picked.iter().filter(|(_, all)| all.contains(&option)).map(|(voter, _)| voter.clone()).collect();
-            Tally { option, count: voters.len(), voters }
+            let count = counted.get(&option).map_or(voters.len(), |n| *n as usize);
+            Tally { option, count, voters }
         };
         Ok(options.into_iter().map(count).collect())
     }

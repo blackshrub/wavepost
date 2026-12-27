@@ -355,6 +355,14 @@ pub(super) fn content(whole: &wa::Message) -> Content {
             caption: g.caption.clone(),
         };
     }
+    if let Some(n) = m.newsletter_admin_invite_message.as_option() {
+        return Content::ChannelAdminInvite {
+            channel: address(n.newsletter_jid.as_ref()),
+            name: n.newsletter_name.clone().unwrap_or_default(),
+            expires_at: n.invite_expiration,
+            caption: n.caption.clone(),
+        };
+    }
     if m.request_phone_number_message.as_option().is_some() {
         return Content::PhoneRequest {};
     }
@@ -560,6 +568,8 @@ pub(super) fn origin(whole: &wa::Message) -> Option<Origin> {
         out.expiration = c.expiration.filter(|n| *n > 0);
         out.quoted_body = c.quoted_message.as_option().and_then(|q| content(q).text().map(str::to_owned));
         out.replied_to_sender = c.participant.clone().filter(|_| c.stanza_id.is_some());
+        out.quoted_type = c.quoted_message.as_option().map(|q| content(q).kind().to_owned());
+        out.replied_to_status = c.stanza_id.is_some() && c.remote_jid.as_deref() == Some("status@broadcast");
     }
     let about = whole.message_context_info.as_option().and_then(|c| c.message_association.as_option());
     if let Some(link) =

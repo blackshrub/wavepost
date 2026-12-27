@@ -113,6 +113,12 @@ pub struct Origin {
     pub quoted_body: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub replied_to_sender: Option<String>,
+    /// What kind of message the answered one was, such as `image`. A picture without words has nothing else to show.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quoted_type: Option<String>,
+    /// It answers a status, not a message in the chat.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub replied_to_status: bool,
     /// It was posted in the status of the group, not written in its chat.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub group_status: bool,
@@ -387,6 +393,24 @@ pub struct Count {
     pub count: u64,
 }
 
+/// An invitation to run a channel. Send it with `messages.send_channel_admin_invite`.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct AdminInvite {
+    pub channel: Address,
+    pub name: String,
+    pub expires_at: Option<i64>,
+}
+
+/// A phone, a computer or a program that uses this number.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct LinkedDevice {
+    /// 0 is the phone. WhatsApp counts the others up and never uses a number again.
+    pub number: u16,
+    pub phone: bool,
+    /// This gateway.
+    pub this: bool,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Follower {
     pub id: String,
@@ -452,8 +476,10 @@ pub enum PrivacyValue {
     Contacts,
     /// Contacts apart from those left out on the phone.
     ContactsExcept,
-    /// Only for `stickers`: the contacts chosen on the phone.
+    /// Only for `stickers` and `status`: the contacts chosen on the phone.
     ChosenContacts,
+    /// Only for `status`: a list of people that was made on the phone.
+    ChosenList,
     Nobody,
     /// Only for `online`.
     SameAsLastSeen,
@@ -505,6 +531,8 @@ pub struct Privacy {
     pub messages: Option<PrivacyValue>,
     pub defense: Option<PrivacyValue>,
     pub stickers: Option<PrivacyValue>,
+    /// Who sees the statuses this number posts from the phone. It can only be changed there. Nothing until the phone told it.
+    pub status: Option<PrivacyValue>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]

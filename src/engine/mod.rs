@@ -135,6 +135,8 @@ pub enum LinkEvent {
     },
     Call(CallNews),
     PastCall(PastCall),
+    /// Whether the phone takes a chat out of the archive when a message comes.
+    Unarchives(bool),
     People(Vec<Known>),
     Chat {
         chat: String,

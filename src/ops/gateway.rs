@@ -900,6 +900,9 @@ fn files_and_keys() -> Vec<Op> {
         )
         .keeps_limits().status(201),
         op("media.get", Get, "/media/{id}", Read, "Download a stored file.", |cx, i: OneFile| async move {
+            if !cx.core.may_open(&cx.caller.devices, &i.id).await? {
+                return Err(ApiError::new(404, "MEDIA_NOT_FOUND", "There is no such file."));
+            }
             let media = Media { id: Some(i.id), ..Media::default() };
             described(&cx, media).await
         })

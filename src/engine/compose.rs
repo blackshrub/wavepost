@@ -588,6 +588,8 @@ pub(super) async fn compose(
                 (Some(name.clone()), description.clone(), join_link.clone());
             (event.start_time, event.end_time) = (Some(*starts_at), *ends_at);
             event.extra_guests_allowed = Some(*extra_guests);
+            // With this mark a phone offers to join the call instead of a plain link.
+            event.is_schedule_call = join_link.as_ref().map(|link| link.contains("://call.whatsapp.com/"));
             if let Some(place) = place {
                 let mut at = part::LocationMessage::default();
                 (at.degrees_latitude, at.degrees_longitude) = (Some(place.latitude), Some(place.longitude));
@@ -676,6 +678,13 @@ pub(super) async fn compose(
                 (Some(name.clone()), caption.clone(), *expires_at);
             invite.context_info = with.context();
             out.group_invite_message = MessageField::some(invite);
+        }
+        Content::ChannelAdminInvite { channel, name, expires_at, caption } => {
+            let mut invite = part::NewsletterAdminInviteMessage::default();
+            (invite.newsletter_jid, invite.newsletter_name) = (Some(channel.0.clone()), Some(name.clone()));
+            (invite.caption, invite.invite_expiration) = (caption.clone(), *expires_at);
+            invite.context_info = with.context();
+            out.newsletter_admin_invite_message = MessageField::some(invite);
         }
         Content::Album { items } => {
             let videos =
@@ -861,6 +870,8 @@ mod tests {
             json!({ "type": "product", "owner": "6281234567890@s.whatsapp.net", "product_id": "9", "title": "Bag",
                 "currency": "IDR", "price": 125000.0, "file": photo }),
             json!({ "type": "group_invite", "group": "120363000000000000@g.us", "code": "AbC", "name": "Team" }),
+            json!({ "type": "channel_admin_invite", "channel": "120363000000000001@newsletter", "name": "News",
+                "expires_at": 1_800_000_000, "caption": "Join us" }),
             json!({ "type": "phone_request" }),
             json!({ "type": "location_request", "text": "Where are you?", "footer": "F" }),
         ] {
@@ -1074,7 +1085,7 @@ mod tests {
             "referral": { "ctwa_clid": "clid", "ad_title": "Tea", "source_app": "instagram" },
             "conversion": { "conversion_source": "ctwa_ad", "conversion_data": "e30=" },
             "forwarded": true, "forwarding_score": 4, "album_id": "ALBUM", "quoted_body": "Before",
-            "replied_to_sender": "1@s.whatsapp.net",
+            "quoted_type": "text", "replied_to_sender": "1@s.whatsapp.net",
         });
         assert_eq!(origin, wanted);
         assert_eq!(super::super::read::origin(&wa::Message::default()), None);

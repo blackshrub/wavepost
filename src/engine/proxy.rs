@@ -9,6 +9,7 @@ use base64::prelude::*;
 use reqwest::Url;
 use schemars::JsonSchema;
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::TcpStream;
 use tokio_rustls::rustls::ClientConfig;
@@ -50,6 +51,18 @@ impl Proxy {
         let wrong = "proxy: write an http, https or socks5 address, such as socks5://user:password@host:1080.";
         let url = Url::parse(text.trim()).ok().filter(known);
         url.map(Self).ok_or_else(|| ApiError::new(400, "VALIDATION_ERROR", wrong))
+    }
+
+    /// One address, or several with a space, a comma or a line between them.
+    pub fn several(text: &str) -> Result<Vec<Self>, ApiError> {
+        let parts = text.split(|c: char| c == ',' || c.is_whitespace()).filter(|p| !p.is_empty());
+        parts.map(Self::parse).collect()
+    }
+
+    /// The one that a device uses. It stays the same as long as that proxy is in the list, whatever happens to the others.
+    pub fn of<'a>(all: &'a [Self], device: &str) -> Option<&'a Self> {
+        let weight = |p: &&Self| Sha256::digest(format!("{device}\n{}", p.whole()));
+        if all.len() < 2 { all.first() } else { all.iter().max_by_key(weight) }
     }
 
     /// The address as it is stored.
@@ -220,6 +233,26 @@ pub(super) async fn reach(proxy: Option<&Proxy>) -> Reach {
 mod tests {
     use super::*;
     use tokio::net::TcpListener;
+
+    #[test]
+    fn numbers_share_the_proxies_and_keep_theirs() {
+        let pool = "socks5://a:pw@10.0.0.1:1080, socks5://b:pw@10.0.0.2:1080\nsocks5://c:pw@10.0.0.3:1080";
+        let place = |all: &str| {
+            let all = Proxy::several(all).unwrap();
+            (0..60).map(|n| Proxy::of(&all, &format!("n{n}")).unwrap().whole().to_owned()).collect::<Vec<_>>()
+        };
+        let first = place(pool);
+        for host in ["10.0.0.1", "10.0.0.2", "10.0.0.3"] {
+            let count = first.iter().filter(|p| p.contains(host)).count();
+            assert!((8..=36).contains(&count), "{host} has {count} of 60");
+        }
+        // One of them is taken out. Only its own numbers move.
+        for (before, after) in first.iter().zip(place(&pool.replace(", socks5://b:pw@10.0.0.2:1080", ""))) {
+            assert!(before.contains("10.0.0.2") != (*before == after), "{before} became {after}");
+        }
+        assert!(Proxy::several(" ,\n").unwrap().is_empty());
+        assert!(Proxy::several("socks5://10.0.0.1:1080 ftp://x").is_err());
+    }
 
     #[test]
     fn a_shown_address_has_no_secret() {

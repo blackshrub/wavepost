@@ -73,6 +73,23 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
     value(name)
       .split(/[\s,]+/)
       .filter(Boolean);
+  // The server tells the names only, with "hidden" as every value.
+  const kept = Object.keys(w?.headers ?? {})
+    .map((name) => `${name}: hidden`)
+    .join('\n');
+  /** One header on each line. Nothing is sent while nobody changed them. */
+  const headers = () => {
+    const text = form.querySelector<HTMLTextAreaElement>('[name=headers]')?.value.trim() ?? '';
+    if (text === kept) return {};
+    const pairs = text.split('\n').flatMap((line) => {
+      if (!line.trim()) return [];
+      const [, name, words] = /^\s*([\w-]+)\s*:\s*(.+?)\s*$/.exec(line) ?? [];
+      if (!name || !words) throw miss('headers', 'Write each header as Name: value, one on a line.');
+      if (words === 'hidden') throw miss('headers', `Write the value of ${name} again. It is not shown here.`);
+      return [[name, words]];
+    });
+    return { headers: Object.fromEntries(pairs) };
+  };
   const save = async () => {
     if (!/^https?:\/\/\S+$/.test(value('url'))) throw miss('url', 'Write the whole address, with https:// at the front.');
     const wish = {
@@ -84,15 +101,16 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
       skip_statuses: !statuses(),
       skip_own: !own(),
       kinds: list('kinds'),
+      ...headers(),
       embed_files_mb: Number(value('files')),
       collect_seconds: Number(value('collect')),
       ...(value('secret') ? { secret: value('secret') } : {}),
     };
-    const kept = w
+    const saved = w
       ? await ask('PATCH /webhooks/{id}', { id: w.id, ...wish })
       : await ask('POST /webhooks', { ...wish, device: value('device') || undefined });
     p.onClose();
-    p.done(kept);
+    p.done(saved);
   };
   return (
     <Sheet
@@ -181,6 +199,11 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
                   )}
                 </For>
               </select>
+            </Field>
+            <Field label="Extra headers" hint="For a receiver that wants a login. One on each line.">
+              <textarea class="in mono" name="headers" rows="2" placeholder="Authorization: Bearer abc">
+                {kept}
+              </textarea>
             </Field>
             <Field
               label="Secret"

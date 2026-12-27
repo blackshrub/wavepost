@@ -133,7 +133,8 @@ curl -X PUT localhost:3000/v1/devices/shop/proxy -H "Authorization: Bearer $KEY"
 ```
 
 `http://`, `https://` and `socks5://` work, with a name or an IPv4 or IPv6 address. `WIGWAG_PROXY` is for every number without a proxy of its
-own.
+own. It takes several with commas between them. Each number then goes out through one of them and keeps it: when you take a proxy out of the list,
+only the numbers that used it move.
 
 - **All of it goes through**: the connection, the files and the question which version of WhatsApp Web is current. When the proxy is down, the
   number waits for it. It never goes around it

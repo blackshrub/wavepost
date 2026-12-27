@@ -534,6 +534,15 @@ kinds! {
         #[serde(default)]
         caption: Option<String>,
     }
+    /// Send somebody the invitation to run a channel with you, made by `channels.invite_admin`.
+    "channel_admin_invite" "messages.send_channel_admin_invite" "/devices/{device}/messages/channel-admin-invite" ChannelAdminInvite SendChannelAdminInvite {
+        channel: Address,
+        name: String,
+        #[serde(default)]
+        expires_at: Option<i64>,
+        #[serde(default)]
+        caption: Option<String>,
+    }
     /// Send several images and videos as one album.
     "album" "messages.send_album" "/devices/{device}/messages/album" Album SendAlbum {
         /// 2 to 30 images or videos.
@@ -601,7 +610,7 @@ impl Content {
             Self::Link { text, url, .. } => Some(text.as_ref().unwrap_or(url)),
             Self::Image { caption, .. } | Self::Video { caption, .. } | Self::Gif { caption, .. } => caption.as_deref(),
             Self::Document { caption, .. } | Self::LiveLocation { caption, .. } => caption.as_deref(),
-            Self::GroupInvite { caption, .. } => caption.as_deref(),
+            Self::GroupInvite { caption, .. } | Self::ChannelAdminInvite { caption, .. } => caption.as_deref(),
             Self::Location { name, address, .. } => name.as_deref().or(address.as_deref()),
             Self::Contacts { contacts } => contacts.first().map(|c| c.name.as_str()),
             Self::Poll { question, .. } | Self::Quiz { question, .. } => Some(question),
@@ -774,6 +783,12 @@ impl Content {
                     return Err(wrong("group: this is not the address of a group."));
                 }
                 required("code", code, 200)?;
+                required("name", name, 100)
+            }
+            Self::ChannelAdminInvite { channel, name, .. } => {
+                if !channel.0.ends_with("@newsletter") {
+                    return Err(wrong("channel: this is not the address of a channel."));
+                }
                 required("name", name, 100)
             }
             Self::Album { items } => between("items", items.len(), 2, 30),

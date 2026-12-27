@@ -136,8 +136,7 @@ async fn run() -> Result<()> {
         days("WIGWAG_KEEP_EVENTS_DAYS")?.unwrap_or(30),
         days("WIGWAG_KEEP_MESSAGES_DAYS")?.unwrap_or(0),
         days("WIGWAG_KEEP_FILES_DAYS")?,
-        env(&["WIGWAG_KEEP_CONTENT"])
-            .is_some_and(|v| matches!(v.to_lowercase().as_str(), "no" | "false" | "0" | "off")),
+        wigwag::settings::turned_off("WIGWAG_KEEP_CONTENT"),
     );
     // Side by side, because making both files one after the other is most of the first start.
     let file = data.join("wigwag.db");
@@ -185,6 +184,8 @@ async fn run() -> Result<()> {
         cors: wigwag::settings::cors()?,
         proxy: env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]),
         name_on_phone: env(&["WIGWAG_DEVICE_NAME", "APP_OS"]),
+        closed_reference: wigwag::settings::turned_off("WIGWAG_OPEN_REFERENCE"),
+        no_names: wigwag::settings::turned_off("WIGWAG_KEEP_CONTACTS"),
         releases: wigwag::settings::releases()?.filter(|_| !demo),
     };
     let Some(opened) = opened else {

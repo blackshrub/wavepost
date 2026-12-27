@@ -109,7 +109,7 @@ fn routes(core: Arc<Core>) -> Router {
             .and_then(|()| packed.finish())
             .map(|packed| (Bytes::from(text), Bytes::from(packed)))
     }));
-    let (guarded, site) = (core.clone(), core.settings.base_path.clone());
+    let (guarded, reference, site) = (core.clone(), core.clone(), core.settings.base_path.clone());
     let private = Router::new()
         .route("/v1/events", get(events).layer(Extension(registry.clone())))
         .route("/v1/session", get(crate::session::look).delete(crate::session::leave))
@@ -167,10 +167,20 @@ fn routes(core: Arc<Core>) -> Router {
         .with_state(core)
         .route(
             "/v1/openapi.json",
-            get(async move |asked: HeaderMap| -> Result<Response, ApiError> {
+            get(async move |asked: Request| -> Result<Response, ApiError> {
+                let core = &reference;
+                if core.settings.closed_reference && core.access.visitor(&asked).is_none() {
+                    let from = crate::access::from(asked.extensions(), asked.headers());
+                    match core.access.known(asked.headers(), from) {
+                        Ok(Some(_)) => {}
+                        Ok(None) => return Err(core.access.refusal(asked.headers())),
+                        Err(wait) => return Ok(wait.into_response()),
+                    }
+                }
+                let asked = asked.headers();
                 let (text, packed) = description.as_ref().as_ref().map_err(|e| anyhow::anyhow!("{e}"))?;
                 let kind = [(header::CONTENT_TYPE, "application/json"), (header::VARY, "accept-encoding")];
-                if !crate::web::takes(&asked, "gzip") {
+                if !crate::web::takes(asked, "gzip") {
                     return Ok((kind, text.clone()).into_response());
                 }
                 Ok((kind, [(header::CONTENT_ENCODING, "gzip")], packed.clone()).into_response())

@@ -43,7 +43,8 @@ use super::{
     Change, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Proxy, Sealed, SendFailure, Shown, Sink, Talk, Wires,
 };
 
-const WATCHED: [EventKind; 47] = [
+const WATCHED: [EventKind; 48] = [
+    EventKind::UnarchiveChatsSettingUpdate,
     EventKind::NoteEditUpdate,
     EventKind::FavoritesUpdate,
     EventKind::StreamReplaced,
@@ -137,8 +138,9 @@ impl Linked {
 
     /// The question for the current version of WhatsApp Web takes the way of the numbers and not the direct one.
     pub fn through(mut self, proxy: Option<&str>) -> Result<Self> {
-        if let Some(proxy) = proxy {
-            self.http = Arc::new(Proxy::parse(proxy).map_err(|e| anyhow::anyhow!(e.message))?.http()?);
+        let all = Proxy::several(proxy.unwrap_or_default()).map_err(|e| anyhow::anyhow!(e.message))?;
+        if let Some(first) = all.first() {
+            self.http = Arc::new(first.http()?);
         }
         Ok(self)
     }

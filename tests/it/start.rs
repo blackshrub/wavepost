@@ -563,3 +563,35 @@ fn what_a_proxy_says_of_a_visitor_counts() {
     assert!(first[..10].iter().all(|a| a == "401") && first[11].starts_with("429"), "{first:?}");
     assert_eq!(guess("203.0.113.8", 1), "401", "somebody else behind the same proxy does not wait");
 }
+
+/// Pictures, text and files that already fit need no other program. Only the one request that does says what to install.
+#[test]
+fn it_runs_without_ffmpeg() {
+    let dir = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let settings = [("PATH", "/nowhere"), ("WIGWAG_LISTEN", &*format!("127.0.0.1:{port}"))];
+    let (_running, _) = started(dir.path(), &settings);
+    let key = std::fs::read_to_string(dir.path().join("api-key")).unwrap();
+    let key = format!("Authorization: Bearer {}", key.trim());
+    let ask = |path: &str, body: &str| {
+        let url = format!("http://127.0.0.1:{port}/v1/devices{path}");
+        let head = ["-s", "-H", &key, "-H", "Content-Type: application/json"];
+        let more: &[&str] = if body.is_empty() { &[] } else { &["-d", body] };
+        String::from_utf8(Command::new("curl").args(head).args(more).arg(url).output().unwrap().stdout).unwrap()
+    };
+    ask("", r#"{"id":"shop"}"#);
+    ask("/shop/qr", "");
+    let linked = (0..100).any(|_| {
+        std::thread::sleep(Duration::from_millis(100));
+        ask("/shop", "").contains("\"logged_in\"")
+    });
+    assert!(linked, "{}", ask("/shop", ""));
+    let text = ask("/shop/messages/text", r#"{"to":"6281234567890","text":"Hi"}"#);
+    assert!(text.contains("\"id\""), "{text}");
+    let photo = format!(r#"{{"to":"6281234567890","file":{{"base64":"{}"}}}}"#, crate::ops::PNG);
+    let photo = ask("/shop/messages/image", &photo);
+    assert!(photo.contains("\"id\""), "{photo}");
+    let sound = "UklGRiQAAABXQVZFZm10IBAAAAABAAEAgD4AAAB9AAACABAAZGF0YQAAAAA=";
+    let voice = ask("/shop/messages/voice", &format!(r#"{{"to":"6281234567890","file":{{"base64":"{sound}"}}}}"#));
+    assert!(voice.contains("Install ffmpeg"), "{voice}");
+}

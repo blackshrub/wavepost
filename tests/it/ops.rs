@@ -207,7 +207,11 @@ async fn every_operation_answers() {
     let file = api.http.get(file).bearer_auth("owner").send().await.unwrap();
     assert_eq!((file.status().as_u16(), file.text().await.unwrap().as_str()), (200, "news of the day"));
     api.call("channels.file", json!({ "channel": channel, "server_id": 7 })).await;
-    for name in ["demote", "transfer"] {
+    api.call("channels.become_admin", json!({ "channel": channel })).await;
+    let invite = json!({ "to": friend, "channel": channel, "name": "Daily" });
+    api.call("messages.send_channel_admin_invite", invite).await;
+    api.call("profile.devices", json!({})).await;
+    for name in ["invite_admin", "uninvite_admin", "demote", "transfer"] {
         api.call(&format!("channels.{name}"), json!({ "channel": channel, "user": friend })).await;
     }
     api.call("channels.delete", json!({ "channel": channel })).await;

@@ -679,6 +679,42 @@ async fn the_messages_from_before_come_along_once() {
 }
 
 #[tokio::test]
+async fn an_agent_who_is_done_gives_the_chat_back_to_the_bot() {
+    let (mut api, there) = connected().await;
+    let program = crate::bots::echo().await;
+    let http = json!({ "type": "http", "url": program.url });
+    crate::bots::bot(&mut api, http, json!({ "typing": false })).await;
+    let mut count = 0;
+    for (round, state) in ["resolved", "pending"].into_iter().enumerate() {
+        let id = |n: usize| format!("R{round}{n}");
+        api.whatsapp.deliver("shop", received(&id(1), words("Hello"), None)).await.unwrap();
+        count += 1;
+        wait_sent(&api, count).await;
+        there.wait("the conversation", |t| !t.has.lock().conversations.is_empty()).await;
+        let conversation = there.has.lock().conversations[0]["id"].as_i64().unwrap();
+        // An agent takes over, so the bot is silent.
+        let words_of_agent = there.answer(900 + round as i64, conversation, "I am here");
+        assert_eq!(knock(&api, DOOR, &words_of_agent).await, 200);
+        count += 1;
+        wait_sent(&api, count).await;
+        api.whatsapp.deliver("shop", received(&id(2), words("Thank you"), None)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        assert_eq!(sent(&api).len(), count, "the bot spoke over the agent");
+        // The agent is done. The bot answers the next words.
+        let news = json!({
+            "event": "conversation_status_changed", "id": conversation, "inbox_id": 7, "status": state,
+            "messages": [{ "account_id": 4 }],
+            "changed_attributes": [{ "status": { "previous_value": "open", "current_value": state } }],
+        });
+        assert_eq!(knock(&api, DOOR, &news).await, 200);
+        api.whatsapp.deliver("shop", received(&id(3), words("One more thing"), None)).await.unwrap();
+        count += 1;
+        let all = wait_sent(&api, count).await;
+        assert_eq!(all[count - 1].1.text(), Some("You said: One more thing"), "{state}");
+    }
+}
+
+#[tokio::test]
 async fn a_closed_conversation_stays_closed_when_asked() {
     let (mut api, there) = connected().await;
     api.whatsapp.deliver("shop", received("A1", words("Is it in stock?"), None)).await.unwrap();

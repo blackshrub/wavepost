@@ -46,7 +46,11 @@ pub(super) fn translate(event: &Event) -> Option<LinkEvent> {
         Event::NewsletterLiveUpdate(u) => {
             let one = |m: &NewsletterLiveUpdateMessage| {
                 let counts: Map<_, _> = m.reactions.iter().map(|r| (r.code.clone(), r.count.into())).collect();
-                json!({ "server_id": m.server_id, "forwards_count": m.forwards_count, "reaction_counts": counts })
+                let votes: Vec<_> =
+                    m.votes.iter().map(|v| json!({ "option": hex::encode(v.option_hash), "count": v.count })).collect();
+                json!({
+                    "server_id": m.server_id, "forwards_count": m.forwards_count, "reaction_counts": counts, "votes": votes,
+                })
             };
             let messages: Vec<Value> = u.messages.iter().map(one).collect();
             let data = json!({ "newsletter_id": u.newsletter_jid.to_string(), "messages": messages });
@@ -63,6 +67,7 @@ pub(super) fn translate(event: &Event) -> Option<LinkEvent> {
             });
             LinkEvent::Label { event: "label.edit", data }
         }
+        Event::UnarchiveChatsSettingUpdate(u) => LinkEvent::Unarchives(u.unarchive_chats),
         Event::LabelEditUpdate(_) => LinkEvent::LabelsRead,
         Event::LabelAssociationUpdate(l) if l.from_full_sync => LinkEvent::LabelsRead,
         Event::LabelAssociationUpdate(l) => {
