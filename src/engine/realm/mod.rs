@@ -10,7 +10,7 @@ mod tests;
 mod wire;
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Weak};
 
 use base64::Engine as _;
@@ -38,6 +38,7 @@ pub struct Realm {
     me: Weak<Self>,
     world: Mutex<World>,
     next: AtomicU64,
+    no_codes: AtomicBool,
 }
 
 #[derive(Default)]
@@ -260,7 +261,12 @@ impl World {
 
 impl Realm {
     pub fn new() -> Arc<Self> {
-        Arc::new_cyclic(|me| Self { me: me.clone(), world: Mutex::default(), next: AtomicU64::new(1) })
+        Arc::new_cyclic(|me| Self {
+            me: me.clone(),
+            world: Mutex::default(),
+            next: AtomicU64::new(1),
+            no_codes: AtomicBool::new(false),
+        })
     }
 
     fn id(&self) -> String {
@@ -288,6 +294,11 @@ impl Realm {
             damaged: false,
         };
         self.world.lock().people.insert(phone, person);
+    }
+
+    /// The time for scanning is over at once, as it is for real after about three minutes.
+    pub fn has_no_codes(&self, none: bool) {
+        self.no_codes.store(none, Ordering::Relaxed);
     }
 
     /// The phone reads the QR code that a gateway shows.
@@ -361,7 +372,8 @@ impl Realm {
 
     /// A device that wants to be linked: it gets codes to show.
     fn ask_to_link(&self, wire: &Arc<Wire>) {
-        let refs: Vec<String> = (0..6).map(|_| self.id()).collect();
+        let left = if self.no_codes.load(Ordering::Relaxed) { 0 } else { 6 };
+        let refs: Vec<String> = (0..left).map(|_| self.id()).collect();
         let nodes = refs.iter().map(|r| NodeBuilder::new("ref").bytes(r.as_bytes().to_vec()).build());
         let pair = NodeBuilder::new("pair-device").children(nodes).build();
         self.world.lock().codes.extend(refs.iter().map(|r| (r.clone(), wire.clone())));

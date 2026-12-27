@@ -1,7 +1,7 @@
 //! The linked-device engine. Only this file, `actions`, `compose` and `read` know the WhatsApp protocol library.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, anyhow};
@@ -16,7 +16,9 @@ use whatsapp_rust::pair_code::PairCodeOptions;
 use whatsapp_rust::passkey::Assertion;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::store::{SqliteDatabase, SqliteDatabaseConfig};
-use whatsapp_rust::types::events::{DecryptFailMode, Event, EventKind, InboundMessage, UnavailableType};
+use whatsapp_rust::types::events::{
+    DecryptFailMode, Event, EventHandler, EventInterest, EventKind, InboundMessage, UnavailableType,
+};
 use whatsapp_rust::types::message::{EditAttribute, MessageInfo, MessageSource};
 use whatsapp_rust::types::presence::ReceiptType;
 use whatsapp_rust::version::fetch_latest_app_version;
@@ -43,28 +45,19 @@ use super::{
     Change, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Proxy, Sealed, SendFailure, Shown, Sink, Talk, Wires,
 };
 
-const WATCHED: [EventKind; 48] = [
+const WATCHED: [EventKind; 33] = [
     EventKind::UnarchiveChatsSettingUpdate,
     EventKind::NoteEditUpdate,
     EventKind::FavoritesUpdate,
-    EventKind::StreamReplaced,
-    EventKind::ConnectFailure,
     EventKind::SelfPushNameUpdated,
     EventKind::PictureUpdate,
     EventKind::UserAboutUpdate,
     EventKind::ContactNumberChanged,
     EventKind::StarUpdate,
     EventKind::UndecryptableMessage,
-    EventKind::PairingQrCode,
-    EventKind::PairingQrCodesExhausted,
-    EventKind::Connected,
-    EventKind::Disconnected,
-    EventKind::LoggedOut,
-    EventKind::ClientOutdated,
     EventKind::ServerAck,
     EventKind::Receipt,
     EventKind::ReachoutTimelockUpdate,
-    EventKind::TemporaryBan,
     EventKind::Presence,
     EventKind::ChatPresence,
     EventKind::GroupUpdate,
@@ -83,16 +76,72 @@ const WATCHED: [EventKind; 48] = [
     EventKind::ClearChatUpdate,
     EventKind::DeleteChatUpdate,
     EventKind::DeleteMessageForMeUpdate,
+    EventKind::NewsletterLiveUpdate,
+    EventKind::LabelEditUpdate,
+    EventKind::LabelAssociationUpdate,
+];
+
+/// What happens to the connection itself. The library closes right after some of these, and then throws away whatever its
+/// callbacks have not taken. So they wait in a queue of their own, in order, and none is lost.
+const OWN: [EventKind; 15] = [
+    EventKind::PairingQrCode,
+    EventKind::PairingQrCodesExhausted,
     EventKind::PairSuccess,
     EventKind::PairError,
     EventKind::QrScannedWithoutMultidevice,
     EventKind::PairPasskeyRequest,
     EventKind::PairPasskeyConfirmation,
     EventKind::PairPasskeyError,
-    EventKind::NewsletterLiveUpdate,
-    EventKind::LabelEditUpdate,
-    EventKind::LabelAssociationUpdate,
+    EventKind::Connected,
+    EventKind::Disconnected,
+    EventKind::LoggedOut,
+    EventKind::StreamReplaced,
+    EventKind::ConnectFailure,
+    EventKind::ClientOutdated,
+    EventKind::TemporaryBan,
 ];
+
+struct Lane(mpsc::UnboundedSender<Arc<Event>>);
+
+impl EventHandler for Lane {
+    fn handle_event(&self, event: Arc<Event>) {
+        let _ = self.0.send(event);
+    }
+
+    fn interest(&self) -> EventInterest {
+        EventInterest::of(&OWN)
+    }
+}
+
+/// Ends when the library lets go of the lane, which it does together with the client.
+async fn tell_own(
+    mut lane: mpsc::UnboundedReceiver<Arc<Event>>,
+    device: Arc<str>,
+    client: Weak<Client>,
+    sink: Arc<dyn Sink>,
+) {
+    while let Some(event) = lane.recv().await {
+        let Some(client) = client.upgrade() else { return };
+        if guard::task(tell(&event, &device, &client, &*sink)).await.is_err() {
+            sink.event(&device, LinkEvent::Broken).await;
+        }
+    }
+}
+
+async fn tell(event: &Event, device: &str, client: &Client, sink: &dyn Sink) {
+    let connected = matches!(event, Event::Connected(_));
+    // Others see the name of this number only after it was told once, which goes without being online.
+    if connected || matches!(event, Event::SelfPushNameUpdated(_)) {
+        let _ = client.presence().set_unavailable().await;
+    }
+    if let Some(event) = translate(event, client) {
+        sink.event(device, event).await;
+    }
+    if connected && let (Some(own), Some(lid)) = (client.pn(), client.lid()) {
+        let (id, lid) = (own.to_non_ad().to_string(), Some(lid.to_non_ad().to_string()));
+        sink.event(device, LinkEvent::People(vec![super::Known { id, lid, ..super::Known::default() }])).await;
+    }
+}
 
 /// The version of WhatsApp Web that the tables of this build were made from.
 pub const WEB: &str = WA_WEB_VERSION_STR;
@@ -577,6 +626,8 @@ impl Linked {
             let trust = whatsapp_rust::handshake::NoiseCertPolicy::DangerSkipCertChainVerify;
             builder = builder.with_transport_factory_arc(realm.clone()).with_noise_cert_policy(trust);
         }
+        let (own, lane) = mpsc::unbounded_channel();
+        let (name, ear) = (device.clone(), sink.clone());
         let bot = builder
             .with_cache_config(self.memory())
             .with_http_client_arc(http)
@@ -589,10 +640,6 @@ impl Linked {
                 let (device, sink) = (device.clone(), sink.clone());
                 ringing.note(&event);
                 async move {
-                    // Others see the name of this number only after it was told once, which goes without being online.
-                    if matches!(&*event, Event::Connected(_) | Event::SelfPushNameUpdated(_)) {
-                        let _ = client.presence().set_unavailable().await;
-                    }
                     if let Event::UndecryptableMessage(m) = &*event {
                         // Reactions, votes and the like, whose loss no phone shows either.
                         if m.decrypt_fail_mode == DecryptFailMode::Hide {
@@ -604,19 +651,14 @@ impl Linked {
                         }
                         return;
                     }
-                    let connected = matches!(&*event, Event::Connected(_));
-                    if let Ok(Some(event)) = guard::work(|| translate(&event, &client)) {
-                        sink.event(&device, event).await;
-                    }
-                    if connected && let (Some(own), Some(lid)) = (client.pn(), client.lid()) {
-                        let (id, lid) = (own.to_non_ad().to_string(), Some(lid.to_non_ad().to_string()));
-                        sink.event(&device, LinkEvent::People(vec![super::Known { id, lid, ..super::Known::default() }])).await;
-                    }
+                    let _ = guard::task(tell(&event, &device, &client, &*sink)).await;
                 }
             })
+            .with_event_handler(Lane(own))
             .build()
             .await?;
         let client = bot.client();
+        tokio::spawn(tell_own(lane, name, Arc::downgrade(&client), ear));
         Ok(Session {
             client,
             uploaded: Uploaded::default(),
@@ -836,11 +878,11 @@ mod tests {
     /// The library sends only what is asked for, and a simulation cannot show that one is missing.
     #[test]
     fn every_event_we_read_is_asked_for() {
-        let asked: Vec<String> = WATCHED.iter().map(|kind| format!("{kind:?}")).collect();
+        let asked: Vec<String> = WATCHED.iter().chain(&OWN).map(|kind| format!("{kind:?}")).collect();
         for source in [include_str!("linked.rs"), include_str!("news.rs")] {
             for part in source.split(" Event::").skip(1) {
                 let name: String = part.chars().take_while(|c| c.is_ascii_alphanumeric()).collect();
-                assert!(name.is_empty() || asked.contains(&name), "{name} is read but not in WATCHED");
+                assert!(name.is_empty() || asked.contains(&name), "{name} is read but neither in WATCHED nor in OWN");
             }
         }
     }

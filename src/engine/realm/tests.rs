@@ -157,6 +157,25 @@ async fn two_linked_numbers_write_to_each_other() {
     town.reads("ana", BUDI, "Until six.").await;
 }
 
+/// The library says that its codes are used up and closes in the same moment. Whoever asks later gets new ones.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_device_shows_new_codes_after_nobody_scanned_the_old_ones() {
+    let town = Town::new().await;
+    town.realm.person(ANA, "Ana");
+    town.realm.has_no_codes(true);
+    for round in 0..20 {
+        let id = format!("late{round}");
+        town.call(&id, "devices.create", json!({ "id": id })).await;
+        let mut news = town.core.subscribe();
+        let line = town.core.line(&id).unwrap();
+        town.core.connect(&id, &line).await.unwrap();
+        let over = async { while news.recv().await.unwrap().event != "device.qr_expired" {} };
+        tokio::time::timeout(Duration::from_secs(5), over).await.expect("nobody heard that the codes are used up");
+    }
+    town.realm.has_no_codes(false);
+    town.link("ana", ANA).await;
+}
+
 /// The network goes away in the middle. The message that came in the meantime is there once it is back, and once only.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_number_that_was_away_gets_what_it_missed() {

@@ -137,7 +137,9 @@ async fn run() -> Result<bool> {
         return wigwag::backup::run(command, &args, &wigwag::cli::data()).await.map(|()| false);
     }
     if command.as_deref() == Some("check") {
-        let folder = std::env::temp_dir().join(format!("check-{}", uuid::Uuid::new_v4().simple()));
+        // A locked-down service or container may have no other folder that takes a file.
+        let data = Some(wigwag::cli::data()).filter(|data| data.is_dir()).unwrap_or_else(std::env::temp_dir);
+        let folder = data.join(format!("check-{}", uuid::Uuid::new_v4().simple()));
         std::fs::create_dir_all(&folder)?;
         let report = wigwag::engine::linked::check(&folder, std::time::Duration::from_secs(40)).await;
         std::fs::remove_dir_all(&folder)?;

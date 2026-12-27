@@ -1498,10 +1498,15 @@ fn broke(done: &Result<Result<()>, guard::Broken>) -> bool {
 #[async_trait]
 impl Sink for Core {
     async fn event(&self, device: &str, event: LinkEvent) {
+        let past = matches!(event, LinkEvent::Past(_));
         match guard::task(self.handle(device, event)).await {
-            Ok(Ok(())) => {}
+            Ok(Ok(())) => return,
             Ok(Err(e)) => tracing::error!(device, error = %format!("{e:#}"), "could not store a WhatsApp event"),
             Err(_) => tracing::error!(device, "a WhatsApp event was left out"),
+        }
+        // The phone hands over its history only once, so somebody has to know that a part is missing.
+        if past && let Err(e) = self.device_event(device, "history.failed", json!({})).await {
+            tracing::error!(device, error = %format!("{e:#}"), "could not tell that a part of the history is missing");
         }
     }
 

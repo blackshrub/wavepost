@@ -1,6 +1,7 @@
 //! What a phone hands over when a number is linked, and votes that come before their poll.
 
 use serde_json::{Value, json};
+use wigwag::content::Content;
 use wigwag::core::now;
 use wigwag::engine::{Change, Inbound, LinkEvent, Past, PastChat};
 
@@ -47,6 +48,39 @@ async fn only_as_many_days_as_you_want_come_from_the_phone() {
     let settings = json!({ "history_days": 2000 });
     let (status, answer) = api.ask("owner", "PATCH", "/v1/devices/shop/settings", settings).await;
     assert_eq!((status, &answer["error"]["code"]), (400, &json!("VALIDATION_ERROR")));
+}
+
+/// A number that is years old hands over thousands of messages, while new ones go on coming in.
+#[tokio::test]
+async fn a_long_history_comes_whole_while_people_write() {
+    let mut api = Api::linked().await;
+    let long =
+        |n: usize| format!("{n} Selamat pagi, apakah pesanan nomor {} sudah dikirim? 🙏 ", n * 7919).repeat(1 + n % 40);
+    let old = |n: usize| Inbound {
+        raw: Some(vec![(n % 251) as u8; 200 + n % 6000]),
+        from_me: n.is_multiple_of(3),
+        ..received(&format!("OLD{n}"), Content::Text { text: long(n), link_preview: false }, None)
+    };
+    let from = |n: usize| {
+        let chat = format!("62812{:08}@s.whatsapp.net", n % 300);
+        Inbound { sender: chat.clone(), chat, at: now() - 60 * n as i64, ..old(n) }
+    };
+    let (parts, size) = (6, 1500);
+    for part in 0..parts {
+        let messages: Vec<Inbound> = (part * size..(part + 1) * size).map(from).collect();
+        let chats = (0..300).map(|n| chat(&format!("62812{n:08}@s.whatsapp.net"), 1)).collect();
+        let progress = Some(100 * (part as u32 + 1) / parts as u32);
+        let past = LinkEvent::Past(Past { messages, chats, progress, ..Past::default() });
+        let live =
+            (0..20).map(|n| api.whatsapp.deliver("shop", received(&format!("NEW{part}-{n}"), words("now"), None)));
+        let (_, live) = tokio::join!(api.whatsapp.tell("shop", past), futures_util::future::join_all(live));
+        live.into_iter().for_each(|done| done.unwrap());
+    }
+    let count = "SELECT count(*) FROM messages";
+    let all: i64 = api.core.store.read_now(|c| c.query_row(count, [], |r| r.get(0))).unwrap();
+    assert_eq!(all, (parts * (size + 20)) as i64);
+    let found = api.call("messages.search", json!({ "query": "pesanan 7919" })).await;
+    assert_eq!(found["messages"][0]["id"], "OLD1", "{found}");
 }
 
 /// A number was away for a while, or was linked again. The phone hands over what happened in between.

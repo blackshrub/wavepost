@@ -239,8 +239,10 @@ async fn postgres(data: &Path) -> Option<Finding> {
     })
 }
 
-async fn whatsapp() -> Finding {
-    let folder = std::env::temp_dir().join(format!("doctor-{}", uuid::Uuid::new_v4().simple()));
+async fn whatsapp(data: &Path) -> Finding {
+    // A locked-down service or container may have no other folder that takes a file.
+    let data = if data.is_dir() { data.to_owned() } else { std::env::temp_dir() };
+    let folder = data.join(format!("doctor-{}", uuid::Uuid::new_v4().simple()));
     let made = std::fs::create_dir_all(&folder);
     let report = linked::check(&folder, Duration::from_secs(40)).await;
     if made.is_ok() {
@@ -288,7 +290,7 @@ pub async fn run(data: &Path, listen: &str, offline: bool) -> bool {
     let releases = settings::releases().map(|r| r.filter(|_| !offline));
     let (about, here, files, copy, outside) =
         tokio::join!(version(releases), local(data, listen), bucket(), postgres(data), async {
-            if offline { None } else { Some(whatsapp().await) }
+            if offline { None } else { Some(whatsapp(data).await) }
         });
     let found: Vec<Finding> = [about].into_iter().chain(here).chain(files).chain(copy).chain(outside).collect();
     for f in &found {

@@ -388,6 +388,13 @@ fn upgrade(conn: &Connection, steps: &[&str], fresh: bool) -> Result<()> {
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
         let conn = connect(path).with_context(|| format!("open {}", path.display()))?;
+        let folder = match path.parent() {
+            Some(folder) if folder != Path::new("") => folder.to_owned(),
+            _ => PathBuf::from("."),
+        };
+        // SQLite needs a file for the moment in every long write, and without one it drops the whole transaction. In a
+        // locked-down service or container the data folder is the only place that takes one. This counts for the program.
+        conn.pragma_update(None, "temp_store_directory", folder.to_string_lossy())?;
         let fresh = !conn.table_exists(None, "messages")?;
         // One transaction, because each statement alone would wait for the disk: 35 waits instead of one.
         conn.execute_batch("BEGIN IMMEDIATE")?;
@@ -413,7 +420,6 @@ impl Store {
         ))?;
         let (writer, jobs) = mpsc::channel();
         std::thread::Builder::new().name("store-writer".into()).spawn(move || write_loop(&conn, &jobs))?;
-        let folder = path.parent().unwrap_or(Path::new(".")).to_owned();
         Ok(Self { folder, writer, readers: Arc::new(Readers { path: path.into(), idle: Mutex::default() }) })
     }
 
@@ -430,7 +436,8 @@ impl Store {
             Box::new(move |committed| {
                 let _ = reply.send(match committed {
                     Ok(()) => result,
-                    Err(e) => Err(anyhow!("commit failed: {e}")),
+                    // The one that ended the transaction for all knows why.
+                    Err(e) => Err(result.err().unwrap_or_else(|| anyhow!("commit failed: {e}"))),
                 });
             })
         });
@@ -486,8 +493,11 @@ fn in_savepoint<T>(conn: &Connection, f: impl FnOnce(&Connection) -> rusqlite::R
     conn.execute_batch("SAVEPOINT job")?;
     let result = guard::work(|| f(conn));
     let fine = matches!(result, Ok(Ok(_)));
-    conn.execute_batch(if fine { "RELEASE job" } else { "ROLLBACK TO job; RELEASE job" })?;
-    Ok(result??)
+    let closed = conn.execute_batch(if fine { "RELEASE job" } else { "ROLLBACK TO job; RELEASE job" });
+    // A fault of the disk ends the whole transaction, and then there is no savepoint left. The first error says why.
+    let answer = result??;
+    closed?;
+    Ok(answer)
 }
 
 fn write_loop(conn: &Connection, jobs: &mpsc::Receiver<Job>) {
@@ -498,13 +508,16 @@ fn write_loop(conn: &Connection, jobs: &mpsc::Receiver<Job>) {
             continue;
         }
         let mut done = vec![first(conn)];
+        // Without a transaction, a further job would be stored by itself and then be told that it was not.
         while done.len() < MAX_GROUP
+            && !conn.is_autocommit()
             && let Ok(job) = jobs.try_recv()
         {
             done.push(job(conn));
         }
         let committed = conn.execute_batch("COMMIT").map_err(|e| e.to_string());
-        if committed.is_err() {
+        if let Err(e) = &committed {
+            tracing::error!(error = e, writes = done.len(), "a transaction was lost");
             let _ = conn.execute_batch("ROLLBACK");
         }
         for reply in done {
@@ -516,6 +529,55 @@ fn write_loop(conn: &Connection, jobs: &mpsc::Receiver<Job>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// In a program of its own, because SQLite keeps one such folder for the whole program and other tests set theirs.
+    #[cfg(target_os = "linux")]
+    #[tokio::test]
+    async fn a_long_write_needs_no_folder_but_the_one_with_the_data() {
+        const ALONE: &str = "WIGWAG_TEST_FOLDER";
+        let Some(folder) = std::env::var_os(ALONE) else {
+            let dir = tempfile::tempdir().unwrap();
+            let name = "store::tests::a_long_write_needs_no_folder_but_the_one_with_the_data";
+            let mut alone = std::process::Command::new(std::env::current_exe().unwrap());
+            let run = alone.args(["--exact", name]).env(ALONE, dir.path()).output().unwrap();
+            assert!(run.status.success(), "{}", String::from_utf8_lossy(&run.stdout));
+            return;
+        };
+        let folder = PathBuf::from(folder);
+        let store = Store::open(&folder.join("wigwag.db")).unwrap();
+        let fill = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
+            INSERT INTO devices (id, session, name, created_at) SELECT i, i, hex(zeroblob(1500)), 1 FROM n";
+        store.write(move |c| c.execute(fill, [])).await.unwrap();
+        let files = store.write(|c| {
+            c.execute("UPDATE devices SET name = hex(randomblob(1500))", [])?;
+            let open = std::fs::read_dir("/proc/self/fd").unwrap().flatten();
+            Ok(open.filter_map(|f| std::fs::read_link(f.path()).ok()).collect::<Vec<_>>())
+        });
+        let files = files.await.unwrap();
+        // SQLite takes the name away at once, so that nothing stays after a crash.
+        let brief = |f: &&PathBuf| f.to_string_lossy().ends_with(" (deleted)");
+        assert!(files.iter().any(|f| brief(&f)), "this write was too short to need one: {files:?}");
+        assert!(files.iter().filter(brief).all(|f| f.starts_with(&folder)), "{files:?}");
+    }
+
+    /// What SQLite does by itself after some faults of the disk.
+    #[tokio::test]
+    async fn a_write_that_loses_the_transaction_says_why_and_the_next_one_works() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("wigwag.db")).unwrap();
+        let lost = store.write(|c| {
+            c.execute_batch("ROLLBACK")?;
+            c.query_row("SELECT 1 FROM nowhere", [], |r| r.get::<_, i64>(0))
+        });
+        let why = lost.await.unwrap_err().to_string();
+        assert!(why.contains("nowhere"), "{why}");
+        let sql = "INSERT INTO devices (id, session, created_at) VALUES (?1, ?2, 1)";
+        let add = |id: &'static str, session: i64| store.write(move |c| c.execute(sql, rusqlite::params![id, session]));
+        let (one, two) = tokio::join!(add("one", 1), add("two", 2));
+        assert_eq!((one.unwrap(), two.unwrap()), (1, 1));
+        let count = store.read(|c| c.query_row("SELECT count(*) FROM devices", [], |r| r.get::<_, i64>(0)));
+        assert_eq!(count.await.unwrap(), 2);
+    }
 
     #[test]
     fn a_second_program_is_kept_off_the_folder() {

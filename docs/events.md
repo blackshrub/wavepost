@@ -765,7 +765,7 @@ The phone sent a part of the old messages.
 
 ### `history.failed`
 
-A part of the old messages could not be read. The rest still comes in.
+A part of the old messages could not be read or stored. The rest still comes in. The log says why.
 
 ## Campaigns and bots
 
