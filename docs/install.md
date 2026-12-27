@@ -43,7 +43,7 @@ You hear about a new version by itself: in the log, in the dashboard, from `wave
 a day and tells nothing about your server or your numbers. `WAVEPOST_UPDATE_CHECK=no` turns that off, and the button with it.
 
 Your own programs go on working. Within 1.x no address, field or event goes away, and no request needs a field it did not need
-before. A test compares every version with the release before it. New things come with 1.3, 1.4 and so on, repairs with 1.2.1. A 2.0 may
+before. A test compares every version with the release before it. New things come with 1.4, 1.5 and so on, repairs with 1.3.1. A 2.0 may
 change something, and its notes then say what and how to follow.
 
 ### From Wigwag to WavePost<!-- former-name -->
