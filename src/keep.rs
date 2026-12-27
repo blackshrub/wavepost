@@ -209,6 +209,8 @@ impl Core {
                 .write(move |c| {
                     c.execute("DELETE FROM reactions WHERE at < ?1", [at - time])?;
                     c.execute("DELETE FROM late_changes WHERE since < ?1", [at - time])?;
+                    // They hold what a shop sent about a person.
+                    c.execute("DELETE FROM incoming_calls WHERE at < ?1", [at - time])?;
                     c.execute("DELETE FROM votes WHERE at < ?1", [at - time])
                 })
                 .await?;
@@ -387,6 +389,9 @@ impl Core {
             .store
             .write(move |c| {
                 let gone = |sql: &str| c.execute(sql, params_from_iter(&who));
+                // All of them, because a call can write a number in any way. They only help to find a mistake.
+                let calls = "DELETE FROM incoming_calls WHERE incoming_id IN (SELECT id FROM incoming WHERE device_id = ?1)";
+                c.execute(calls, [&who[0]])?;
                 let reactions = gone("DELETE FROM reactions WHERE device_id = ?1 AND sender IN (?2, ?3, ?4)")?;
                 let votes = gone("DELETE FROM votes WHERE device_id = ?1 AND voter IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM late_votes WHERE device_id = ?1 AND (chat IN (?2, ?3, ?4) OR sender IN (?2, ?3, ?4))")?;

@@ -28,7 +28,23 @@ export async function on(event, wigwag) {
 }
 ```
 
-`event` has the form of the [live events](events.md): `event.event` is the name, `event.device` the number, and `event.data` holds the fields. A field has the kind `text`, `secret`, `number`, `yes_no` or `choice`, and a choice lists its `choices`. While a field with `must` is empty, the plugin does nothing.
+`event` has the form of the [live events](events.md): `event.event` is the name, `event.device` the number, and `event.data` holds the fields. While a field with `must` is empty, the plugin does nothing.
+
+The `kind` of a field says which values fit. Wigwag refuses the others when somebody installs the plugin or changes its settings, and the dashboard shows the reason beside the field.
+
+| Kind | What your plugin gets |
+| --- | --- |
+| `text` | Any text |
+| `secret` | A text that nobody can read again after it is saved |
+| `number` | A number |
+| `yes_no` | `true` or `false` |
+| `choice` | One of the texts in `choices` |
+| `zone` | A time zone, such as `Asia/Jakarta` |
+| `days` | Days of the week in one text, such as `mon, tue, fri` |
+| `dates` | Dates in one text, such as `2027-01-01, 2027-03-10` |
+| `time` | A time of day, such as `08:30` |
+| `group` | The address of a group, which ends in `@g.us` |
+| `url` | A web address that starts with `https://` or `http://` |
 
 | In your plugin | What it does |
 | --- | --- |
@@ -52,6 +68,8 @@ A new plugin can read and send. Give it other `permissions`, the same ones as an
 
 One event may use 5 seconds of the processor, 32 MB of memory and a minute in all. A request to another server may take 20 seconds and bring 2 MB. A plugin can keep 1 MB.
 
-A plugin works on one event at a time, and 200 more can wait. Further events are dropped, and the log says how many. After 20 failures in a row Wigwag pauses the plugin, and `paused_because` tells you why. Let it go on with `PATCH /v1/plugins/{id}` and `{ "paused": false }`.
+A plugin works on one event at a time, and 200 more can wait. Further events are dropped, and the log says how many. When a run fails, `last_error` says why. It becomes empty when somebody saves the settings, or when a later run ends well after it used `wigwag`. `sent` counts the messages the plugin has sent.
+
+After 20 failures in a row Wigwag pauses the plugin, and `paused_because` tells you why. Let it go on with `PATCH /v1/plugins/{id}` and `{ "paused": false }`.
 
 To install a newer version, send it with the same `id`. The settings stay.

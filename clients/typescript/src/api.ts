@@ -1464,6 +1464,8 @@ export type Delivery = {
   /** The status code of the last answer. */
   status: number | null;
   took_ms: number | null;
+  /** The newest 20 tries, newest first. Only there when you ask for this delivery alone. */
+  tries?: Array<Try> | null;
   /** Where it was sent, without a password and without what follows a question mark. */
   url: string;
   webhook: string;
@@ -1913,6 +1915,8 @@ export type Incident = {
 };
 /** What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`. */
 export type Incoming = {
+  /** The newest 10 calls, the newest first. Only when you read one incoming webhook. */
+  calls?: Array<IncomingCall> | null;
   /** The message, with places in any of its texts. */
   content: ContentAnswer;
   created_at: number;
@@ -1935,6 +1939,26 @@ export type Incoming = {
   signature_header: string | null;
   /** Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group. */
   to: string;
+};
+/** A call that is kept, so that you see why it did not fit. */
+export type IncomingCall = {
+  at: number;
+  /** The code of the error, or the places that got no value. */
+  error: string | null;
+  /** The fields it brought. A long value is cut at 80 characters. */
+  fields: Record<string, string>;
+  /** The places of the message that got no value. */
+  missing: Array<string>;
+  /** How many more fields it brought than are kept. */
+  more: number;
+  /** `sent`, `skipped` or `failed`. */
+  state: string;
+  /** Made with `incoming.test`. */
+  test: boolean;
+};
+export type IncomingTried = {
+  /** The id of the message, or nothing when `only_when` does not fit. */
+  message: string | null;
 };
 /** What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`. */
 export type IncomingWish = {
@@ -1993,7 +2017,7 @@ export type Key = {
   /** So many requests a minute at most. The next one gets 429 and how long to wait. */
   requests_per_minute?: number | null;
 };
-export type Kind = "text" | "number" | "yes_no" | "secret" | "choice";
+export type Kind = "text" | "number" | "yes_no" | "secret" | "choice" | "zone" | "days" | "dates" | "time" | "group" | "url";
 export type Label = {
   chats: Array<string>;
   color: number | null;
@@ -2682,8 +2706,10 @@ export type Plugin = {
   events: Array<string>;
   fields: Array<PluginField>;
   id: string;
+  /** Why its last run failed. Nothing once a run ends well again, or after its settings changed. */
   last_error: string | null;
   last_error_at: number | null;
+  last_sent_at: number | null;
   name: string;
   paused: boolean;
   /** Why Wigwag paused it. Nothing when you did. */
@@ -2692,6 +2718,8 @@ export type Plugin = {
   permissions: Array<Scope>;
   /** The secrets that are filled in, by name. */
   secrets: Array<string>;
+  /** How many messages it has sent since it was installed. */
+  sent: number;
   /** Without the secrets. */
   settings: Record<string, unknown>;
   /** Of its source. */
@@ -6232,6 +6260,15 @@ export type Tried2 = {
   steps: Array<Step2>;
   took_ms: number;
 };
+/** One attempt to hand an event over. Without an error the receiver took it. */
+export type Try = {
+  /** When it began, in Unix seconds. */
+  at: number;
+  error: string | null;
+  /** Nothing when no answer came, and for a queue server, which knows no status codes. */
+  status: number | null;
+  took_ms: number;
+};
 export type Unlinked = {
   ok: boolean;
   /** WhatsApp did not confirm the goodbye, because the device was offline for example. The phone goes on listing it. */
@@ -6510,8 +6547,10 @@ export type WithSource = {
   events: Array<string>;
   fields: Array<PluginField>;
   id: string;
+  /** Why its last run failed. Nothing once a run ends well again, or after its settings changed. */
   last_error: string | null;
   last_error_at: number | null;
+  last_sent_at: number | null;
   name: string;
   paused: boolean;
   /** Why Wigwag paused it. Nothing when you did. */
@@ -6520,6 +6559,8 @@ export type WithSource = {
   permissions: Array<Scope>;
   /** The secrets that are filled in, by name. */
   secrets: Array<string>;
+  /** How many messages it has sent since it was installed. */
+  sent: number;
   /** Without the secrets. */
   settings: Record<string, unknown>;
   /** Of its source. */
@@ -10071,7 +10112,7 @@ export interface Api {
       /** The id of the incoming webhook, from `incoming.list`. */
       id: string;
     }, options?: Options): Promise<Done>;
-    /** Read one incoming webhook, and how its newest call went. */
+    /** Read one incoming webhook, with its newest 10 calls and the fields they brought. */
     get(input: {
       /** The id of a device, or `default` for the only one there is. */
       device: string;
@@ -10083,6 +10124,23 @@ export interface Api {
       /** The id of a device, or `default` for the only one there is. */
       device: string;
     }, options?: Options): Promise<Array<Incoming>>;
+    /** Get a new address for an incoming webhook. The old one stops at once. */
+    renew(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The id of the incoming webhook, from `incoming.list`. */
+      id: string;
+    }, options?: Options): Promise<Incoming>;
+    /** Try an incoming webhook with fields of your choice. It sends a real message. */
+    test(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The id of the incoming webhook, from `incoming.list`. */
+      id: string;
+    } & {
+      /** What the other program would send, such as `{"phone": "6281234567890", "id": 7}`. */
+      fields: Record<string, unknown>;
+    }, options?: Options): Promise<IncomingTried>;
     /** Change an incoming webhook. Its address stays, and only the fields you send change. */
     update(input: {
       /** The id of a device, or `default` for the only one there is. */
@@ -13105,6 +13163,8 @@ export interface Api {
       id: string;
       /** Continue before the `id` of the last one you have. */
       before?: number | null;
+      /** Only the delivery with this `id`, and with it its tries. */
+      delivery?: number | null;
       /** 1 to 200, 50 when left out. */
       limit?: number | null;
       /** `delivered`, `waiting` or `failed`. */
@@ -13490,6 +13550,8 @@ export const operations: Record<string, Record<string, [verb: string, path: stri
     delete: ['DELETE', '/v1/devices/{device}/incoming/{id}'],
     get: ['GET', '/v1/devices/{device}/incoming/{id}'],
     list: ['GET', '/v1/devices/{device}/incoming'],
+    renew: ['POST', '/v1/devices/{device}/incoming/{id}/address'],
+    test: ['POST', '/v1/devices/{device}/incoming/{id}/test'],
     update: ['PATCH', '/v1/devices/{device}/incoming/{id}'],
   },
   keys: {

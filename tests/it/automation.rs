@@ -434,7 +434,8 @@ async fn nothing_goes_to_an_address_that_was_removed() {
     let (refuses, takes) = (urls[0].as_str(), urls[1].as_str());
     let got = |which: usize| seen[which].lock().clone();
     let mut api = Api::linked().await;
-    let waiting = async |api: &Api| api.core.deliveries(None, Some("waiting".into()), None, 50).await.unwrap().len();
+    let waiting =
+        async |api: &Api| api.core.deliveries(None, Some("waiting".into()), None, None, 50).await.unwrap().len();
 
     // Of two addresses one goes. What waited for it ends, and the other gets nothing twice.
     let both = json!({ "url": format!("{refuses}, {takes}"), "events": ["message"] });

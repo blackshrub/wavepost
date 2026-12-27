@@ -35,6 +35,17 @@ async fn linked(core: &Arc<Core>) {
     until(|| async { core.is_online("shop") }).await;
 }
 
+/// One life of a gateway, in a runtime of its own. Its end stops all of its work in the middle, as when a process is killed.
+/// Without this the old one goes on beside the next one, since its pretend WhatsApp still holds it. What its store was asked to
+/// write is written before the next one starts.
+async fn life<T: Send + 'static>(work: impl Future<Output = (Arc<Core>, T)> + Send + 'static) -> T {
+    let own = tokio::runtime::Builder::new_multi_thread().worker_threads(2).enable_all().build().unwrap();
+    let (core, told) = own.spawn(work).await.unwrap();
+    tokio::task::spawn_blocking(move || own.shutdown_timeout(Duration::from_secs(20))).await.unwrap();
+    core.store.write(|_| Ok(())).await.unwrap();
+    told
+}
+
 async fn until<F: Future<Output = bool>>(check: impl Fn() -> F) {
     for _ in 0..3000 {
         if check().await {
@@ -75,20 +86,22 @@ async fn a_message_is_followed_until_it_is_read() {
 
 #[tokio::test]
 async fn a_crash_before_the_answer_loses_nothing_and_repeats_the_same_id() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = Arc::new(tempfile::tempdir().unwrap());
     let before = Arc::new(Fake::default());
     before.lose_answers.store(true, Ordering::Relaxed);
-    let core = open(&dir, before.clone(), settings()).await;
-    linked(&core).await;
-    let ids: Vec<String> = {
+    let (place, engine) = (dir.clone(), before.clone());
+    let ids = life(async move {
+        let core = open(&place, engine.clone(), settings()).await;
+        linked(&core).await;
         let mut ids = Vec::new();
         for n in 0..50 {
             ids.push(core.send(to(&format!("62812000{n:05}"), "hello")).await.unwrap().id);
         }
-        ids
-    };
-    until(|| async { before.seen.lock().len() == 50 }).await;
-    assert_eq!(state(&core, &ids[0]).await, "sending", "no answer means it is not called accepted");
+        until(|| async { engine.seen.lock().len() == 50 }).await;
+        assert_eq!(state(&core, &ids[0]).await, "sending", "no answer means it is not called accepted");
+        (core, ids)
+    })
+    .await;
 
     let after = Arc::new(Fake::remembering(&before));
     let core = open(&dir, after, settings()).await;
@@ -102,22 +115,31 @@ async fn a_crash_before_the_answer_loses_nothing_and_repeats_the_same_id() {
 
 #[tokio::test]
 async fn twenty_crashes_in_a_row_lose_nothing() {
-    let dir = tempfile::tempdir().unwrap();
+    let dir = Arc::new(tempfile::tempdir().unwrap());
     let first = Arc::new(Fake::default());
     first.lose_answers.store(true, Ordering::Relaxed);
-    let core = open(&dir, first.clone(), settings()).await;
-    linked(&core).await;
-    let mut ids = Vec::new();
-    for n in 0..20 {
-        ids.push(core.send(to(&format!("62812000{n:05}"), "hello")).await.unwrap().id);
-    }
-    until(|| async { first.seen.lock().len() == 20 }).await;
-    drop(core);
-    for crash in 2..=20 {
+    let (place, engine) = (dir.clone(), first.clone());
+    let ids = life(async move {
+        let core = open(&place, engine.clone(), settings()).await;
+        linked(&core).await;
+        let mut ids = Vec::new();
+        for n in 0..20 {
+            ids.push(core.send(to(&format!("62812000{n:05}"), "hello")).await.unwrap().id);
+        }
+        until(|| async { engine.seen.lock().len() == 20 }).await;
+        (core, ids)
+    })
+    .await;
+    for time in 2..=20 {
         let next = Arc::new(Fake::remembering(&first));
         next.lose_answers.store(true, Ordering::Relaxed);
-        let _core = open(&dir, next, settings()).await;
-        until(|| async { first.seen.lock().values().all(|n| *n >= crash) }).await;
+        let place = dir.clone();
+        life(async move {
+            let core = open(&place, next.clone(), settings()).await;
+            until(|| async { next.seen.lock().values().all(|n| *n >= time) }).await;
+            (core, ())
+        })
+        .await;
     }
     let core = open(&dir, Arc::new(Fake::remembering(&first)), settings()).await;
     for id in &ids {

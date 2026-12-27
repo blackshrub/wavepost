@@ -7,7 +7,8 @@ use parking_lot::Mutex;
 use serde_json::{Value, json};
 use wigwag::content::Content;
 use wigwag::core::now;
-use wigwag::engine::{ChatChange, Inbound, LinkEvent};
+use wigwag::engine::{ChatChange, Inbound, LinkEvent, fake::Fake};
+use wigwag::keep::Keep;
 
 use crate::automation::until;
 use crate::common::Api;
@@ -465,6 +466,65 @@ async fn nothing_calls_an_address_in_the_own_network_when_told_so() {
     api.call("devices.create", json!({ "id": "shop" })).await;
     let made = api.call("webhooks.create", webhook(&address)).await;
     assert_eq!(api.call("webhooks.test", json!({ "id": made["id"] })).await["ok"], true);
+}
+
+#[tokio::test]
+async fn an_event_says_how_each_of_its_tries_went() {
+    use axum::http::StatusCode;
+    let keep = Keep::days(30, 90, None, false);
+    let mut api = Api::set(Arc::<Fake>::default(), |s| s.keep = keep).await.link().await;
+    let calls = Arc::new(Mutex::new(0));
+    let answer = async move || {
+        let mut calls = calls.lock();
+        *calls += 1;
+        match *calls {
+            1 => StatusCode::INTERNAL_SERVER_ERROR,
+            2 => StatusCode::SERVICE_UNAVAILABLE,
+            _ => StatusCode::OK,
+        }
+    };
+    let app = axum::Router::new().route("/", post(answer));
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", socket.local_addr().unwrap());
+    tokio::spawn(async { axum::serve(socket, app).await });
+    let ask = json!({ "url": url, "events": ["message"], "retries": 5, "retry_wait_seconds": 1 });
+    let hook = api.call("webhooks.create", ask).await["id"].clone();
+    api.whatsapp.deliver("shop", received("A", words("Hello"), None)).await.unwrap();
+    let log = format!("/v1/webhooks/{}/deliveries", hook.as_str().unwrap());
+    let all = async || api.ask("owner", "GET", &log, Value::Null).await.1;
+    until("the third try went through", async || all().await[0]["state"] == "delivered").await;
+
+    let page = all().await;
+    assert_eq!(page[0].get("tries"), None, "a page stays small");
+    let event = page[0]["id"].clone();
+    let one = async || api.ask("owner", "GET", &format!("{log}?delivery={event}"), Value::Null).await.1;
+    let found = one().await;
+    assert_eq!((found.as_array().unwrap().len(), &found[0]["id"]), (1, &event));
+    let tries = found[0]["tries"].as_array().unwrap().clone();
+    let states = tries.iter().map(|t| t["status"].as_i64().unwrap()).collect::<Vec<_>>();
+    assert_eq!(states, [200, 503, 500], "newest first");
+    let error = |n: usize| tries[n]["error"].as_str().unwrap_or_default();
+    assert!(error(0).is_empty() && error(1).contains("503") && error(2).contains("500"), "{tries:?}");
+    assert!(tries.windows(2).all(|two| two[0]["at"].as_i64() > two[1]["at"].as_i64()), "{tries:?}");
+    assert!(tries.iter().all(|t| t["took_ms"].is_u64()), "{tries:?}");
+
+    // Sent again by hand, it keeps what was before, up to twenty in all.
+    let more = "INSERT INTO tries SELECT delivery, n + 3 * value, at, status, error, took_ms
+        FROM tries, json_each('[1, 2, 3, 4, 5, 6, 7]')";
+    api.core.store.write(move |c| c.execute(more, [])).await.unwrap();
+    let sent = api.ask("owner", "POST", &format!("/v1/deliveries/{event}/resend"), Value::Null).await;
+    assert_eq!(sent, (200, json!({ "count": 1 })));
+    until("it went out again", async || one().await[0]["state"] == "delivered").await;
+    let tries = one().await[0]["tries"].as_array().unwrap().clone();
+    assert_eq!((tries.len(), &tries[0]["status"], &tries[1]["status"]), (20, &json!(200), &json!(200)));
+
+    let left = async || {
+        let sql = "SELECT count(*) FROM tries";
+        api.core.store.read(move |c| c.query_row(sql, [], |r| r.get::<_, i64>(0))).await.unwrap()
+    };
+    assert_eq!(left().await, 20);
+    api.core.sweep(now() + 31 * 86_400).await.unwrap();
+    assert_eq!((all().await, left().await), (json!([]), 0), "they go away with their event");
 }
 
 #[tokio::test]

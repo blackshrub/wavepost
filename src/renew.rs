@@ -378,7 +378,7 @@ impl Core {
         let size = |name: &str| std::fs::metadata(data.join(name)).map_or(0, |about| about.len());
         // The copy to try with, the one to go back to, and the program.
         let wanted = 2 * size(DATABASE) + size(SESSIONS) + (200 << 20);
-        let free = rustix::fs::statvfs(data).map_or(u64::MAX, |d| d.f_bavail * d.f_frsize);
+        let free = crate::system::disk(data).map_or(u64::MAX, |d| d.free);
         if free < wanted {
             let text = format!(
                 "An update needs {} MB of free disk space for a moment, and {} are left.",

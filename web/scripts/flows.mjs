@@ -423,7 +423,8 @@ const FLOWS = {
       until(what, () => page.run(`() => document.querySelector('main').innerText.includes(${JSON.stringify(words)})`));
     await says('the catalog is there', 'Away calendar');
     await page.press('Install “Away calendar”');
-    await page.write('Open on', 'mon, tue');
+    await page.press('Mon');
+    await page.press('Tue');
     await page.write('Time zone', 'Asia/Jakarta');
     await page.write('What it answers', 'We are closed today.');
     await page.press('Install');

@@ -534,7 +534,18 @@ pub fn in_use(folder: &Path) -> Option<bool> {
         let alone = |f: &PathBuf| std::fs::OpenOptions::new().read(true).share_mode(0).open(f).is_ok();
         Some(!files(folder).iter().all(alone))
     }
-    #[cfg(not(any(target_os = "linux", windows)))]
+    #[cfg(target_os = "macos")]
+    {
+        // It comes with macOS and prints the numbers of the programs. It is silent about programs of other users, so
+        // no answer means nothing.
+        let ours = files(folder);
+        if ours.is_empty() {
+            return None;
+        }
+        let found = std::process::Command::new("/usr/sbin/lsof").arg("-t").arg("--").args(ours).output();
+        found.ok().filter(|found| !found.stdout.is_empty()).map(|_| true)
+    }
+    #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     {
         let _ = folder;
         None

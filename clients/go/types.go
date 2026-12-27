@@ -1651,6 +1651,9 @@ type Delivery struct {
 
 	TookMs *int64 `json:"took_ms"`
 
+	// The newest 20 tries, newest first. Only there when you ask for this delivery alone.
+	Tries []Try `json:"tries,omitempty"`
+
 	// Where it was sent, without a password and without what follows a question mark.
 	URL string `json:"url"`
 
@@ -2326,6 +2329,9 @@ type Incident struct {
 
 // What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`.
 type Incoming struct {
+	// The newest 10 calls, the newest first. Only when you read one incoming webhook.
+	Calls []IncomingCall `json:"calls,omitempty"`
+
 	// The message, with places in any of its texts.
 	Content ContentAnswer `json:"content"`
 
@@ -2360,6 +2366,34 @@ type Incoming struct {
 
 	// Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group.
 	To string `json:"to"`
+}
+
+// A call that is kept, so that you see why it did not fit.
+type IncomingCall struct {
+	At int64 `json:"at"`
+
+	// The code of the error, or the places that got no value.
+	Error *string `json:"error"`
+
+	// The fields it brought. A long value is cut at 80 characters.
+	Fields map[string]string `json:"fields"`
+
+	// The places of the message that got no value.
+	Missing []string `json:"missing"`
+
+	// How many more fields it brought than are kept.
+	More int64 `json:"more"`
+
+	// `sent`, `skipped` or `failed`.
+	State string `json:"state"`
+
+	// Made with `incoming.test`.
+	Test bool `json:"test"`
+}
+
+type IncomingTried struct {
+	// The id of the message, or nothing when `only_when` does not fit.
+	Message *string `json:"message"`
 }
 
 // What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`.
@@ -2446,7 +2480,7 @@ type Key struct {
 	RequestsPerMinute *int64 `json:"requests_per_minute,omitempty"`
 }
 
-// One of text, number, yes_no, secret, choice.
+// One of text, number, yes_no, secret, choice, zone, days, dates, time, group, url.
 type Kind = string
 
 type Label struct {
@@ -3475,9 +3509,12 @@ type Plugin struct {
 
 	ID string `json:"id"`
 
+	// Why its last run failed. Nothing once a run ends well again, or after its settings changed.
 	LastError *string `json:"last_error"`
 
 	LastErrorAt *int64 `json:"last_error_at"`
+
+	LastSentAt *int64 `json:"last_sent_at"`
 
 	Name string `json:"name"`
 
@@ -3491,6 +3528,9 @@ type Plugin struct {
 
 	// The secrets that are filled in, by name.
 	Secrets []string `json:"secrets"`
+
+	// How many messages it has sent since it was installed.
+	Sent int64 `json:"sent"`
 
 	// Without the secrets.
 	Settings map[string]any `json:"settings"`
@@ -7082,6 +7122,19 @@ type Tried2 struct {
 	TookMs int64 `json:"took_ms"`
 }
 
+// One attempt to hand an event over. Without an error the receiver took it.
+type Try struct {
+	// When it began, in Unix seconds.
+	At int64 `json:"at"`
+
+	Error *string `json:"error"`
+
+	// Nothing when no answer came, and for a queue server, which knows no status codes.
+	Status *int64 `json:"status"`
+
+	TookMs int64 `json:"took_ms"`
+}
+
 type Unlinked struct {
 	Ok bool `json:"ok"`
 
@@ -7551,9 +7604,12 @@ type WithSource struct {
 
 	ID string `json:"id"`
 
+	// Why its last run failed. Nothing once a run ends well again, or after its settings changed.
 	LastError *string `json:"last_error"`
 
 	LastErrorAt *int64 `json:"last_error_at"`
+
+	LastSentAt *int64 `json:"last_sent_at"`
 
 	Name string `json:"name"`
 
@@ -7567,6 +7623,9 @@ type WithSource struct {
 
 	// The secrets that are filled in, by name.
 	Secrets []string `json:"secrets"`
+
+	// How many messages it has sent since it was installed.
+	Sent int64 `json:"sent"`
 
 	// Without the secrets.
 	Settings map[string]any `json:"settings"`
@@ -12506,6 +12565,27 @@ type IncomingList struct {
 	Device string `json:"device"`
 }
 
+// IncomingRenew is what Incoming.Renew takes.
+type IncomingRenew struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// The id of the incoming webhook, from `incoming.list`.
+	ID string `json:"id"`
+}
+
+// IncomingTest is what Incoming.Test takes.
+type IncomingTest struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// The id of the incoming webhook, from `incoming.list`.
+	ID string `json:"id"`
+
+	// What the other program would send, such as `{"phone": "6281234567890", "id": 7}`.
+	Fields map[string]any `json:"fields"`
+}
+
 // IncomingUpdate is what Incoming.Update takes.
 type IncomingUpdate struct {
 	// The id of a device, or `default` for the only one there is.
@@ -16635,6 +16715,9 @@ type WebhooksDeliveries struct {
 
 	// Continue before the `id` of the last one you have.
 	Before *int64 `json:"before,omitempty"`
+
+	// Only the delivery with this `id`, and with it its tries.
+	Delivery *int64 `json:"delivery,omitempty"`
 
 	// 1 to 200, 50 when left out.
 	Limit *int64 `json:"limit,omitempty"`

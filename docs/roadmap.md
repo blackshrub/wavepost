@@ -72,7 +72,8 @@ how Wigwag stands beside the other gateways is in [comparison.md](comparison.md)
 - [ ] `setup`
 - [x] `wigwag doctor` looks at an installation and says what to repair
 - [x] Docker image and program files for Linux on Intel, AMD and ARM, also 32-bit
-- [ ] Program files for Windows and macOS
+- [x] Program file for Windows
+- [x] Program file for macOS
 
 ## Speed
 

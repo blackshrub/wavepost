@@ -37,6 +37,8 @@ struct ListDeliveries {
     id: String,
     /// `delivered`, `waiting` or `failed`.
     state: Option<String>,
+    /// Only the delivery with this `id`, and with it its tries.
+    delivery: Option<i64>,
     /// Continue before the `id` of the last one you have.
     before: Option<i64>,
     /// 1 to 200, 50 when left out.
@@ -220,7 +222,7 @@ fn webhooks() -> Vec<Op> {
                     one_webhook(&cx, &i.id).map(drop)?
                 }
                 let found: Vec<Delivery> =
-                    cx.core.deliveries(Some(i.id), i.state, i.before, i.limit.unwrap_or(50)).await?;
+                    cx.core.deliveries(Some(i.id), i.state, i.delivery, i.before, i.limit.unwrap_or(50)).await?;
                 Ok(found)
             },
         ),
@@ -357,7 +359,7 @@ fn settings_and_rules() -> Vec<Op> {
             Get,
             "/devices/{device}/incoming/{id}",
             Read,
-            "Read one incoming webhook, and how its newest call went.",
+            "Read one incoming webhook, with its newest 10 calls and the fields they brought.",
             |cx, i: One| async move { cx.core.incoming(&cx.device, &i.id) },
         ),
         op(
@@ -380,6 +382,22 @@ fn settings_and_rules() -> Vec<Op> {
                 let wish = i.apply(&cx.core.incoming_with_secret(&cx.device, &id)?.wish)?;
                 cx.core.change_incoming(&cx.device, &id, wish).await
             },
+        ),
+        op(
+            "incoming.renew",
+            Post,
+            "/devices/{device}/incoming/{id}/address",
+            Manage,
+            "Get a new address for an incoming webhook. The old one stops at once.",
+            |cx, i: One| async move { cx.core.renew_incoming(&cx.device, &i.id).await },
+        ),
+        op(
+            "incoming.test",
+            Post,
+            "/devices/{device}/incoming/{id}/test",
+            Manage,
+            "Try an incoming webhook with fields of your choice. It sends a real message.",
+            |cx, i: incoming::Trial| async move { cx.core.try_incoming(&cx.device, i).await },
         ),
         op(
             "incoming.delete",

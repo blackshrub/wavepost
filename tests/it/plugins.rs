@@ -154,8 +154,9 @@ async fn an_endless_loop_is_cut_and_hurts_nobody() {
     // The gateway and the other plugin go on meanwhile.
     sends(&api.whatsapp, "echo hello").await;
     logs(&mut api, "loop", "so it was stopped").await;
-    let one = api.call("plugins.get", json!({ "id": "loop" })).await;
-    assert!(one["last_error"].is_string() && one["paused"] == false, "{one}");
+    // The line in its log comes first, the error beside its name a moment later.
+    soon("the error", async || api.call("plugins.get", json!({ "id": "loop" })).await["last_error"].is_string()).await;
+    assert_eq!(api.call("plugins.get", json!({ "id": "loop" })).await["paused"], false);
     assert!(!api.whatsapp.sent.lock().iter().any(|m| m.content.text().is_some_and(|t| t == "caught")));
 }
 
@@ -238,4 +239,89 @@ async fn after_twenty_failures_it_pauses() {
     assert_eq!((&goes_on["paused"], &goes_on["paused_because"]), (&json!(false), &Value::Null));
     say(&api, "P20", "works").await;
     sends(&api.whatsapp, "better").await;
+}
+
+#[tokio::test]
+async fn a_value_it_cannot_use_is_refused_at_its_field() {
+    let mut api = Api::linked().await;
+    let good =
+        json!({ "open": "mon, tue", "closed": "2027-01-01, 2027-03-10", "zone": "Asia/Jakarta", "text": "Closed" });
+    let with = |name: &str, value: &str| {
+        let mut all = good.clone();
+        all[name] = json!(value);
+        all
+    };
+    let bad = [("zone", "Jakarta"), ("open", "monday to friday"), ("open", ", "), ("closed", "1 Jan 2027")];
+    for (name, value) in bad {
+        let wish = json!({ "from": "away-calendar", "settings": with(name, value) });
+        let (status, answer) = api.ask("owner", "POST", "/v1/plugins", wish).await;
+        assert_eq!((status, &answer["error"]["code"]), (400, &json!("VALIDATION_ERROR")), "{answer}");
+        let said = answer["error"]["message"].as_str().unwrap();
+        assert!(said.starts_with(&format!("settings.{name}: ")), "{said}");
+    }
+    assert_eq!(api.call("plugins.list", json!({})).await, json!([]));
+    let made = api.call("plugins.install", json!({ "from": "away-calendar", "settings": good })).await;
+    assert_eq!(made["settings"], good);
+    let (status, answer) =
+        api.ask("owner", "PATCH", "/v1/plugins/away-calendar", json!({ "settings": { "zone": "Mars/Base" } })).await;
+    assert_eq!(status, 400, "{answer}");
+
+    let fields = "{ name: 'at', label: 'At', kind: 'time' }, { name: 'group', label: 'Group', kind: 'group' },
+        { name: 'url', label: 'Address', kind: 'url' }";
+    let source = plugin("kinds", fields, "");
+    for bad in [json!({ "at": "8:30" }), json!({ "at": "25:00" }), json!({ "group": "Team" }), json!({ "url": "shop" })]
+    {
+        let wish = json!({ "source": source, "settings": bad });
+        let (status, answer) = api.ask("owner", "POST", "/v1/plugins", wish).await;
+        assert_eq!(status, 400, "{answer}");
+    }
+    let given = json!({ "at": "08:30", "group": GROUP, "url": "https://shop.example/{number}" });
+    let made = api.call("plugins.install", json!({ "source": source, "settings": given })).await;
+    assert_eq!(made["settings"], given);
+}
+
+/// From before there were kinds for a zone and for days.
+#[tokio::test]
+async fn an_older_plugin_with_texts_only_goes_on() {
+    let mut api = Api::linked().await;
+    let fields = "{ name: 'zone', label: 'Time zone', kind: 'text', must: true }";
+    let source =
+        plugin("older", fields, "await say('It is ' + (await wigwag.time(wigwag.settings.zone)).slice(0, 2));");
+    let wish = json!({ "source": source, "settings": { "zone": "Jakarta" } });
+    assert_eq!(api.call("plugins.install", wish).await["waits_for"], json!([]));
+    let fill = json!({ "id": "older", "settings": { "zone": "Asia/Jakarta" } });
+    api.call("plugins.update", fill).await;
+    say(&api, "O1", "x").await;
+    sends(&api.whatsapp, "It is 20").await;
+}
+
+#[tokio::test]
+async fn it_says_that_it_fails_until_it_works_again() {
+    let mut api = Api::linked().await;
+    let fields = "{ name: 'zone', label: 'Time zone', kind: 'text' }";
+    let does = "if (data.body === 'skip') return console.log('skipped');
+        await wigwag.time(data.body === 'bad' ? 'Nowhere' : wigwag.settings.zone); await say('Yes');";
+    api.call("plugins.install", json!({ "source": plugin("shaky", fields, does) })).await;
+    let get = json!({ "id": "shaky" });
+    say(&api, "W1", "bad").await;
+    let fails = async || api.call("plugins.get", get.clone()).await["last_error"].is_string();
+    soon("a failure", fails).await;
+    // Only passed over, which proves nothing.
+    say(&api, "W2", "skip").await;
+    logs(&mut api, "shaky", "skipped").await;
+    let one = api.call("plugins.get", get.clone()).await;
+    assert_eq!((one["last_error"].is_string(), &one["sent"], &one["last_sent_at"]), (true, &json!(0), &Value::Null));
+
+    say(&api, "W3", "good").await;
+    let answered = async || api.call("plugins.get", get.clone()).await["sent"] == 1;
+    soon("an answer that is counted", answered).await;
+    let one = api.call("plugins.get", get.clone()).await;
+    assert_eq!((&one["last_error"], one["last_sent_at"].is_i64()), (&Value::Null, true), "{one}");
+
+    say(&api, "W4", "bad").await;
+    let fails = async || api.call("plugins.get", get.clone()).await["last_error"].is_string();
+    soon("a second failure", fails).await;
+    let fill = json!({ "id": "shaky", "settings": { "zone": "Asia/Jakarta" } });
+    let one = api.call("plugins.update", fill).await;
+    assert_eq!((&one["last_error"], &one["last_error_at"], &one["sent"]), (&Value::Null, &Value::Null, &json!(1)));
 }

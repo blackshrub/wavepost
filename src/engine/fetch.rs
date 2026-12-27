@@ -324,6 +324,14 @@ mod tests {
             let (url, folder) = told.split_once(' ').unwrap();
             let (raw, to) = (std::fs::read(format!("{folder}/raw")).unwrap(), Path::new(folder).join("open"));
             let near = Arc::new(Near(whatsapp_rust::http::UreqHttpClient::new(), url.to_owned()));
+            let most = Arc::new(std::sync::atomic::AtomicU64::new(0));
+            let seen = most.clone();
+            std::thread::spawn(move || {
+                loop {
+                    seen.fetch_max(crate::system::program().memory_bytes, std::sync::atomic::Ordering::Relaxed);
+                    std::thread::sleep(std::time::Duration::from_millis(1));
+                }
+            });
             tokio::runtime::Runtime::new().unwrap().block_on(async {
                 let whole = wa::Message::decode_from_slice(&raw).unwrap();
                 let from = MediaDownloader::with_default_hosts(near, Arc::new(TokioRuntime));
@@ -331,9 +339,7 @@ mod tests {
                 from.download_to_writer(file_of(&whole).unwrap(), file, DownloadLimits::default()).await.unwrap();
             });
             assert_eq!(std::fs::metadata(&to).unwrap().len(), SIZE);
-            let status = std::fs::read_to_string("/proc/self/status").unwrap();
-            let most = status.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap();
-            println!("most memory: {}", most.trim());
+            println!("most memory: {}", most.load(std::sync::atomic::Ordering::Relaxed));
             return;
         }
         use std::io::{Read, Write};
@@ -362,9 +368,9 @@ mod tests {
         let said = String::from_utf8_lossy(&ran.stdout).into_owned() + &String::from_utf8_lossy(&ran.stderr);
         assert!(ran.status.success(), "{said}");
         let most = said.lines().find_map(|l| l.strip_prefix("most memory: ")).unwrap();
-        let most: u64 = most.trim_end_matches(" kB").trim().parse().unwrap();
-        println!("{} MB for a file of 100 MB", most / 1024);
-        assert!(most < 70 * 1024, "{most} kB");
+        let most = most.trim().parse::<u64>().unwrap() >> 20;
+        println!("{most} MB for a file of 100 MB");
+        assert!((1..70).contains(&most), "{most} MB");
     }
 
     /// A picture that another program sent on as a document, without locking it anew.

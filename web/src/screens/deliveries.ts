@@ -9,6 +9,9 @@ export const ANSWER: Record<string, [string, string]> = {
   failed: ['Failed', 'bad'],
 };
 
+/** One time that an event went out. Without an error the receiver took it. */
+export type Try = { at: number; status: number | null; error: string | null; took_ms: number };
+
 /** Whom an event is about, and what it says: "Ana, read". */
 export const about = (d: Delivery) => {
   if (d.event === 'test') return 'A test from here';

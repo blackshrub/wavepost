@@ -690,6 +690,25 @@ dialog::backdrop {
   padding: 14px 22px calc(14px + env(safe-area-inset-bottom));
   border-top: 1px solid var(--line);
 }
+.leaves {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  pointer-events: none;
+}
+.leaves::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgb(8 14 28 / 0.5);
+  animation: show 0.15s reverse both;
+}
+.leaves > .sheet {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  background: var(--panel);
+  animation: slide 0.15s var(--ease) reverse both;
+}
 .ask-box {
   width: min(420px, calc(100% - 32px));
   margin: auto;

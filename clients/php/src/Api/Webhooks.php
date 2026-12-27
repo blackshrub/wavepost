@@ -68,11 +68,12 @@ final class Webhooks
      *
      * @param string $id The id of the webhook, from `webhooks.list`.
      * @param int|null|NotGiven $before Continue before the `id` of the last one you have.
+     * @param int|null|NotGiven $delivery Only the delivery with this `id`, and with it its tries.
      * @param int|null|NotGiven $limit 1 to 200, 50 when left out.
      * @param string|null|NotGiven $state `delivered`, `waiting` or `failed`.
      * @return list<Delivery>
      */
-    public function deliveries(string $id, int|null|NotGiven $before = NotGiven::Value, int|null|NotGiven $limit = NotGiven::Value, string|null|NotGiven $state = NotGiven::Value): array
+    public function deliveries(string $id, int|null|NotGiven $before = NotGiven::Value, int|null|NotGiven $delivery = NotGiven::Value, int|null|NotGiven $limit = NotGiven::Value, string|null|NotGiven $state = NotGiven::Value): array
     {
         return $this->gateway->call('GET', '/v1/webhooks/{id}/deliveries', get_defined_vars());
     }

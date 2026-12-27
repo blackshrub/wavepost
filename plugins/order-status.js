@@ -2,11 +2,11 @@ export const plugin = {
   id: "order-status",
   name: "Order status",
   about: "Answers a message such as \"order 123\" with what your shop says about that order.",
-  version: "1.0.0",
+  version: "1.1.0",
   events: ["message"],
   fields: [
     {
-      name: "address", label: "Address to ask", kind: "text", must: true,
+      name: "address", label: "Address to ask", kind: "url", must: true,
       about: "Such as https://shop.example/status/{number}. Its answer is a plain text for the customer.",
     },
     { name: "word", label: "Word before the number", kind: "text", about: "\"order\" when you leave this empty" },

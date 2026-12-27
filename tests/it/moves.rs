@@ -126,6 +126,8 @@ fn a_running_gateway_is_noticed() {
     gowa(old.path());
     let open = std::fs::File::open(old.path().join("storages/whatsapp.db")).unwrap();
     assert_ne!(wigwag::moves::in_use(old.path()), Some(false));
+    #[cfg(target_os = "macos")]
+    assert_eq!(wigwag::moves::in_use(old.path()), Some(true));
     drop(open);
     assert_ne!(wigwag::moves::in_use(old.path()), Some(true));
 }

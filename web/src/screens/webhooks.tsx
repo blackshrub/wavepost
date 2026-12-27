@@ -1,15 +1,15 @@
 // Where the gateway tells your programs what happened, and how that went each time.
-import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { ask, miss } from '../api';
 import { phrase } from '../phrase';
 import { back, go, href, parts } from '../route';
 import { devices, may, me } from '../state';
 import type { Delivery, Webhook } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, copy, Empty, Field, Fold, Head, Menu, Note, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
+import { Act, Code, Empty, Field, Fold, Head, Menu, Note, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { count, inText, lasts, many, moment } from '../words';
-import { ANSWER, about } from './deliveries';
+import { ANSWER, about, type Try } from './deliveries';
 
 const GROUPS: [string, string, string][] = [
   ['message', 'New messages', 'Somebody writes to you, or you write from the phone.'],
@@ -349,6 +349,109 @@ const After = (p: { of: Delivery; again: boolean }) => {
     </Show>
   );
 };
+const FEW = 5;
+/** Each time an event went out, newest first. A page of events comes without them, so an open one asks for its own. */
+const Tries = (p: { of: Delivery }) => {
+  const [tries, setTries] = createSignal<Try[]>();
+  const [lost, setLost] = createSignal(false);
+  const [whole, setWhole] = createSignal(false);
+  createEffect(
+    on(
+      // Each new try changes one of these.
+      () => [p.of.id, p.of.attempts, p.of.state, p.of.next_at].join(),
+      async () => {
+        try {
+          const wish = { id: p.of.webhook, delivery: p.of.id };
+          const [one]: (Delivery & { tries?: Try[] | null })[] = await ask('GET /webhooks/{id}/deliveries', wish, { quiet: true });
+          setTries(one?.tries ?? []);
+          setLost(false);
+        } catch {
+          setLost(true);
+        }
+      },
+    ),
+  );
+  const shown = () => (whole() ? tries() : tries()?.slice(0, FEW)) ?? [];
+  return (
+    <section class="tries">
+      <p>
+        <b>Tries</b>{' '}
+        <Show when={(tries()?.length ?? 0) >= 20}>
+          <small class="quiet">The newest 20 are kept.</small>
+        </Show>
+      </p>
+      <Show
+        when={tries()}
+        fallback={
+          <Show when={lost()} fallback={<For each={Array(Math.min(p.of.attempts, FEW))}>{() => <div class="attempt" />}</For>}>
+            <p class="small bad">The tries could not be read. Close this event and open it again.</p>
+          </Show>
+        }
+      >
+        <Show
+          when={shown().length}
+          fallback={<p class="small quiet">{p.of.attempts ? 'This event is older than the list of tries.' : 'It has not gone out yet.'}</p>}
+        >
+          <ol>
+            <For each={shown()}>
+              {(t, i) => (
+                <li class="attempt">
+                  <time class="small num">{moment(t.at)}</time>
+                  <Answer state={t.error ? 'failed' : 'delivered'} status={t.status} />
+                  <span class="quiet small num">{t.took_ms} ms</span>
+                  {/* The same reason again and again stands once, at the newest. */}
+                  <Show when={t.error !== shown()[i() - 1]?.error && t.error}>
+                    <span class="why small bad">{t.error}</span>
+                  </Show>
+                </li>
+              )}
+            </For>
+          </ol>
+          <Show when={(tries()?.length ?? 0) > FEW}>
+            <button type="button" class="link small" aria-expanded={whole()} onClick={() => setWhole(!whole())}>
+              {whole() ? 'Show fewer' : phrase('Show all {0}', tries()?.length)}
+            </button>
+          </Show>
+        </Show>
+      </Show>
+    </section>
+  );
+};
+/** The headers of a call. A value that the owner gave stays with the gateway, so only its name stands here. */
+const Heads = (p: { of: Delivery; hook: Webhook }) => {
+  const own = () => Object.keys(p.hook.headers ?? {});
+  const heads = (): [string, JSX.Element][] => [
+    ['X-Webhook-Request-Id', <span class="mono">{p.of.request_id}</span>],
+    ['X-Webhook-Attempt', 'The number of the try, from 1.'],
+    ['X-Webhook-Timestamp', 'When it went out, in Unix seconds.'],
+    [
+      'X-Webhook-Signature-256',
+      p.hook.has_secret
+        ? 'HMAC-SHA256 of the timestamp, a dot and the body, made with the secret of this webhook.'
+        : 'HMAC-SHA256 of the timestamp, a dot and the body, made with the secret in the settings of the server.',
+    ],
+    ['X-Hub-Signature-256', 'The same for the body alone.'],
+    ['Content-Type', <span class="mono">application/json</span>],
+    ...own().map((name): [string, JSX.Element] => [name, 'Your own header. Its value stays hidden.']),
+  ];
+  return (
+    // A queue server gets the event in its own way, without these.
+    <Show when={/^https?:/.test(p.of.url)}>
+      <Fold title="Headers" now="As this webhook sends them now, with a signature.">
+        <dl class="facts heads">
+          <For each={heads()}>
+            {([name, what]) => (
+              <div>
+                <dt class="mono">{name}</dt>
+                <dd>{what}</dd>
+              </div>
+            )}
+          </For>
+        </dl>
+      </Fold>
+    </Show>
+  );
+};
 const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
   // webhooks/<id>/<which>/<one of them>
   const view = createMemo(() => VIEWS.find(([name]) => name === parts()[2])?.[0] ?? 'all');
@@ -555,7 +658,9 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
                 </button>
                 <Show when={open() === d.id}>
                   <div class="more">
-                    <pre>{JSON.stringify(d.body, null, 2)}</pre>
+                    <Tries of={d} />
+                    <Heads of={d} hook={p.hook} />
+                    <Code text={JSON.stringify(d.body, null, 2)} name="JSON" />
                     <div class="row">
                       <Act
                         icon="again"
@@ -573,10 +678,6 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
                       >
                         Send this again
                       </Act>
-                      <button type="button" class="btn" onClick={() => copy(JSON.stringify(d.body, null, 2))}>
-                        <Icon name="copy" size={18} />
-                        Copy
-                      </button>
                       <p class="small after" role="status">
                         <After of={d} again={again() === d.id} />
                       </p>

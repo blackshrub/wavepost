@@ -201,6 +201,20 @@ pub struct Delivery {
     /// Nothing also while it waits for a webhook that pauses by itself.
     pub next_at: Option<i64>,
     pub body: Value,
+    /// The newest 20 tries, newest first. Only there when you ask for this delivery alone.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tries: Option<Vec<Try>>,
+}
+
+/// One attempt to hand an event over. Without an error the receiver took it.
+#[derive(Debug, Clone, Serialize, JsonSchema)]
+pub struct Try {
+    /// When it began, in Unix seconds.
+    pub at: i64,
+    /// Nothing when no answer came, and for a queue server, which knows no status codes.
+    pub status: Option<i64>,
+    pub error: Option<String>,
+    pub took_ms: i64,
 }
 
 /// Every webhook, kept in memory because each event asks for them.
@@ -775,7 +789,30 @@ fn delivery(r: &Row) -> rusqlite::Result<Delivery> {
         created_at: r.get(12)?,
         url: place(&r.get::<_, String>(13)?),
         name: r.get(14)?,
+        tries: None,
     })
+}
+
+/// Writes down how one try went, and keeps the newest 20 of its event.
+fn tried(
+    c: &Connection,
+    delivery: i64,
+    at: i64,
+    (status, error): (Option<u16>, Option<&str>),
+    took_ms: i64,
+) -> rusqlite::Result<()> {
+    let add = "INSERT INTO tries (delivery, n, at, status, error, took_ms)
+        SELECT ?1, coalesce(max(n), 0) + 1, ?2, ?3, ?4, ?5 FROM tries WHERE delivery = ?1";
+    c.prepare_cached(add)?.execute(params![delivery, at, status, error, took_ms])?;
+    let old = "DELETE FROM tries WHERE delivery = ?1 AND n <= (SELECT max(n) FROM tries WHERE delivery = ?1) - 20";
+    c.prepare_cached(old)?.execute([delivery]).map(drop)
+}
+
+fn tries(c: &Connection, delivery: i64) -> rusqlite::Result<Vec<Try>> {
+    let read = |r: &Row| Ok(Try { at: r.get(0)?, status: r.get(1)?, error: r.get(2)?, took_ms: r.get(3)? });
+    c.prepare_cached("SELECT at, status, error, took_ms FROM tries WHERE delivery = ?1 ORDER BY n DESC")?
+        .query_map([delivery], read)?
+        .collect()
 }
 
 const DELIVERY: &str = "SELECT seq, request_id, webhook_id, device_id, event, body, attempts, done_at, next_at, status,
@@ -860,7 +897,7 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
 impl Core {
     async fn serve_receiver(&self, webhook: &str, url: &str, device: &str, parcels: Vec<Parcel>) {
         for parcel in parcels {
-            let (seq, attempts, start) = (parcel.seq, parcel.attempts, Instant::now());
+            let (seq, attempts, start, at) = (parcel.seq, parcel.attempts, Instant::now(), now());
             let answer = if webhook == RECEIVER {
                 match self.webhooks.chatwoot.wish(device).filter(|w| w.url == url && !w.paused) {
                     Some(wish) => {
@@ -897,12 +934,16 @@ impl Core {
             let id = webhook.to_owned();
             let done = (!failed).then(now);
             let saved = self.store.write(move |c| {
-                c.prepare_cached(
+                let there = c.prepare_cached(
                     // The tries of a paused webhook use up none of its event.
                     "UPDATE deliveries SET attempts = iif(?7, max(attempts, 1), attempts + 1), status = ?2, error = ?3,
                         took_ms = ?4, next_at = iif(next_at IS NULL, NULL, ?5), done_at = ?6 WHERE seq = ?1",
                 )?
                 .execute(params![seq, status, error, took, next, done, paused])?;
+                // It may have been deleted while the receiver took its time.
+                if there > 0 {
+                    tried(c, seq, at, (status, error.as_deref()), took)?;
+                }
                 if paused {
                     c.prepare_cached(PARK)?.execute(params![id, seq, NEVER])?;
                     c.prepare_cached(WAITED_ENOUGH)?.execute(params![now() - 7 * 86_400, NEVER])?;
@@ -1146,7 +1187,7 @@ impl Core {
         let (row, why, done) = (id.to_owned(), error.clone(), error.is_none().then(now));
         // Each delivery belongs to a device. A gateway without one has nowhere to write the test down.
         let kept = self.store.write(move |c| {
-            c.query_row(
+            let seq = c.query_row(
                 "INSERT INTO deliveries (request_id, webhook_id, url, device_id, event, body, attempts, done_at, status, error,
                     took_ms, created_at)
                  SELECT ?1, ?2, seal(?3), id, ?4, ?5, 1, ?6, ?7, ?8, ?9, ?10 FROM devices WHERE id = coalesce(?11, id)
@@ -1154,9 +1195,13 @@ impl Core {
                 params![
                     parcel.request_id, row, first, SAMPLE, parcel.body, done, status, why, took_ms as i64, at, device
                 ],
-                |r| r.get(0),
-            )
-            .optional()
+                |r| r.get::<_, i64>(0),
+            );
+            let seq = seq.optional()?;
+            if let Some(seq) = seq {
+                tried(c, seq, at, (status, why.as_deref()), took_ms as i64)?;
+            }
+            Ok(seq)
         });
         let delivery = kept.await?;
         if error.is_none() && self.webhooks.pauses(id) {
@@ -1168,21 +1213,28 @@ impl Core {
         Ok(Tested { ok: error.is_none(), status, error, took_ms, delivery })
     }
 
+    /// A page of them, or `one` with its tries. A page has no tries, because those of a receiver that is off are many.
     pub async fn deliveries(
         &self,
         webhook: Option<String>,
         state: Option<String>,
+        one: Option<i64>,
         before: Option<i64>,
         limit: i64,
     ) -> Result<Vec<Delivery>, ApiError> {
+        let (from, before) = one.map_or((0, before.unwrap_or(i64::MAX)), |id| (id, id.saturating_add(1)));
         let found = self.store.read(move |c| {
-            c.prepare_cached(&format!(
-                "{DELIVERY} WHERE seq < ?1 AND (?2 IS NULL OR webhook_id = ?2) AND (?3 IS NULL OR ?3 =
+            let mut found: Vec<Delivery> = c.prepare_cached(&format!(
+                "{DELIVERY} WHERE seq >= ?5 AND seq < ?1 AND (?2 IS NULL OR webhook_id = ?2) AND (?3 IS NULL OR ?3 =
                     CASE WHEN done_at IS NOT NULL THEN 'delivered' WHEN next_at IS NOT NULL THEN 'waiting' ELSE 'failed' END)
                  ORDER BY seq DESC LIMIT ?4"
             ))?
-            .query_map(params![before.unwrap_or(i64::MAX), webhook, state, limit.clamp(1, 200)], delivery)?
-            .collect()
+            .query_map(params![before, webhook, state, limit.clamp(1, 200), from], delivery)?
+            .collect::<rusqlite::Result<_>>()?;
+            for it in found.iter_mut().filter(|_| one.is_some()) {
+                it.tries = Some(tries(c, it.id)?);
+            }
+            Ok(found)
         });
         Ok(found.await?)
     }

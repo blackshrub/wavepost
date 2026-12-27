@@ -612,10 +612,14 @@ async fn a_bot_is_quiet_while_a_person_handles_the_chat() {
         CREATE TRIGGER hears AFTER INSERT ON bot_waiting BEGIN INSERT INTO heard VALUES (new.message); END";
     api.core.store.write(|c| c.execute_batch(note)).await.unwrap();
     say(&api, "M2", "Two").await;
-    let heard = |c: &rusqlite::Connection| {
-        c.query_row("SELECT count(*) FROM heard WHERE message = 'M2'", [], |r| r.get::<_, i64>(0))
+    let store = api.core.store.clone();
+    let hears = async |id: &str| {
+        let heard = |c: &rusqlite::Connection| {
+            c.query_row("SELECT count(*) FROM heard WHERE message = ?1", [id], |r| r.get::<_, i64>(0))
+        };
+        until("the bot hears of it", async || store.read_now(heard).unwrap() > 0).await;
     };
-    until("the bot hears of it", async || api.core.store.read_now(heard).unwrap() > 0).await;
+    hears("M2").await;
     quiet(&api, 1).await;
     let talk = api.call("bots.conversation", json!({ "chat": FRIEND })).await;
     let left = talk["paused_until"].as_i64().unwrap() - now();
@@ -632,6 +636,7 @@ async fn a_bot_is_quiet_while_a_person_handles_the_chat() {
     answers(&api, 4).await;
     api.call("messages.send_text", send("Budi here", true)).await;
     say(&api, "M5", "Five").await;
+    hears("M5").await;
     quiet(&api, 5).await;
     // Whoever resumes it goes on with the same conversation.
     let before = api.call("bots.conversation", json!({ "chat": FRIEND })).await["conversation"].clone();

@@ -9,6 +9,7 @@ use Wigwag\{File, Gateway, NotGiven, Types};
  * @phpstan-import-type Content from Types
  * @phpstan-import-type Done from Types
  * @phpstan-import-type Incoming from Types
+ * @phpstan-import-type IncomingTried from Types
  */
 final class Incoming
 {
@@ -47,7 +48,7 @@ final class Incoming
     }
 
     /**
-     * Read one incoming webhook, and how its newest call went.
+     * Read one incoming webhook, with its newest 10 calls and the fields they brought.
      *
      * @param string $device The id of a device, or `default` for the only one there is.
      * @param string $id The id of the incoming webhook, from `incoming.list`.
@@ -67,6 +68,31 @@ final class Incoming
     public function list(string $device): array
     {
         return $this->gateway->call('GET', '/v1/devices/{device}/incoming', get_defined_vars());
+    }
+
+    /**
+     * Get a new address for an incoming webhook. The old one stops at once.
+     *
+     * @param string $device The id of a device, or `default` for the only one there is.
+     * @param string $id The id of the incoming webhook, from `incoming.list`.
+     * @return Incoming
+     */
+    public function renew(string $device, string $id, ?string $idempotencyKey = null): array
+    {
+        return $this->gateway->call('POST', '/v1/devices/{device}/incoming/{id}/address', get_defined_vars());
+    }
+
+    /**
+     * Try an incoming webhook with fields of your choice. It sends a real message.
+     *
+     * @param string $device The id of a device, or `default` for the only one there is.
+     * @param string $id The id of the incoming webhook, from `incoming.list`.
+     * @param array<string, mixed> $fields What the other program would send, such as `{"phone": "6281234567890", "id": 7}`.
+     * @return IncomingTried
+     */
+    public function test(string $device, string $id, array $fields, ?string $idempotencyKey = null): array
+    {
+        return $this->gateway->call('POST', '/v1/devices/{device}/incoming/{id}/test', get_defined_vars(), maps: ['fields']);
     }
 
     /**

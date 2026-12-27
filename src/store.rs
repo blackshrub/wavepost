@@ -199,6 +199,15 @@ CREATE TABLE IF NOT EXISTS deliveries (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries (next_at, seq) WHERE next_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS deliveries_log ON deliveries (webhook_id, seq DESC);
+CREATE TABLE IF NOT EXISTS tries (
+    delivery INTEGER NOT NULL REFERENCES deliveries(seq) ON DELETE CASCADE,
+    n INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    status INTEGER,
+    error TEXT,
+    took_ms INTEGER NOT NULL,
+    PRIMARY KEY (delivery, n)
+) STRICT, WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS events (
     seq INTEGER PRIMARY KEY AUTOINCREMENT,
     device_id TEXT NOT NULL,
@@ -363,6 +372,9 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+/// Files that tell about a running gateway only: its lock, and the mark that it has not ended yet.
+pub(crate) const PASSING: [&str; 2] = ["wigwag.lock", "running"];
+
 /// The writer has set up the file. Doing it again here takes a lock, and the first readers would wait for each other.
 fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
@@ -376,7 +388,7 @@ fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
 /// Two programs on one folder would both send what waits in it, and WhatsApp would throw one of them out again and again.
 /// The folder is free again when the returned file is closed, also after a crash.
 pub fn alone(folder: &Path) -> Result<std::fs::File> {
-    let path = folder.join("wigwag.lock");
+    let path = folder.join(PASSING[0]);
     let file = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path)?;
     match file.try_lock() {
         Err(std::fs::TryLockError::WouldBlock) => anyhow::bail!(

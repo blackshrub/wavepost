@@ -2,12 +2,12 @@ export const plugin = {
   id: "away-calendar",
   name: "Away calendar",
   about: "Answers people who write on a day you are closed, once a day each.",
-  version: "1.0.0",
+  version: "1.1.0",
   events: ["message"],
   fields: [
-    { name: "open", label: "Open on", kind: "text", must: true, about: "Such as mon, tue, wed, thu, fri" },
-    { name: "closed", label: "Closed dates", kind: "text", about: "Such as 2027-01-01, 2027-03-10" },
-    { name: "zone", label: "Time zone", kind: "text", must: true, about: "Such as Asia/Jakarta" },
+    { name: "open", label: "Open on", kind: "days", must: true },
+    { name: "closed", label: "Closed dates", kind: "dates", about: "Such as 2027-01-01, 2027-03-10" },
+    { name: "zone", label: "Time zone", kind: "zone", must: true },
     { name: "text", label: "Answer", kind: "text", must: true },
   ],
 };

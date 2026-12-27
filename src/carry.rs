@@ -34,7 +34,11 @@ const STAYS: &[&str] = &[
     "self_tests",
 ];
 /// Tables that name their device through another one: the table, its column, and where that points.
-const THROUGH: &[(&str, &str, &str)] = &[("blast_people", "blast_id", "blasts"), ("rule_uses", "rule_id", "rules")];
+const THROUGH: &[(&str, &str, &str)] = &[
+    ("incoming_calls", "incoming_id", "incoming"),
+    ("blast_people", "blast_id", "blasts"),
+    ("rule_uses", "rule_id", "rules"),
+];
 /// The same for messages, whose number is another one in every database.
 const OF_MESSAGES: &[&str] = &["steps", "receipts"];
 

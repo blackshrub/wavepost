@@ -1401,7 +1401,7 @@ func (g IncomingAPI) Delete(ctx context.Context, in IncomingDelete, options ...O
 	return call[Done](ctx, g.c, "DELETE", "/v1/devices/{device}/incoming/{id}", in, options)
 }
 
-// Read one incoming webhook, and how its newest call went.
+// Read one incoming webhook, with its newest 10 calls and the fields they brought.
 func (g IncomingAPI) Get(ctx context.Context, in IncomingGet, options ...Option) (Incoming, error) {
 	return call[Incoming](ctx, g.c, "GET", "/v1/devices/{device}/incoming/{id}", in, options)
 }
@@ -1409,6 +1409,16 @@ func (g IncomingAPI) Get(ctx context.Context, in IncomingGet, options ...Option)
 // List the addresses that turn a call into a message.
 func (g IncomingAPI) List(ctx context.Context, in IncomingList, options ...Option) ([]Incoming, error) {
 	return call[[]Incoming](ctx, g.c, "GET", "/v1/devices/{device}/incoming", in, options)
+}
+
+// Get a new address for an incoming webhook. The old one stops at once.
+func (g IncomingAPI) Renew(ctx context.Context, in IncomingRenew, options ...Option) (Incoming, error) {
+	return call[Incoming](ctx, g.c, "POST", "/v1/devices/{device}/incoming/{id}/address", in, options)
+}
+
+// Try an incoming webhook with fields of your choice. It sends a real message.
+func (g IncomingAPI) Test(ctx context.Context, in IncomingTest, options ...Option) (IncomingTried, error) {
+	return call[IncomingTried](ctx, g.c, "POST", "/v1/devices/{device}/incoming/{id}/test", in, options)
 }
 
 // Change an incoming webhook. Its address stays, and only the fields you send change.

@@ -3,7 +3,7 @@ import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import { type Asked, asked, book } from '../api';
 import { choose, chosen, id } from '../state';
 import { Icon } from '../ui/icons';
-import { copy, Head, Waiting } from '../ui/parts';
+import { Code, Head, Waiting } from '../ui/parts';
 
 /** @as-is */
 const LANGUAGES = ['curl', 'TypeScript', 'Python', 'PHP', 'Go'] as const;
@@ -260,14 +260,7 @@ export const Api = () => {
     };
     return hits.sort((a, b) => score(a) - score(b));
   });
-  const Code = (p: { of: Pick<Asked, 'verb' | 'path' | 'body'> }) => (
-    <div class="code">
-      <button type="button" class="icon" aria-label="Copy the code" onClick={() => copy(code(language(), p.of))}>
-        <Icon name="copy" />
-      </button>
-      <pre>{code(language(), p.of)}</pre>
-    </div>
-  );
+  const Taken = (p: { of: Pick<Asked, 'verb' | 'path' | 'body'> }) => <Code text={code(language(), p.of)} name={language()} />;
   const Operations = (p: { of: Operation[] }) => (
     <ul class="rows">
       <For each={p.of} fallback={<li class="quiet">{told.loading ? 'Loading' : 'No operation has these words.'}</li>}>
@@ -290,7 +283,7 @@ export const Api = () => {
                 </span>
               </button>
               <Show when={open() === key}>
-                <Code of={{ verb: o.verb, path: o.path.replace('{device}', id() || 'shop'), body: body() }} />
+                <Taken of={{ verb: o.verb, path: o.path.replace('{device}', id() || 'shop'), body: body() }} />
               </Show>
             </li>
           );
@@ -338,7 +331,7 @@ export const Api = () => {
                     </span>
                   </button>
                   <Show when={open() === `a${a.n}`}>
-                    <Code of={a} />
+                    <Taken of={a} />
                   </Show>
                 </li>
               )}

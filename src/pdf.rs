@@ -35,8 +35,7 @@ pub struct Page {
 
 /// What the other program does: reads the file and prints the page.
 pub fn print(path: &Path) -> anyhow::Result<()> {
-    use rustix::process::{Resource, Rlimit, setrlimit};
-    setrlimit(Resource::As, Rlimit { current: Some(ROOM), maximum: Some(ROOM) })?;
+    crate::system::limit_memory(ROOM)?;
     // A deep page needs more room than the first thread of a program has.
     let path = path.to_owned();
     let page = std::thread::Builder::new().stack_size(64 * 1024 * 1024).spawn(move || draw(std::fs::read(path)?))?;

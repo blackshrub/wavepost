@@ -138,3 +138,69 @@ async fn a_wrong_address_or_a_missing_place_is_told() {
     api.call("incoming.delete", json!({ "id": made["id"] })).await;
     assert_eq!(knock(&api, &made, JSON, None, &order(1, "paid")).await.0, 404);
 }
+
+#[tokio::test]
+async fn the_newest_ten_calls_say_what_came() {
+    let mut api = Api::linked().await;
+    let made = api.call("incoming.create", wish()).await;
+    for id in 1..=10 {
+        assert_eq!(knock(&api, &made, JSON, None, &order(id, "paid")).await.0, 200);
+    }
+    let body = json!({ "id": 11, "phone": "6281234567890", "note": "x".repeat(200) }).to_string();
+    assert_eq!(knock(&api, &made, JSON, None, &body).await.0, 422);
+
+    let calls = api.call("incoming.get", json!({ "id": made["id"] })).await["calls"].clone();
+    let ids: Vec<&str> = calls.as_array().unwrap().iter().map(|c| c["fields"]["id"].as_str().unwrap()).collect();
+    assert_eq!(ids, ["11", "10", "9", "8", "7", "6", "5", "4", "3", "2"]);
+    let (failed, sent) = (&calls[0], &calls[1]);
+    assert_eq!((&failed["state"], &failed["fields"]["phone"]), (&json!("failed"), &json!("6281234567890")));
+    let missing: Vec<&str> = failed["missing"].as_array().unwrap().iter().map(|m| m.as_str().unwrap()).collect();
+    for name in ["customer.phone", "customer.first_name", "items.0.name"] {
+        assert!(missing.contains(&name), "{failed}");
+    }
+    assert_eq!(failed["fields"]["note"].as_str().unwrap().chars().count(), 80);
+    assert_eq!((&sent["state"], &sent["fields"]["customer.first_name"]), (&json!("sent"), &json!("Ana")));
+    // The list stays short.
+    assert!(api.call("incoming.list", json!({})).await[0].get("calls").is_none());
+}
+
+#[tokio::test]
+async fn a_test_sends_each_time_and_needs_no_signature() {
+    let mut api = Api::linked().await;
+    let mut wish = wish();
+    wish["once_by"] = json!("{{id}}");
+    wish["secret"] = json!("hush-hush");
+    wish["signature_header"] = json!("X-Shop-Signature");
+    let made = api.call("incoming.create", wish).await;
+    let fields: Value = serde_json::from_str(&order(7, "paid")).unwrap();
+    let trial = json!({ "id": made["id"], "fields": fields });
+    let (one, two) = (api.call("incoming.test", trial.clone()).await, api.call("incoming.test", trial).await);
+    assert!(one["message"].is_string() && one["message"] != two["message"], "{one} {two}");
+    let sent = api.call("messages.get", json!({ "id": one["message"] })).await;
+    assert_eq!(sent["text"], "Hi Ana, your Bag is on its way.");
+
+    // A call without the signature is kept without what it brought.
+    assert_eq!(knock(&api, &made, JSON, None, &order(8, "paid")).await.0, 401);
+    let now = api.call("incoming.get", json!({ "id": made["id"] })).await;
+    let calls = now["calls"].as_array().unwrap();
+    assert_eq!((calls.len(), &calls[0]["fields"], &calls[1]["test"]), (3, &json!({}), &json!(true)), "{now}");
+}
+
+#[tokio::test]
+async fn a_new_address_ends_the_old_one() {
+    let mut api = Api::linked().await;
+    let made = api.call("incoming.create", wish()).await;
+    let new = api.call("incoming.renew", json!({ "id": made["id"] })).await;
+    assert_eq!(new["id"], made["id"]);
+    assert_eq!(knock(&api, &made, JSON, None, &order(1, "paid")).await.0, 404);
+    assert_eq!(knock(&api, &new, JSON, None, &order(1, "paid")).await.0, 200);
+}
+
+#[tokio::test]
+async fn a_refused_number_names_its_field() {
+    let api = Api::linked().await;
+    let mut wish = wish();
+    wish["to"] = json!("0812 3456 7890");
+    let (status, answer) = api.ask("owner", "POST", "/v1/devices/shop/incoming", wish).await;
+    assert!(status == 400 && answer["error"]["message"].as_str().unwrap().starts_with("to: "), "{answer}");
+}

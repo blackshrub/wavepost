@@ -74,6 +74,7 @@ pub mod stand;
 pub mod stats;
 pub mod store;
 pub mod story;
+pub mod system;
 pub mod talk;
 pub mod template;
 mod tls;

@@ -223,6 +223,80 @@ WantedBy=multi-user.target
 
 `systemctl enable --now wigwag`, then `journalctl -u wigwag` shows the link.
 
+## Windows
+
+Take `wigwag-VERSION-windows-amd64.zip` from the [release page](https://github.com/blackshrub/wigwag/releases/latest) and unpack it. It is for
+Windows 10, Windows Server 2016 and later on Intel and AMD. We try each release on Windows 11. In PowerShell, in that folder:
+
+```powershell
+$env:WIGWAG_DATA = "C:\wigwag-data"
+.\wigwag.exe
+```
+
+It prints the link to the dashboard. Ctrl+C ends it. Without `WIGWAG_DATA` it makes a folder `data` where you started it.
+
+- Windows may ask whether you trust the program, because it carries no signature that Windows knows. [Check the download](#check-a-download)
+  first, then choose "More info" and "Run anyway".
+- To start it with the computer, make a task in Task Scheduler with the trigger "At startup". Wigwag is not a Windows service of its own.
+- To update, end it, put the new `wigwag.exe` in place of the old one and start it. The dashboard says when there is a new version, but it cannot
+  replace the program itself here.
+- The data folder has the rights of the folder it lies in. Choose a place that other people on this computer cannot open: it holds the keys of
+  your numbers.
+- Voice notes and video need `ffmpeg.exe` in a folder that `PATH` names.
+
+## macOS
+
+Take `wigwag-VERSION-macos-universal.zip` from the [release page](https://github.com/blackshrub/wigwag/releases/latest) and unpack it. It holds
+one program for Apple silicon and Intel, made for macOS 13 and later. We tried it on macOS 27.2. In Terminal:
+
+```zsh
+mkdir -m 700 ~/wigwag
+mv ~/Downloads/wigwag-*-macos-universal/wigwag ~/wigwag/
+cd ~/wigwag && ./wigwag
+```
+
+It prints the link to the dashboard and keeps everything in `~/wigwag/data`. Ctrl+C ends it. Other people on this Mac cannot open the folder,
+which holds the keys of your numbers.
+
+The program is signed, and Apple has checked it for malware. macOS asks Apple about it at the first start, so be online then. If macOS refuses
+it all the same, [check the download](#check-a-download) before you allow it, with `shasum -a 256` in place of `sha256sum`.
+
+To start it whenever you log in, end it and run this once:
+
+```zsh
+mkdir -p ~/Library/LaunchAgents
+cat > ~/Library/LaunchAgents/wigwag.plist <<END
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>wigwag</string>
+  <key>ProgramArguments</key><array><string>$HOME/wigwag/wigwag</string></array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>WIGWAG_DATA</key><string>$HOME/wigwag/data</string>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>$HOME/wigwag/wigwag.log</string>
+  <key>StandardErrorPath</key><string>$HOME/wigwag/wigwag.log</string>
+</dict>
+</plist>
+END
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/wigwag.plist
+```
+
+- The link is now in `~/wigwag/wigwag.log`. Wigwag runs while you are logged in, and a Mac that sleeps sends nothing.
+- `launchctl bootout gui/$(id -u)/wigwag` stops it. The last line above starts it again.
+- To update, stop it, put the new `wigwag` in place of the old one and start it. The dashboard says when there is a new version, but it cannot
+  replace the program itself here.
+- Voice notes and video need `ffmpeg`: `brew install ffmpeg`. The file above names the folders of Homebrew, because macOS does not look there
+  for a program that it starts by itself.
+- To build it from the code on macOS 27, set `CARGO_PROFILE_RELEASE_STRIP=none` and `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none` before
+  `cargo build --release`. macOS refuses the libraries of the build otherwise. [scripts/release-macos.sh](../scripts/release-macos.sh) does that
+  and makes the file for both processors.
+
 ## Check a download
 
 Every release has its checksums in `SHA256SUMS`, signed with a key that is not on GitHub. The public half is

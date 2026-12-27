@@ -121,6 +121,27 @@ export const copy = (text: string, what = 'Copied') =>
     },
   );
 
+/**
+ * Code to take along. Long lines wrap, and what wraps stands deeper than its line, so nothing is cut off on a phone. Each line is a block,
+ * which ends it already: with a line feed of its own, code that is marked by hand would be copied with empty lines in between.
+ */
+export const Code = (p: { text: string; name?: string }) => (
+  <div class="code">
+    <div class="codehead">
+      <span>{p.name}</span>
+      <button type="button" onClick={() => copy(p.text)}>
+        <Icon name="copy" size={18} />
+        Copy
+      </button>
+    </div>
+    <pre>
+      <For each={p.text.split('\n')}>
+        {(line) => <span style={{ '--in': `${Math.min(line.search(/\S|$/), 12)}ch` }}>{line || '\n'}</span>}
+      </For>
+    </pre>
+  </div>
+);
+
 /** A button that says when its work goes on, cannot be pressed twice, and shows what went wrong. */
 type Press = { run: () => unknown; class?: string; icon?: IconName; disabled?: boolean; title?: string; submit?: boolean };
 /** With `submit` the Enter key in a field of its form presses it too. */
@@ -162,12 +183,32 @@ export const Act = (p: ParentProps<Press>) => {
   );
 };
 
+/** What a closed window leaves behind goes out the way it came. The window itself is gone by then, so the next one can open at once. */
+const slideOut = (box: HTMLDialogElement) => {
+  const at = box.querySelector('.body')?.scrollTop ?? 0;
+  const under = [...document.querySelectorAll('dialog[open]')].filter((other) => other !== box).at(-1) ?? document.body;
+  // Gives the focus back to what opened it.
+  box.close();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  const rest = document.createElement('div');
+  rest.className = box.className;
+  rest.append(...box.childNodes);
+  const veil = document.createElement('div');
+  veil.className = 'leaves';
+  veil.inert = true;
+  veil.append(rest);
+  under.append(veil);
+  rest.querySelector('.body')?.scrollTo(0, at);
+  setTimeout(() => veil.remove(), 150);
+};
+
 /** A window from the side for making and changing things. Escape, the cross and the back button close it, and ask first
  *  when somebody has begun to fill it in. */
 export const Sheet = (p: ParentProps<{ title: string; onClose: () => void; foot?: JSX.Element; wide?: boolean }>) => {
   let box!: HTMLDialogElement;
   let begun = false;
   let asking = false;
+  let gone = false;
   const mine = createUniqueId();
   const step = () => history.pushState({ ...history.state, window: mine }, '');
   const leave = async () => {
@@ -187,6 +228,8 @@ export const Sheet = (p: ParentProps<{ title: string; onClose: () => void; foot?
     addEventListener('popstate', back);
   });
   onCleanup(() => {
+    gone = true;
+    slideOut(box);
     removeEventListener('popstate', back);
     // Later, because whoever saved may go to a new address right now, and that takes the place of this step.
     setTimeout(() => history.state?.window === mine && history.back());
@@ -203,7 +246,7 @@ export const Sheet = (p: ParentProps<{ title: string; onClose: () => void; foot?
       onChange={() => {
         begun = true;
       }}
-      onClose={(e) => e.target === box && p.onClose()}
+      onClose={(e) => !gone && e.target === box && p.onClose()}
       aria-label={p.title}
     >
       <header>

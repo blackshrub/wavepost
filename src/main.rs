@@ -132,7 +132,7 @@ fn main() -> Result<()> {
         let done = runtime.block_on(wigwag::call::run(&args, &wigwag::cli::data()))?;
         std::process::exit(i32::from(!done));
     }
-    wigwag::health::more_open_files();
+    wigwag::system::more_open_files();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
     let threads = wigwag::settings::threads(cores)?;
     let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build()?;
@@ -142,7 +142,8 @@ fn main() -> Result<()> {
 }
 
 /// The same command once more, with the settings as they are now. On Unix it takes the place of this program, so Docker
-/// and systemd see one that never ended.
+/// and systemd see one that never ended. Windows cannot do that, so there this program waits for the next one and ends
+/// as it does.
 fn start_again() -> Result<()> {
     let data = wigwag::cli::data();
     if let Err(e) = wigwag::renew::copy_first(&data) {
@@ -156,8 +157,11 @@ fn start_again() -> Result<()> {
     next.args(std::env::args_os().skip(1));
     #[cfg(unix)]
     let started = Err(std::os::unix::process::CommandExt::exec(&mut next));
+    // Whoever ends this program means the next one too, which hears it itself. This one stays until that has ended.
+    #[cfg(windows)]
+    let _heard = signals();
     #[cfg(not(unix))]
-    let started = next.spawn().map(drop);
+    let started = next.status().map(|ended| std::process::exit(ended.code().unwrap_or(1)));
     started.with_context(|| format!("start {} again", program.display()))
 }
 
@@ -358,6 +362,22 @@ async fn run() -> Result<bool> {
     Ok(asked.load(std::sync::atomic::Ordering::Relaxed))
 }
 
+/// Ctrl+C and Ctrl+Break, and when somebody closes the window or the computer shuts down.
+#[cfg(windows)]
+fn signals() -> Signals {
+    use tokio::signal::windows::{ctrl_break, ctrl_c, ctrl_close, ctrl_shutdown};
+    wigwag::system::hear_ctrl_c();
+    (ctrl_c(), ctrl_close(), ctrl_shutdown(), ctrl_break())
+}
+
+#[cfg(windows)]
+type Signals = (
+    std::io::Result<tokio::signal::windows::CtrlC>,
+    std::io::Result<tokio::signal::windows::CtrlClose>,
+    std::io::Result<tokio::signal::windows::CtrlShutdown>,
+    std::io::Result<tokio::signal::windows::CtrlBreak>,
+);
+
 /// Ctrl+C, or what `docker stop` and systemd send. As the first program of a container, nothing else would end it.
 /// It listens from the moment it is called, not from the first time somebody waits for it.
 fn asked_to_stop() -> impl Future<Output = ()> {
@@ -366,12 +386,24 @@ fn asked_to_stop() -> impl Future<Output = ()> {
         use tokio::signal::unix::{SignalKind, signal};
         (signal(SignalKind::terminate()), signal(SignalKind::interrupt()))
     };
+    #[cfg(windows)]
+    let asked = signals();
     async move {
         #[cfg(unix)]
         if let (Ok(mut terminate), Ok(mut interrupt)) = asked {
             tokio::select! {
                 _ = terminate.recv() => {}
                 _ = interrupt.recv() => {}
+            }
+            return;
+        }
+        #[cfg(windows)]
+        if let (Ok(mut interrupt), Ok(mut close), Ok(mut shutdown), Ok(mut pause)) = asked {
+            tokio::select! {
+                _ = interrupt.recv() => {}
+                _ = close.recv() => {}
+                _ = shutdown.recv() => {}
+                _ = pause.recv() => {}
             }
             return;
         }

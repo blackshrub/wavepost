@@ -14,11 +14,24 @@ pub fn wigwag(data: &Path, settings: &[(&str, &str)]) -> Command {
     // Only what a test sets, so the environment of whoever runs it changes nothing.
     program.env_clear().env("PATH", std::env::var_os("PATH").unwrap_or_default());
     program.env("WIGWAG_DATA", data).envs(settings.iter().copied()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    // macOS asks the person at the computer about a program that listens for others, so there the tests stay inside. The
+    // certificates come from the file of the system, and nobody's keychain is asked.
+    #[cfg(target_os = "macos")]
+    {
+        program.env("SSL_CERT_FILE", "/etc/ssl/cert.pem");
+        let set = |name: &str| settings.iter().find(|(n, _)| *n == name).map(|(_, value)| *value);
+        if let (Some(port), None) = (set("PORT").filter(|p| p.parse::<u16>().is_ok()), set("WIGWAG_LISTEN")) {
+            program.env("WIGWAG_LISTEN", format!("127.0.0.1:{port}"));
+        }
+    }
     program
 }
 
+/// The address that a program with only a `PORT` listens on in these tests, and how it writes it.
+const ANY: (&str, &str) = if cfg!(target_os = "macos") { ("127.0.0.1", "127.0.0.1") } else { ("0.0.0.0", "localhost") };
+
 pub fn free_port() -> String {
-    let free = |port: &u16| std::net::TcpListener::bind(("0.0.0.0", *port)).is_ok();
+    let free = |port: &u16| std::net::TcpListener::bind((ANY.0, *port)).is_ok();
     let mut any = std::iter::repeat_with(|| 20_000 + (uuid::Uuid::new_v4().as_u128() % 12_000) as u16);
     any.find(free).unwrap().to_string()
 }
@@ -126,7 +139,7 @@ fn it_listens_where_the_settings_say_and_ends_in_order() {
     let port = [("PORT", panel.as_str())];
     assert!(!health(&data, &port), "nobody is there yet");
     let (child, log) = started(&data, &port);
-    assert!(log.contains(&format!("localhost:{panel}")) && log.contains("#start="), "{log}");
+    assert!(log.contains(&format!("{}:{panel}", ANY.1)) && log.contains("#start="), "{log}");
     assert!(health(&data, &port));
     stop(child);
 

@@ -193,36 +193,6 @@ fn number(path: &str) -> Option<u64> {
     std::fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
-/// A line of `/proc/self/status`, where memory is in kilobytes.
-fn status_of(status: &str, name: &str) -> u64 {
-    let line = status.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix(':'));
-    line.and_then(|l| l.split_whitespace().next()?.parse().ok()).unwrap_or(0)
-}
-
-fn cpu_seconds() -> f64 {
-    let stat = std::fs::read_to_string("/proc/self/stat").unwrap_or_default();
-    // The name of the program stands in brackets and may hold spaces, so counting starts after it.
-    let fields = stat.rsplit_once(')').map_or("", |(_, rest)| rest).split_whitespace().skip(11).take(2);
-    let ticks: u64 = fields.filter_map(|t| t.parse::<u64>().ok()).sum();
-    ticks as f64 / rustix::param::clock_ticks_per_second() as f64
-}
-
-/// systemd and most shells give a program 1,024 open files, and every number, webhook and visitor takes some. The system
-/// lets a program raise that itself up to a second, much higher limit. Returns what holds now.
-pub fn more_open_files() -> Option<u64> {
-    use rustix::process::{Resource, Rlimit, getrlimit, setrlimit};
-    let limit = getrlimit(Resource::Nofile);
-    if setrlimit(Resource::Nofile, Rlimit { current: limit.maximum, maximum: limit.maximum }).is_err() {
-        // Linux refuses every change while the second limit stands above its own highest number, so that one comes down first.
-        let most = std::fs::read_to_string("/proc/sys/fs/nr_open").ok().and_then(|n| n.trim().parse().ok());
-        if most > limit.current && limit.current.is_some() {
-            // Other systems refuse "as many as you like" here, and then the old limit stays.
-            let _ = setrlimit(Resource::Nofile, Rlimit { current: most, maximum: most });
-        }
-    }
-    getrlimit(Resource::Nofile).current
-}
-
 fn size_of(path: &Path) -> u64 {
     let Ok(facts) = path.symlink_metadata() else { return 0 };
     if !facts.is_dir() {
@@ -406,21 +376,20 @@ impl Core {
     }
 
     fn system(&self) -> SystemMetrics {
-        let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
         let mut kept = self.health.folders.lock();
         if kept.as_ref().is_none_or(|(at, ..)| at.elapsed() > Duration::from_secs(60)) {
             *kept = Some((Instant::now(), folders(&self.store.folder), files(&self.store.folder.join("media"))));
         }
-        let disk = rustix::fs::statvfs(&self.store.folder).ok();
-        let blocks = |n: fn(&rustix::fs::StatVfs) -> u64| disk.as_ref().map_or(0, |d| n(d) * d.f_frsize);
+        let disk = crate::system::disk(&self.store.folder);
+        let program = crate::system::program();
         SystemMetrics {
-            cpu_seconds: cpu_seconds(),
-            threads: status_of(&status, "Threads"),
-            memory_bytes: status_of(&status, "VmRSS") * 1024,
+            cpu_seconds: program.cpu_seconds,
+            threads: program.threads,
+            memory_bytes: program.memory_bytes,
             container_memory_bytes: number("/sys/fs/cgroup/memory.current"),
             container_memory_limit_bytes: number("/sys/fs/cgroup/memory.max"),
-            disk_total_bytes: blocks(|d| d.f_blocks),
-            disk_free_bytes: blocks(|d| d.f_bavail),
+            disk_total_bytes: disk.map_or(0, |d| d.total),
+            disk_free_bytes: disk.map_or(0, |d| d.free),
             files: kept.as_ref().map_or(0, |(_, _, files)| *files),
             folders: kept.as_ref().map(|(_, sizes, _)| sizes.clone()).unwrap_or_default(),
         }
@@ -613,11 +582,5 @@ mod tests {
         let wrong: Vec<_> = ill.facts.iter().filter(|f| f.state != Mood::Good).map(|f| f.about).collect();
         assert_eq!(wrong, ["bucket", "postgres", "mysql", "memory", "faults"]);
         assert!(ill.facts.iter().all(|f| (f.state == Mood::Good) == f.next.is_none()));
-    }
-
-    #[test]
-    fn the_limit_of_open_files_is_as_high_as_the_system_allows() {
-        let now = more_open_files();
-        assert_eq!(now, rustix::process::getrlimit(rustix::process::Resource::Nofile).maximum);
     }
 }

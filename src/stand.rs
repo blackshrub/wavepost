@@ -30,6 +30,7 @@ use crate::bucket::{Only, Remote, hash_of};
 use crate::core::now;
 use crate::sealed::{Opened, Sealer, WORK};
 use crate::settings::{self, env};
+use crate::store::PASSING;
 
 const LEASE: &str = "takeover/lease.json";
 const KEY: &str = "takeover/key";
@@ -152,7 +153,7 @@ fn small(data: &Path) -> Result<BTreeMap<String, String>> {
     for entry in std::fs::read_dir(data)?.flatten() {
         let (Ok(name), Ok(about)) = (entry.file_name().into_string(), entry.metadata()) else { continue };
         let own = name.starts_with('.') || name.starts_with(DATABASE) || name.starts_with(SESSIONS);
-        let passing = [MARK, "wigwag.lock", "running"].contains(&name.as_str()) || name.ends_with(".new");
+        let passing = name == MARK || PASSING.contains(&name.as_str()) || name.ends_with(".new");
         if about.is_file() && about.len() < SMALL && !own && !passing {
             // It can be gone again by now.
             let Ok(bytes) = std::fs::read(entry.path()) else { continue };

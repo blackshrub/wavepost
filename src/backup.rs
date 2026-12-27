@@ -21,7 +21,7 @@ use crate::moves::counted;
 use crate::schedule::Plan;
 use crate::sealed::{Opened, Sealer, WORK};
 use crate::settings::env;
-use crate::store::Store;
+use crate::store::{PASSING, Store};
 
 const HELP: &str = "Everything in one file. Wigwag can keep running while you make one.
 
@@ -52,6 +52,7 @@ pub(crate) struct Scratch(pub PathBuf);
 impl Scratch {
     pub fn new(within: &Path) -> Result<Self> {
         let folder = within.join(format!(".wigwag-{}", Uuid::new_v4().simple()));
+        #[cfg_attr(windows, expect(unused_mut, reason = "only Unix sets who may look inside"))]
         let mut new = std::fs::DirBuilder::new();
         #[cfg(unix)]
         std::os::unix::fs::DirBuilderExt::mode(&mut new, 0o700);
@@ -99,7 +100,9 @@ fn others(folder: &Path, under: &str, found: &mut Vec<(String, PathBuf)>) -> Res
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
         let Ok(name) = entry.file_name().into_string() else { continue };
-        let passing = name.starts_with('.') || name.starts_with(DATABASE) || name.starts_with(SESSIONS);
+        let own = name.starts_with('.') || name.starts_with(DATABASE) || name.starts_with(SESSIONS);
+        // Windows lets nobody read the lock of a running gateway, and a copy of it says nothing.
+        let passing = own || (under.is_empty() && PASSING.contains(&name.as_str()));
         // Earlier backups that somebody keeps in the same folder would make each one twice as large as the last.
         if passing || [".part", ".new", ".age", ".tar.gz", ".wigwag"].iter().any(|end| name.ends_with(end)) {
             continue;
@@ -349,8 +352,18 @@ pub(crate) async fn ready(folder: &Path, look: bool) -> Result<Restored> {
 }
 
 /// Tables that hold what opens something, or only help the program.
-const LEFT_OUT: &[&str] =
-    &["keys", "key_limits", "key_uses", "key_sends", "sessions", "link_pages", "incoming", "plugins", "plugin_kept"];
+const LEFT_OUT: &[&str] = &[
+    "keys",
+    "key_limits",
+    "key_uses",
+    "key_sends",
+    "sessions",
+    "link_pages",
+    "incoming",
+    "incoming_calls",
+    "plugins",
+    "plugin_kept",
+];
 const HIDDEN: &[&str] = &["raw", "request_hash", "idempotency_key", "request_key", "session", "proxy"];
 /// Columns that hold JSON. A message that only looks like it stays text.
 const JSON: &[&str] = &["settings", "content", "extras", "metadata", "options", "config", "data", "plan", "variables"];
@@ -487,17 +500,11 @@ impl Write for Target {
 
 /// Asks without showing what is typed.
 pub(crate) fn ask(question: &str, setting: &str) -> Result<String> {
-    use rustix::termios::{LocalModes, OptionalActions, tcgetattr, tcsetattr};
     let input = std::io::stdin();
     ensure!(input.is_terminal(), "Set {setting}, because there is no terminal to ask for it.");
     eprint!("{question}: ");
-    let usual = tcgetattr(&input)?;
-    let mut quiet = usual.clone();
-    quiet.local_modes.remove(LocalModes::ECHO);
-    tcsetattr(&input, OptionalActions::Now, &quiet)?;
     let mut answer = String::new();
-    let read = input.lock().read_line(&mut answer);
-    tcsetattr(&input, OptionalActions::Now, &usual)?;
+    let read = crate::system::unseen(|| input.lock().read_line(&mut answer))?;
     eprintln!();
     read?;
     Ok(answer.trim_end_matches(['\r', '\n']).to_owned())
@@ -602,6 +609,20 @@ async fn put_back(data: &Path, file: &str, look: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_backup_leaves_out_what_only_tells_about_a_running_gateway() {
+        let data = tempfile::tempdir().unwrap();
+        std::fs::create_dir(data.path().join("media")).unwrap();
+        for name in ["wigwag.lock", "running", "api-key", "media/running"] {
+            std::fs::write(data.path().join(name), "x").unwrap();
+        }
+        let mut found = Vec::new();
+        others(data.path(), "", &mut found).unwrap();
+        let mut names: Vec<_> = found.into_iter().map(|(name, _)| name).collect();
+        names.sort();
+        assert_eq!(names, ["api-key", "media/running"]);
+    }
 
     /// A backup with one file under a name that a normal program refuses to write.
     fn made(name: &str, kind: tar::EntryType) -> Vec<u8> {

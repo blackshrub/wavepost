@@ -27,14 +27,15 @@ const STATUS: Record<string, [string, string]> = {
   failed: ['Failed', 'bad'],
 };
 /** Which days of the week, counted from Monday as 1. Sunday is 7 here, and 0 is Sunday as well. */
-export const Days = (p: { on: number[]; set: (days: number[]) => void }) => {
+export const Days = (p: { name?: string; label?: string; on: number[]; set: (days: number[]) => void }) => {
   const on = () => p.on.map((d) => d || 7);
   return (
-    <div class="days" role="group" aria-label="Days of the week">
+    <div class="days" role="group" aria-label={p.label ?? 'Days of the week'}>
       <For each={DAYS}>
         {(word, n) => (
           <button
             type="button"
+            name={n() ? undefined : p.name}
             aria-pressed={on().includes(n() + 1)}
             onClick={() => p.set(on().includes(n() + 1) ? on().filter((d) => d !== n() + 1) : [...on(), n() + 1].sort())}
           >

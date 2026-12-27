@@ -53,13 +53,13 @@ pub fn take_folder(data: &Path) -> anyhow::Result<()> {
     own().map_err(|e| {
         let shown = data.display();
         #[cfg(unix)]
-        let who = format!("user {}", rustix::process::geteuid().as_raw());
+        let give = format!(
+            "Give it to user {}, for example with `chown -R <user> {shown}`",
+            rustix::process::geteuid().as_raw()
+        );
         #[cfg(not(unix))]
-        let who = "the user that runs Wigwag";
-        anyhow::anyhow!(
-            "Wigwag cannot use the data folder {shown}: {e}. Give it to {who}, for example with \
-             `chown -R <user> {shown}`, or set WIGWAG_DATA to another folder."
-        )
+        let give = "Let the user that runs Wigwag write there";
+        anyhow::anyhow!("Wigwag cannot use the data folder {shown}: {e}. {give}, or set WIGWAG_DATA to another folder.")
     })
 }
 
@@ -111,9 +111,8 @@ fn folder(data: &Path) -> Vec<Finding> {
             todo,
         ));
     }
-    #[cfg(unix)]
-    if let Ok(disk) = rustix::fs::statvfs(data) {
-        found.push(match crate::health::room(disk.f_bavail * disk.f_frsize) {
+    if let Some(disk) = crate::system::disk(data) {
+        found.push(match crate::health::room(disk.free) {
             (Mood::Stopped, text, next) => broken(text, next.unwrap_or_default()),
             (Mood::Attention, text, next) => look(text, next.unwrap_or_default()),
             (Mood::Good, text, _) => fine(text),

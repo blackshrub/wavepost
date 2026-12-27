@@ -1,6 +1,7 @@
 // One message to many people who asked for it, with their own words in it.
 import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import { ask, miss, upload } from '../api';
+import { added, listed, plain } from '../people';
 import { language } from '../phrase';
 import { go, href, parts } from '../route';
 import { id, limited, may } from '../state';
@@ -11,6 +12,7 @@ import { Act, Empty, Field, Fold, Head, Note, Sheet, sure, Tick, tell } from '..
 import { Listing, reading } from '../ui/reading';
 import { count, inText, lasts, many, moment, phone } from '../words';
 import { local } from './extras';
+import { PickPeople } from './pick';
 
 const STATUS: Record<string, [string, string]> = {
   waiting: ['Planned', 'ask'],
@@ -81,6 +83,7 @@ const Bar = (p: { of: Blast }) => {
 const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
   const [text, setText] = createSignal('');
   const [people, setPeople] = createSignal('');
+  const [picking, setPicking] = createSignal(false);
   const [picture, setPicture] = createSignal<File>();
   const [check, setCheck] = createSignal(true);
   const [pace, setPace] = createSignal('');
@@ -92,10 +95,11 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
   let at: HTMLInputElement | undefined;
   let gap!: HTMLInputElement;
   let words!: HTMLTextAreaElement;
+  let list!: HTMLTextAreaElement;
   let result: HTMLElement | undefined;
   let kept: { id: string; name: string } | undefined;
   // A plain list of numbers is the first column of a CSV without a head.
-  const csv = () => (/^\s*\+?[\d\s().-]+\s*(\n|$)/.test(people()) ? `phone\n${people().trim()}` : people().trim());
+  const csv = () => (plain(people()) ? `phone\n${people().trim()}` : people().trim());
   const columns = createMemo(() =>
     csv()
       .split('\n')[0]
@@ -140,178 +144,207 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
   };
   const fresh = () => (seen()?.of === mark() ? seen()!.is : undefined);
   return (
-    <Sheet
-      title="New blast"
-      wide
-      onClose={p.onClose}
-      foot={
-        <Show
-          when={fresh()}
-          fallback={
-            <Act class="go" run={look}>
-              Check it first
-            </Act>
-          }
-        >
-          {(is) => (
-            <>
-              <Act run={look}>Check again</Act>
-              <Act class="go" icon="send" disabled={!is().valid || !!is().invalid} run={start}>
-                {later() ? 'Plan' : 'Send'} to {many(is().valid, 'person', 'people')}
+    <>
+      <Sheet
+        title="New blast"
+        wide
+        onClose={p.onClose}
+        foot={
+          <Show
+            when={fresh()}
+            fallback={
+              <Act class="go" run={look}>
+                Check it first
               </Act>
-            </>
-          )}
-        </Show>
-      }
-    >
-      <div class="form">
-        <Field
-          label="People"
-          hint={
-            <>
-              One number on each line, or a CSV with a head, such as <code>phone,name,day</code>. Every column can stand in the message.
-            </>
-          }
-        >
-          <textarea
-            class="in mono"
-            name="people"
-            rows="6"
-            value={people()}
-            placeholder={'phone,name\n6281200000001,Ana\n6281200000002,Budi'}
-            onInput={(e) => setPeople(e.currentTarget.value)}
-          />
-        </Field>
-        <div class="row">
-          <label class="btn">
-            <Icon name="file" size={18} />
-            Take a CSV file
-            <input
-              type="file"
-              accept=".csv,text/csv,text/plain"
-              class="hidden"
-              onChange={async (e) => setPeople((await e.currentTarget.files?.[0]?.text()) ?? '')}
-            />
-          </label>
-        </div>
-        <Field label="Message">
-          <textarea class="in" name="text" ref={words} rows="5" dir="auto" value={text()} onInput={(e) => setText(e.currentTarget.value)} />
-        </Field>
-        <div class="row">
-          <For each={columns()}>
-            {(c) => (
-              <button
-                type="button"
-                class="tag"
-                onClick={() => (
-                  words.setRangeText(`{{${c}}}`, words.selectionStart, words.selectionEnd, 'end'), setText(words.value), words.focus()
-                )}
-              >
-                <Icon name="plus" size={14} />
-                {c}
-              </button>
-            )}
-          </For>
-          <label class="btn">
-            <Icon name="image" size={18} />
-            {picture()?.name ?? 'Add a picture'}
-            <input
-              type="file"
-              accept="image/*"
-              class="hidden"
-              onChange={(e) => ((kept = undefined), setPicture(e.currentTarget.files?.[0]))}
-            />
-          </label>
-        </div>
-        <Show when={limited()}>
-          {(until) => (
-            <Note kind="ask">
-              WhatsApp limits this number until {inText(until())}. A blast waits for everyone until then, also for people you have chats
-              with.
-            </Note>
-          )}
-        </Show>
-        <Tick on={later()} set={(on) => setLater(on || !!limited())} label="Start later" />
-        <Show when={later()}>
-          <Field label="Start">
-            <input class="in num" type="datetime-local" ref={at} value={first()} min={limited() ? first() : local(Date.now())} />
-          </Field>
-        </Show>
-        <div class="folds">
-          <Fold
-            title="More options"
-            now={`${check() ? 'Leaves out' : 'Also tries'} numbers that are not on WhatsApp, ${pace() ? `${pace()} seconds between two` : 'speed as set for this number'}`}
+            }
           >
-            <Tick
-              on={check()}
-              set={setCheck}
-              label="Leave out numbers that are not on WhatsApp"
-              hint="Asked shortly before each message goes out."
+            {(is) => (
+              <>
+                <Act run={look}>Check again</Act>
+                <Act class="go" icon="send" disabled={!is().valid || !!is().invalid} run={start}>
+                  {later() ? 'Plan' : 'Send'} to {many(is().valid, 'person', 'people')}
+                </Act>
+              </>
+            )}
+          </Show>
+        }
+      >
+        <div class="form">
+          <Field
+            label="People"
+            hint={
+              <>
+                One number on each line, or a CSV with a head, such as <code>phone,name,day</code>. Every column can stand in the message.
+              </>
+            }
+          >
+            <textarea
+              class="in mono"
+              name="people"
+              ref={list}
+              rows="6"
+              value={people()}
+              placeholder={'phone,name\n6281200000001,Ana\n6281200000002,Budi'}
+              onInput={(e) => setPeople(e.currentTarget.value)}
             />
-            <Field label="Seconds between two messages" hint="Slower is safer for the number.">
+          </Field>
+          <div class="row">
+            <button type="button" class="btn" onClick={() => setPicking(true)}>
+              <Icon name="people" size={18} />
+              Pick from your chats
+            </button>
+            <label class="btn">
+              <Icon name="file" size={18} />
+              Take a CSV file
               <input
-                class="in num"
-                type="number"
-                min="1"
-                max="3600"
-                ref={gap}
-                placeholder="As set for this number"
-                onInput={(e) => setPace(e.currentTarget.value)}
+                type="file"
+                accept=".csv,text/csv,text/plain"
+                class="hidden"
+                onChange={async (e) => setPeople((await e.currentTarget.files?.[0]?.text()) ?? '')}
               />
-            </Field>
-            <Field label="Name" hint="Only you see it.">
-              <input class="in" ref={name} maxlength="100" placeholder="News in January" />
-            </Field>
-          </Fold>
-        </div>
-        <Show when={fresh()}>
-          {(is) => (
-            <section class="form" ref={result}>
-              <h3>This is what happens</h3>
-              <Note kind={is().invalid ? 'ask' : is().valid ? 'good' : 'bad'}>
-                {many(is().valid, 'person gets', 'people get')} it, in about {lasts(is().estimated_seconds)}
-                {later() && at?.value ? ` from ${inText(new Date(at.value).getTime() / 1000)}` : ''}.
-                {is().opted_out ? ` ${many(is().opted_out, 'person', 'people')} asked for no more news and are left out.` : ''}
-                {is().invalid
-                  ? is().invalid === 1
-                    ? ' 1 line cannot be used. Take it out or put it right first.'
-                    : ` ${is().invalid} lines cannot be used. Take them out or put them right first.`
-                  : ''}
+            </label>
+          </div>
+          <Field label="Message">
+            <textarea
+              class="in"
+              name="text"
+              ref={words}
+              rows="5"
+              dir="auto"
+              value={text()}
+              onInput={(e) => setText(e.currentTarget.value)}
+            />
+          </Field>
+          <div class="row">
+            <For each={columns()}>
+              {(c) => (
+                <button
+                  type="button"
+                  class="tag"
+                  onClick={() => (
+                    words.setRangeText(`{{${c}}}`, words.selectionStart, words.selectionEnd, 'end'), setText(words.value), words.focus()
+                  )}
+                >
+                  <Icon name="plus" size={14} />
+                  {c}
+                </button>
+              )}
+            </For>
+            <label class="btn">
+              <Icon name="image" size={18} />
+              {picture()?.name ?? 'Add a picture'}
+              <input
+                type="file"
+                accept="image/*"
+                class="hidden"
+                onChange={(e) => ((kept = undefined), setPicture(e.currentTarget.files?.[0]))}
+              />
+            </label>
+          </div>
+          <Show when={limited()}>
+            {(until) => (
+              <Note kind="ask">
+                WhatsApp limits this number until {inText(until())}. A blast waits for everyone until then, also for people you have chats
+                with.
               </Note>
-              <For each={is().samples.slice(0, 2)}>
-                {(s) => (
-                  <div>
-                    <p class="quiet small">
-                      What <span class="num">{phone(s.to)}</span> gets
-                    </p>
-                    <div class="bubble sample">
-                      <Text text={('text' in s.content && s.content.text) || ('caption' in s.content && s.content.caption) || ''} />
+            )}
+          </Show>
+          <Tick on={later()} set={(on) => setLater(on || !!limited())} label="Start later" />
+          <Show when={later()}>
+            <Field label="Start">
+              <input class="in num" type="datetime-local" ref={at} value={first()} min={limited() ? first() : local(Date.now())} />
+            </Field>
+          </Show>
+          <div class="folds">
+            <Fold
+              title="More options"
+              now={`${check() ? 'Leaves out' : 'Also tries'} numbers that are not on WhatsApp, ${pace() ? `${pace()} seconds between two` : 'speed as set for this number'}`}
+            >
+              <Tick
+                on={check()}
+                set={setCheck}
+                label="Leave out numbers that are not on WhatsApp"
+                hint="Asked shortly before each message goes out."
+              />
+              <Field label="Seconds between two messages" hint="Slower is safer for the number.">
+                <input
+                  class="in num"
+                  type="number"
+                  min="1"
+                  max="3600"
+                  ref={gap}
+                  placeholder="As set for this number"
+                  onInput={(e) => setPace(e.currentTarget.value)}
+                />
+              </Field>
+              <Field label="Name" hint="Only you see it.">
+                <input class="in" ref={name} maxlength="100" placeholder="News in January" />
+              </Field>
+            </Fold>
+          </div>
+          <Show when={fresh()}>
+            {(is) => (
+              <section class="form" ref={result}>
+                <h3>This is what happens</h3>
+                <Note kind={is().invalid ? 'ask' : is().valid ? 'good' : 'bad'}>
+                  {many(is().valid, 'person gets', 'people get')} it, in about {lasts(is().estimated_seconds)}
+                  {later() && at?.value ? ` from ${inText(new Date(at.value).getTime() / 1000)}` : ''}.
+                  {is().opted_out ? ` ${many(is().opted_out, 'person', 'people')} asked for no more news and are left out.` : ''}
+                  {is().invalid
+                    ? is().invalid === 1
+                      ? ' 1 line cannot be used. Take it out or put it right first.'
+                      : ` ${is().invalid} lines cannot be used. Take them out or put them right first.`
+                    : ''}
+                </Note>
+                <For each={is().samples.slice(0, 2)}>
+                  {(s) => (
+                    <div>
+                      <p class="quiet small">
+                        What <span class="num">{phone(s.to)}</span> gets
+                      </p>
+                      <div class="bubble sample">
+                        <Text text={('text' in s.content && s.content.text) || ('caption' in s.content && s.content.caption) || ''} />
+                      </div>
                     </div>
+                  )}
+                </For>
+                <Show when={is().errors.length}>
+                  <ul class="small bad">
+                    <For each={is().errors.slice(0, 5)}>
+                      {(e) => (
+                        <li>
+                          Line {e.row}: {e.error}
+                        </li>
+                      )}
+                    </For>
+                  </ul>
+                  <div class="row">
+                    <Act icon="trash" run={() => tidy(is().errors.map((e) => e.row))}>
+                      Take {is().errors.length === 1 ? 'this line' : `these ${is().errors.length} lines`} out
+                    </Act>
                   </div>
-                )}
-              </For>
-              <Show when={is().errors.length}>
-                <ul class="small bad">
-                  <For each={is().errors.slice(0, 5)}>
-                    {(e) => (
-                      <li>
-                        Line {e.row}: {e.error}
-                      </li>
-                    )}
-                  </For>
-                </ul>
-                <div class="row">
-                  <Act icon="trash" run={() => tidy(is().errors.map((e) => e.row))}>
-                    Take {is().errors.length === 1 ? 'this line' : `these ${is().errors.length} lines`} out
-                  </Act>
-                </div>
-              </Show>
-            </section>
-          )}
-        </Show>
-        <Note kind="ask">Write only to people who asked for your news. Anyone who answers STOP is left out from then on.</Note>
-      </div>
-    </Sheet>
+                </Show>
+              </section>
+            )}
+          </Show>
+          <Note kind="ask">Write only to people who asked for your news. Anyone who answers STOP is left out from then on.</Note>
+        </div>
+      </Sheet>
+      {/* Beside the other window, not in it: a key pressed here is not for that one. */}
+      <Show when={picking()}>
+        <PickPeople
+          there={listed(people())}
+          onClose={() => setPicking(false)}
+          done={(chosen) => {
+            list.value = added(people(), chosen);
+            // As if it were typed, so the window knows that there is something to lose.
+            list.dispatchEvent(new Event('input', { bubbles: true }));
+            list.scrollTop = list.scrollHeight;
+            tell(`${many(chosen.length, 'person', 'people')} added to the list.`);
+          }}
+        />
+      </Show>
+    </>
   );
 };
 

@@ -1,12 +1,12 @@
 // Addresses that another program calls, and each call becomes a message.
-import { createSignal, For, Show } from 'solid-js';
-import { ask, miss, root } from '../api';
+import { createSignal, For, onMount, Show } from 'solid-js';
+import { ask, miss, Refusal, root } from '../api';
 import { devices, id, may } from '../state';
-import type { Incoming, LastCall } from '../types';
+import type { Incoming, IncomingCall, LastCall } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, copy, Empty, Field, Fold, Head, Note, Sheet, sure, Tick, tell } from '../ui/parts';
+import { Act, Code, copy, Empty, Field, Fold, Head, Note, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
-import { inText, phone } from '../words';
+import { inText, moment, phone } from '../words';
 
 const HEADERS = ['X-Shopify-Hmac-Sha256', 'X-WC-Webhook-Signature', 'X-Hub-Signature-256'];
 const WHY: Record<string, string> = {
@@ -26,9 +26,13 @@ const shaped = (from: Nest | string): unknown => {
   const all = Object.entries(from).map(([name, value]) => [name, shaped(value)] as const);
   return all.length && all.every(([name], i) => name === String(i)) ? all.map(([, value]) => value) : Object.fromEntries(all);
 };
+const ownNumber = (device: string) => devices.find((d) => d.id === device)?.jid?.split(/[:@]/)[0] ?? '';
 /** What a call brings for all places of `one`. The phone number is the own one, so a trial reaches nobody else. */
-const example = (one: Pick<Incoming, 'device' | 'to' | 'only_when' | 'once_by'>, text: string) => {
-  const own = devices.find((d) => d.id === one.device)?.jid?.split(/[:@]/)[0] || '6281234567890';
+const example = (
+  one: Pick<Incoming, 'device' | 'to' | 'only_when' | 'once_by'>,
+  text: string,
+  own = ownNumber(one.device) || '6281234567890',
+) => {
   const found: Nest = Object.create(null);
   const put = (name: string, value: string) => {
     const way = name.split('.');
@@ -56,11 +60,11 @@ const IncomingSheet = (p: { of?: Incoming; onClose: () => void; done: (kept: Inc
     name: was?.name ?? '',
     to: was?.to ?? '{{phone}}',
     text: textOf(was),
-    only: Object.entries(was?.only_when ?? {})
+    only_when: Object.entries(was?.only_when ?? {})
       .map(([name, value]) => `${name} = ${value}`)
       .join('\n'),
-    once: was?.once_by ?? '',
-    header: was?.signature_header ?? '',
+    once_by: was?.once_by ?? '',
+    signature_header: was?.signature_header ?? '',
     secret: '',
   });
   const [signed, setSigned] = createSignal(!!was?.has_secret);
@@ -70,27 +74,27 @@ const IncomingSheet = (p: { of?: Incoming; onClose: () => void; done: (kept: Inc
   const only = () =>
     Object.fromEntries(
       typed()
-        .only.split('\n')
+        .only_when.split('\n')
         .filter((line) => line.includes('='))
         .map((line) => [line.slice(0, line.indexOf('=')).trim(), line.slice(line.indexOf('=') + 1).trim()])
         .filter(([name]) => name),
     );
-  const body = () => example({ device: typed().device, to: typed().to, only_when: only(), once_by: typed().once }, typed().text);
+  const body = () => example({ device: typed().device, to: typed().to, only_when: only(), once_by: typed().once_by }, typed().text);
   const save = async () => {
     const t = typed();
     if (!t.to.trim()) throw miss('to', 'Say who gets the message.');
     if (plain && !t.text.trim()) throw miss('text', 'Write the message.');
-    if (t.only.split('\n').some((line) => line.trim() && !/^\s*[^=\s][^=]*=/.test(line)))
-      throw miss('only', 'Write a field, an equals sign and its value on each line.');
-    if (signed() && !t.header.trim()) throw miss('header', 'Name the header that has the signature.');
+    if (t.only_when.split('\n').some((line) => line.trim() && !/^\s*[^=\s][^=]*=/.test(line)))
+      throw miss('only_when', 'Write a field, an equals sign and its value on each line.');
+    if (signed() && !t.signature_header.trim()) throw miss('signature_header', 'Name the header that has the signature.');
     if (signed() && !t.secret && !was?.has_secret) throw miss('secret', 'Write the secret that the other program signs with.');
     const wish = {
       name: t.name.trim() || null,
       to: t.to.trim(),
       only_when: only(),
-      once_by: t.once.trim() || null,
+      once_by: t.once_by.trim() || null,
       // Both or neither. An empty secret takes the old one away, and one that is not sent stays.
-      signature_header: signed() ? t.header.trim() : '',
+      signature_header: signed() ? t.signature_header.trim() : '',
       ...(signed() ? (t.secret ? { secret: t.secret } : {}) : { secret: '' }),
       ...(plain ? { content: { type: 'text' as const, text: t.text } } : {}),
     };
@@ -158,25 +162,25 @@ const IncomingSheet = (p: { of?: Incoming; onClose: () => void; done: (kept: Inc
         </Show>
         <div class="takes">
           <p class="small">The other program then sends this, as JSON or as a form:</p>
-          <pre>{body()}</pre>
+          <Code text={body()} name="JSON" />
         </div>
         <div class="folds">
           <Fold
             title="When it sends"
             now={
-              [Object.keys(only()).length && 'only when fields fit', typed().once.trim() && 'the same one only once']
+              [Object.keys(only()).length && 'only when fields fit', typed().once_by.trim() && 'the same one only once']
                 .filter(Boolean)
                 .join(', ') || 'At each call'
             }
           >
             <Field label="Only when" hint="One field and its value on each line. All of them must fit. Empty means always.">
-              <textarea class="in" name="only" rows="2" placeholder="status = paid" value={typed().only} onInput={type} />
+              <textarea class="in" name="only_when" rows="2" placeholder="status = paid" value={typed().only_when} onInput={type} />
             </Field>
             <Field
               label="Only once for each"
               hint="Many programs call again when they are not sure. The same value here sends no second message."
             >
-              <input class="in" name="once" autocomplete="off" placeholder="{{id}}" value={typed().once} onInput={type} />
+              <input class="in" name="once_by" autocomplete="off" placeholder="{{id}}" value={typed().once_by} onInput={type} />
             </Field>
           </Fold>
           <Fold title="Signature" now={signed() ? 'Checked at each call' : 'Not checked'}>
@@ -190,11 +194,11 @@ const IncomingSheet = (p: { of?: Incoming; onClose: () => void; done: (kept: Inc
               <Field label="Header with the signature">
                 <input
                   class="in"
-                  name="header"
+                  name="signature_header"
                   list="signs"
                   autocomplete="off"
                   placeholder={HEADERS[0]}
-                  value={typed().header}
+                  value={typed().signature_header}
                   onInput={type}
                 />
               </Field>
@@ -208,7 +212,7 @@ const IncomingSheet = (p: { of?: Incoming; onClose: () => void; done: (kept: Inc
           </Fold>
         </div>
         <Show when={was}>
-          <p class="quiet small">The address stays the same. If you lost it, make a new incoming webhook and delete this one.</p>
+          <p class="quiet small">The address stays the same. If you lost it, get a new one under “Calls and test” in the list.</p>
         </Show>
       </div>
     </Sheet>
@@ -218,6 +222,158 @@ const IncomingSheet = (p: { of?: Incoming; onClose: () => void; done: (kept: Inc
 /** The one that was just made. Its address waits here, also on another screen, until somebody says that they have it. */
 const [fresh, setFresh] = createSignal<Incoming>();
 addEventListener('beforeunload', (e) => fresh() && e.preventDefault());
+
+/** Runs it once with example fields. A real message goes out, so it says to whom before the button. */
+const Trial = (p: { one: Incoming; done?: () => void }) => {
+  const asks = () => places(p.one.to).length > 0;
+  const [number, setNumber] = createSignal(ownNumber(p.one.device));
+  const [went, setWent] = createSignal('');
+  const run = async () => {
+    setWent('');
+    const to = number().replace(/[^\d]/g, '');
+    if (asks() && !to) throw miss('number', 'Write the number that gets the test.');
+    try {
+      const fields = JSON.parse(example(p.one, JSON.stringify(p.one.content), to || undefined));
+      const { message } = await ask('POST /devices/{device}/incoming/{id}/test', { device: p.one.device, id: p.one.id, fields });
+      const who = phone(asks() ? to : p.one.to);
+      setWent(
+        message
+          ? `The message to ${who} goes out now, or as soon as your number is connected.`
+          : 'It sent nothing, because a field did not fit.',
+      );
+    } catch (e) {
+      if (asks() && e instanceof Refusal && e.code === 'INVALID_JID')
+        throw miss('number', 'Write the number with its country code, for example 62812... and not 0812...');
+      throw e;
+    } finally {
+      p.done?.();
+    }
+  };
+  return (
+    <div class="takes" onInput={(e) => e.stopPropagation()} on:change={(e: Event) => e.stopPropagation()}>
+      <Show
+        when={asks()}
+        fallback={<p class="small">{`A real WhatsApp message goes to ${phone(p.one.to)}, with made-up values in it.`}</p>}
+      >
+        <Field label="Number that gets the test" hint="A real WhatsApp message goes there, with made-up values in it.">
+          <input
+            class="in"
+            name="number"
+            type="tel"
+            autocomplete="off"
+            value={number()}
+            onInput={(e) => setNumber(e.currentTarget.value)}
+          />
+        </Field>
+      </Show>
+      <div class="row">
+        <Act run={run}>{asks() ? 'Send yourself a test' : 'Send a test'}</Act>
+      </div>
+      <p class="small" role="status">
+        {went()}
+      </p>
+    </div>
+  );
+};
+
+const HOW: Record<string, string> = { sent: 'Sent', skipped: 'Sent nothing', failed: 'Failed' };
+const CallRow = (p: { call: IncomingCall; open: boolean }) => {
+  const came = () => Object.entries(p.call.fields);
+  return (
+    <Fold title={HOW[p.call.state] ?? p.call.state} now={p.call.test ? `${moment(p.call.at)}, your test` : moment(p.call.at)} open={p.open}>
+      <Show when={p.call.state === 'skipped'}>
+        <p class="quiet small">A field did not fit, or it was the same call again.</p>
+      </Show>
+      <Show when={!p.call.missing.length && p.call.error}>{(why) => <p class="bad small">{WHY[why()] ?? why()}</p>}</Show>
+      <div class={p.call.missing.length ? 'brought-by lacking' : 'brought-by'}>
+        <Show when={p.call.missing.length}>
+          <div>
+            <p class="bad small">Your message asks for these, and they did not come:</p>
+            <ul class="came small">
+              <For each={p.call.missing}>
+                {(name) => (
+                  <li>
+                    <code>{name}</code>
+                  </li>
+                )}
+              </For>
+            </ul>
+          </div>
+        </Show>
+        <div>
+          <Show when={came().length} fallback={<p class="quiet small">No field of this call was kept.</p>}>
+            <p class="small">The call brought these:</p>
+            <dl class="came small">
+              <For each={came()}>
+                {([name, value]) => (
+                  <>
+                    <dt>
+                      <code>{name}</code>
+                    </dt>
+                    <dd dir="auto">{value}</dd>
+                  </>
+                )}
+              </For>
+            </dl>
+            <Show when={p.call.more}>
+              <p class="quiet small">{`And ${p.call.more} more, which are not kept.`}</p>
+            </Show>
+          </Show>
+        </div>
+      </div>
+    </Fold>
+  );
+};
+
+/** One of the list, opened: try it, see what its calls brought, get a new address. */
+const Opened = (p: { one: Incoming; onClose: () => void; read: () => void }) => {
+  const [calls, setCalls] = createSignal<IncomingCall[]>();
+  const read = () =>
+    ask('GET /devices/{device}/incoming/{id}', { device: p.one.device, id: p.one.id }).then((one) => setCalls(one.calls ?? []), wrong);
+  onMount(read);
+  const renew = async () => {
+    if (
+      !(await sure(
+        'Get a new address?',
+        'The old address stops at once. The other program is refused until you have put the new one into it.',
+        'Get a new address',
+      ))
+    )
+      return;
+    const kept = await ask('POST /devices/{device}/incoming/{id}/address', { device: p.one.device, id: p.one.id });
+    p.onClose();
+    setFresh(kept);
+    p.read();
+  };
+  return (
+    <Sheet wide title={p.one.name ?? 'Without a name'} onClose={p.onClose}>
+      <div class="form">
+        <Show when={may('manage')}>
+          <h3>Try it</h3>
+          <Trial one={p.one} done={read} />
+        </Show>
+        <h3>The newest calls</h3>
+        <Show when={calls()}>
+          {(all) => (
+            <Show when={all().length} fallback={<p class="quiet small">Nobody has called it yet.</p>}>
+              <div class="folds">
+                <For each={all()}>{(call, i) => <CallRow call={call} open={i() === 0} />}</For>
+              </div>
+              <p class="quiet small">The newest 10 are kept, and a long value is cut.</p>
+            </Show>
+          )}
+        </Show>
+        <Show when={may('manage')}>
+          <h3>Address</h3>
+          <p class="small">Wigwag cannot show the address again. If you lost it, get a new one.</p>
+          <div class="row">
+            <Act run={renew}>New address</Act>
+          </div>
+        </Show>
+      </div>
+    </Sheet>
+  );
+};
 
 const Made = (p: { one: Incoming }) => {
   // The gateway tells the way from its own root, which may have a path in front of it.
@@ -237,22 +393,14 @@ const Made = (p: { one: Incoming }) => {
           I have it
         </button>
       </div>
-      <Show when={!p.one.has_secret} fallback={<p class="small">It takes only signed calls, so send the trial from the other program.</p>}>
-        <div class="takes">
-          <p class="small">
-            {places(p.one.to).length
-              ? 'Try it in a terminal. This example writes to your own number:'
-              : 'Try it in a terminal. This sends a real message:'}
-          </p>
-          <pre>{call()}</pre>
-          <div class="row">
-            <button type="button" class="btn" onClick={() => copy(call())}>
-              <Icon name="copy" size={18} />
-              Copy the example
-            </button>
-          </div>
-        </div>
-      </Show>
+      <div class="takes">
+        <Trial one={p.one} />
+        <Show when={!p.one.has_secret}>
+          <Fold title="Try it from a terminal" now="The same call, as the other program makes it">
+            <Code text={call()} name="curl" />
+          </Fold>
+        </Show>
+      </div>
     </Note>
   );
 };
@@ -274,6 +422,7 @@ const Went = (p: { last: LastCall | null }) => (
 
 export const IncomingWebhooks = () => {
   const [editing, setEditing] = createSignal<Incoming | true>();
+  const [opened, setOpened] = createSignal<Incoming>();
   const list = reading<Incoming>(
     async () => (await Promise.all(devices.map((d) => ask('GET /devices/{device}/incoming', { device: d.id }, { quiet: true })))).flat(),
     () => devices.map((d) => d.id).join(),
@@ -340,22 +489,28 @@ export const IncomingWebhooks = () => {
                     </p>
                     <Went last={one.last} />
                   </div>
-                  <Show when={may('manage')}>
-                    <div class="row">
+                  <div class="row">
+                    <button type="button" class="btn plain" onClick={() => setOpened(one)}>
+                      {may('manage') ? 'Calls and test' : 'Calls'}
+                    </button>
+                    <Show when={may('manage')}>
                       <button type="button" class="btn plain" onClick={() => setEditing(one)}>
                         Change
                       </button>
                       <Act class="no plain" run={drop(one)}>
                         Delete
                       </Act>
-                    </div>
-                  </Show>
+                    </Show>
+                  </div>
                 </li>
               )}
             </For>
           </ul>
         </Listing>
       </div>
+      <Show when={opened()} keyed>
+        {(one) => <Opened one={one} onClose={() => setOpened()} read={() => void list.read()} />}
+      </Show>
       <Show when={editing()} keyed>
         {(one) => (
           <IncomingSheet

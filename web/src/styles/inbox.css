@@ -681,6 +681,34 @@ a.doc:hover .cut {
 .people button:hover {
   background: var(--hover);
 }
+.people.choose label {
+  display: grid;
+  grid-template-columns: 20px auto minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.people.choose label:hover {
+  background: var(--hover);
+}
+.people.choose label:has(:checked:enabled) {
+  background: var(--chosen);
+}
+.people.choose label:has(:disabled) {
+  cursor: default;
+  opacity: 0.6;
+}
+.people.choose input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--link);
+}
 @media (max-width: 1180px) {
   .story {
     position: fixed;

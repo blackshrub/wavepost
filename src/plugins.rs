@@ -3,6 +3,7 @@
 //! hold up the numbers, and nothing but what it keeps on purpose is there the next time.
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use std::sync::{Arc, LazyLock, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
@@ -22,6 +23,7 @@ use crate::core::{ApiError, Core, now};
 use crate::events::{Event, Filter};
 use crate::guard;
 use crate::ops::{Caller, Registry, Scope};
+use crate::system::thread_time;
 
 /// `paused` is empty when the owner did it, and otherwise says why Wigwag did. Events up to `since` are not for it.
 pub(crate) const SCHEMA: &str = "
@@ -38,7 +40,9 @@ CREATE TABLE IF NOT EXISTS plugins (
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL,
     last_error TEXT,
-    last_error_at INTEGER
+    last_error_at INTEGER,
+    sent INTEGER NOT NULL DEFAULT 0,
+    last_sent_at INTEGER
 ) STRICT;
 CREATE TABLE IF NOT EXISTS plugin_kept (
     plugin_id TEXT NOT NULL REFERENCES plugins(id) ON DELETE CASCADE,
@@ -61,6 +65,7 @@ const KEPT: i64 = 1 << 20;
 const QUEUE: usize = 200;
 const LINES: usize = 50;
 const FAILURES: u32 = 20;
+const DAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
 
 /// The plugins that come with Wigwag. `plugins/catalog.json` lists the same ones for people.
 const CATALOG: &[(&str, &str)] = &[
@@ -103,6 +108,18 @@ pub enum Kind {
     YesNo,
     /// One of `choices`.
     Choice,
+    /// A text such as `Asia/Jakarta`.
+    Zone,
+    /// A text such as `mon, tue, fri`.
+    Days,
+    /// A text such as `2027-01-01, 2027-03-10`.
+    Dates,
+    /// A text such as `08:30`.
+    Time,
+    /// The address of a group, which ends in `@g.us`.
+    Group,
+    /// A text that starts with `https://` or `http://`.
+    Url,
 }
 
 /// One setting of a plugin.
@@ -160,8 +177,12 @@ pub struct Plugin {
     pub sha256: String,
     pub created_at: i64,
     pub updated_at: i64,
+    /// Why its last run failed. Nothing once a run ends well again, or after its settings changed.
     pub last_error: Option<String>,
     pub last_error_at: Option<i64>,
+    /// How many messages it has sent since it was installed.
+    pub sent: i64,
+    pub last_sent_at: Option<i64>,
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -242,15 +263,46 @@ fn named(wish: &str, event: &str) -> bool {
 
 impl Field {
     fn check(&self, value: &Value) -> Result<(), ApiError> {
-        let (fits, needs) = match self.kind {
-            Kind::Text | Kind::Secret => (value.is_string(), "a text".into()),
-            Kind::Number => (value.is_number(), "a number".into()),
-            Kind::YesNo => (value.is_boolean(), "true or false".into()),
-            Kind::Choice => {
-                (value.as_str().is_some_and(|v| self.choices.iter().any(|c| c == v)), self.choices.join(" or "))
-            }
+        let text = value.as_str().unwrap_or_default();
+        // Several in one text, the way the plugins that come with Wigwag read them.
+        let each = |fits: fn(&str) -> bool| {
+            let mut all = text.split([',', ' ']).filter(|one| !one.is_empty()).peekable();
+            all.peek().is_some() && all.all(fits)
         };
-        if fits { Ok(()) } else { Err(wrong(format!("settings: \"{}\" needs {needs}.", self.name))) }
+        let (fits, needs) = match self.kind {
+            Kind::Text | Kind::Secret => (value.is_string(), "Write a text.".into()),
+            Kind::Number => (value.is_number(), "Write a number.".into()),
+            Kind::YesNo => (value.is_boolean(), "Send true or false.".into()),
+            Kind::Choice => {
+                (self.choices.iter().any(|c| value == c), format!("Choose one of these: {}.", self.choices.join(", ")))
+            }
+            Kind::Zone => {
+                (jiff::tz::TimeZone::get(text).is_ok(), "This time zone is unknown. Write it like Asia/Jakarta.".into())
+            }
+            Kind::Days => (
+                each(|day| DAYS.iter().any(|d| d.eq_ignore_ascii_case(day))),
+                format!("Name the days like this: {}.", DAYS.join(", ")),
+            ),
+            Kind::Dates => (
+                each(|day| day.len() == 10 && day.parse::<jiff::civil::Date>().is_ok()),
+                "Write each date like 2027-01-31, with a comma between two.".into(),
+            ),
+            Kind::Time => (
+                text.len() == 5 && jiff::civil::Time::strptime("%H:%M", text).is_ok(),
+                "Write the time like 08:30 or 17:00.".into(),
+            ),
+            Kind::Group => (
+                text.strip_suffix("@g.us")
+                    .is_some_and(|id| !id.is_empty() && id.bytes().all(|b| b.is_ascii_digit() || b == b'-')),
+                "Write the address of a group. It ends in @g.us.".into(),
+            ),
+            Kind::Url => (
+                reqwest::Url::parse(text).is_ok_and(|url| matches!(url.scheme(), "http" | "https")),
+                "Write a web address that starts with https:// or http://.".into(),
+            ),
+        };
+        // The dashboard shows the reason beside the field that is named in front of it.
+        if fits { Ok(()) } else { Err(wrong(format!("settings.{}: {needs}", self.name))) }
     }
 }
 
@@ -303,11 +355,11 @@ struct Clock {
 impl Clock {
     /// On the thread of the plugin, because it measures the work of that thread.
     fn start() -> Self {
-        Self { work: worked() + WORK, until: Instant::now() + WHOLE }
+        Self { work: thread_time() + WORK, until: Instant::now() + WHOLE }
     }
 
     fn over(self) -> Option<&'static str> {
-        if worked() > self.work {
+        if thread_time() > self.work {
             Some("It used the processor for more than 5 seconds, so it was stopped.")
         } else if Instant::now() > self.until {
             Some("It took more than a minute for one event, so it was stopped.")
@@ -338,13 +390,6 @@ impl Clock {
             }
         }
     }
-}
-
-/// The processor time of this thread.
-fn worked() -> Duration {
-    let at = rustix::time::clock_gettime(rustix::time::ClockId::ThreadCPUTime);
-    Duration::from_secs(u64::try_from(at.tv_sec).unwrap_or(0))
-        + Duration::from_nanos(u64::try_from(at.tv_nsec).unwrap_or(0))
 }
 
 /// Starts JavaScript, loads the file and hands over what it exports.
@@ -461,6 +506,15 @@ impl Desk {
     }
 }
 
+/// What one run did.
+#[derive(Default)]
+struct Did {
+    /// It got something from Wigwag. A run that did not only passed an event over, and says nothing about its health.
+    used: AtomicBool,
+    /// Messages.
+    sent: AtomicU32,
+}
+
 /// What stands behind the `wigwag` of one event.
 struct Host {
     core: Arc<Core>,
@@ -470,6 +524,7 @@ struct Host {
     device: String,
     program: Handle,
     until: Instant,
+    did: Arc<Did>,
 }
 
 #[derive(Deserialize)]
@@ -492,7 +547,10 @@ impl Host {
         let done = self.program.block_on(async { tokio::time::timeout(left, self.work(what, a, b)).await });
         let late = || Err(ApiError::new(504, "TIMEOUT", "The minute for this event is over."));
         match done.unwrap_or_else(|_| late()) {
-            Ok(answer) => json!({ "ok": answer }).to_string(),
+            Ok(answer) => {
+                self.did.used.fetch_or(what != "log", Relaxed);
+                json!({ "ok": answer }).to_string()
+            }
             Err(e) => json!({ "error": { "code": e.code, "message": e.message } }).to_string(),
         }
     }
@@ -527,7 +585,11 @@ impl Host {
         if op.takes_device() && !self.device.is_empty() {
             input.entry("device").or_insert_with(|| self.device.clone().into());
         }
-        ALL.call(op, self.core.clone(), self.caller.clone(), None, input).await
+        let answer = ALL.call(op, self.core.clone(), self.caller.clone(), None, input).await?;
+        if op.name.starts_with("messages.send") {
+            self.did.sent.fetch_add(1, Relaxed);
+        }
+        Ok(answer)
     }
 
     async fn fetch(&self, url: &str, wish: Fetch) -> Result<Value, ApiError> {
@@ -581,7 +643,7 @@ impl Host {
 }
 
 const ROW: &str = "SELECT head, device_id, permissions, unseal(settings) AS settings, paused, sha256, created_at, updated_at, last_error,
-    last_error_at, since, source FROM plugins";
+    last_error_at, since, source, sent, last_sent_at FROM plugins";
 
 /// With its secrets among the settings.
 struct Stored {
@@ -613,6 +675,8 @@ fn stored(r: &Row<'_>) -> rusqlite::Result<Stored> {
         updated_at: r.get(7)?,
         last_error: r.get(8)?,
         last_error_at: r.get(9)?,
+        sent: r.get(12)?,
+        last_sent_at: r.get(13)?,
         head,
     };
     Ok(Stored { plugin, since: r.get(10)?, source: r.get(11)? })
@@ -761,17 +825,20 @@ impl Core {
         let old = self.own_plugin(caller, &wish.id)?;
         let permissions = wish.permissions.unwrap_or(old.plugin.permissions);
         let device = self.plugin_may(caller, wish.device.or(old.plugin.device), &permissions)?;
+        // What went wrong with the old settings says nothing about the new ones.
+        let fresh = !wish.settings.is_empty();
         let settings = json!(old.plugin.head.settle(old.plugin.settings, wish.settings)?).to_string();
         let (id, permissions, at) = (wish.id.clone(), json!(permissions).to_string(), now());
         // A plugin that wakes up again does not answer what came in while it slept.
         let sql = format!(
             "UPDATE plugins SET device_id = ?2, settings = seal(?3), permissions = ?4, updated_at = ?5,
-                since = iif(?7, ({NEWEST}), since), paused = CASE ?6 WHEN 1 THEN '' WHEN 0 THEN NULL ELSE paused END
+                since = iif(?7, ({NEWEST}), since), paused = CASE ?6 WHEN 1 THEN '' WHEN 0 THEN NULL ELSE paused END,
+                last_error = iif(?8, NULL, last_error), last_error_at = iif(?8, NULL, last_error_at)
              WHERE id = ?1"
         );
         let wakes = !old.plugin.waits_for.is_empty() || old.plugin.paused;
         let row = move |c: &rusqlite::Connection| {
-            c.execute(&sql, params![id, device, settings, permissions, at, wish.paused, wakes])
+            c.execute(&sql, params![id, device, settings, permissions, at, wish.paused, wakes, fresh])
         };
         self.store.write(row).await?;
         self.changed_plugin(caller, &wish.id)
@@ -801,7 +868,7 @@ impl Core {
     }
 
     /// Lets one plugin work on one event.
-    async fn plugin_hears(&self, one: Stored, event: Event) -> Result<(), Failure> {
+    async fn plugin_hears(&self, one: Stored, event: Event, did: Arc<Did>) -> Result<(), Failure> {
         let Plugin { head, device, permissions, settings, .. } = one.plugin;
         let caller = Caller {
             id: Some(format!("plugin:{}", head.id)),
@@ -820,6 +887,7 @@ impl Core {
             device: event.device.clone(),
             program: Handle::current(),
             until,
+            did,
         };
         let (event, settings) = (json!(event).to_string(), json!(settings).to_string());
         apart(move || {
@@ -834,21 +902,32 @@ impl Core {
         .await
     }
 
-    async fn note_plugin(&self, id: String, done: Result<(), Failure>) -> Result<(), ApiError> {
+    async fn note_plugin(&self, id: String, done: Result<(), Failure>, did: &Did, ailed: bool) -> Result<(), ApiError> {
         let failures = self.plugins.book(&id, |book| {
             book.failures = if done.is_ok() { 0 } else { book.failures + 1 };
             book.failures
         });
-        let Err(Failure { why, stuck }) = done else { return Ok(()) };
-        self.plugins.write(&id, &format!("Failed: {why}"));
-        let pause = match failures {
-            _ if stuck => Some(why.clone()),
-            FAILURES.. => Some(format!("It failed {failures} times in a row, the last time with: {why}")),
-            _ => None,
+        let sent = did.sent.load(Relaxed);
+        let heals = done.is_ok() && ailed && did.used.load(Relaxed);
+        let (why, pause) = match done {
+            Ok(()) if sent == 0 && !heals => return Ok(()),
+            Ok(()) => (None, None),
+            Err(Failure { why, stuck }) => {
+                self.plugins.write(&id, &format!("Failed: {why}"));
+                let pause = match failures {
+                    _ if stuck => Some(why.clone()),
+                    FAILURES.. => Some(format!("It failed {failures} times in a row, the last time with: {why}")),
+                    _ => None,
+                };
+                (Some(why), pause)
+            }
         };
         let stops = pause.is_some();
-        let sql = "UPDATE plugins SET last_error = ?2, last_error_at = ?3, paused = coalesce(paused, ?4) WHERE id = ?1";
-        self.store.write(move |c| c.execute(sql, params![id, why, now(), pause])).await?;
+        let sql = "UPDATE plugins SET sent = sent + ?2, last_sent_at = iif(?2 > 0, ?3, last_sent_at),
+                last_error = iif(?5, NULL, coalesce(?4, last_error)),
+                last_error_at = iif(?5, NULL, iif(?4 IS NULL, last_error_at, ?3)), paused = coalesce(paused, ?6)
+             WHERE id = ?1";
+        self.store.write(move |c| c.execute(sql, params![id, sent, now(), why, heals, pause])).await?;
         if stops {
             self.plugins.changed.notify_one();
         }
@@ -864,8 +943,9 @@ async fn work(core: Arc<Core>, id: String, mut queue: mpsc::Receiver<Event>) {
             Ok(Some(one)) if one.is_awake() && one.wants(&event) => one,
             _ => continue,
         };
-        let done = core.plugin_hears(one, event).await;
-        if let Err(e) = core.note_plugin(id.clone(), done).await {
+        let (did, ailed) = (Arc::new(Did::default()), one.plugin.last_error.is_some());
+        let done = core.plugin_hears(one, event, did.clone()).await;
+        if let Err(e) = core.note_plugin(id.clone(), done, &did, ailed).await {
             tracing::warn!(plugin = id, error = e.message, "how a plugin did could not be written down");
         }
     }

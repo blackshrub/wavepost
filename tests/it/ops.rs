@@ -26,6 +26,9 @@ async fn every_operation_answers() {
     assert_eq!(api.call("incoming.list", json!({})).await[0]["id"], hook["id"]);
     api.call("incoming.update", json!({ "id": hook["id"], "name": "Orders" })).await;
     assert_eq!(api.call("incoming.get", json!({ "id": hook["id"] })).await["name"], "Orders");
+    assert!(api.call("incoming.renew", json!({ "id": hook["id"] })).await["path"].is_string());
+    let trial = json!({ "id": hook["id"], "fields": { "phone": "6281234567890", "name": "Ana", "id": 7 } });
+    assert!(api.call("incoming.test", trial).await["message"].is_string());
     api.call("incoming.delete", json!({ "id": hook["id"] })).await;
 
     assert_eq!(api.call("plugins.catalog", json!({})).await[0]["id"], "away-calendar");

@@ -31,12 +31,22 @@ CREATE TABLE IF NOT EXISTS incoming (
     last TEXT
 ) STRICT;
 CREATE INDEX IF NOT EXISTS incoming_device ON incoming (device_id);
+CREATE TABLE IF NOT EXISTS incoming_calls (
+    seq INTEGER PRIMARY KEY,
+    incoming_id TEXT NOT NULL REFERENCES incoming(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL,
+    call TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS incoming_calls_of ON incoming_calls (incoming_id, seq);
 ";
 
 /// What one call may bring. A large order has a few hundred kilobytes.
 pub(crate) const MOST: usize = 1 << 20;
 /// The longest name a place can have.
 const NAME: usize = 64;
+/// What is kept of one call: so many fields, and so many characters of each value.
+const FIELDS: usize = 200;
+const VALUE: usize = 80;
 
 /// What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or
 /// `{{items.0.name}}`.
@@ -82,6 +92,9 @@ pub struct Incoming {
     pub created_at: i64,
     /// How the newest call went.
     pub last: Option<LastCall>,
+    /// The newest 10 calls, the newest first. Only when you read one incoming webhook.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub calls: Option<Vec<Call>>,
 }
 
 /// Nothing of what was sent, because that is about a person.
@@ -92,6 +105,36 @@ pub struct LastCall {
     pub state: String,
     /// The code of the error, or the places that got no value.
     pub error: Option<String>,
+}
+
+/// A call that is kept, so that you see why it did not fit.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[schemars(rename = "IncomingCall")]
+pub struct Call {
+    #[serde(flatten)]
+    pub how: LastCall,
+    /// Made with `incoming.test`.
+    pub test: bool,
+    /// The fields it brought. A long value is cut at 80 characters.
+    pub fields: Variables,
+    /// How many more fields it brought than are kept.
+    pub more: usize,
+    /// The places of the message that got no value.
+    pub missing: Vec<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+pub struct Trial {
+    pub id: String,
+    /// What the other program would send, such as `{"phone": "6281234567890", "id": 7}`.
+    pub fields: BTreeMap<String, Value>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+#[schemars(rename = "IncomingTried")]
+pub struct Tried {
+    /// The id of the message, or nothing when `only_when` does not fit.
+    pub message: Option<String>,
 }
 
 fn wrong(text: impl Into<String>) -> ApiError {
@@ -113,7 +156,10 @@ impl Wish {
             return Err(wrong("name: Use at most 60 characters."));
         }
         if !template::has_places(&self.to) {
-            recipient(&self.to)?;
+            recipient(&self.to).map_err(|mut e| {
+                e.message = format!("to: {}", e.message);
+                e
+            })?;
         }
         if self.only_when.keys().any(|k| k.is_empty() || k.len() > NAME) {
             return Err(wrong(format!("only_when: The name of a field has 1 to {NAME} characters.")));
@@ -127,6 +173,18 @@ impl Wish {
             _ => {}
         }
         self.content.check()
+    }
+
+    /// The fields of a call, or nothing for the first call of WooCommerce. That one asks without a signature whether
+    /// the address answers, and WooCommerce gives up when it does not.
+    fn brought(&self, headers: &HeaderMap, body: &[u8]) -> Result<Option<Variables>, ApiError> {
+        if is_form(headers) && body.strip_prefix(b"webhook_id=").is_some_and(|id| id.iter().all(u8::is_ascii_digit)) {
+            return Ok(None);
+        }
+        if !self.proven(headers, body) {
+            return Err(ApiError::new(401, "UNAUTHORIZED", "The signature is missing or does not fit the secret."));
+        }
+        fields(headers, body).map(Some)
     }
 
     /// Shopify, WooCommerce, GitHub and Typeform all sign the body like this and differ only in how they write it.
@@ -198,6 +256,7 @@ fn read(r: &Row<'_>) -> rusqlite::Result<Incoming> {
         wish,
         created_at: r.get(3)?,
         last: last.and_then(|l| serde_json::from_str(&l).ok()),
+        calls: None,
     })
 }
 
@@ -216,7 +275,11 @@ impl Core {
     }
 
     pub fn incoming(&self, device: &str, id: &str) -> Result<Incoming, ApiError> {
-        self.incoming_with_secret(device, id).map(shown)
+        let one = shown(self.incoming_with_secret(device, id)?);
+        let sql = "SELECT unseal(call) FROM incoming_calls WHERE incoming_id = ?1 ORDER BY seq DESC";
+        let calls: Vec<String> =
+            self.store.read_now(|c| c.prepare_cached(sql)?.query_map([id], |r| r.get(0))?.collect())?;
+        Ok(Incoming { calls: Some(calls.iter().filter_map(|c| serde_json::from_str(c).ok()).collect()), ..one })
     }
 
     /// For changing only some of its fields.
@@ -246,6 +309,28 @@ impl Core {
         self.incoming(device, id)
     }
 
+    /// Another address. The one before it stops at once.
+    pub async fn renew_incoming(&self, device: &str, id: &str) -> Result<Incoming, ApiError> {
+        let one = self.incoming(device, id)?;
+        let code = crate::session::random();
+        let (row, known) = (id.to_owned(), hash(&code));
+        self.store
+            .write(move |c| c.execute("UPDATE incoming SET hash = ?2 WHERE id = ?1", params![row, known]))
+            .await?;
+        Ok(Incoming { path: Some(format!("{}/in/{code}", self.settings.base_path)), ..one })
+    }
+
+    /// What a call with these fields does, and it sends a real message. It needs no signature, because a key asks for
+    /// it, and it sends each time, also what `once_by` would hold back.
+    pub async fn try_incoming(&self, device: &str, trial: Trial) -> Result<Tried, ApiError> {
+        let one = self.incoming_with_secret(device, &trial.id)?;
+        let mut given = Variables::new();
+        flatten(String::new(), Value::Object(trial.fields.into_iter().collect()), &mut given);
+        let done = self.send_for(&one, &given, true).await;
+        self.keep_call(&one.id, &done, given, true).await?;
+        Ok(Tried { message: done? })
+    }
+
     pub async fn remove_incoming(&self, device: &str, id: &str) -> Result<(), ApiError> {
         self.incoming(device, id)?;
         let row = id.to_owned();
@@ -260,21 +345,13 @@ impl Core {
     }
 
     /// The id of the message, or nothing when this call sends none.
-    async fn came_in(&self, one: &Incoming, headers: &HeaderMap, body: &[u8]) -> Result<Option<String>, ApiError> {
+    async fn send_for(&self, one: &Incoming, given: &Variables, test: bool) -> Result<Option<String>, ApiError> {
         let wish = &one.wish;
-        // WooCommerce first asks without a signature whether the address answers, and gives up when it does not.
-        if is_form(headers) && body.strip_prefix(b"webhook_id=").is_some_and(|id| id.iter().all(u8::is_ascii_digit)) {
-            return Ok(None);
-        }
-        if !wish.proven(headers, body) {
-            return Err(ApiError::new(401, "UNAUTHORIZED", "The signature is missing or does not fit the secret."));
-        }
-        let given = fields(headers, body)?;
-        if wish.only_when.iter().any(|(name, value)| template::value(&given, name) != Some(value)) {
+        if wish.only_when.iter().any(|(name, value)| template::value(given, name) != Some(value)) {
             return Ok(None);
         }
         let mut all = json!([wish.to, wish.once_by, wish.content]);
-        template::fill_all(&mut all, &given)?;
+        template::fill_all(&mut all, given)?;
         let (to, once_by, content): (String, Option<String>, Content) =
             serde_json::from_value(all).map_err(|e| ApiError::new(422, "VALIDATION_ERROR", e.to_string()))?;
         let new = NewMessage {
@@ -285,7 +362,9 @@ impl Core {
             extras: Extras::default(),
             reply_to: None,
             // Hashed, because the value can be long, and can be about a person.
-            idempotency_key: filled(once_by).map(|v| format!("in:{}:{}", one.id, hex::encode(hash(&v)))),
+            idempotency_key: filled(once_by)
+                .filter(|_| !test)
+                .map(|v| format!("in:{}:{}", one.id, hex::encode(hash(&v)))),
             send_at: None,
             metadata: None,
         };
@@ -295,6 +374,53 @@ impl Core {
             Err(e) if e.code == "IDEMPOTENCY_KEY_REUSED" => Ok(None),
             Err(e) => Err(e),
         }
+    }
+
+    async fn keep_call(
+        &self,
+        id: &str,
+        done: &Result<Option<String>, ApiError>,
+        given: Variables,
+        test: bool,
+    ) -> Result<(), ApiError> {
+        let mut missing = Vec::new();
+        let (state, error) = match done {
+            Ok(Some(_)) => ("sent", None),
+            Ok(None) => ("skipped", None),
+            // Any other text may repeat what was sent.
+            Err(e) if e.code == "VARIABLE_MISSING" => {
+                let names = e.message.trim_start_matches("No value for ").trim_end_matches('.');
+                missing.extend(names.split(", ").map(str::to_owned));
+                ("failed", Some(e.message.clone()))
+            }
+            Err(e) => ("failed", Some(e.code.to_string())),
+        };
+        let mut fields: Vec<(String, String)> = given.into_iter().filter(|(name, _)| name.len() <= NAME).collect();
+        let more = fields.len().saturating_sub(FIELDS);
+        // An order can bring a thousand fields. Those that lie deep in it are left out first.
+        fields.sort_by_key(|(name, _)| name.matches('.').count());
+        fields.truncate(FIELDS);
+        let short = |value: String| match value.char_indices().nth(VALUE) {
+            Some(_) => value.chars().take(VALUE - 1).chain(['…']).collect(),
+            None => value,
+        };
+        let fields = fields.into_iter().map(|(name, value)| (name, short(value))).collect();
+        let how = LastCall { at: now(), state: state.into(), error };
+        let (row, at, last) = (id.to_owned(), how.at, json!(how).to_string());
+        let call = json!(Call { how, test, fields, more, missing }).to_string();
+        let write = move |c: &rusqlite::Connection| {
+            if !test {
+                c.execute("UPDATE incoming SET last = ?2 WHERE id = ?1", [&row, &last])?;
+            }
+            // Adds nothing when somebody has just deleted the incoming webhook.
+            let add = "INSERT INTO incoming_calls (incoming_id, at, call) SELECT id, ?2, seal(?3) FROM incoming WHERE id = ?1";
+            c.execute(add, params![row, at, call])?;
+            let old = "DELETE FROM incoming_calls WHERE incoming_id = ?1 AND seq NOT IN
+                (SELECT seq FROM incoming_calls WHERE incoming_id = ?1 ORDER BY seq DESC LIMIT 10)";
+            c.execute(old, [&row])
+        };
+        self.store.write(write).await?;
+        Ok(())
     }
 }
 
@@ -308,16 +434,17 @@ pub(crate) async fn knock(
     let (sql, known) = (format!("{ROW} WHERE hash = ?1"), hash(&code));
     let one = core.store.read_now(|c| c.prepare_cached(&sql)?.query_row([known], read).optional())?;
     let one = one.ok_or_else(|| ApiError::new(404, "INCOMING_NOT_FOUND", "This address does not exist."))?;
-    let done = core.came_in(&one, &headers, &body).await;
-    let (state, error) = match &done {
-        Ok(Some(_)) => ("sent", None),
-        Ok(None) => ("skipped", None),
-        // Any other text may repeat what was sent.
-        Err(e) if e.code == "VARIABLE_MISSING" => ("failed", Some(e.message.clone())),
-        Err(e) => ("failed", Some(e.code.to_string())),
+    let mut given = Variables::new();
+    let done = match one.wish.brought(&headers, &body) {
+        Ok(Some(came)) => {
+            given = came;
+            core.send_for(&one, &given, false).await
+        }
+        Ok(None) => Ok(None),
+        // Nothing is kept of what came without the right signature.
+        Err(e) => Err(e),
     };
-    let last = json!(LastCall { at: now(), state: state.into(), error }).to_string();
-    core.store.write(move |c| c.execute("UPDATE incoming SET last = ?2 WHERE id = ?1", [one.id, last])).await?;
+    core.keep_call(&one.id, &done, given, false).await?;
     Ok(Json(match done? {
         Some(id) => json!({ "ok": true, "message": id }),
         None => json!({ "ok": true, "skipped": true }),

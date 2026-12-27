@@ -1900,6 +1900,8 @@ class _DeliveryRequired(TypedDict):
 class Delivery(_DeliveryRequired, total=False):
     name: str | None
     "The person or group it is about, when their name is known."
+    tries: List[Try] | None
+    "The newest 20 tries, newest first. Only there when you ask for this delivery alone."
 
 
 Destination: TypeAlias = str
@@ -2444,8 +2446,33 @@ class _IncomingRequired(TypedDict):
 class Incoming(_IncomingRequired, total=False):
     "What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`."
 
+    calls: List[IncomingCall] | None
+    "The newest 10 calls, the newest first. Only when you read one incoming webhook."
     path: str | None
     "Put the address of your gateway in front of it. Told only once, when it is made."
+
+
+class IncomingCall(TypedDict):
+    "A call that is kept, so that you see why it did not fit."
+
+    at: int
+    error: str | None
+    "The code of the error, or the places that got no value."
+    fields: Dict[str, str]
+    "The fields it brought. A long value is cut at 80 characters."
+    missing: List[str]
+    "The places of the message that got no value."
+    more: int
+    "How many more fields it brought than are kept."
+    state: str
+    "`sent`, `skipped` or `failed`."
+    test: bool
+    "Made with `incoming.test`."
+
+
+class IncomingTried(TypedDict):
+    message: str | None
+    "The id of the message, or nothing when `only_when` does not fit."
 
 
 class _IncomingWishRequired(TypedDict):
@@ -2508,7 +2535,7 @@ class Key(_KeyRequired, total=False):
     "So many requests a minute at most. The next one gets 429 and how long to wait."
 
 
-Kind: TypeAlias = Union["Literal[\"text\", \"number\", \"yes_no\"]", "Literal[\"secret\"]", "Literal[\"choice\"]"]
+Kind: TypeAlias = Union["Literal[\"text\", \"number\", \"yes_no\"]", "Literal[\"secret\"]", "Literal[\"choice\"]", "Literal[\"zone\"]", "Literal[\"days\"]", "Literal[\"dates\"]", "Literal[\"time\"]", "Literal[\"group\"]", "Literal[\"url\"]"]
 
 
 class Label(TypedDict):
@@ -3395,7 +3422,9 @@ class Plugin(TypedDict):
     fields: List[PluginField]
     id: str
     last_error: str | None
+    "Why its last run failed. Nothing once a run ends well again, or after its settings changed."
     last_error_at: int | None
+    last_sent_at: int | None
     name: str
     paused: bool
     paused_because: str | None
@@ -3404,6 +3433,8 @@ class Plugin(TypedDict):
     "What it may do."
     secrets: List[str]
     "The secrets that are filled in, by name."
+    sent: int
+    "How many messages it has sent since it was installed."
     settings: Dict[str, Any]
     "Without the secrets."
     sha256: str
@@ -7705,6 +7736,17 @@ class Tried2(_Tried2Required, total=False):
     "Set when the bot would leave such a message alone, and why. Nothing was asked then. Send `anyway` to ask."
 
 
+class Try(TypedDict):
+    "One attempt to hand an event over. Without an error the receiver took it."
+
+    at: int
+    "When it began, in Unix seconds."
+    error: str | None
+    status: int | None
+    "Nothing when no answer came, and for a queue server, which knows no status codes."
+    took_ms: int
+
+
 class _UnlinkedRequired(TypedDict):
     ok: bool
     still_on_phone: bool
@@ -7917,7 +7959,9 @@ class WithSource(TypedDict):
     fields: List[PluginField]
     id: str
     last_error: str | None
+    "Why its last run failed. Nothing once a run ends well again, or after its settings changed."
     last_error_at: int | None
+    last_sent_at: int | None
     name: str
     paused: bool
     paused_because: str | None
@@ -7926,6 +7970,8 @@ class WithSource(TypedDict):
     "What it may do."
     secrets: List[str]
     "The secrets that are filled in, by name."
+    sent: int
+    "How many messages it has sent since it was installed."
     settings: Dict[str, Any]
     "Without the secrets."
     sha256: str

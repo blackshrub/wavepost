@@ -46,6 +46,7 @@ const PLACES: &[(&str, &str, &str)] = &[
         "wish",
         "INSERT INTO incoming (id, hash, device_id, wish, created_at) VALUES ('i', x'00', 'shop', ?1, 1)",
     ),
+    ("incoming_calls", "call", "INSERT INTO incoming_calls (incoming_id, at, call) VALUES ('i', 1, ?1)"),
     (
         "plugins",
         "settings",

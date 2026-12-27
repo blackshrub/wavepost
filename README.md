@@ -118,8 +118,8 @@ docker logs wigwag            # shows a link that opens the dashboard
 <details>
 <summary>Without Docker</summary>
 
-The [release page](https://github.com/blackshrub/wigwag/releases/latest) has the program for Linux on Intel, AMD and ARM, also for 32-bit ARM such as an older Raspberry Pi. Unpack it and
-start `./wigwag --demo`. Voice notes and video need `ffmpeg`.
+The [release page](https://github.com/blackshrub/wigwag/releases/latest) has the program for Linux on Intel, AMD and ARM, also for 32-bit ARM such as an older Raspberry Pi, for
+[Windows](docs/install.md#windows) and for [macOS](docs/install.md#macos). Unpack it and start `./wigwag --demo`. Voice notes and video need `ffmpeg`.
 
 </details>
 
@@ -295,7 +295,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-425 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 401 of them are tools for AI agents too. Send an
+427 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 403 of them are tools for AI agents too. Send an
 `Idempotency-Key` with anything that writes, and a request that comes twice is done once.
 
 | Area | What is in it |
@@ -311,7 +311,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 | **Contacts, chats, labels** (43) | Notes and your own fields on people, which come with every event. Who is blocked, who is online. One person under all their ids. Everything about one person in one answer or erased, as many days of old messages as you want when a number is linked, older ones on request, disappearing messages, unread, archive |
 | **The official API** (42) | [Numbers on Meta's Cloud API](docs/official-api.md) beside your linked phones, with the same routes and events. Templates, flows, QR codes, statistics, and any other path of Meta's API |
 | **Your own way to people** (5) | [A program of yours carries the messages of a device](docs/relay.md) in place of WhatsApp: the chat of a web page, SMS, anything. Bots, webhooks, blasts and Chatwoot work on it unchanged |
-| **Webhooks and events** (15) | [Addresses that turn an order or a form into a message](#incoming-webhooks). Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](#into-a-queue) |
+| **Webhooks and events** (17) | [Addresses that turn an order or a form into a message](#incoming-webhooks). Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](#into-a-queue) |
 | **Devices and keys** (33) | QR, code or passkey. A proxy per device. Health in words and a test message to the number itself. API keys limited to devices, to kinds of work, in time, to some chats, to a number of messages a day, to hours and to addresses |
 
 **Why did this message not arrive?** `GET /v1/devices/{device}/messages/{id}/story` answers with every step and its time, what your webhooks
@@ -427,8 +427,13 @@ curl -X POST localhost:3000/v1/devices/shop/incoming -H "Authorization: Bearer $
   -d '{"to": "{{customer.phone}}", "content": {"type": "text", "text": "Thank you for order {{id}}."}, "once_by": "{{id}}"}'
 ```
 
-The answer has the `path` of the address, only this once. It takes JSON or a form. `only_when` sends for some calls only.
+The answer has the `path` of the address, only this once. `POST .../incoming/{id}/address` gives a new one, and the old one stops. The
+address takes JSON or a form. `only_when` sends for some calls only.
 For Shopify or WooCommerce, add your `secret` and the `signature_header`: `X-Shopify-Hmac-Sha256` or `X-WC-Webhook-Signature`.
+
+To try it, choose **Calls and test** in the dashboard, or send `{"fields": {"customer": {"phone": "6281234567890"}, "id": 7}}` to
+`POST .../incoming/{id}/test`. Both send a real message. `GET .../incoming/{id}` shows the newest 10 calls with the fields they brought and
+the ones your message missed. A value is cut at 80 characters.
 
 ## Chatwoot
 
@@ -710,12 +715,13 @@ Everything you have goes there at the first start. If that server stops, message
 as you like, but write to Wigwag: a change you make there is lost when that row changes here. What you delete here is deleted there.
 The table `wigwag_copy` says when the last change arrived, and `wigwag doctor` says what is wrong when nothing does.
 
+The data itself stays in the folder of the gateway on purpose. A message is stored without a trip over the network, and there is no database
+server to look after. A [second server](docs/several-machines.md) takes over from a copy of its own.
+
 ## What is not there yet
 
 We would rather tell you here than let you find out later.
 
-- **No program for Windows or macOS.** Docker runs it there.
-- **PostgreSQL and MySQL hold a copy only.** The data itself stays in the folder of the gateway, so two servers cannot share it.
 - **Meta's Cloud API and the relay met pretend servers only.** Our tests use a stand-in for Meta and programs of our own. Nobody has tried
   them with Meta itself yet.
 - **The clients for TypeScript, Python, Go and PHP are on no package site.** You take them from [the repository](clients).

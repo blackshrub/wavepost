@@ -2,11 +2,11 @@ export const plugin = {
   id: "forward-to-group",
   name: "Forward to a group",
   about: "Copies messages that hold one of your words to a group.",
-  version: "1.0.0",
+  version: "1.1.0",
   events: ["message"],
   fields: [
     { name: "words", label: "Words", kind: "text", must: true, about: "Such as refund, broken, complaint" },
-    { name: "group", label: "Group", kind: "text", must: true, about: "Its address, which ends in @g.us" },
+    { name: "group", label: "Group", kind: "group", must: true },
     { name: "groups_too", label: "Also from other groups", kind: "yes_no" },
   ],
 };

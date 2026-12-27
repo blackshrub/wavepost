@@ -12,10 +12,21 @@ version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 case $version in *-*) echo "Cargo.toml says $version. Give the release its number first." >&2; exit 1 ;; esac
 out=${OUT:-$root/target/release-files}
 target=${CARGO_TARGET_DIR:-$root/target}
+# What scripts/release-windows.ps1 made on Windows and scripts/release-macos.sh on a Mac has to lie in the folders WINDOWS and MACOS already.
+win="wigwag-$version-windows-amd64"
+mac="wigwag-$version-macos-universal"
+windows="${WINDOWS:-$out/windows}/$win"
+macos="${MACOS:-$out/macos}/$mac"
+for file in "$windows.zip" "$windows.sha256" "$macos.zip" "$macos.sha256"; do
+  [ -f "$file" ] || { echo "$file is missing. Make it first, with scripts/release-windows.ps1 on Windows or scripts/release-macos.sh on a Mac." >&2; exit 1; }
+done
 key=${KEY:-$HOME/.config/wigwag/release-key}
 if [ "${1:-}" = publish ]; then
   [ -z "$(git status --porcelain)" ] || { echo "Commit first, a release is made from a commit." >&2; exit 1; }
   [ -f "$key" ] || { echo "The key that signs is not at $key." >&2; exit 1; }
+  # The certificates stand in the program as readable text. Other Macs refuse one that was signed without.
+  unzip -p "$macos.zip" "$mac/wigwag" | grep -aq "Developer ID Certification Authority" || {
+    echo "$macos.zip works only on the Mac that made it. Make it with MAC_SIGNER and MAC_NOTARY_PROFILE." >&2; exit 1; }
 fi
 # These take seconds, so they come before the long part.
 node scripts/libraries.mjs
@@ -53,9 +64,16 @@ done
 # Every part of others inside, with its version, in the CycloneDX format.
 trivy fs --quiet --format cyclonedx --output "$out/wigwag-$version-parts.json" Cargo.lock
 files="$files wigwag-$version-parts.json"
+# The lists from Windows and from the Mac have the sums of the zip and of the program inside.
+for file in "$windows" "$macos"; do
+  other=${file##*/}
+  cp "$file.zip" "$out/" && rm -rf "${out:?}/$other" && unzip -q "$out/$other.zip" -d "$out"
+  (cd "$out" && tr -d '\r' <"$file.sha256" | sha256sum --check --quiet)
+  files="$files $other.zip"
+done
 # The programs inside stand in the list too: a Wigwag that updated itself looks at its own at every start.
 # shellcheck disable=SC2086
-(cd "$out" && sha256sum $files wigwag-"$version"-linux-*/wigwag >SHA256SUMS && cat SHA256SUMS)
+(cd "$out" && sha256sum $files wigwag-"$version"-linux-*/wigwag "$win/wigwag.exe" "$mac/wigwag" >SHA256SUMS && cat SHA256SUMS)
 
 # The image has to start as a stranger would start it, and answer.
 if [ "$(uname -m)" = x86_64 ]; then own=amd64; else own=arm64; fi

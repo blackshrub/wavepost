@@ -30,6 +30,7 @@ pub(crate) const PLACES: &[(&str, &str)] = &[
     ("device_buckets", "config"),
     ("devices", "proxy"),
     ("incoming", "wish"),
+    ("incoming_calls", "call"),
     ("plugin_kept", "value"),
     ("plugins", "settings"),
     ("proxies", "address"),

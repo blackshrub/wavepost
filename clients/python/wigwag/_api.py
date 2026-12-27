@@ -2389,7 +2389,7 @@ class IncomingApi(Methods):
         return self._gateway.call("DELETE", "/v1/devices/{device}/incoming/{id}", locals())
 
     def get(self, *, device: str, id: str) -> Incoming:
-        """Read one incoming webhook, and how its newest call went.
+        """Read one incoming webhook, with its newest 10 calls and the fields they brought.
 
         device: The id of a device, or `default` for the only one there is.
         id: The id of the incoming webhook, from `incoming.list`.
@@ -2402,6 +2402,23 @@ class IncomingApi(Methods):
         device: The id of a device, or `default` for the only one there is.
         """
         return self._gateway.call("GET", "/v1/devices/{device}/incoming", locals())
+
+    def renew(self, *, device: str, id: str, idempotency_key: str | None = None) -> Incoming:
+        """Get a new address for an incoming webhook. The old one stops at once.
+
+        device: The id of a device, or `default` for the only one there is.
+        id: The id of the incoming webhook, from `incoming.list`.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/incoming/{id}/address", locals())
+
+    def test(self, *, device: str, id: str, fields: Dict[str, Any], idempotency_key: str | None = None) -> IncomingTried:
+        """Try an incoming webhook with fields of your choice. It sends a real message.
+
+        device: The id of a device, or `default` for the only one there is.
+        id: The id of the incoming webhook, from `incoming.list`.
+        fields: What the other program would send, such as `{"phone": "6281234567890", "id": 7}`.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/incoming/{id}/test", locals())
 
     def update(self, *, device: str, id: str, content: IncomingUpdateContentText | IncomingUpdateContentLink | IncomingUpdateContentImage | IncomingUpdateContentVideo | IncomingUpdateContentGif | IncomingUpdateContentVideoNote | IncomingUpdateContentVoice | IncomingUpdateContentAudio | IncomingUpdateContentDocument | IncomingUpdateContentSticker | IncomingUpdateContentLocation | IncomingUpdateContentLiveLocation | IncomingUpdateContentContacts | IncomingUpdateContentPoll | IncomingUpdateContentQuiz | IncomingUpdateContentEvent | IncomingUpdateContentList | IncomingUpdateContentButtons | IncomingUpdateContentCarousel | IncomingUpdateContentProduct | IncomingUpdateContentProducts | IncomingUpdateContentCatalog | IncomingUpdateContentOrder | IncomingUpdateContentBill | IncomingUpdateContentOrderStatus | IncomingUpdateContentInvoice | IncomingUpdateContentPaymentRequest | IncomingUpdateContentScheduledCall | IncomingUpdateContentChannelInvite | IncomingUpdateContentRaw | IncomingUpdateContentGroupInvite | IncomingUpdateContentChannelAdminInvite | IncomingUpdateContentAlbum | IncomingUpdateContentPhoneRequest | IncomingUpdateContentLocationRequest | IncomingUpdateContentTemplate | IncomingUpdateContentFlow | IncomingUpdateContentOther | IncomingUpdateContentUnreadable | IncomingUpdateContentChoice = UNSET, name: str | None = UNSET, once_by: str | None = UNSET, only_when: Dict[str, str] = UNSET, secret: str | None = UNSET, signature_header: str | None = UNSET, to: str = UNSET, idempotency_key: str | None = None) -> Incoming:
         """Change an incoming webhook. Its address stays, and only the fields you send change.
@@ -4440,11 +4457,12 @@ class WebhooksApi(Methods):
         """
         return self._gateway.call("DELETE", "/v1/webhooks/{id}", locals())
 
-    def deliveries(self, *, id: str, before: int | None = UNSET, limit: int | None = UNSET, state: str | None = UNSET) -> List[Delivery]:
+    def deliveries(self, *, id: str, before: int | None = UNSET, delivery: int | None = UNSET, limit: int | None = UNSET, state: str | None = UNSET) -> List[Delivery]:
         """List what was sent to a webhook and how the receiver answered, newest first.
 
         id: The id of the webhook, from `webhooks.list`.
         before: Continue before the `id` of the last one you have.
+        delivery: Only the delivery with this `id`, and with it its tries.
         limit: 1 to 200, 50 when left out.
         state: `delivered`, `waiting` or `failed`.
         """
