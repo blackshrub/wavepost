@@ -31,7 +31,7 @@ and it starts again at once. A message counts from the moment the API has answer
 | --- | ---: |
 | Messages the API promised | 10,000 |
 | Times the gateway was killed | 100 |
-| Messages under way at each kill, on average | 2,188 |
+| Messages under way at each kill, on average | 2,428 |
 | Messages accepted, each under its promised id | 10,000 |
 | **Messages lost** | **0** |
 
@@ -40,8 +40,8 @@ and it starts again at once. A message counts from the moment the API has answer
 | Requests, three at the same moment for each message | 30,000 |
 | Messages they became, each with one id | 10,000 |
 | Times the gateway was killed | 20 |
-| Webhook calls | 16,048 |
-| Calls that failed: the receiver hung up, answered with an error, or took the event and then hung up | 6,019 |
+| Webhook calls | 16,364 |
+| Calls that failed: the receiver hung up, answered with an error, or took the event and then hung up | 6,354 |
 | Times the receiver was gone altogether | 10 |
 | **Duplicates** | **0** |
 | **Events lost** | **0** |

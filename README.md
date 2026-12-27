@@ -21,7 +21,7 @@ lightest, and the first to answer after a start. We tried to break it:
 | --- | --- |
 | Killed it 100 times while 10,000 messages went out | **0 messages.** Each went out under the id it was promised |
 | Asked for each of 10,000 messages three times at the same moment, and killed it 20 times | **0 duplicates.** 30,000 requests became 10,000 messages |
-| Broke 6,019 webhook calls on purpose and took the receiver away ten times | **0 events.** A repeat has the same id, so your app can tell |
+| Broke 6,354 webhook calls on purpose and took the receiver away ten times | **0 events.** A repeat has the same id, so your app can tell |
 
 [Repeat it on your machine](docs/comparison.md#we-tried-to-break-it). One line starts each test, on the practice numbers that come with Wigwag.
 
