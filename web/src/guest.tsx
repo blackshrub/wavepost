@@ -71,6 +71,7 @@ const Flag = (p: { state: string }) => (
   </svg>
 );
 
+document.title = 'Link your WhatsApp number';
 const Page = () => {
   const [now, setNow] = createSignal<Now>();
   const [ended, setEnded] = createSignal('');

@@ -44,7 +44,7 @@ how Wigwag stands beside the other gateways is in [comparison.md](comparison.md)
 - [x] Files in a bucket on S3, with a copy on the disk for a day
 - [x] A live copy of messages, chats and contacts in PostgreSQL
 - [x] Nodes for n8n, one for every operation and one that starts a workflow
-- [ ] An update that goes back by itself when the new version is not healthy
+- [x] An update that goes back by itself when the new version does not start
 - [ ] A second server that takes over
 - [x] Rules for how long messages, events and files stay
 - [x] A path in front of every address, for a server behind a shared proxy

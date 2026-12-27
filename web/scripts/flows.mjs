@@ -39,6 +39,8 @@ async function enter(browser, look, path = '', before) {
 async function pretend(answer) {
   const got = [];
   const server = createServer(async (asked, reply) => {
+    // Some servers have a program that knocks at every open port. It is not the gateway.
+    if (/^Go-http-client/.test(asked.headers['user-agent'] ?? '')) return reply.writeHead(404).end();
     let body = '';
     for await (const piece of asked) body += piece;
     const one = { method: asked.method, path: asked.url, token: asked.headers.authorization, body: body ? JSON.parse(body) : null };
@@ -307,6 +309,34 @@ const FLOWS = {
     );
   },
 
+  /** A gateway with a name of its own: somebody picks a language and a look, and another browser of theirs has both. */
+  async language(browser) {
+    const page = await enter(browser, DESKTOP, 'n/shop/inbox');
+    const name = await page.run(() => document.title);
+    assert.ok(name.endsWith('Kios Sejahtera') && !/Wigwag/.test(name), name);
+    await page.press('Your sign-in and the look of this page');
+    await page.press('Dark');
+    await page.press('Your sign-in and the look of this page');
+    await page.press('Language');
+    await page.press('Bahasa Indonesia');
+    const shown = (of) =>
+      of.run(() => {
+        const { lang, dataset } = document.documentElement;
+        return [lang, dataset.look, document.querySelector('h1')?.textContent];
+      });
+    const wanted = ['id', 'dark', 'Kotak masuk'];
+    await until('the page speaks Indonesian', async () => `${await shown(page)}` === `${wanted}`);
+    const other = await enter(browser, PHONE, 'server');
+    const said = await until('the other browser does too', async () => {
+      const text = await other.run(() => document.body.innerText);
+      return /Server ini/.test(text) && text;
+    });
+    assert.deepEqual((await shown(other)).slice(0, 2), ['id', 'dark']);
+    // Names, and what the gateway answers, stay as they are.
+    for (const left of ['This server', 'Disk space', 'Copy details for support', 'Restart'])
+      assert.ok(!said.includes(left), `"${left}" is still English`);
+  },
+
   /** A key gets other limits, and stays the same key. */
   async key(browser) {
     const made = await ask('POST', 'keys', { name: 'Web shop', permissions: ['read', 'send'], limits: { messages_per_day: 50 } });
@@ -407,6 +437,20 @@ const FLOWS = {
     assert.deepEqual(kept.find((s) => s.name === 'WIGWAG_KEEP_FILES_DAYS')?.value, '30');
     await until('the page knows it', () => page.run(() => /Files go after 30 days/.test(document.body.innerText)));
     // While it was away the page asked in vain, and that is no fault.
+    page.faults.length = 0;
+  },
+
+  /** Needs a site with a newer release, see tests/it/renew.rs. */
+  async update(browser) {
+    if (!(await ask('GET', 'server')).can_update) return 'left out, this one cannot update itself';
+    // It is looked up ten seconds after the start.
+    await until('the newer version is known', async () => (await ask('GET', 'server')).update);
+    const page = await enter(browser, DESKTOP, 'server');
+    await page.press('Update now');
+    await page.press('Update', true, 60_000);
+    await until('the new version runs', () =>
+      page.run(() => /Wigwag 99\.0\.0/.test(document.body.innerText) && !/Update now/.test(document.body.innerText)),
+    );
     page.faults.length = 0;
   },
 

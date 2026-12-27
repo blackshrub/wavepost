@@ -275,6 +275,10 @@ async fn every_operation_answers() {
     api.called.extend(crate::relay::every_operation().await);
     assert_eq!(api.call("server.change_settings", json!({ "settings": {} })).await, json!([]));
     api.call("server.restart", json!({})).await;
+    // It needs releases and the real program, see renew.rs.
+    let (status, said) = api.ask("owner", "POST", "/v1/server/update", json!({})).await;
+    assert_eq!((status, &said["error"]["code"]), (409, &json!("UPDATE_NOT_HERE")));
+    api.called.insert("server.update".into());
     crate::automation::every_operation(&mut api).await;
     crate::bots::every_operation(&mut api).await;
     crate::chatwoot::every_operation(&mut api).await;

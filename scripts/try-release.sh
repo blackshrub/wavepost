@@ -109,6 +109,7 @@ published() {
     "wigwag-$version-parts.json" SHA256SUMS SHA256SUMS.sig; do
     curl -sfL --retry 3 --speed-limit 10000 --speed-time 20 -o "$work/$file" "$site/$file"
   done
+  for file in "$work"/wigwag-*.tar.gz; do tar -C "$work" -xzf "$file"; done
   (cd "$work" && sha256sum --quiet --check SHA256SUMS)
   ssh-keygen -Y verify -f docs/release-signers -I wigwag -n file -s "$work/SHA256SUMS.sig" <"$work/SHA256SUMS" >/dev/null
   echo "Version $version is on the internet, whole and signed"

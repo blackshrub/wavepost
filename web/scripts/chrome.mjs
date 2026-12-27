@@ -176,13 +176,15 @@ class Page {
           what = `${type} ${attributeName ?? ''} of ${e?.outerHTML.slice(0, 120)}`;
         });
         watch.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+        // What asks something first lies in front, and the button behind it is busy until it has its answer.
+        const busy = () => ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document).querySelector('.waits, [aria-busy=true]');
         const look = () => {
-          const still = document.readyState === 'complete' && !document.querySelector('.waits, [aria-busy=true]');
+          const still = document.readyState === 'complete' && !busy();
           if ((still && performance.now() - last > 80) || performance.now() - begun > most) {
             watch.disconnect();
             done({
               still,
-              what: still ? what : document.querySelector('.waits, [aria-busy=true]')?.outerHTML.slice(0, 120),
+              what: still ? what : busy()?.outerHTML.slice(0, 120),
               late: performance.now() - last <= 80,
             });
           } else setTimeout(look, 20);
@@ -227,7 +229,7 @@ class Page {
     );
 
   /** Presses what a person would press, with the mouse, so something that lies over it is found out. */
-  async press(name, exact = true) {
+  async press(name, exact = true, most) {
     let at = null;
     for (let i = 0; i < 100 && !at?.free; i += 1) {
       at = await this.#place(name, exact);
@@ -243,7 +245,7 @@ class Page {
         button: type === 'mouseMoved' ? 'none' : 'left',
         clickCount: 1,
       });
-    await this.rest();
+    await this.rest(most);
   }
 
   async write(name, text) {

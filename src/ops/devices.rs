@@ -79,6 +79,10 @@ struct ServerInfo {
     version: &'static str,
     /// A newer version, when one is out.
     update: Option<crate::update::Release>,
+    /// Whether `server.update` works here. It needs Linux on a 64-bit Intel, AMD or ARM processor or on 32-bit ARM.
+    can_update: bool,
+    /// The last update that did not come up, after which the version before went on.
+    update_failed: Option<crate::renew::Failed>,
     /// When the newest version was looked up, which happens once a day. Nothing when that is turned off, or nobody answered yet.
     update_checked_at: Option<i64>,
     /// The version of WhatsApp Web that this one was made for. It follows newer ones by itself.
@@ -306,8 +310,10 @@ pub fn ops() -> Vec<Op> {
             |cx, _: Nothing| async move {
                 let can_convert = crate::convert::can_convert().await;
                 Ok::<_, ApiError>(ServerInfo {
-                    version: env!("CARGO_PKG_VERSION"),
+                    version: crate::update::running(),
                     update: cx.core.update(),
+                    can_update: crate::renew::is_possible(&cx.core),
+                    update_failed: crate::renew::failed(&cx.core.store.folder),
                     update_checked_at: cx.core.update.lock().as_ref().map(|(at, _)| *at),
                     whatsapp_web_version: crate::engine::linked::WEB,
                     os: std::env::consts::OS,
@@ -390,6 +396,25 @@ pub fn ops() -> Vec<Op> {
                 whole_server(&cx)?;
                 cx.core.again.notify_one();
                 Ok::<_, ApiError>(DONE)
+            },
+        )
+        .not_a_tool(),
+        op(
+            "server.update",
+            Post,
+            "/server/update",
+            Admin,
+            "Install the newest version and start it. It is fetched from our releases, its signature is checked, and it first opens a copy of your data. If it does not start, the version before goes on. Takes up to a few minutes, and numbers are away for seconds.",
+            |cx, _: Nothing| async move {
+                whole_server(&cx)?;
+                // It goes on when whoever asked does not wait for the end.
+                let core = cx.core.clone();
+                let work = tokio::spawn(async move {
+                    let release = core.renew().await?;
+                    core.again.notify_one();
+                    Ok::<_, ApiError>(release)
+                });
+                work.await.map_err(anyhow::Error::from)?
             },
         )
         .not_a_tool(),

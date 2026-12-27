@@ -50,8 +50,9 @@ done
 # Every part of others inside, with its version, in the CycloneDX format.
 trivy fs --quiet --format cyclonedx --output "$out/wigwag-$version-parts.json" Cargo.lock
 files="$files wigwag-$version-parts.json"
+# The programs inside stand in the list too: a Wigwag that updated itself looks at its own at every start.
 # shellcheck disable=SC2086
-(cd "$out" && sha256sum $files >SHA256SUMS && cat SHA256SUMS)
+(cd "$out" && sha256sum $files wigwag-"$version"-linux-*/wigwag >SHA256SUMS && cat SHA256SUMS)
 
 # The image has to start as a stranger would start it, and answer.
 if [ "$(uname -m)" = x86_64 ]; then own=amd64; else own=arm64; fi

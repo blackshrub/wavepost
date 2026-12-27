@@ -8,6 +8,7 @@ use serde_json::json;
 use wigwag::core::now;
 use wigwag::engine::fake::Fake;
 use wigwag::engine::{LinkEvent, Past, PastChat};
+use wigwag::face::{Face, Wish};
 
 use crate::common::Api;
 
@@ -35,7 +36,7 @@ async fn look(api: &Api, script: &str, only: &str) {
     look_at(&api.base, "owner", script, only).await;
 }
 
-async fn look_at(at: &str, key: &str, script: &str, only: &str) {
+pub async fn look_at(at: &str, key: &str, script: &str, only: &str) {
     if reqwest::get(format!("{at}/dashboard/")).await.unwrap().status() == 404 {
         return println!("Left out: this build has no dashboard, see CONTRIBUTING.md.");
     }
@@ -139,6 +140,15 @@ async fn a_setting_changed_in_the_browser_counts_after_the_restart_there() {
     let (_program, _) = crate::start::started(data.path(), &settings);
     let key = std::fs::read_to_string(data.path().join("api-key")).unwrap();
     look_at(&format!("http://{listen}"), key.trim(), "flows", "restart").await;
+}
+
+#[tokio::test]
+async fn a_language_and_a_look_follow_somebody_into_another_browser() {
+    let wish = Wish { name: Some("Kios Sejahtera".into()), ..Wish::default() };
+    let face = Face::new(wish, None).unwrap();
+    let mut api = Api::set(Arc::new(Fake::lively()), |s| s.face = face.into()).await;
+    link(&mut api, "shop").await;
+    look(&api, "flows", "language").await;
 }
 
 #[tokio::test]

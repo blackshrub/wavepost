@@ -150,7 +150,11 @@ export const Settings = (p: { device: string; way: string; may: boolean }) => {
           />
           <Switch
             label="Only send from this number"
-            hint={`What people write to it ${byPhone() ? 'stays on the phone. It is' : 'is'} not stored here, not told to your programs, and no reply goes out by itself.`}
+            hint={
+              byPhone()
+                ? 'What people write to it stays on the phone. It is not stored here, not told to your programs, and no reply goes out by itself.'
+                : 'What people write to it is not stored here, not told to your programs, and no reply goes out by itself.'
+            }
             on={!!s.only_send}
             set={(on) => save({ only_send: on })}
           />

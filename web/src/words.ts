@@ -1,9 +1,11 @@
 // How times, numbers and states are said.
+import { language, phrase } from './phrase.ts';
+
 const day = 86_400_000;
-const time = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit' });
-const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'long' });
-const date = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short' });
-const year = new Intl.DateTimeFormat(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+const time = new Intl.DateTimeFormat(language, { hour: '2-digit', minute: '2-digit' });
+const weekday = new Intl.DateTimeFormat(language, { weekday: 'long' });
+const date = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short' });
+const year = new Intl.DateTimeFormat(language, { day: 'numeric', month: 'short', year: 'numeric' });
 const start = (at: number | Date) => new Date(at).setHours(0, 0, 0, 0);
 
 export const clock = (at: number) => time.format(at * 1000);
@@ -19,7 +21,8 @@ export const dayOf = (at: number) => {
 export const when = (at: number) => (dayOf(at) === 'Today' ? clock(at) : dayOf(at));
 export const moment = (at: number) => `${dayOf(at)}, ${clock(at)}`;
 /** The same two in the middle of a sentence. */
-const inside = (words: string) => words.replace(/^(Today|Yesterday|Tomorrow)/, (w) => w.toLowerCase());
+const NEAR = ['Today', 'Yesterday', 'Tomorrow'];
+const inside = (words: string) => (NEAR.some((w) => words.startsWith(w)) ? words[0].toLowerCase() + words.slice(1) : words);
 export const inText = (at: number) => inside(moment(at));
 export const dayInText = (at: number) => inside(dayOf(at));
 export const lasts = (seconds: number) => {
@@ -28,8 +31,8 @@ export const lasts = (seconds: number) => {
   const [h, m] = [Math.floor(seconds / 3600), Math.round((seconds % 3600) / 60)];
   return h < 24 ? (m ? `${h} h ${m} min` : `${h} h`) : many(Math.round(h / 24), 'day');
 };
-export const count = (n: number) => n.toLocaleString('en');
-export const many = (n: number, one: string, more = `${one}s`) => `${count(n)} ${n === 1 ? one : more}`;
+export const count = (n: number) => n.toLocaleString(language ?? 'en');
+export const many = (n: number, one: string, more = `${one}s`) => phrase(`{0} ${n === 1 ? one : more}`, count(n));
 
 /** 6281200000001 as +62 812 0000 0001. Only a grouping, no claim about the plan of a country. */
 export const phone = (address: string | null | undefined) => {

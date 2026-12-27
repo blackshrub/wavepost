@@ -10,7 +10,7 @@ import { count, inText, many, phone } from '../words';
 import { Days, here } from './schedules';
 
 const MAY: [Scope, string, string][] = [
-  ['read', 'Read', 'Chats, messages, contacts and groups.'],
+  ['read', 'Read chats', 'Chats, messages, contacts and groups.'],
   ['send', 'Send', 'Messages, schedules, blasts and calls.'],
   ['manage', 'Change', 'Groups, contacts, automatic replies and settings.'],
   ['privacy', 'Privacy', 'Who sees the picture and the last time online.'],
@@ -57,7 +57,7 @@ const KeySheet = (p: { of?: Key; onClose: () => void; made?: (key: NewKey) => vo
     if (!may().length) throw new Refusal(400, 'EMPTY', 'Choose what it may do.');
     if (!all() && !only().length) throw new Refusal(400, 'EMPTY', 'Choose a number, or all of them.');
     const to = value('to')
-      .split(/[\n,]+/)
+      .split(/[\n,;，、]+/)
       .map((x) => x.replace(/[^\d@.a-z]/g, ''))
       .filter(Boolean);
     const limits = {

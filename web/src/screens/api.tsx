@@ -1,13 +1,15 @@
 // The way from this dashboard to a program: every request made here, and every operation there is, as code.
 import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import { type Asked, asked, book } from '../api';
-import { id } from '../state';
+import { choose, chosen, id } from '../state';
 import { Icon } from '../ui/icons';
 import { copy, Head } from '../ui/parts';
 
+/** @as-is */
 const LANGUAGES = ['curl', 'TypeScript', 'Python', 'PHP', 'Go'] as const;
 type Language = (typeof LANGUAGES)[number];
 const quote = (text: string) => JSON.stringify(text);
+/** @as-is */
 const python = (x: unknown): string =>
   x === null
     ? 'None'
@@ -36,7 +38,7 @@ const php = (x: unknown): string =>
         ? single(x)
         : JSON.stringify(x);
 
-/** The key is read from the surroundings of the program, so that nobody pastes one into a repository. */
+/** The key is read from the surroundings of the program, so that nobody pastes one into a repository. @as-is */
 export const code = (language: Language, { verb, path, body }: Pick<Asked, 'verb' | 'path' | 'body'>) => {
   const url = new URL(path.replace(/^\//, '../'), document.baseURI).href;
   const json = body === undefined ? undefined : JSON.stringify(body, null, 2);
@@ -104,7 +106,7 @@ const sample = (s: Schema | undefined, all: Record<string, Schema>, depth = 0): 
 };
 
 export const Api = () => {
-  const [language, setLanguage] = createSignal<Language>((localStorage.getItem('wigwag.language') as Language) ?? 'curl');
+  const [language, setLanguage] = createSignal<Language>(LANGUAGES.find((l) => l === chosen().code) ?? 'curl');
   const [query, setQuery] = createSignal('');
   const [open, setOpen] = createSignal<string>();
   const [told] = createResource(async () => (await book()) as Described);
@@ -152,11 +154,7 @@ export const Api = () => {
       <div class="views" role="group" aria-label="Language of the code">
         <For each={LANGUAGES}>
           {(l) => (
-            <button
-              type="button"
-              aria-pressed={language() === l}
-              onClick={() => (setLanguage(l), localStorage.setItem('wigwag.language', l))}
-            >
+            <button type="button" aria-pressed={language() === l} onClick={() => (setLanguage(l), choose({ code: l }))}>
               {l}
             </button>
           )}

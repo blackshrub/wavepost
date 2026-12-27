@@ -1,6 +1,7 @@
 // One message to many people who asked for it, with their own words in it.
 import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
 import { ask, miss, upload } from '../api';
+import { language } from '../phrase';
 import { go, href, parts } from '../route';
 import { id, limited, may } from '../state';
 import type { Blast, Content, NewBlast, Preview, Recipient } from '../types';
@@ -108,7 +109,7 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
     if (picture() && !kept) kept = await upload(picture()!);
     const content: Content = kept ? { type: 'image', file: kept, caption: text() } : { type: 'text', text: text() };
     return {
-      name: name.value.trim() || `Blast of ${new Date().toLocaleDateString('en', { day: 'numeric', month: 'long' })}`,
+      name: name.value.trim() || `Blast of ${new Date().toLocaleDateString(language ?? 'en', { day: 'numeric', month: 'long' })}`,
       csv: csv(),
       content,
       check_numbers: check(),
@@ -272,7 +273,9 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
                 {later() && at?.value ? ` from ${inText(new Date(at.value).getTime() / 1000)}` : ''}.
                 {is().opted_out ? ` ${many(is().opted_out, 'person', 'people')} asked for no more news and are left out.` : ''}
                 {is().invalid
-                  ? ` ${many(is().invalid, 'line')} cannot be used. Take ${is().invalid === 1 ? 'it' : 'them'} out or put ${is().invalid === 1 ? 'it' : 'them'} right first.`
+                  ? is().invalid === 1
+                    ? ' 1 line cannot be used. Take it out or put it right first.'
+                    : ` ${is().invalid} lines cannot be used. Take them out or put them right first.`
                   : ''}
               </Note>
               <For each={is().samples.slice(0, 2)}>

@@ -52,9 +52,9 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
   const told = () => {
     const from = [
       [people(), 'chats with one person'],
-      [groups(), 'groups'],
-      [channels(), 'channels'],
-      [statuses(), 'statuses'],
+      [groups(), 'chats in groups'],
+      [channels(), 'posts in channels'],
+      [statuses(), 'status updates'],
       [own(), 'what this number writes'],
     ]
       .filter(([on]) => !on)
@@ -65,7 +65,7 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
     [
       collect() ? `One event after ${collect()} quiet seconds` : 'One event for each message',
       files() ? `files up to ${files()} MB inside` : 'files by address',
-      signed() ? 'signed' : 'not signed',
+      signed() ? 'with a signature' : 'without a signature',
     ].join(', ');
   let form!: HTMLDivElement;
   const value = (name: string) => form.querySelector<HTMLInputElement>(`[name=${name}]`)?.value.trim() ?? '';

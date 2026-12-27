@@ -136,6 +136,9 @@ for Linux without Docker.
 </picture>
 </p>
 
+The dashboard speaks English, Spanish, Indonesian, Brazilian Portuguese and Simplified Chinese, and carries your own name and logo when you
+set them. [Languages, words and logo](docs/dashboard.md).
+
 Everything you do there is a request you can copy as curl, TypeScript, Python, PHP or Go, on its API page. The same from a terminal:
 
 ```sh
@@ -254,7 +257,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-410 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 387 of them are tools for AI agents too.
+411 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 387 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
@@ -516,6 +519,10 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_MEDIA_HOSTS` | none | Hosts in your own network that files may come from |
 | `WIGWAG_CORS_ORIGINS` | none | Web pages that may call the API from a browser, such as `https://app.example.com`. A key in a page can be read by everybody who opens it, so give it one that may do little |
 | `WIGWAG_GUESTS` | `0` | With `--demo`: how many visitors may each get a device and key of their own for an hour, from `POST /v1/guests` |
+| `WIGWAG_BRAND_NAME` | `Wigwag` | The name on the dashboard, on the page where customers link their number and in the description of the API |
+| `WIGWAG_BRAND_LOGO` | the flag | A picture in the data folder, such as `logo.svg`, or `data:image/png;base64,...`. SVG, PNG, JPEG or WebP, at most 1 MB |
+| `WIGWAG_BRAND_HELP` | our pages | Where the links to help lead, such as `https://example.com/help` |
+| `WIGWAG_LANGUAGE` | `en` | The language of the dashboard and of the page for customers: `en`, `es`, `id`, `pt`, `zh`, one of [your own](docs/dashboard.md#language), or `auto` to follow each browser |
 | `WIGWAG_DEVICE_NAME` | `Wigwag` | The name phones show under Linked devices. A device can have its own, `name_on_phone` in its settings |
 | `WIGWAG_PROXY` | none | A proxy for everything that goes to WhatsApp: the connection, the files and the question for its version. A number can have its own. Several with commas between them share the numbers |
 | `WIGWAG_KEEP_EVENTS_DAYS` | `30` | How long events and finished webhook deliveries stay. `0` means forever, here and below |
@@ -560,6 +567,8 @@ stands in it. Each answer to a caller with a key names the version in `X-Wigwag-
 
 `GET /v1/server/health` says in words how the server is doing: disk, memory, faults, the bucket, PostgreSQL and its version, each with what to do.
 `GET /v1/server` says which version runs and, under `update`, whether a newer one is out. The log, `wigwag doctor` and the dashboard say it too.
+The button **Update now** installs it, on Linux and in Docker: a signed release, tried on a copy of your data first. If the new version does not start,
+the one before goes on. [How that works](docs/install.md#update).
 The page "This server" in the dashboard has the version, memory, disk, the last warnings and the settings in use, and copies them as a report
 without secrets for a question.
 

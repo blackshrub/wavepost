@@ -110,6 +110,7 @@ export const CallBar = () => {
   );
 };
 
+const isMissed = (c: Call) => !c.auto_rejected && !c.answered_at && c.direction === 'incoming';
 const outcome = (c: Call) =>
   c.auto_rejected
     ? 'Refused by your setting'
@@ -162,7 +163,7 @@ export const Calls = () => {
                   <li class="cells calls">
                     <Icon name={c.direction === 'incoming' ? 'down2' : 'outbox'} size={18} />
                     <b class="num">{c.group ? 'Group' : phone(c.from)}</b>
-                    <span class={outcome(c) === 'Missed' ? 'bad' : 'quiet'}>
+                    <span class={isMissed(c) ? 'bad' : 'quiet'}>
                       {rings() ? 'It rings now' : outcome(c)}
                       {c.video ? ', video' : ''}
                     </span>

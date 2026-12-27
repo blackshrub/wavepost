@@ -43,7 +43,7 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
     const words = every()
       ? []
       : value('words')
-          .split(/\n|,\s*/)
+          .split(/[,，、\n]\s*/)
           .map((w) => w.trim())
           .filter(Boolean);
     if (!every() && !words.length) throw miss('words', 'Write one word or more, or choose every message.');
@@ -116,7 +116,7 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
             <input class="in" name="words" value={r?.words?.join(', ') ?? ''} placeholder="price, how much" />
           </Field>
         </Show>
-        <Field label="Answer">
+        <Field label="The answer">
           <textarea class="in" name="text" rows="5" dir="auto">
             {r ? textOf(r) : ''}
           </textarea>
@@ -337,7 +337,11 @@ export const Replies = () => {
                         ? `${HOW.find(([m]) => m === (r.match ?? 'contains'))?.[1]}: ${r.words.join(', ')}`
                         : 'every message'}
                       {r.first_only ? ', first time only' : ''}
-                      {r.hours ? `, ${r.hours.outside ? 'outside' : 'within'} ${r.hours.from} to ${r.hours.until}` : ''}
+                      {r.hours
+                        ? r.hours.outside
+                          ? `, but not from ${r.hours.from} to ${r.hours.until}`
+                          : `, from ${r.hours.from} to ${r.hours.until}`
+                        : ''}
                     </p>
                     <p class="cut" dir="auto">
                       {textOf(r) || (r.react ? `Reacts with ${r.react}` : 'Passes it on')}

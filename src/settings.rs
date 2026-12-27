@@ -74,6 +74,9 @@ const KNOWN: &[&str] = &[
     "WIGWAG_BACKUP_PASSWORD",
     "WIGWAG_BASE_PATH",
     "WIGWAG_BASIC_AUTH",
+    "WIGWAG_BRAND_HELP",
+    "WIGWAG_BRAND_LOGO",
+    "WIGWAG_BRAND_NAME",
     "WIGWAG_CA_FILE",
     "WIGWAG_CORS_ORIGINS",
     "WIGWAG_DATA",
@@ -85,6 +88,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_KEEP_FILES_DAYS",
     "WIGWAG_KEEP_MESSAGES_DAYS",
     "WIGWAG_KEY",
+    "WIGWAG_LANGUAGE",
     "WIGWAG_LISTEN",
     "WIGWAG_LOG",
     "WIGWAG_MEDIA_HOSTS",
@@ -242,7 +246,9 @@ pub fn yes(name: &str) -> Result<bool> {
 
 /// Where the newest version is looked up. Nothing when somebody turned that off.
 pub fn releases() -> Result<Option<String>> {
-    Ok(yes("WIGWAG_UPDATE_CHECK")?.then(|| crate::update::RELEASES.to_owned()))
+    // A test build may look elsewhere, and a release never.
+    let other = cfg!(debug_assertions).then(|| std::env::var("TRY_RELEASES").ok()).flatten();
+    Ok(yes("WIGWAG_UPDATE_CHECK")?.then(|| other.unwrap_or_else(|| crate::update::RELEASES.to_owned())))
 }
 
 /// A path as people write it, `whatsapp/` or `/whatsapp`, in the form that goes in front of an address.
@@ -357,9 +363,21 @@ pub fn server(demo: bool, key: &str, webhook_secret: &str) -> Result<Settings> {
         name_on_phone: env(&["WIGWAG_DEVICE_NAME", "APP_OS"]),
         closed_reference: turned_off("WIGWAG_OPEN_REFERENCE"),
         no_names: turned_off("WIGWAG_KEEP_CONTACTS"),
-        releases: releases()?.filter(|_| !demo),
+        releases: releases()?.filter(|at| !demo || at != crate::update::RELEASES),
         speech: speech()?,
+        face: face(&crate::cli::data())?.into(),
     })
+}
+
+/// How the pages look and in which language.
+fn face(data: &Path) -> Result<crate::face::Face> {
+    let wish = crate::face::Wish {
+        name: env(&["WIGWAG_BRAND_NAME"]),
+        logo: env(&["WIGWAG_BRAND_LOGO"]),
+        help: env(&["WIGWAG_BRAND_HELP"]),
+        language: env(&["WIGWAG_LANGUAGE"]),
+    };
+    crate::face::Face::new(wish, Some(data))
 }
 
 /// The server that speaks and listens. A key alone means OpenAI itself.

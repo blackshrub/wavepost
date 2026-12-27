@@ -99,10 +99,12 @@ fn others(allowed: &[HeaderValue]) -> CorsLayer {
 
 fn routes(core: Arc<Core>) -> Router {
     let registry = Arc::new(crate::ops::all());
-    let (described, base) = (registry.clone(), core.settings.base_path.clone());
+    let (described, base, face) = (registry.clone(), core.settings.base_path.clone(), core.settings.face.clone());
     // Half a megabyte that is a tenth of that when packed. Made at the first request, because most starts are never asked for it.
     let description = Arc::new(LazyLock::new(move || {
-        let text = crate::ops::openapi::document(&described, &base).to_string();
+        let mut text = crate::ops::openapi::document(&described, &base);
+        crate::web::sign(&mut text, &face);
+        let text = text.to_string();
         let mut packed = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
         packed
             .write_all(text.as_bytes())
@@ -110,9 +112,10 @@ fn routes(core: Arc<Core>) -> Router {
             .map(|packed| (Bytes::from(text), Bytes::from(packed)))
     }));
     let (guarded, reference, site) = (core.clone(), core.clone(), core.settings.base_path.clone());
+    let pages = core.clone();
     let private = Router::new()
         .route("/v1/events", get(events).layer(Extension(registry.clone())))
-        .route("/v1/session", get(crate::session::look).delete(crate::session::leave))
+        .route("/v1/session", get(crate::session::look).patch(crate::session::choose).delete(crate::session::leave))
         .route("/statics/media/{device}/{file}", get(message_file))
         .route("/call/audio", get(gowa_sound))
         .route("/call/video", get(gowa_pictures))
@@ -193,7 +196,7 @@ fn routes(core: Arc<Core>) -> Router {
                 Ok((kind, [(header::CONTENT_ENCODING, "gzip")], packed.clone()).into_response())
             }),
         )
-        .merge(crate::web::router(&site))
+        .merge(crate::web::router(&site, pages))
         .merge(private)
 }
 

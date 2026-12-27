@@ -494,10 +494,17 @@ impl Access {
         let row = id.clone();
         let gone = store
             .write(move |c| {
+                c.execute("DELETE FROM choices WHERE key_hash = (SELECT hash FROM keys WHERE id = ?1)", [&row])?;
                 c.query_row("DELETE FROM keys WHERE id = ?1 RETURNING id", [row], |r| r.get::<_, String>(0)).optional()
             })
             .await?;
-        self.known.write().retain(|_, known| known.id.as_deref() != Some(&id));
+        self.known.write().retain(|hash, known| {
+            let stays = known.id.as_deref() != Some(&id);
+            if !stays {
+                self.unchoose(hash);
+            }
+            stays
+        });
         gone.map(drop).ok_or_else(|| missing(&id))
     }
 }

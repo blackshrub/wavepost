@@ -130,7 +130,7 @@ const NewSheet = (p: { onClose: () => void; done: () => void }) => {
           </Field>
         </div>
         <Show when={repeat() === 'weekly'}>
-          <Field label="On" hint="Leave all out for the day of the first time.">
+          <Field label="On these days" hint="Leave all out for the day of the first time.">
             <Days on={days()} set={setDays} />
           </Field>
         </Show>

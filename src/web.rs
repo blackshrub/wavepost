@@ -1,6 +1,6 @@
 //! The dashboard, served from the program itself.
 
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock};
 
 use axum::Router;
 use axum::extract::Path;
@@ -8,7 +8,11 @@ use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::get;
 use base64::Engine as _;
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
+
+use crate::core::Core;
+use crate::face::Face;
 
 struct File {
     name: &'static str,
@@ -24,6 +28,23 @@ const MISSING: &str = "<!doctype html><meta charset=utf-8><title>Wigwag</title><
 
 fn named(name: &str) -> Option<&'static File> {
     FILES.iter().find(|f| f.name == name)
+}
+
+/// The languages that came with the dashboard: the code, and the words as JSON.
+pub(crate) fn words() -> impl Iterator<Item = (&'static str, &'static [u8])> {
+    let code =
+        |f: &File| f.name.strip_prefix("words/").and_then(|n| n.strip_suffix(".json")).filter(|code| *code != "en");
+    FILES.iter().filter_map(move |f| code(f).map(|code| (code, f.plain)))
+}
+
+/// Puts the name and the help of this gateway into the description of its API.
+pub(crate) fn sign(description: &mut Value, face: &Face) {
+    if let Some(name) = &face.name {
+        description["info"]["title"] = json!(name);
+    }
+    if let Some(help) = &face.help {
+        description["externalDocs"] = json!({ "url": help });
+    }
 }
 
 /// The page may run its own files and the one script written into it, and nothing a message brings along.
@@ -45,24 +66,93 @@ fn kind(name: &str) -> &'static str {
         Some("svg") => "image/svg+xml",
         Some("woff2") => "font/woff2",
         Some("png") => "image/png",
+        Some("json") => "application/json",
         Some("webmanifest") => "application/manifest+json",
         _ => "application/octet-stream",
     }
 }
 
-fn page(base: &str, name: &str) -> Response {
+/// The language in which somebody reads the pages.
+pub(crate) fn language<'a>(face: &'a Face, chosen: Option<&str>, asked: &HeaderMap) -> &'a str {
+    face.language(chosen, asked.get(header::ACCEPT_LANGUAGE).and_then(|v| v.to_str().ok()))
+}
+
+fn page(core: &Core, asked: &HeaderMap, name: &str) -> Response {
     let Some(index) = named(name) else {
         return (StatusCode::NOT_FOUND, Html(MISSING)).into_response();
     };
     let text = String::from_utf8_lossy(index.plain);
-    let text = text.replacen("<base href=\"/dashboard/\"", &format!("<base href=\"{base}/dashboard/\""), 1);
+    let (base, face) = (&core.settings.base_path, &core.settings.face);
+    let mut text = text.replacen("<base href=\"/dashboard/\"", &format!("<base href=\"{base}/dashboard/\""), 1);
+    // What somebody chose belongs to their key. The page for customers knows nobody.
+    let chosen = if name == "index.html" { core.access.chosen(asked) } else { None }.unwrap_or_default();
+    let language = language(face, chosen.language.as_deref(), asked);
+    let look = match chosen.look.as_deref() {
+        Some(look @ ("light" | "dark")) => format!(" data-look=\"{look}\""),
+        // As the computer has it, also where this browser still remembers something else.
+        Some(_) => " data-look=\"\"".into(),
+        None => String::new(),
+    };
+    text = text.replacen("<html lang=\"en\"", &format!("<html lang=\"{language}\"{look}"), 1);
+    if let Some(script) = face.script(language) {
+        text = text.replacen(
+            "<script type=\"module\"",
+            &format!("<script src=\"face/{script}\"></script>\n    <script type=\"module\""),
+            1,
+        );
+    }
+    if let Some((kind, _)) = &face.logo {
+        text =
+            text.replacen("href=\"icon.svg\" type=\"image/svg+xml\"", &format!("href=\"icon.svg\" type=\"{kind}\""), 1);
+    }
+    if let Some(name) = &face.name {
+        let name = name.replace('&', "&amp;").replace('<', "&lt;");
+        text = text.replacen("<title>Wigwag</title>", &format!("<title>{name}</title>"), 1);
+    }
     let headers = [
         (header::CONTENT_SECURITY_POLICY, POLICY.as_str()),
         (header::CACHE_CONTROL, "no-cache"),
         (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
         (header::REFERRER_POLICY, "no-referrer"),
+        (header::VARY, "cookie, accept-language"),
     ];
     (headers, Html(text)).into_response()
+}
+
+/// What carries the name or the logo of this gateway, or its words.
+fn own(face: &Face, name: &str, asked: &HeaderMap) -> Option<Response> {
+    let safe = (header::X_CONTENT_TYPE_OPTIONS, "nosniff");
+    if let Some(script) = name.strip_prefix("face/") {
+        let packed = takes(asked, "gzip");
+        let Some(words) = face.words(script, packed) else { return Some(StatusCode::NOT_FOUND.into_response()) };
+        let headers = [
+            (header::CONTENT_TYPE, "text/javascript"),
+            (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            (header::VARY, "accept-encoding"),
+            safe,
+        ];
+        return Some((headers, packed.then_some([(header::CONTENT_ENCODING, "gzip")]), words).into_response());
+    }
+    match (name, &face.logo, &face.name) {
+        ("icon.svg", Some((kind, picture)), _) => {
+            // A drawing may hold a script. As a picture on a page it never runs, and opened by itself this stops it.
+            let quiet = (header::CONTENT_SECURITY_POLICY, "default-src 'none'; style-src 'unsafe-inline'; sandbox");
+            let headers = [(header::CONTENT_TYPE, *kind), (header::CACHE_CONTROL, "no-cache"), safe, quiet];
+            Some((headers, picture.clone()).into_response())
+        }
+        ("app.webmanifest", logo, brand) if logo.is_some() || brand.is_some() => {
+            let mut about: Value = serde_json::from_slice(self::named(name)?.plain).ok()?;
+            if let Some(brand) = brand {
+                (about["name"], about["short_name"]) = (json!(brand), json!(brand));
+            }
+            if let Some((kind, _)) = logo {
+                about["icons"][0]["type"] = json!(kind);
+            }
+            let headers = [(header::CONTENT_TYPE, kind(name)), (header::CACHE_CONTROL, "no-cache"), safe];
+            Some((headers, about.to_string()).into_response())
+        }
+        _ => None,
+    }
 }
 
 /// Whether the browser can unpack this.
@@ -93,20 +183,21 @@ fn file(file: &File, asked: &HeaderMap) -> Response {
 }
 
 /// Every address below `/dashboard/` that is no file is a screen, and the page finds out which.
-pub fn router(base: &str) -> Router {
-    let (here, there, first, bare) = (base.to_owned(), base.to_owned(), base.to_owned(), base.to_owned());
-    let guest = base.to_owned();
+pub fn router(base: &str, core: Arc<Core>) -> Router {
+    let (here, there, guest) = (core.clone(), core.clone(), core);
+    let (first, bare) = (base.to_owned(), base.to_owned());
     Router::new()
-        .route("/link", get(async move || page(&guest, "link.html")))
+        .route("/link", get(async move |headers: HeaderMap| page(&guest, &headers, "link.html")))
         .route("/", get(async move || Redirect::temporary(&format!("{first}/dashboard/"))))
         .route("/dashboard", get(async move || Redirect::permanent(&format!("{bare}/dashboard/"))))
-        .route("/dashboard/", get(async move || page(&here, "index.html")))
+        .route("/dashboard/", get(async move |headers: HeaderMap| page(&here, &headers, "index.html")))
         .route(
             "/dashboard/{*rest}",
             get(async move |Path(rest): Path<String>, headers: HeaderMap| match named(&rest) {
+                _ if let Some(answer) = own(&there.settings.face, &rest, &headers) => answer,
                 Some(found) if !found.name.ends_with(".html") => file(found, &headers),
                 None if rest.starts_with("assets/") => StatusCode::NOT_FOUND.into_response(),
-                _ => page(&there, "index.html"),
+                _ => page(&there, &headers, "index.html"),
             }),
         )
 }

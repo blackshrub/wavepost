@@ -1,8 +1,9 @@
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { brotliCompressSync, constants, gzipSync } from 'node:zlib';
 import { defineConfig, type Plugin } from 'vite';
 import solid from 'vite-plugin-solid';
+import { found, languages, phrases } from './scripts/phrases.mjs';
 
 /** The gateway sends these as they are, so it never packs anything itself. Browsers take br only over HTTPS. */
 const packed: Plugin = {
@@ -18,10 +19,26 @@ const packed: Plugin = {
   },
 };
 
+/** Every text of the pages for translators, `words/en.json`, and the languages we have, without what no page says any more. */
+const words: Plugin = {
+  name: 'words',
+  closeBundle() {
+    mkdirSync('dist/words', { recursive: true });
+    const all = [...found.keys()].sort();
+    const file = (code: string, of: Record<string, string>) => writeFileSync(`dist/words/${code}.json`, JSON.stringify(of));
+    file('en', Object.fromEntries(all.map((text) => [text, text])));
+    for (const [code, known] of Object.entries(languages())) {
+      const missing = all.filter((text) => !known[text]);
+      if (missing.length) this.warn(`${code} has no words for ${missing.length} texts, such as: ${missing.slice(0, 3).join(' | ')}`);
+      file(code, Object.fromEntries(all.filter((text) => known[text]).map((text) => [text, known[text]])));
+    }
+  },
+};
+
 const to = process.env.GATEWAY ?? 'http://127.0.0.1:3000';
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/dashboard/' : './',
-  plugins: [solid(), packed],
+  plugins: [solid({ babel: { plugins: [phrases] } }), words, packed],
   build: { target: 'es2023', modulePreload: { polyfill: false }, assetsInlineLimit: 0, rolldownOptions: { input: ['index.html', 'link.html'] } },
   server: {
     proxy: {

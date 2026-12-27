@@ -1,7 +1,8 @@
 // The two ways besides a phone: Meta's official API, and a program of the owner. Setting one up, seeing it and changing it.
 import { createResource, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { ask, miss, root } from '../api';
-import { may } from '../state';
+import { language } from '../phrase';
+import { helpAt, may } from '../state';
 import type { CloudAccount, Device, Relay } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, copy, Field, Fold, Note, Sheet, tell } from '../ui/parts';
@@ -118,7 +119,7 @@ const QUALITY: Record<string, [string, 'good' | 'ask' | 'bad']> = {
 /** TIER_1K, TIER_10K and so on. */
 const most = (tier?: string | null) => {
   const n = tier?.match(/^TIER_(\d+)(K?)$/);
-  if (n) return `${(Number(n[1]) * (n[2] ? 1000 : 1)).toLocaleString('en')} people in 24 hours`;
+  if (n) return `${(Number(n[1]) * (n[2] ? 1000 : 1)).toLocaleString(language ?? 'en')} people in 24 hours`;
   return tier === 'TIER_UNLIMITED' ? 'No limit' : undefined;
 };
 
@@ -296,7 +297,7 @@ const Program = (p: { device: string }) => {
             />
             <p class="hint">
               What your program sends and gets is in{' '}
-              <a href="https://github.com/blackshrub/wigwag/blob/main/docs/relay.md" target="_blank" rel="noreferrer">
+              <a href={helpAt('https://github.com/blackshrub/wigwag/blob/main/docs/relay.md')} target="_blank" rel="noreferrer">
                 the guide
               </a>
               .

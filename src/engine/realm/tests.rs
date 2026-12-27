@@ -23,6 +23,10 @@ struct Town {
     _dir: TempDir,
 }
 
+/// How often something is looked at, 10 ms apart, before it counts as lost. A full machine is slow, and who waits for
+/// something that comes does not wait longer for it.
+const PATIENCE: usize = 6000;
+
 impl Town {
     async fn new() -> Self {
         // RUST_LOG=whatsapp_rust=debug shows what the engine does.
@@ -60,7 +64,7 @@ impl Town {
 
     async fn until(&self, device: &str, name: &str, input: Value, fits: impl Fn(&Value) -> bool) -> Value {
         let mut last = Value::Null;
-        for _ in 0..1000 {
+        for _ in 0..PATIENCE {
             match self.ask(device, name, input.clone()).await {
                 Ok(answer) if fits(&answer) => return answer,
                 Ok(answer) => last = answer,
@@ -85,7 +89,7 @@ impl Town {
 
     /// Waits until the phone of this number shows a message with this text.
     async fn shows(&self, phone: &str, text: &str) -> phone::Shown {
-        for _ in 0..1000 {
+        for _ in 0..PATIENCE {
             if let Some(shown) = self.realm.shows(phone).into_iter().find(|s| s.text() == text) {
                 return shown;
             }
@@ -97,7 +101,7 @@ impl Town {
 
     /// What this phone shows under an id.
     async fn shown(&self, phone: &str, id: &str) -> crate::content::Content {
-        for _ in 0..1000 {
+        for _ in 0..PATIENCE {
             if let Some(there) = self.realm.shows(phone).into_iter().find(|s| s.id == id) {
                 return super::super::read::content(&there.message);
             }

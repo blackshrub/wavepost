@@ -753,6 +753,28 @@ dialog::backdrop {
     min-height: 44px;
   }
 }
+/* One of a list, in a window. */
+.pick {
+  display: grid;
+  gap: 2px;
+  margin: 0 -10px;
+}
+.pick button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  min-height: 44px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  text-align: start;
+}
+.pick button:hover {
+  background: var(--hover);
+}
+.pick [aria-pressed="true"] {
+  background: var(--chosen);
+}
 .toasts {
   position: fixed;
   z-index: 20;

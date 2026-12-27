@@ -2,7 +2,7 @@
 import { createResource, createSignal, For, onCleanup, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { ask, miss, Refusal } from '../api';
-import { devices } from '../state';
+import { devices, helpAt } from '../state';
 import type { Active, Entry, Listed } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, Field, Fold, Menu, Note, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
@@ -15,20 +15,51 @@ const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
 const began = async () => Date.now() / 1000 - (await ask('GET /server/metrics', {}, { quiet: true })).uptime_seconds;
 
 const [waits, setWaits] = createSignal(false);
-/** Starts the program again and comes back when the new one answers. */
-export const restart = async () => {
+/** Asks for something after which the program starts again, and comes back when the new one answers. */
+const over = async (work: () => Promise<unknown>, minutes = 1.5) => {
   const before = await began();
-  await ask('POST /server/restart', {});
-  for (const until = Date.now() + 90_000; Date.now() < until; ) {
+  await work();
+  for (const until = Date.now() + minutes * 60_000; Date.now() < until; ) {
     await pause(400);
     const now = await began().catch(() => undefined);
     // Its clock counts whole seconds.
     if (now !== undefined && now > before + 1) {
       setWaits(false);
-      return tell('Wigwag started again.');
+      return;
     }
   }
-  throw new Error('Wigwag did not answer for 90 seconds. Look where you start it, for example with “docker logs”.');
+  throw new Error('Wigwag does not start again. Look where you start it, for example with “docker logs”.');
+};
+export const restart = async () => {
+  await over(() => ask('POST /server/restart', {}));
+  tell('Wigwag started again.');
+};
+const [installing, setInstalling] = createSignal<string>();
+
+export { installing };
+/** Installs the newest version. The page belongs to the version before, so it is loaded once more. */
+export const install = async (version: string) => {
+  const yes = await sure(
+    `Update to Wigwag ${version}?`,
+    'The new version first opens a copy of your data. Then your numbers are away for a few seconds and stay linked. If it does not start, this version goes on.',
+    'Update',
+    false,
+    'Not now',
+  );
+  if (!yes) return;
+  setInstalling(version);
+  try {
+    await over(async () => {
+      // Something between the page and Wigwag may not wait that long. The work goes on without it.
+      await ask('POST /server/update', {}).catch((e) => {
+        if (!(e instanceof Refusal) || !['UNKNOWN', 'NO_CONNECTION'].includes(e.code)) throw e;
+      });
+    }, 15);
+  } finally {
+    setInstalling();
+  }
+  if ((await ask('GET /server', {}, { quiet: true })).version === version) location.reload();
+  else throw new Error(`Wigwag ${version} did not start here, so the version before goes on. Nothing was lost.`);
 };
 const askFirst = async () => {
   const yes = await sure(
@@ -86,7 +117,7 @@ export const ChangeSetting = (p: { of: Changing; onClose: () => void; done: () =
           <Field
             label="Setting"
             hint={
-              <a href="https://github.com/blackshrub/wigwag#settings" target="_blank" rel="noreferrer">
+              <a href={helpAt('https://github.com/blackshrub/wigwag#settings')} target="_blank" rel="noreferrer">
                 Every setting there is
               </a>
             }

@@ -358,7 +358,18 @@ impl Core {
         let looked_up = self.update.lock().as_ref().map(|(at, _)| *at);
         let last = crate::log::last();
         let error = last.iter().filter(|l| l.level == "error" && l.at > now() - 3600).max_by_key(|l| l.at);
-        Ok(Condition::of(facts(&self.metrics().await?, self.update(), looked_up, error)))
+        let mut all = facts(&self.metrics().await?, self.update(), looked_up, error);
+        let failed = crate::renew::failed(&self.store.folder);
+        if let Some(failed) = failed.filter(|f| crate::update::newer(&f.version, crate::update::running())) {
+            let text = format!(
+                "Wigwag {} was installed and did not start here, so {} goes on.",
+                failed.version,
+                crate::update::running()
+            );
+            let next = Some("Look into the log of that moment, then try it again, or wait for the version after it.");
+            all.push(Fact { about: "update", state: Mood::Attention, text, next, at: Some(failed.at) });
+        }
+        Ok(Condition::of(all))
     }
 
     fn system(&self) -> SystemMetrics {
@@ -405,7 +416,7 @@ impl Core {
         let core = self.arc();
         let system = tokio::task::spawn_blocking(move || core.system()).await.map_err(anyhow::Error::from)?;
         Ok(Metrics {
-            version: env!("CARGO_PKG_VERSION"),
+            version: crate::update::running(),
             started_at: self.health.started_at,
             uptime_seconds: self.health.started.elapsed().as_secs(),
             devices,

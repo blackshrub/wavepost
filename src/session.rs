@@ -9,7 +9,7 @@ use axum::response::{IntoResponse, Response};
 use axum::{Json, body::Body};
 use parking_lot::{Mutex, RwLock};
 use rusqlite::params;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::access::{Access, Hash, hash};
@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS sessions (
     key_hash BLOB NOT NULL,
     expires_at INTEGER NOT NULL
 ) STRICT, WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS choices (
+    key_hash BLOB PRIMARY KEY,
+    chosen TEXT NOT NULL
+) STRICT, WITHOUT ROWID;
 ";
 
 const STAYS: i64 = 30 * 86_400;
@@ -30,6 +34,23 @@ const STAYS: i64 = 30 * 86_400;
 const LINK_STAYS: i64 = 3600;
 /// Another site can make a browser send a request here, and never with this header.
 const OURS: &str = "x-wigwag";
+
+/// How somebody wants the dashboard. It belongs to their key, so every browser they sign in with has it.
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Chosen {
+    /// `light` or `dark`. Without it the page looks as the computer does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) look: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) language: Option<String>,
+    /// The number that was open last.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    number: Option<String>,
+    /// The programming language of the examples.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    code: Option<String>,
+}
 
 struct Session {
     key: Hash,
@@ -39,6 +60,7 @@ struct Session {
 #[derive(Default)]
 pub(crate) struct Sessions {
     open: RwLock<HashMap<Hash, Session>>,
+    chosen: RwLock<HashMap<Hash, Chosen>>,
     /// Works once: the hash of its code, and whom it signs in.
     link: Mutex<Option<(Hash, Session)>>,
     /// Several gateways on one computer share their cookies, because cookies do not know ports.
@@ -62,6 +84,15 @@ impl Sessions {
             .await?;
         let session = |(hash, key, expires_at)| (hash, Session { key, expires_at });
         self.open = RwLock::new(rows.into_iter().map(session).collect());
+        let rows: Vec<(Hash, String)> = store
+            .read(|c| {
+                c.prepare("SELECT key_hash, chosen FROM choices")?
+                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+                    .collect()
+            })
+            .await?;
+        let chosen = |(hash, text): (Hash, String)| Some((hash, serde_json::from_str(&text).ok()?));
+        self.chosen = RwLock::new(rows.into_iter().filter_map(chosen).collect());
         Ok(())
     }
 
@@ -107,6 +138,22 @@ impl Access {
             return None;
         }
         self.behind(&session.key).map(|(caller, _)| caller)
+    }
+
+    /// The key behind the cookie of a browser.
+    fn key_behind(&self, headers: &HeaderMap) -> Option<Hash> {
+        let open = self.sessions.open.read();
+        open.get(&self.sessions.named(headers)?).filter(|s| s.expires_at > now()).map(|s| s.key)
+    }
+
+    /// A key that is gone takes along what its person chose.
+    pub(crate) fn unchoose(&self, key: &Hash) {
+        self.sessions.chosen.write().remove(key);
+    }
+
+    /// What the person at this browser chose for the dashboard.
+    pub(crate) fn chosen(&self, headers: &HeaderMap) -> Option<Chosen> {
+        self.sessions.chosen.read().get(&self.key_behind(headers)?).cloned()
     }
 
     fn key_of(&self, wish: &Enter) -> Option<Hash> {
@@ -177,12 +224,18 @@ pub(crate) async fn enter(
     };
     let (secret, until) = core.access.enter(&core.store, key).await?;
     let caller = core.access.behind(&key).map(|(caller, _)| caller).unwrap_or_else(Caller::owner);
-    let about = about(&core, &caller).await?;
+    let chosen = core.access.sessions.chosen.read().get(&key).cloned().unwrap_or_default();
+    let about = about(&core, &caller, chosen, &headers).await?;
     Ok((StatusCode::CREATED, cookie(&core, &headers, &secret, until - now()), Json(about)).into_response())
 }
 
 /// Everything the first screen needs, in one answer.
-async fn about(core: &Core, caller: &Caller) -> Result<serde_json::Value, ApiError> {
+async fn about(
+    core: &Core,
+    caller: &Caller,
+    chosen: Chosen,
+    headers: &HeaderMap,
+) -> Result<serde_json::Value, ApiError> {
     let devices = if caller.may(Scope::Read).is_ok() { core.devices().await? } else { Vec::new() };
     let devices: Vec<_> = devices.into_iter().filter(|d| caller.may_use(&d.id).is_ok()).collect();
     let people = crate::engine::fake::PEOPLE.iter().map(|(phone, _, about)| json!({ "phone": phone, "about": about }));
@@ -191,18 +244,60 @@ async fn about(core: &Core, caller: &Caller) -> Result<serde_json::Value, ApiErr
         "permissions": caller.scopes,
         "all_devices": caller.devices.is_empty(),
         "limited": caller.bound.is_some(),
-        "version": env!("CARGO_PKG_VERSION"),
+        "version": crate::update::running(),
         "update": core.update().filter(|_| caller.may(Scope::Admin).is_ok()),
         "demo": core.settings.demo.then(|| people.collect::<Vec<_>>()),
         "devices": devices,
+        // In which language the page should stand there now. It loads itself again when it does not.
+        "language": crate::web::language(&core.settings.face, chosen.language.as_deref(), headers),
+        "chosen": chosen,
+        "languages": core.settings.face.languages().collect::<Vec<_>>(),
+        "help": core.settings.face.help,
     }))
 }
 
 pub(crate) async fn look(
     State(core): State<std::sync::Arc<Core>>,
     Extension(caller): Extension<Caller>,
+    headers: HeaderMap,
 ) -> Result<Response, ApiError> {
-    Ok(([(header::CACHE_CONTROL, "no-store")], Json(about(&core, &caller).await?)).into_response())
+    let chosen = core.access.chosen(&headers).unwrap_or_default();
+    Ok(([(header::CACHE_CONTROL, "no-store")], Json(about(&core, &caller, chosen, &headers).await?)).into_response())
+}
+
+/// Keeps what somebody chose. A field that is not named stays, and an empty one goes back to the usual.
+pub(crate) async fn choose(
+    State(core): State<std::sync::Arc<Core>>,
+    headers: HeaderMap,
+    Json(new): Json<Chosen>,
+) -> Result<Response, ApiError> {
+    let Some(key) = core.access.key_behind(&headers) else {
+        return Err(ApiError::new(400, "NOT_THE_DASHBOARD", "This address is for the dashboard. Use your API key."));
+    };
+    let fields = [&new.look, &new.language, &new.number, &new.code];
+    if fields.into_iter().flatten().any(|text| text.len() > 200) {
+        return Err(ApiError::new(400, "VALIDATION_ERROR", "This is too long for a choice."));
+    }
+    let put = |old: Option<String>, new: Option<String>| match new {
+        Some(new) => Some(new).filter(|new| !new.is_empty()),
+        None => old,
+    };
+    let chosen = {
+        let mut all = core.access.sessions.chosen.write();
+        let old = all.remove(&key).unwrap_or_default();
+        let chosen = Chosen {
+            look: put(old.look, new.look),
+            language: put(old.language, new.language),
+            number: put(old.number, new.number),
+            code: put(old.code, new.code),
+        };
+        all.insert(key, chosen.clone());
+        chosen
+    };
+    let text = serde_json::to_string(&chosen).map_err(anyhow::Error::from)?;
+    let sql = "INSERT INTO choices VALUES (?1, ?2) ON CONFLICT DO UPDATE SET chosen = excluded.chosen";
+    core.store.write(move |c| c.execute(sql, params![key, text])).await?;
+    Ok(StatusCode::NO_CONTENT.into_response())
 }
 
 pub(crate) async fn leave(State(core): State<std::sync::Arc<Core>>, headers: HeaderMap) -> Result<Response, ApiError> {

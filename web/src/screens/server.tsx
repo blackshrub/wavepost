@@ -4,7 +4,7 @@ import { createStore, reconcile } from 'solid-js/store';
 import { ask } from '../api';
 import { onReturn } from '../live';
 import { href } from '../route';
-import { devices, may } from '../state';
+import { devices, helpAt, may, me } from '../state';
 import { save, table } from '../table';
 import type { Active, Condition, Device, Line, Metrics, ServerInfo } from '../types';
 import { Act, copy, Empty, Fold, Head, Waiting } from '../ui/parts';
@@ -12,7 +12,7 @@ import { doing, nameOf } from '../ui/shell';
 import { count, inText, many, phone } from '../words';
 import { Checked, TITLES } from './health';
 import { Warnings } from './record';
-import { ChangeSetting, type Changing, Deeds, Proxies, StartSettings } from './run';
+import { ChangeSetting, type Changing, Deeds, install, installing, Proxies, StartSettings } from './run';
 
 type All = { info: ServerInfo; health: Condition; use: Metrics; log: Line[]; settings: Active[] };
 const GUIDE = 'https://github.com/blackshrub/wigwag/blob/main/docs/install.md#update';
@@ -50,7 +50,8 @@ const Logs = () => (
     that started Wigwag.
   </>
 );
-/** What somebody who helps needs to know. The names of the settings only, because an address may be private. */
+/** What somebody who helps needs to know. The names of the settings only, because an address may be private. It stays in
+ * English, which the people who help read. @as-is */
 const report = (a: All, silent: string) =>
   [
     ...(silent ? [`${silent} What follows is from then.`, ''] : []),
@@ -177,9 +178,25 @@ export const Server = () => {
                       <a class="btn" href={update().page} target="_blank" rel="noreferrer">
                         What is new in {update().version}
                       </a>
-                      <a class="btn go" href={GUIDE} target="_blank" rel="noreferrer">
-                        How to update
-                      </a>
+                      <Show
+                        when={a().info.can_update && me()?.all_devices}
+                        fallback={
+                          <a class="btn go" href={helpAt(GUIDE)} target="_blank" rel="noreferrer">
+                            How to update
+                          </a>
+                        }
+                      >
+                        <Act class="go" disabled={!!installing()} run={() => install(update().version)}>
+                          Update now
+                        </Act>
+                      </Show>
+                      <Show when={installing()}>
+                        {(version) => (
+                          <span class="quiet" role="status">
+                            Wigwag {version()} is fetched and tried on a copy of your data. This can take a few minutes.
+                          </span>
+                        )}
+                      </Show>
                     </p>
                   )}
                 </Show>

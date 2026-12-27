@@ -1051,6 +1051,12 @@ impl Core {
         Ok(())
     }
 
+    /// Whether every bot is done with what it heard. For tests, which would have to guess otherwise.
+    #[doc(hidden)]
+    pub fn bots_at_rest(&self) -> bool {
+        self.bots.lanes.lock().is_empty()
+    }
+
     fn bot_queue(&self, device: &str, chat: &str, job: Job) {
         let lane = (device.to_owned(), chat.to_owned());
         let mut lanes = self.bots.lanes.lock();

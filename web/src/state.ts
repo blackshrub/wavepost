@@ -1,5 +1,5 @@
 // Who is signed in, which numbers there are, and which one is chosen.
-import { createMemo, createSignal } from 'solid-js';
+import { createEffect, createMemo, createSignal, untrack } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { address, ask, lookAtDoor, raw, setSignedOut } from './api';
 import { forget } from './drafts';
@@ -7,6 +7,8 @@ import { follow, listen, onReturn, stop } from './live';
 import { parts } from './route';
 import type { Device, Scope } from './types';
 
+/** How somebody wants the dashboard. The gateway keeps it with their key, so every browser they sign in with has it. */
+export type Chosen = { look?: 'light' | 'dark' | 'computer'; language?: string; number?: string; code?: string };
 export type Me = {
   name: string;
   permissions: Scope[];
@@ -17,13 +19,53 @@ export type Me = {
   update: { version: string; page: string } | null;
   demo: { phone: string; about: string }[] | null;
   devices: Device[];
+  chosen: Chosen;
+  /** The language the page should have for this person, and all that can be chosen. */
+  language: string;
+  languages: string[];
+  /** Where this gateway sends people who need help, when that is not our own page. */
+  help: string | null;
 };
 const [me, setMe] = createSignal<Me | null | undefined>();
 const [devices, setDevices] = createStore<Device[]>([]);
 
-export { devices, me };
+const [chosen, setChosen] = createSignal<Chosen>({});
+
+export { chosen, devices, me };
+
+const RELOADED = 'wigwag.reloaded';
+/** The words stand in the page itself, so another language needs it once more. True while it comes. */
+const inTheirWords = (language: string) => {
+  if (language === document.documentElement.lang) sessionStorage.removeItem(RELOADED);
+  else if (sessionStorage.getItem(RELOADED) !== language) {
+    sessionStorage.setItem(RELOADED, language);
+    location.reload();
+    return true;
+  }
+  return false;
+};
+const showLook = (look: Chosen['look']) => {
+  const name = look === 'computer' ? '' : (look ?? '');
+  // For the page before the sign-in, which knows nobody yet.
+  localStorage.setItem('wigwag.look', name);
+  document.documentElement.dataset.look = name;
+};
+/** Keeps a choice on the gateway. */
+export async function choose(what: Chosen) {
+  setChosen((all) => ({ ...all, ...what }));
+  if (what.look) showLook(what.look);
+  await raw('PATCH', '/session', what, { quiet: true });
+}
+export async function speak(language: string) {
+  await choose({ language });
+  sessionStorage.removeItem(RELOADED);
+  location.reload();
+}
 
 const enter = (who: Me) => {
+  if (inTheirWords(who.language)) return;
+  setChosen(who.chosen);
+  if (who.chosen.look) showLook(who.chosen.look);
   setDevices(reconcile(who.devices, { key: 'id' }));
   setMe(who);
   setSignedOut(false);
@@ -96,12 +138,20 @@ onReturn(() => readDevices().catch(() => {}));
 export const may = (scope: Scope) => me()?.permissions.includes(scope) ?? false;
 /** The number in the address, or the one used last, or the first. */
 export const device = createMemo(() => {
-  const named = parts()[0] === 'n' ? parts()[1] : (localStorage.getItem('wigwag.number') ?? undefined);
+  const named = parts()[0] === 'n' ? parts()[1] : (localStorage.getItem('wigwag.number') ?? chosen().number);
   const found = devices.find((d) => d.id === named) ?? devices[0];
   if (found && parts()[0] === 'n') localStorage.setItem('wigwag.number', found.id);
   return found as Device | undefined;
 });
 export const id = () => device()?.id ?? '';
+/** Another browser opens the number that was open last. */
+export const followNumber = () =>
+  createEffect(() => {
+    const now = parts()[0] === 'n' ? device()?.id : undefined;
+    if (now && now !== untrack(chosen).number) choose({ number: now }).catch(() => {});
+  });
+/** A page that explains something. A gateway with a help page of its own leads there. */
+export const helpAt = (page: string) => me()?.help ?? page;
 
 const [minute, setMinute] = createSignal(Date.now());
 setInterval(() => setMinute(Date.now()), 20_000);

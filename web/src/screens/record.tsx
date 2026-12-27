@@ -1,6 +1,7 @@
 // What one number did, the way it goes out, and what went wrong with it.
 import { createResource, createSignal, For, Show } from 'solid-js';
 import { ask, miss } from '../api';
+import { language } from '../phrase';
 import { may } from '../state';
 import type { Checked, Device, Line, ProxyInfo, Stats } from '../types';
 import { Icon } from '../ui/icons';
@@ -148,7 +149,7 @@ const Messages = (p: { device: string }) => {
 /** The country in words, and the code when the browser does not know it. */
 const land = (code: string) => {
   try {
-    return new Intl.DisplayNames(['en'], { type: 'region' }).of(code) ?? code;
+    return new Intl.DisplayNames([language ?? 'en'], { type: 'region' }).of(code) ?? code;
   } catch {
     return code;
   }

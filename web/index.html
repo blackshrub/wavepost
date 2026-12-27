@@ -11,8 +11,8 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="app.webmanifest" />
     <script>
-      const kept = localStorage.getItem('wigwag.look');
-      if (kept) document.documentElement.dataset.look = kept;
+      // The gateway writes the look of somebody who signed in. Before that, the last one of this browser counts.
+      document.documentElement.dataset.look ??= localStorage.getItem('wigwag.look') ?? '';
       // Asked before the script of the page is here, so the first screen waits for one answer less.
       if (!location.hash.startsWith('#start=')) window.early = fetch('../v1/session', { headers: { 'x-wigwag': '1' } }).catch(() => null);
     </script>

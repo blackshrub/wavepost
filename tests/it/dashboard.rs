@@ -5,6 +5,7 @@ use std::sync::Arc;
 use reqwest::{Response, StatusCode, header};
 use serde_json::{Value, json};
 use wigwag::engine::fake::Fake;
+use wigwag::face::{Face, Wish};
 
 use crate::common::Api;
 
@@ -163,4 +164,85 @@ async fn a_key_is_found_in_the_headers_of_other_gateways_and_a_refusal_says_why(
     tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
     let (status, body) = api.ask(&secret, "GET", "/v1/devices", Value::Null).await;
     assert_eq!(code((status, body)), (401, "KEY_EXPIRED".into()));
+}
+
+#[tokio::test]
+async fn the_dashboard_has_the_name_the_logo_and_the_help_of_whoever_runs_it() {
+    let wish = Wish {
+        name: Some("Kios & Co".into()),
+        logo: Some("data:image/png;base64,iVBORw0KGgo=".into()),
+        help: Some("https://kios.example/help".into()),
+        language: None,
+    };
+    let face = Face::new(wish, None).unwrap();
+    let api = Api::set(Arc::new(Fake::default()), |s| s.face = face.into()).await;
+    let get = async |path: &str| api.http.get(format!("{}{path}", api.base)).send().await.unwrap();
+
+    let icon = get("/dashboard/icon.svg").await;
+    assert_eq!(icon.headers()[header::CONTENT_TYPE], "image/png");
+    assert!(icon.headers()[header::CONTENT_SECURITY_POLICY].to_str().unwrap().contains("sandbox"));
+    assert!(icon.bytes().await.unwrap().starts_with(b"\x89PNG"));
+    let page = get("/dashboard/").await;
+    // Without the files, a build has no page to look at.
+    if page.status() == 200 {
+        let page = page.text().await.unwrap();
+        assert!(page.contains("<title>Kios &amp; Co</title>") && page.contains("type=\"image/png\""), "{page}");
+        let script = page.split("src=\"face/").nth(1).and_then(|p| p.split('"').next()).expect("the name comes along");
+        let words = get(&format!("/dashboard/face/{script}")).await;
+        assert!(words.headers()[header::CACHE_CONTROL].to_str().unwrap().contains("immutable"));
+        assert!(words.text().await.unwrap().contains(r#""name":"Kios & Co""#));
+        let about: Value = get("/dashboard/app.webmanifest").await.json().await.unwrap();
+        assert_eq!((&about["name"], &about["icons"][0]["type"]), (&json!("Kios & Co"), &json!("image/png")));
+    }
+    assert_eq!(get("/dashboard/face/en.none.js").await.status(), 404);
+
+    let described: Value = get("/v1/openapi.json").await.json().await.unwrap();
+    assert_eq!(described["info"]["title"], "Kios & Co");
+    assert_eq!(described["externalDocs"]["url"], "https://kios.example/help");
+    let about: Value = enter(&api, json!({ "key": "owner" })).await.json().await.unwrap();
+    assert_eq!(about["help"], "https://kios.example/help");
+}
+
+#[tokio::test]
+async fn what_somebody_chose_is_there_in_every_browser_they_sign_in_with() {
+    let mut api = Api::linked().await;
+    let first = cookie(&enter(&api, json!({ "key": "owner" })).await);
+    let choose = async |cookie: &str, wish: Value| {
+        let request = api.http.patch(format!("{}/v1/session", api.base)).header(header::COOKIE, cookie);
+        request.header("x-wigwag", "1").json(&wish).send().await.unwrap().status().as_u16()
+    };
+    assert_eq!(choose(&first, json!({ "look": "dark", "number": "shop" })).await, 204);
+    assert_eq!(choose(&first, json!({ "code": "Python" })).await, 204);
+    assert_eq!(choose(&first, json!({ "number": "" })).await, 204);
+    assert!(choose(&first, json!({ "colour": "red" })).await >= 400);
+    assert_eq!(choose(&first, json!({ "code": "x".repeat(300) })).await, 400);
+
+    let other = enter(&api, json!({ "key": "owner" })).await;
+    let second = cookie(&other);
+    let about: Value = other.json().await.unwrap();
+    assert_eq!(about["chosen"], json!({ "look": "dark", "code": "Python" }));
+    let page = async |cookie: &str| {
+        let request = api.http.get(format!("{}/dashboard/", api.base)).header(header::COOKIE, cookie);
+        request.send().await.unwrap().text().await.unwrap()
+    };
+    // The page comes in the right look at once. Without the files, a build has no page.
+    let looks = page(&second).await;
+    assert!(looks.contains("data-look=\"dark\"") || looks.contains("pnpm build"), "{looks}");
+    assert!(!page("").await.contains("data-look=\"dark\""));
+
+    // Somebody else has their own, and a key that is gone leaves nothing behind.
+    let key = api.call("keys.create", json!({ "name": "Desk", "permissions": ["read"] })).await;
+    let desk = enter(&api, json!({ "key": key["secret"] })).await;
+    let desk_cookie = cookie(&desk);
+    assert_eq!(desk.json::<Value>().await.unwrap()["chosen"], json!({}));
+    let request = api.http.patch(format!("{}/v1/session", api.base)).header(header::COOKIE, &desk_cookie);
+    assert_eq!(request.header("x-wigwag", "1").json(&json!({ "look": "light" })).send().await.unwrap().status(), 204);
+    let kept =
+        async || api.core.store.read(|c| c.query_row("SELECT count(*) FROM choices", [], |r| r.get::<_, i64>(0))).await;
+    assert_eq!(kept().await.unwrap(), 2);
+    api.call("keys.revoke", json!({ "id": key["id"] })).await;
+    let left = api.core.store.read(|c| c.query_row("SELECT count(*) FROM choices", [], |r| r.get::<_, i64>(0))).await;
+    assert_eq!(left.unwrap(), 1);
+    // A program has no browser, so there is nothing to keep.
+    assert_eq!(api.ask("owner", "PATCH", "/v1/session", json!({ "look": "dark" })).await.0, 400);
 }

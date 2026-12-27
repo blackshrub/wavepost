@@ -106,6 +106,16 @@ fn sent(api: &Api) -> Vec<String> {
 
 async fn say(api: &Api, id: &str, text: &str) {
     api.whatsapp.deliver("shop", received(id, words(text), None)).await.unwrap();
+    // On a full machine it comes in later than anybody would guess.
+    let there = |c: &rusqlite::Connection| {
+        c.query_row("SELECT count(*) FROM messages WHERE id = ?1", [id], |r| r.get::<_, i64>(0))
+    };
+    for _ in 0..500 {
+        if api.core.store.read_now(there).unwrap() > 0 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
 }
 
 async fn answers(api: &Api, count: usize) -> Vec<String> {
@@ -123,6 +133,7 @@ async fn answers(api: &Api, count: usize) -> Vec<String> {
 /// Long enough for an answer that must not come.
 async fn quiet(api: &Api, count: usize) {
     tokio::time::sleep(Duration::from_millis(750)).await;
+    until("the bots are done", async || api.core.bots_at_rest()).await;
     let all = sent(api);
     assert_eq!(all.len(), count, "{all:?}");
 }

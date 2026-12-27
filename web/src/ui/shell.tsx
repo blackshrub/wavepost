@@ -1,14 +1,14 @@
 // The frame around every screen: which number, where to go, and whether we still hear the gateway.
-import { createEffect, For, type JSX, type ParentProps, Show } from 'solid-js';
+import { createEffect, createSignal, For, type JSX, type ParentProps, Show } from 'solid-js';
 import { failures, followFailures } from '../failures';
 import { connected } from '../live';
 import { go, href, parts } from '../route';
-import { device, devices, id, may, me, signOut } from '../state';
+import { choose, chosen, device, devices, followNumber, helpAt, id, may, me, signOut, speak } from '../state';
 import type { Device } from '../types';
 import { alerts, followUnread, turnAlerts, unread } from '../unread';
 import { clock, phone } from '../words';
 import { Icon, type IconName } from './icons';
-import { Face, Menu } from './parts';
+import { Face, Menu, Sheet, wrong } from './parts';
 
 /** How a number is doing, in words a person can act on. */
 export const doing = (d: Device): { text: string; kind: 'good' | 'ask' | 'bad' | '' } => {
@@ -134,11 +134,53 @@ const To = (p: { place: Place }) => (
   </a>
 );
 
-const LOOKS = { '': 'As the computer', light: 'Light', dark: 'Dark' } as const;
-const look = (name: string) => {
-  if (name) localStorage.setItem('wigwag.look', name);
-  else localStorage.removeItem('wigwag.look');
-  document.documentElement.dataset.look = name;
+const LOOKS = { computer: 'As the computer', light: 'Light', dark: 'Dark' } as const;
+const look = () => chosen().look ?? (document.documentElement.dataset.look || 'computer');
+
+/** Every language calls itself by its own name. @as-is */
+const OWN_NAMES: Record<string, string> = {
+  en: 'English',
+  es: 'Español',
+  id: 'Bahasa Indonesia',
+  pt: 'Português (Brasil)',
+  zh: '简体中文',
+};
+const languageName = (code: string) => {
+  try {
+    return OWN_NAMES[code] ?? new Intl.DisplayNames([code], { type: 'language' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+};
+const Languages = (p: { onClose: () => void }) => {
+  const [going, setGoing] = createSignal<string>();
+  const now = document.documentElement.lang;
+  const pick = (code: string) => {
+    if (code === now) return p.onClose();
+    if (going()) return;
+    setGoing(code);
+    speak(code).catch((e) => (setGoing(), wrong(e)));
+  };
+  return (
+    <Sheet title="Language" onClose={p.onClose}>
+      <p class="quiet">It goes with your key, so you find it again in every browser you sign in with.</p>
+      <div class="pick" role="group" aria-label="Language">
+        <For each={me()?.languages}>
+          {(code) => (
+            <button type="button" lang={code} aria-pressed={code === now} aria-busy={going() === code} onClick={() => pick(code)}>
+              {languageName(code)}
+              <Show when={going() === code}>
+                <span class="busy" />
+              </Show>
+              <Show when={code === now}>
+                <Icon name="check" />
+              </Show>
+            </button>
+          )}
+        </For>
+      </div>
+    </Sheet>
+  );
 };
 
 const Numbers = () => (
@@ -189,6 +231,8 @@ const Numbers = () => (
 );
 
 export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
+  const [asksLanguage, setAsksLanguage] = createSignal(false);
+  followNumber();
   followFailures();
   followUnread();
   createEffect(() => {
@@ -232,21 +276,29 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
             </>
           )}
         >
-          <For each={Object.entries(LOOKS)}>
+          <For each={Object.entries(LOOKS) as [keyof typeof LOOKS, string][]}>
             {([name, word]) => (
-              <button type="button" onClick={() => look(name)}>
+              <button type="button" aria-current={look() === name ? 'true' : undefined} onClick={() => choose({ look: name })}>
                 <Icon name={name === 'dark' ? 'moon' : 'sun'} />
                 {word}
               </button>
             )}
           </For>
           <hr />
+          <button type="button" onClick={() => setAsksLanguage(true)}>
+            <Icon name="globe" />
+            Language
+          </button>
           <Show when={may('read')}>
             <button type="button" onClick={turnAlerts}>
               <Icon name="bell" />
               {alerts() ? 'Stop the notifications' : 'Tell me about new messages'}
             </button>
           </Show>
+          <a href={helpAt('https://github.com/blackshrub/wigwag#readme')} target="_blank" rel="noreferrer">
+            <Icon name="info" />
+            Help
+          </a>
           <button type="button" onClick={signOut}>
             <Icon name="out" />
             Sign out
@@ -278,6 +330,9 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
         <Tabs />
         <div class="screen">{p.children}</div>
       </main>
+      <Show when={asksLanguage()}>
+        <Languages onClose={() => setAsksLanguage(false)} />
+      </Show>
     </div>
   );
 };

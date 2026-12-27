@@ -36,13 +36,13 @@ const begun = new Map<string, Fields>();
 const NOT_OURS = ['id', 'answers', 'last_at', 'last_error', 'last_error_at', 'created_at', 'has_key', 'listen_has_key'];
 const draftOf = (b: Bot) => Object.fromEntries(Object.entries(b).filter(([name]) => !NOT_OURS.includes(name))) as Draft;
 
-const some = (list: string[], and = 'and') =>
-  list.length > 2 ? `${list.slice(0, 2).join(', ')} ${and} ${list.length - 2} more` : list.join(` ${and} `);
-const PLACES = { direct: 'chats with one person', groups: 'groups', everywhere: 'every chat' } as const;
+const some = ([one, two, ...more]: string[]) => (more.length ? `${one}, ${two} or ${more.length} more` : two ? `${one} or ${two}` : one);
+const PLACES = { direct: 'in chats with one person', groups: 'in groups', everywhere: 'in every chat' } as const;
 const whoText = (b: Draft) => {
-  const what = b.words?.length ? `Messages with ${some(b.words, 'or')}` : 'Every message';
-  const when = b.hours ? `, ${b.hours.outside ? 'outside' : 'from'} ${b.hours.from} to ${b.hours.until}` : '';
-  return `${what} in ${PLACES[b.chats ?? 'direct']}${when}`;
+  const what = b.words?.length ? `Messages with ${some(b.words)}` : 'Every message';
+  const { from, until, outside } = b.hours ?? {};
+  const when = b.hours ? (outside ? `, but not from ${from} to ${until}` : `, from ${from} to ${until}`) : '';
+  return `${what} ${PLACES[b.chats ?? 'direct']}${when}`;
 };
 /** The older bot that gets every message this one waits for, so this one never answers. */
 const before = (b: Bot, all: Bot[]) =>
@@ -60,7 +60,7 @@ const before = (b: Bot, all: Bot[]) =>
         )
     : undefined;
 const styleText = (b: Draft) => {
-  const choices = { numbers: 'a numbered list', buttons: 'buttons', list: 'a list', poll: 'a poll' }[b.choices ?? 'numbers'];
+  const choices = { numbers: 'a numbered list', buttons: 'a row of buttons', list: 'a list', poll: 'a poll' }[b.choices ?? 'numbers'];
   const rest = [b.typing !== false && 'shows typing', b.split && 'one message for each paragraph', `choices as ${choices}`];
   return rest
     .filter(Boolean)
@@ -475,7 +475,7 @@ const ModelField = (p: { of: Asks; about: About; s: Fields; set: (value: unknown
   const hint = () => {
     if (busy()) return 'Asking which models it has…';
     if (from()) return 'Write the name as the service writes it.';
-    return `Once the ${p.about.route ? 'address' : 'key'} is there, you choose from a list.`;
+    return p.about.route ? 'Once the address is there, you choose from a list.' : 'Once the key is there, you choose from a list.';
   };
   return (
     <div ref={box}>
@@ -641,7 +641,7 @@ const Several = (p: { label: string; name: string; now?: string[]; set: (all: st
       onChange={(e) =>
         p.set(
           e.currentTarget.value
-            .split(/,\s*|\n/)
+            .split(/[,，、\n]\s*/)
             .map((w) => w.trim())
             .filter(Boolean),
         )

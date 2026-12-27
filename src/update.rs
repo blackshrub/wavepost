@@ -1,6 +1,6 @@
 //! Whether a newer Wigwag is out. It is looked up once a day, and never when `WIGWAG_UPDATE_CHECK` says no.
 
-use std::sync::Weak;
+use std::sync::{LazyLock, Weak};
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
@@ -13,7 +13,6 @@ use crate::core::{Core, now};
 /// Leads to the page of the newest release. The API of GitHub answers an address 60 times an hour and then no more, which a
 /// host shared by many reaches. This page has no such limit.
 pub const RELEASES: &str = "https://github.com/blackshrub/wigwag/releases/latest";
-const RUNNING: &str = env!("CARGO_PKG_VERSION");
 /// A program that ends again right after its start asks nobody.
 const FIRST: Duration = Duration::from_secs(10);
 const DAY: Duration = Duration::from_secs(86_400);
@@ -29,6 +28,13 @@ pub struct Release {
 
 /// When somebody answered the last time, and with what.
 pub(crate) type Known = Mutex<Option<(i64, Release)>>;
+
+/// The version of this program. A test build may be told to be another one, and a release never.
+pub fn running() -> &'static str {
+    static TOLD: LazyLock<Option<String>> = LazyLock::new(|| std::env::var("TRY_VERSION").ok());
+    let told = if cfg!(debug_assertions) { TOLD.as_deref() } else { None };
+    told.unwrap_or(env!("CARGO_PKG_VERSION"))
+}
 
 /// What orders two versions. `1.2.0-dev` comes before `1.2.0`.
 fn rank(version: &str) -> Option<([u64; 3], bool)> {
@@ -71,8 +77,13 @@ impl Core {
         match newest(releases).await {
             Ok(found) => {
                 let before = self.update.lock().replace((now(), found.clone()));
-                if newer(&found.version, RUNNING) && before.is_none_or(|(_, known)| known != found) {
-                    tracing::info!("Wigwag {} is out, this is {RUNNING}. What is new: {}", found.version, found.page);
+                if newer(&found.version, running()) && before.is_none_or(|(_, known)| known != found) {
+                    tracing::info!(
+                        "Wigwag {} is out, this is {}. What is new: {}",
+                        found.version,
+                        running(),
+                        found.page
+                    );
                 }
             }
             // A server without a way out would say this every day.
@@ -82,7 +93,7 @@ impl Core {
 
     /// The newer release, when there is one.
     pub fn update(&self) -> Option<Release> {
-        self.update.lock().as_ref().map(|(_, found)| found).filter(|found| newer(&found.version, RUNNING)).cloned()
+        self.update.lock().as_ref().map(|(_, found)| found).filter(|found| newer(&found.version, running())).cloned()
     }
 }
 

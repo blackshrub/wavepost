@@ -17,7 +17,7 @@ const isAdmin = (p: { role?: string | null }) => p.role === 'admin' || p.role ==
 /** The words of a list of numbers, however somebody wrote it. */
 const numbers = (text: string) =>
   text
-    .split(/[\n,;]+/)
+    .split(/[\n,;，、]+/)
     .map((n) => n.replace(/[^\d@a-z.]/gi, ''))
     .filter(Boolean);
 

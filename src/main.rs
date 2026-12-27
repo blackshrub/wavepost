@@ -56,7 +56,29 @@ Settings come from the environment or from settings.env in the data folder:
 
 All settings and the documentation: https://github.com/blackshrub/wigwag";
 
+/// Starts the newer program in the data folder in place of this one, when there is one. It comes back only without.
+#[cfg(unix)]
+fn hand_over() {
+    let command = std::env::args().nth(1);
+    // `health` only knocks at the door, and the program that runs asks itself for the picture of a document.
+    if matches!(command.as_deref(), Some("health" | wigwag::pdf::COMMAND)) {
+        return;
+    }
+    let (data, starting) = (wigwag::cli::data(), matches!(command.as_deref(), None | Some("--demo")));
+    while let Some(program) = wigwag::renew::successor(&data, starting) {
+        let why = std::os::unix::process::CommandExt::exec(
+            std::process::Command::new(&program).args(std::env::args_os().skip(1)),
+        );
+        eprintln!("{} could not be started: {why}", program.display());
+        if !starting || !wigwag::renew::did_not_start(&data) {
+            return;
+        }
+    }
+}
+
 fn main() -> Result<()> {
+    #[cfg(unix)]
+    hand_over();
     match std::env::args().nth(1).as_deref() {
         None | Some("--demo" | "backup" | "check" | "doctor" | "export" | "health" | "mcp" | "move" | "restore") => {}
         Some("--help" | "-h" | "help") => {
@@ -64,7 +86,7 @@ fn main() -> Result<()> {
             return Ok(());
         }
         Some("--version" | "-V") => {
-            println!("wigwag {}", env!("CARGO_PKG_VERSION"));
+            println!("wigwag {}", wigwag::update::running());
             return Ok(());
         }
         // Asked by the gateway itself, for the picture of a document.
@@ -100,6 +122,11 @@ fn main() -> Result<()> {
 /// The same command once more, with the settings as they are now. On Unix it takes the place of this program, so Docker
 /// and systemd see one that never ended.
 fn start_again() -> Result<()> {
+    let data = wigwag::cli::data();
+    if let Err(e) = wigwag::renew::copy_first(&data) {
+        eprintln!("The database could not be copied, so the update waits: {e:#}");
+        wigwag::renew::did_not_start(&data);
+    }
     let program = std::env::current_exe()?;
     // Linux says so when a newer file has taken its place, and that one is meant.
     let program = program.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map_or(program.clone(), Into::into);
@@ -135,6 +162,9 @@ async fn run() -> Result<bool> {
     if let (true, Some(command)) = (filing, &command) {
         let args: Vec<String> = std::env::args().skip(2).collect();
         return wigwag::backup::run(command, &args, &wigwag::cli::data()).await.map(|()| false);
+    }
+    if let (Some("check"), Some(folder)) = (command.as_deref(), std::env::args().nth(2)) {
+        return wigwag::renew::opens(folder.as_ref()).await.map(|()| false);
     }
     if command.as_deref() == Some("check") {
         // A locked-down service or container may have no other folder that takes a file.
@@ -200,7 +230,8 @@ async fn run() -> Result<bool> {
     // Before the first word that it is ready: whoever reads that may ask it to stop at once.
     let stopped = asked_to_stop();
     let http = if secure.is_some() { "https" } else { "http" };
-    tracing::info!("Wigwag {} is ready on {http}://{listen}", env!("CARGO_PKG_VERSION"));
+    tracing::info!("Wigwag {} is ready on {http}://{listen}", wigwag::update::running());
+    wigwag::renew::is_ready(&data);
     if first {
         tracing::info!("Your API key is in {}", key_file.display());
     }

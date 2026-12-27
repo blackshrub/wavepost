@@ -20,6 +20,7 @@ export const TITLES: Record<string, string> = {
   self_test: 'Test',
   webhooks: 'Webhooks',
   version: 'Version',
+  update: 'Update',
   disk: 'Disk',
   memory: 'Memory',
   numbers: 'Numbers',

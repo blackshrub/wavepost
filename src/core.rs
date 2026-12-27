@@ -112,6 +112,8 @@ pub struct Settings {
     pub releases: Option<String>,
     /// The server that speaks texts and writes speech down.
     pub speech: Option<crate::speech::Place>,
+    /// The name, the logo and the languages of the pages.
+    pub face: std::sync::Arc<crate::face::Face>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -315,6 +317,8 @@ pub struct Core {
     pub(crate) bucket_troubles: crate::own_bucket::Troubles,
     /// Tells the program to end in order and start once more.
     pub again: Arc<Notify>,
+    /// Held while an update is fetched and tried.
+    pub(crate) renewing: tokio::sync::Mutex<()>,
     pub(crate) name_on_phone: String,
     engine: Arc<dyn Engine>,
     lines: RwLock<HashMap<String, Arc<Line>>>,
@@ -418,6 +422,7 @@ impl Core {
             proxies,
             bucket_troubles: Default::default(),
             again: Arc::default(),
+            renewing: tokio::sync::Mutex::default(),
             name_on_phone,
             engine,
             lines: RwLock::default(),

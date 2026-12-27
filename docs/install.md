@@ -18,16 +18,27 @@ again.
 
 ## Update
 
+Press **Update now** on the page "This server", or call `POST /v1/server/update` with the key of the server.
+
+1. Wigwag fetches the release from GitHub and checks our signature on it. The key for that is inside your program, not on GitHub.
+2. The new version opens a copy of your data. If it cannot, you read why and nothing has changed.
+3. Wigwag starts again as the new version. Your numbers are away for seconds, and messages that arrive in between are delivered.
+4. If the new version does not start, the one before goes on, with the data of before. The dashboard says so.
+
+It works on Linux, in Docker and as a service, and needs free disk space for two copies of your data. The new program lies in the folder
+`program` of your data. When you pull a newer image later, that one runs.
+
+By hand it goes like this:
+
 ```sh
 docker compose exec wigwag wigwag backup /data/before.wigwag    # asks for a password
 docker compose pull && docker compose up -d
 ```
 
-The numbers stay linked. Messages that arrive in between are delivered when it is back. To go back, put the older version behind `image:`,
-such as `ghcr.io/blackshrub/wigwag:1.1.0`.
+To go back, remove the folder `program` and put the older version behind `image:`, such as `ghcr.io/blackshrub/wigwag:1.2.0`.
 
 You hear about a new version by itself: in the log, in the dashboard, from `wigwag doctor` and in `GET /v1/server`. Wigwag asks GitHub for it once
-a day and tells nothing about your server or your numbers. `WIGWAG_UPDATE_CHECK=no` turns that off.
+a day and tells nothing about your server or your numbers. `WIGWAG_UPDATE_CHECK=no` turns that off, and the button with it.
 
 Your own programs go on working. Within 1.x no address, field or event goes away, and no request needs a field it did not need
 before. A test compares every version with the release before it. New things come with 1.3, 1.4 and so on, repairs with 1.2.1. A 2.0 may
