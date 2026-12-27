@@ -43,7 +43,9 @@ if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.htm
 fi
 make() {
   CARGO_TARGET_DIR="$target/$2" cargo zigbuild --release --quiet --target "$1.2.28" || return 1
-  mkdir -p "$out/$2/etc/ssl/certs" && cp "$target/$2/$1/release/wavepost" "$out/$2/wavepost"
+  mkdir -p "$out/$2/etc/ssl/certs" "$out/$2/programs" && cp "$target/$2/$1/release/wavepost" "$out/$2/wavepost"
+  # What the Dockerfile takes from the stage that compiles.
+  cp "$out/$2/wavepost" "$out/$2/programs/" && ln -sf wavepost "$out/$2/programs/wigwag" # former-name
   cp /etc/ssl/certs/ca-certificates.crt "$out/$2/etc/ssl/certs/"
 }
 make x86_64-unknown-linux-gnu amd64

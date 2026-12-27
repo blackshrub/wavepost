@@ -72,7 +72,7 @@ fn unclear() -> ApiError {
 }
 
 /// Reads the catalog of any business.
-pub(super) fn visit(client: &Client) -> Business<'_> {
+pub(super) fn any_shop(client: &Client) -> Business<'_> {
     client.business().with_catalog_visitor_token(VISITOR)
 }
 
