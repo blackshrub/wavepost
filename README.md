@@ -490,7 +490,7 @@ Bring the bot you have. WavePost talks to it in its own form, and it answers the
 | Your own program | One address. It gets the message as JSON and answers with text, files, choices or any other message |
 
 <p align="center">
-  <img src="docs/images/bots.webp" width="100%" alt="The settings of a bakery's bot, and next to them a chat where somebody tries it: the bot offers three cakes as buttons and names the price">
+  <img src="docs/images/bots.webp" width="100%" alt="The settings of a bakery's bot, and next to them a chat where somebody tries it: the bot offers three cakes and names the price">
 </p>
 
 **Try it before a customer does.** The dashboard has a chat with your bot. It follows the words, hours and choices you set, also the ones you
