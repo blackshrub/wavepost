@@ -42,6 +42,7 @@ impl Api {
 
     pub async fn set(whatsapp: Arc<Fake>, wish: impl FnOnce(&mut Settings)) -> Self {
         wigwag::health::more_open_files();
+        wigwag::pdf::PROGRAM.get_or_init(|| env!("CARGO_BIN_EXE_wigwag").into());
         let dir = tempfile::tempdir().unwrap();
         let mut settings = settings();
         wish(&mut settings);

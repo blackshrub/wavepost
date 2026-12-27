@@ -45,6 +45,18 @@ static SAMPLES: LazyLock<tempfile::TempDir> = LazyLock::new(|| {
     make("song.mp3", &sound, &[]);
     make("song.wav", &sound, &[]);
     make("note.ogg", &sound, &["-c:a", "libopus"]);
+    let moving = |name: &str, picture: &str, quality: &str| {
+        make(name, &["-f", "lavfi", "-i", picture], &["-c:v", "libwebp_anim", "-loop", "0", "-quality", quality]);
+    };
+    moving("wide.webp", "testsrc=size=320x200:rate=5:duration=1", "60");
+    moving("good.webp", "testsrc=size=512x512:rate=5:duration=1", "60");
+    moving("heavy.webp", "testsrc=size=512x512:rate=10:duration=2,noise=alls=40:allf=t", "90");
+    // One sheet with a bar over its upper half.
+    let bill = "%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Count 1 /Kids [4 0 R] >>\nendobj\n\
+                3 0 obj\n<< /Length 22 >>\nstream\n0 g 0 100 200 100 re f\nendstream\nendobj\n\
+                4 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 3 0 R >>\nendobj\n\
+                trailer << /Size 5 /Root 1 0 R >>\n%%EOF";
+    std::fs::write(dir.path().join("bill.pdf"), bill).unwrap();
     std::fs::write(dir.path().join("offer.pdf"), b"%PDF-1.7\n%a small one\n").unwrap();
     dir
 });
@@ -635,17 +647,40 @@ async fn base64_is_read_in_every_form_that_is_around() {
 }
 
 #[tokio::test]
-async fn a_sticker_that_moves_and_is_too_heavy_is_refused() {
+async fn a_sticker_that_moves_becomes_square_and_small_enough() {
     let mut api = Api::linked().await;
-    // The extended header of WebP: it moves, 300 wide and 200 high.
-    let mut moving = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x02\0\0\0\x2b\x01\0\xc7\0\0".to_vec();
-    let (_, content) = send(&mut api, "sticker", json!({ "file": { "base64": STANDARD.encode(&moving) } })).await;
+    // One is not square, the other is above the 500 KB that WhatsApp takes. Both still move afterwards.
+    for name in ["wide.webp", "heavy.webp"] {
+        let (_, content) = send(&mut api, "sticker", json!({ "file": base64(name) })).await;
+        let file = file_of(&content);
+        let facts = file.facts.clone().unwrap();
+        assert_eq!((facts.width, facts.height, facts.animated), (Some(512), Some(512), true), "{name}");
+        let made = std::fs::read(file.file.as_ref().unwrap()).unwrap();
+        assert!(made.len() <= 500_000 && made != sample(name), "{name}: {} bytes", made.len());
+        // The flag for a picture that moves, and the size less one.
+        assert!(&made[12..16] == b"VP8X" && made[20] & 2 != 0 && made[24..30] == [255, 1, 0, 255, 1, 0], "{name}");
+    }
+    let (_, content) = send(&mut api, "sticker", json!({ "file": base64("good.webp") })).await;
+    assert_eq!(std::fs::read(file_of(&content).file.as_ref().unwrap()).unwrap(), sample("good.webp"), "stays as it is");
+    let torn = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x02\0\0\0\x2b\x01\0\xc7\0\0".to_vec();
+    let torn = json!({ "to": FRIEND, "file": { "base64": STANDARD.encode(&torn) } });
+    let (status, why) = api.ask("owner", "POST", "/v1/devices/shop/messages/sticker", torn).await;
+    assert!(status == 422 && why["error"]["code"] == "MEDIA_BROKEN", "{why}");
+}
+
+#[tokio::test]
+async fn a_document_shows_its_first_page() {
+    let mut api = Api::linked().await;
+    let (answer, content) = send(&mut api, "document", json!({ "file": base64("bill.pdf") })).await;
     let facts = file_of(&content).facts.clone().unwrap();
-    assert_eq!((facts.width, facts.height, facts.animated), (Some(300), Some(200), true));
-    moving.resize(600_000, 0);
-    let heavy = json!({ "to": FRIEND, "file": { "base64": STANDARD.encode(&moving) } });
-    let (status, why) = api.ask("owner", "POST", "/v1/devices/shop/messages/sticker", heavy).await;
-    assert!(status == 413 && why["error"]["message"].as_str().unwrap().contains("600 KB"), "{why}");
+    assert_eq!((facts.pages, facts.width, facts.height), (Some(1), Some(480), Some(480)));
+    let picture = STANDARD.decode(facts.thumbnail.unwrap()).unwrap();
+    assert!(picture.starts_with(&[0xff, 0xd8]) && picture.len() < 40_000, "{} bytes", picture.len());
+    assert_eq!(answer["content"]["file"]["facts"]["pages"], 1);
+    // One that cannot be drawn goes out all the same.
+    let (_, content) = send(&mut api, "document", json!({ "file": base64("offer.pdf") })).await;
+    let facts = file_of(&content).facts.clone().unwrap();
+    assert!(facts.thumbnail.is_none() && facts.pages.is_none() && facts.size > 0);
 }
 
 #[tokio::test]

@@ -40,6 +40,7 @@ pub mod moves;
 pub mod numbers;
 pub mod ops;
 pub mod outbox;
+pub mod pdf;
 pub mod people;
 pub mod person;
 pub mod pictures;

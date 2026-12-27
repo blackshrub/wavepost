@@ -97,6 +97,10 @@
 .chats a:hover {
   background: var(--hover);
 }
+.chats li {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 68px;
+}
 .chats a[aria-current] {
   background: var(--chosen);
 }
@@ -369,6 +373,24 @@ kbd {
   width: min(280px, 100%);
   height: 40px;
 }
+.doc .names {
+  flex: 1;
+}
+.first-page {
+  width: 260px;
+  max-width: 100%;
+  height: 150px;
+  margin-bottom: 6px;
+  overflow: hidden;
+  border-radius: 9px;
+  background: var(--sunk);
+}
+.first-page img {
+  display: block;
+  width: 100%;
+  max-height: none;
+  border-radius: 0;
+}
 .doc {
   display: flex;
   align-items: center;
@@ -621,6 +643,27 @@ a.doc:hover .cut {
   justify-content: space-between;
   align-items: center;
   gap: 10px;
+}
+.row.head {
+  align-items: center;
+  justify-content: space-between;
+}
+.row.head h3 {
+  margin: 0;
+}
+.people.team li {
+  min-height: 48px;
+}
+.people.team .names {
+  flex: 1;
+}
+.people.team > li > button {
+  display: inline-grid;
+  width: 40px;
+  padding: 0;
+}
+.people.team .menu button {
+  display: flex;
 }
 .people button {
   display: grid;

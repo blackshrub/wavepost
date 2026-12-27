@@ -82,6 +82,9 @@ pub struct Facts {
     /// 64 steps of loudness in base64.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub waveform: Option<String>,
+    /// How many pages a document has.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pages: Option<u32>,
 }
 
 /// Where a received message came from and what it belongs to. The names are those of GOWA's webhooks.

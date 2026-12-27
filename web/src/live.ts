@@ -87,6 +87,11 @@ export function stop() {
 // A browser opens six connections to one address. A tab nobody looks at gives its own back after a minute.
 let hidden: ReturnType<typeof setTimeout> | undefined;
 let asleep = false;
+/** Somebody who asked to be told about new messages wants that most of all when the tab is out of sight. */
+let awake = () => false;
+export const awakeWhile = (f: () => boolean) => {
+  awake = f;
+};
 const sleep = () => {
   if (!source) return;
   stop();
@@ -94,7 +99,7 @@ const sleep = () => {
 };
 document.addEventListener('visibilitychange', () => {
   clearTimeout(hidden);
-  if (document.hidden) hidden = setTimeout(sleep, 60_000);
+  if (document.hidden) hidden = setTimeout(sleep, awake() ? 2 ** 31 - 1 : 60_000);
   else if (asleep) {
     asleep = false;
     follow();

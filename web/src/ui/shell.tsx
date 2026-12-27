@@ -5,6 +5,7 @@ import { connected } from '../live';
 import { go, href, parts } from '../route';
 import { device, devices, id, may, me, signOut } from '../state';
 import type { Device } from '../types';
+import { alerts, followUnread, turnAlerts, unread } from '../unread';
 import { clock, phone } from '../words';
 import { Icon, type IconName } from './icons';
 import { Face, Menu } from './parts';
@@ -119,6 +120,14 @@ const To = (p: { place: Place }) => (
         </span>
       )}
     </Show>
+    <Show when={p.place.word === 'Inbox' && unread()}>
+      {(n) => (
+        <span class="badge count">
+          {n() > 99 ? '99+' : n()}
+          <span class="hidden"> unread</span>
+        </span>
+      )}
+    </Show>
     <Show when={p.place.admin}>
       <Dot />
     </Show>
@@ -181,10 +190,12 @@ const Numbers = () => (
 
 export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
   followFailures();
+  followUnread();
   createEffect(() => {
     const place = PLACES.find(here);
     const word = place?.tabs.find(([to]) => open(place, to))?.[1];
-    document.title = word ? `${word} · Wigwag` : 'Wigwag';
+    const news = unread() ? `(${unread() > 99 ? '99+' : unread()}) ` : '';
+    document.title = news + (word ? `${word} · Wigwag` : 'Wigwag');
   });
   return (
     <div class="shell">
@@ -230,6 +241,12 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
             )}
           </For>
           <hr />
+          <Show when={may('read')}>
+            <button type="button" onClick={turnAlerts}>
+              <Icon name="bell" />
+              {alerts() ? 'Stop the notifications' : 'Tell me about new messages'}
+            </button>
+          </Show>
           <button type="button" onClick={signOut}>
             <Icon name="out" />
             Sign out

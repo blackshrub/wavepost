@@ -98,7 +98,8 @@ fn contact(m: &part::ContactMessage) -> ContactCard {
 }
 
 fn document(m: &part::DocumentMessage) -> Media {
-    let mut file = media!(m, Facts { thumbnail: encoded(m.jpeg_thumbnail.as_ref()), ..Facts::default() });
+    let mut file =
+        media!(m, Facts { thumbnail: encoded(m.jpeg_thumbnail.as_ref()), pages: m.page_count, ..Facts::default() });
     file.name = m.file_name.clone().or_else(|| m.title.clone());
     file
 }

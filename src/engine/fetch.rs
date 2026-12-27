@@ -284,6 +284,89 @@ mod tests {
         assert_eq!(fetch(&world, &words.encode_to_vec(), None, &to).await.unwrap_err().code, "NO_FILE");
     }
 
+    /// The server of WhatsApp on this machine. Everything else is the client of the real gateway.
+    struct Near(whatsapp_rust::http::UreqHttpClient, String);
+
+    impl Near {
+        fn turned(&self, mut request: HttpRequest) -> HttpRequest {
+            request.url = self.1.clone();
+            request
+        }
+    }
+
+    #[async_trait]
+    impl HttpClient for Near {
+        async fn execute(&self, request: HttpRequest) -> Result<HttpResponse, HttpError> {
+            self.0.execute(self.turned(request)).await
+        }
+
+        fn supports_streaming(&self) -> bool {
+            self.0.supports_streaming()
+        }
+
+        fn execute_streaming(
+            &self,
+            request: HttpRequest,
+        ) -> Result<whatsapp_rust::wacore::net::StreamingHttpResponse, HttpError> {
+            self.0.execute_streaming(self.turned(request))
+        }
+    }
+
+    /// A program of its own fetches a file of 100 MB and tells the most memory it ever had.
+    #[test]
+    fn a_very_large_file_goes_to_the_disk_and_not_to_memory() {
+        const SIZE: u64 = 100 * 1024 * 1024;
+        const AGAIN: &str = "WIGWAG_TEST_LARGE_FILE";
+        let raw_of = |up: &whatsapp_rust::wacore::upload::EncryptedMediaInfo| {
+            with_file!(document_message, DocumentMessage, ("/v/large", up, SIZE))
+        };
+        if let Ok(told) = std::env::var(AGAIN) {
+            let (url, folder) = told.split_once(' ').unwrap();
+            let (raw, to) = (std::fs::read(format!("{folder}/raw")).unwrap(), Path::new(folder).join("open"));
+            let near = Arc::new(Near(whatsapp_rust::http::UreqHttpClient::new(), url.to_owned()));
+            tokio::runtime::Runtime::new().unwrap().block_on(async {
+                let whole = wa::Message::decode_from_slice(&raw).unwrap();
+                let from = MediaDownloader::with_default_hosts(near, Arc::new(TokioRuntime));
+                let file = std::fs::File::create(&to).unwrap();
+                from.download_to_writer(file_of(&whole).unwrap(), file, DownloadLimits::default()).await.unwrap();
+            });
+            assert_eq!(std::fs::metadata(&to).unwrap().len(), SIZE);
+            let status = std::fs::read_to_string("/proc/self/status").unwrap();
+            let most = status.lines().find_map(|l| l.strip_prefix("VmHWM:")).unwrap();
+            println!("most memory: {}", most.trim());
+            return;
+        }
+        use std::io::{Read, Write};
+        let dir = tempfile::tempdir().unwrap();
+        let locked = dir.path().join("locked");
+        let up = whatsapp_rust::wacore::upload::encrypt_media_streaming(
+            std::io::repeat(7).take(SIZE),
+            std::io::BufWriter::new(std::fs::File::create(&locked).unwrap()),
+            MediaType::Document,
+        );
+        std::fs::write(dir.path().join("raw"), raw_of(&up.unwrap())).unwrap();
+        let door = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}/large", door.local_addr().unwrap());
+        std::thread::spawn(move || {
+            for line in door.incoming() {
+                let (mut line, mut file) = (line.unwrap(), std::fs::File::open(&locked).unwrap());
+                let _ = line.read(&mut [0; 4096]);
+                let head = format!("HTTP/1.1 200 OK\r\ncontent-length: {}\r\n\r\n", file.metadata().unwrap().len());
+                let _ = line.write_all(head.as_bytes()).and_then(|()| std::io::copy(&mut file, &mut line));
+            }
+        });
+        let name = "engine::fetch::tests::a_very_large_file_goes_to_the_disk_and_not_to_memory";
+        let mut again = std::process::Command::new(std::env::current_exe().unwrap());
+        let told = format!("{url} {}", dir.path().display());
+        let ran = again.args([name, "--exact", "--nocapture"]).env(AGAIN, told).output().unwrap();
+        let said = String::from_utf8_lossy(&ran.stdout).into_owned() + &String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{said}");
+        let most = said.lines().find_map(|l| l.strip_prefix("most memory: ")).unwrap();
+        let most: u64 = most.trim_end_matches(" kB").trim().parse().unwrap();
+        println!("{} MB for a file of 100 MB", most / 1024);
+        assert!(most < 70 * 1024, "{most} kB");
+    }
+
     /// A picture that another program sent on as a document, without locking it anew.
     #[tokio::test]
     async fn a_file_that_was_locked_as_another_kind_still_opens() {

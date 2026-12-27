@@ -511,6 +511,9 @@ pub(super) async fn compose(
             let (mut document, _) = located!(part::DocumentMessage, up, file);
             document.file_name = file.name.clone();
             document.title = file.name.clone();
+            let page = facts(file);
+            (document.page_count, document.jpeg_thumbnail) = (page.pages, decoded(page.thumbnail));
+            (document.thumbnail_width, document.thumbnail_height) = (page.width, page.height);
             document.caption = caption.clone();
             document.context_info = with.context();
             if caption.is_some() {

@@ -3,10 +3,13 @@ import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { ask } from '../api';
 import { onReturn } from '../live';
-import { may } from '../state';
-import type { Active, Condition, Line, Metrics, ServerInfo } from '../types';
+import { href } from '../route';
+import { devices, may } from '../state';
+import { save, table } from '../table';
+import type { Active, Condition, Device, Line, Metrics, ServerInfo } from '../types';
 import { Act, copy, Empty, Fold, Head, Waiting } from '../ui/parts';
-import { count, inText, many, moment } from '../words';
+import { doing, nameOf } from '../ui/shell';
+import { count, inText, many, moment, phone } from '../words';
 import { Checked, TITLES } from './health';
 
 type All = { info: ServerInfo; health: Condition; use: Metrics; log: Line[]; settings: Active[] };
@@ -63,6 +66,17 @@ const report = (a: All, silent: string) =>
       .slice(0, 30)
       .map((l) => `- ${new Date(l.at * 1000).toISOString()} ${l.level}: ${host(l.text)}${l.times > 1 ? ` (${l.times} times)` : ''}`),
   ].join('\n');
+
+const NUMBERS = ['id', 'name', 'phone', 'state', 'restricted_until', 'business', 'created_at'];
+const numberRow = (d: Device) => {
+  const time = (at?: number | null) => (at ? new Date(at * 1000).toISOString() : '');
+  const digits = d.jid?.split(/[:@]/)[0];
+  return [d.id, d.name, digits, d.state, time(d.restricted_until), d.is_business ? 'yes' : 'no', time(d.created_at)];
+};
+const linked = () => {
+  const on = devices.filter((d) => d.state === 'logged_in').length;
+  return devices.length ? `${on} of ${devices.length} connected` : 'None yet';
+};
 
 export const Server = () => {
   const [all, setAll] = createStore<{ is?: All }>({});
@@ -212,6 +226,31 @@ export const Server = () => {
                       </Show>
                     )}
                   </For>
+                </Fold>
+                <Fold title="Numbers" now={linked()}>
+                  <Show when={devices.length} fallback={<p class="hint">No number is linked yet.</p>}>
+                    <ul class="people">
+                      <For each={devices}>
+                        {(d) => (
+                          <li>
+                            <span class="names">
+                              <a class="cut" href={href('n', d.id, 'number')}>
+                                {nameOf(d)}
+                              </a>
+                              <small class="cut quiet num">{d.jid ? phone(d.jid) : d.id}</small>
+                            </span>
+                            <span class={`small ${doing(d).kind || 'quiet'}`}>{doing(d).text}</span>
+                          </li>
+                        )}
+                      </For>
+                    </ul>
+                    <div class="row">
+                      <Act icon="down2" run={() => save('numbers.csv', table(NUMBERS, devices.map(numberRow)), 'text/csv')}>
+                        Save the list as a file
+                      </Act>
+                      <span class="hint">CSV, for a spreadsheet.</span>
+                    </div>
+                  </Show>
                 </Fold>
                 <Fold
                   title="Last warnings"

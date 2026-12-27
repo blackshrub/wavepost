@@ -1,7 +1,7 @@
 // What is inside a message, the way people know it from WhatsApp.
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { address, ask } from '../api';
-import type { Content, Message } from '../types';
+import type { ContentAnswer, Message } from '../types';
 import { count, kind, moment, phone } from '../words';
 import { Icon } from './icons';
 import { Act } from './parts';
@@ -48,22 +48,24 @@ export const Line = (p: { text: string }) => <>{read(p.text, false)}</>;
 
 const fileOf = (m: Message) => address(`devices/${encodeURIComponent(m.device_id)}/messages/${encodeURIComponent(m.id)}/file`);
 
-/** What is left of a message when its file is gone: the small picture that came with it, and its words. */
-const Missing = (p: { message: Message }) => {
+/** The small picture that a message carries. Lists come without them, and one message at a time has its own. */
+const Small = (p: { message: Message; class: string; alt: string }) => {
   const [small, setSmall] = createSignal<string>();
-  // Lists come without the small pictures. One message at a time has its own.
   ask('GET /devices/{device}/messages/{id}', { device: p.message.device_id, id: p.message.id }).then(
     ({ content }) => setSmall((content && 'file' in content && content.file?.facts?.thumbnail) || undefined),
     () => undefined,
   );
-  return (
-    <>
-      <Show when={small()}>{(jpeg) => <img class="faded" src={`data:image/jpeg;base64,${jpeg()}`} alt="Small preview" />}</Show>
-      <p class="quiet small">This file is not here any more. The phone may still have it.</p>
-      <Show when={p.message.text}>{(t) => <Text text={t()} />}</Show>
-    </>
-  );
+  return <Show when={small()}>{(jpeg) => <img class={p.class} src={`data:image/jpeg;base64,${jpeg()}`} alt={p.alt} />}</Show>;
 };
+
+/** What is left of a message when its file is gone: the small picture that came with it, and its words. */
+const Missing = (p: { message: Message }) => (
+  <>
+    <Small message={p.message} class="faded" alt="Small preview" />
+    <p class="quiet small">This file is not here any more. The phone may still have it.</p>
+    <Show when={p.message.text}>{(t) => <Text text={t()} />}</Show>
+  </>
+);
 
 const Votes = (p: { message: Message; options: string[] }) => {
   const [votes, setVotes] = createSignal<{ option: string; count: number }[]>();
@@ -104,7 +106,7 @@ const LOST: Record<string, string> = {
   fault: 'Wigwag could not read this message. The log says why. It is on the phone.',
 };
 
-type Of<T extends string> = Extract<Content, { type: T }>;
+type Of<T extends string> = Extract<ContentAnswer, { type: T }>;
 export const Inside = (p: { message: Message }) => {
   const c = () => p.message.content;
   const as = <T extends string>(...types: T[]) => {
@@ -169,9 +171,18 @@ export const Inside = (p: { message: Message }) => {
       <Match when={as('document')}>
         {(x) => (
           <>
+            <Show when={x().file.facts?.pages}>
+              {/* The room is kept, so nothing moves when the picture comes. */}
+              <div class="first-page">
+                <Small message={p.message} class="" alt="The first page" />
+              </div>
+            </Show>
             <a class="doc" href={src()} download={x().file.name ?? ''}>
               <Icon name="file" />
-              <span class="cut">{x().file.name ?? 'Document'}</span>
+              <span class="names">
+                <span class="cut">{x().file.name ?? 'Document'}</span>
+                <Show when={x().file.facts?.pages}>{(n) => <small class="quiet">{n() === 1 ? '1 page' : `${n()} pages`}</small>}</Show>
+              </span>
               <Icon name="down2" size={18} />
             </a>
             <Show when={x().caption}>

@@ -90,6 +90,7 @@ fn reader(kind: &str) -> Option<&'static str> {
         "audio/flac" => "flac",
         "audio/aac" => "aac",
         "audio/amr" => "amr",
+        FRAMES => "rawvideo",
         _ => return None,
     })
 }
@@ -131,14 +132,12 @@ async fn ffmpeg(
         .split(' ')
         .map(String::from)
         .collect();
-    args.extend([
-        "-max_pixels".into(),
-        MOST_PIXELS.to_string(),
-        "-f".into(),
-        format.into(),
-        "-i".into(),
-        from.display().to_string(),
-    ]);
+    if kind == FRAMES {
+        args.extend("-pixel_format rgba -video_size 512x512 -framerate 15".split(' ').map(String::from));
+    } else {
+        args.extend(["-max_pixels".into(), MOST_PIXELS.to_string()]);
+    }
+    args.extend(["-f".into(), format.into(), "-i".into(), from.display().to_string()]);
     args.extend(options.split_whitespace().map(String::from));
     let Some(extension) = extension else {
         args.push("-".into());
@@ -274,6 +273,52 @@ fn moves(kind: &str, bytes: &[u8]) -> bool {
         "image/gif" | "video/mp4" | "video/webm" | "video/quicktime" | "video/3gpp" => true,
         _ => false,
     }
+}
+
+/// WhatsApp drops animated stickers that are larger.
+const LARGEST_STICKER: usize = 500_000;
+/// Pictures one after another, 512 by 512 with four bytes for each dot, 15 in a second.
+const FRAMES: &str = "frames";
+
+/// Writes the pictures of an animated WebP to a file, as many of each as it stands on the screen.
+fn unrolled(bytes: Vec<u8>, to: &Path) -> Result<(), ApiError> {
+    use image::AnimationDecoder;
+    use std::io::Write;
+    let bad = |_| broken("sticker");
+    let decoder = image::codecs::webp::WebPDecoder::new(Cursor::new(bytes)).map_err(bad)?;
+    let (width, height) = decoder.dimensions();
+    if u64::from(width) * u64::from(height) > MOST_PIXELS / 10 {
+        return Err(ApiError::new(413, "MEDIA_TOO_LARGE", "The sticker has more than 10 megapixels. Make it smaller."));
+    }
+    let mut out = std::io::BufWriter::new(std::fs::File::create(to).map_err(internal)?);
+    let (mut shown, mut written) = (0.0, 0);
+    for frame in decoder.into_frames() {
+        let frame = frame.map_err(bad)?;
+        let (over, under) = frame.delay().numer_denom_ms();
+        // Browsers show a picture without a time for a tenth of a second.
+        let stands = f64::from(over) / f64::from(under.max(1));
+        shown += if stands < 11.0 { 100.0 } else { stands };
+        let until = ((shown * 15.0 / 1000.0).round() as usize).clamp(1, 8 * 15);
+        if until <= written {
+            continue;
+        }
+        let small = DynamicImage::ImageRgba8(frame.into_buffer());
+        let small = small.resize(512, 512, image::imageops::FilterType::CatmullRom).into_rgba8();
+        let mut whole = image::RgbaImage::new(512, 512);
+        let (left, top) = ((512 - small.width()) / 2, (512 - small.height()) / 2);
+        image::imageops::replace(&mut whole, &small, left.into(), top.into());
+        for _ in written..until {
+            out.write_all(&whole).map_err(internal)?;
+        }
+        written = until;
+        if written == 8 * 15 {
+            break;
+        }
+    }
+    if written == 0 {
+        return Err(broken("sticker"));
+    }
+    out.flush().map_err(internal)
 }
 
 /// 64 steps of loudness from 0 to 100, which the phone draws under a voice note.
@@ -442,20 +487,8 @@ impl Job<'_> {
         let animated = moves(self.kind, &bytes);
         if self.kind == "image/webp" {
             let square = ImageReader::with_format(Cursor::new(&bytes), image::ImageFormat::WebP).into_dimensions();
-            // ffmpeg cannot read animated WebP, so such a sticker goes out as it came.
-            if animated {
-                if bytes.len() > 500_000 {
-                    let size = bytes.len() / 1000;
-                    let why = format!(
-                        "The sticker is {size} KB. WhatsApp drops one that moves above 500 KB, so make it shorter."
-                    );
-                    return Err(ApiError::new(413, "MEDIA_TOO_LARGE", why));
-                }
-                let side = |at: usize| bytes.get(at..at + 3).map(|b| u32::from_le_bytes([b[0], b[1], b[2], 0]) + 1);
-                return Ok(self.same("image/webp", Facts { width: side(24), height: side(27), ..facts(true) }));
-            }
-            if square.is_ok_and(|side| side == (512, 512)) {
-                return Ok(self.same("image/webp", facts(false)));
+            if square.is_ok_and(|side| side == (512, 512)) && !(animated && bytes.len() > LARGEST_STICKER) {
+                return Ok(self.same("image/webp", facts(animated)));
             }
         }
         let fit = "scale=512:512:force_original_aspect_ratio=decrease,format=rgba,pad=512:512:-1:-1:color=#00000000";
@@ -464,12 +497,21 @@ impl Job<'_> {
             let made = ffmpeg(self.store, self.path, self.kind, "image", &options, Some("webp")).await?;
             return self.keep(made, "image/webp", facts(false)).await;
         }
-        // WhatsApp drops animated stickers above 500 KB.
+        // ffmpeg cannot read a WebP that moves, so its pictures are taken out here.
+        let frames = Unfinished(self.store.part().with_extension("rgba"));
+        let from = if self.kind == "image/webp" {
+            let to = frames.0.clone();
+            let work = tokio::task::spawn_blocking(move || unrolled(bytes, &to));
+            work.await.map_err(internal)??;
+            (frames.0.as_path(), FRAMES)
+        } else {
+            (self.path, self.kind)
+        };
         let mut made = Vec::new();
         for (fps, quality) in [(15, 60), (12, 35), (8, 15)] {
             let options = format!("-t 8 -an -vf fps={fps},{fit} -c:v libwebp_anim -loop 0 -quality {quality} -f webp");
-            made = ffmpeg(self.store, self.path, self.kind, "video", &options, Some("webp")).await?;
-            if made.len() <= 500_000 {
+            made = ffmpeg(self.store, from.0, from.1, "video", &options, Some("webp")).await?;
+            if made.len() <= LARGEST_STICKER {
                 return self.keep(made, "image/webp", facts(true)).await;
             }
         }
@@ -511,6 +553,19 @@ pub async fn sound(store: &MediaStore, media: &Media, longest: usize) -> Result<
     Ok(sound.chunks_exact(2).map(|b| i16::from_le_bytes([b[0], b[1]])).collect())
 }
 
+/// Drawn once for each file, also when it goes to many people.
+async fn first_page(path: &Path, size: u64) -> Option<crate::pdf::Page> {
+    let note = path.with_extension("page");
+    if let Ok(text) = tokio::fs::read(&note).await {
+        return serde_json::from_slice(&text).ok()?;
+    }
+    let _turn = PREVIEWS.acquire().await.ok()?;
+    let page = crate::pdf::first_page(path, size).await;
+    // Also when there is none, so nobody tries again with each message.
+    let _ = tokio::fs::write(&note, serde_json::to_vec(&page).ok()?).await;
+    page
+}
+
 async fn ready(store: &MediaStore, media: &mut Media, want: Want) -> Result<(), ApiError> {
     let asked = media.mime.clone();
     store.fill(media).await?;
@@ -518,8 +573,16 @@ async fn ready(store: &MediaStore, media: &mut Media, want: Want) -> Result<(), 
     let size = tokio::fs::metadata(&path).await.map_err(internal)?.len();
     if want == Want::Document {
         // The person who sends a document knows its type better than its first bytes do.
-        media.facts = Some(Facts { size, ..Facts::default() });
-        media.mime = asked.or_else(|| media.mime.take());
+        let found = media.mime.take();
+        let page = if found.as_deref() == Some("application/pdf") { first_page(&path, size).await } else { None };
+        media.facts = Some(match page {
+            Some(p) => {
+                let (width, height) = (Some(p.width), Some(p.height));
+                Facts { size, width, height, pages: Some(p.pages), thumbnail: Some(p.picture), ..Facts::default() }
+            }
+            None => Facts { size, ..Facts::default() },
+        });
+        media.mime = asked.or(found);
         if media.name.as_ref().is_none_or(|n| n.trim().is_empty()) {
             media.name = Some(format!("file.{}", crate::media::extension(media.mime.as_deref().unwrap_or_default())));
         }

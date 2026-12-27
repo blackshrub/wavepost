@@ -1,10 +1,11 @@
 // Who the other side is, and what your people should know about them.
-import { createResource, createSignal, For, Show } from 'solid-js';
+import { createResource, createSignal, Show } from 'solid-js';
 import { ask } from '../api';
 import { id, may } from '../state';
 import type { Chat } from '../types';
 import { Act, copy, Face, Field, Sheet, sure, tell, wrong } from '../ui/parts';
-import { isGroup, many, phone, titleOf } from '../words';
+import { isGroup, phone, titleOf } from '../words';
+import { Team } from './group';
 
 export const Person = (p: { chat: Chat; onClose: () => void }) => {
   const at = { device: id(), contact: p.chat.id };
@@ -12,10 +13,6 @@ export const Person = (p: { chat: Chat; onClose: () => void }) => {
   const [who, { refetch }] = createResource(
     () => (group ? undefined : p.chat.id),
     () => ask('GET /devices/{device}/contacts/{contact}', at).catch(() => undefined),
-  );
-  const [team] = createResource(
-    () => (group ? p.chat.id : undefined),
-    (it) => ask('GET /devices/{device}/groups/{group}', { device: id(), group: it }).catch(() => undefined),
   );
   const [out, outs] = createResource(
     () => (group ? undefined : p.chat.id),
@@ -141,24 +138,8 @@ export const Person = (p: { chat: Chat; onClose: () => void }) => {
             </Show>
           )}
         </Show>
-        <Show when={team()}>
-          {(g) => (
-            <>
-              <h3>{many(g().participant_count ?? g().participants?.length ?? 0, 'person', 'people')}</h3>
-              <ul class="people">
-                <For each={g().participants}>
-                  {(one) => (
-                    <li>
-                      <span class="num">{phone(one.phone ?? one.id)}</span>
-                      <Show when={one.role && one.role !== 'member'}>
-                        <span class="tag">{one.role}</span>
-                      </Show>
-                    </li>
-                  )}
-                </For>
-              </ul>
-            </>
-          )}
+        <Show when={group}>
+          <Team group={p.chat.id} />
         </Show>
       </div>
     </Sheet>

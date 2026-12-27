@@ -71,6 +71,11 @@ fn main() -> Result<()> {
             println!("wigwag {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
         }
+        // Asked by the gateway itself, for the picture of a document.
+        Some(wigwag::pdf::COMMAND) => {
+            let path = std::env::args_os().nth(2).unwrap_or_default();
+            return wigwag::pdf::print(path.as_ref());
+        }
         Some(other) => {
             eprintln!("Wigwag does not know \"{other}\".\n\n{HELP}");
             std::process::exit(2);
