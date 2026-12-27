@@ -20,11 +20,15 @@ struct Releases {
 }
 
 async fn latest(State(r): State<Releases>, headers: axum::http::HeaderMap, uri: axum::http::Uri) -> Response {
+    // Other programs on a machine knock on every open port. A question of Wigwag without its name would find no release.
+    if headers.get("user-agent").is_none_or(|name| name != "Wigwag") {
+        return StatusCode::NOT_FOUND.into_response();
+    }
     r.asked.fetch_add(1, Ordering::Relaxed);
     let mut told: Vec<&str> = headers.keys().map(|k| k.as_str()).collect();
     told.sort_unstable();
     assert_eq!(told, ["accept", "host", "user-agent"], "nothing about this server goes out");
-    assert_eq!((headers["user-agent"].to_str().unwrap(), uri.query()), ("Wigwag", None));
+    assert_eq!(uri.query(), None);
     match r.leads.lock().clone() {
         Some(to) => Redirect::to(&to).into_response(),
         None => StatusCode::BAD_GATEWAY.into_response(),

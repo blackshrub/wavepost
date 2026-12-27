@@ -20,8 +20,8 @@ fi
 # Takes seconds, so it comes before the long part.
 scripts/try-release.sh parts
 
-# Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. All at once, because the last step of each
-# is mostly one thread. The full link-time optimisation of Cargo.toml takes minutes longer than "thin" and makes the program 18 MB smaller.
+# Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. One after the other, because the last
+# step of each takes about 10 GB of memory. The full link-time optimisation of Cargo.toml takes minutes longer than "thin" and makes the program 18 MB smaller.
 if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.html web/package.json -newer web/dist/index.html)" ]; then
   (cd web && npx --yes pnpm@12.23.0 install --frozen-lockfile --silent && npx pnpm@12.23.0 run --silent build)
 fi
@@ -30,14 +30,11 @@ make() {
   mkdir -p "$out/$2/etc/ssl/certs" && cp "$target/$2/$1/release/wigwag" "$out/$2/wigwag"
   cp /etc/ssl/certs/ca-certificates.crt "$out/$2/etc/ssl/certs/"
 }
-make x86_64-unknown-linux-gnu amd64 & intel=$!
-make aarch64-unknown-linux-gnu arm64 & arm=$!
-make armv7-unknown-linux-gnueabihf armv7 & small=$!
-# In the meantime Docker builds the commit from nothing, as somebody does who has only the code.
+make x86_64-unknown-linux-gnu amd64
+make aarch64-unknown-linux-gnu arm64
+make armv7-unknown-linux-gnueabihf armv7
+# While these are tried, Docker builds the commit from nothing, as somebody does who has only the code.
 scripts/try-release.sh source & source=$!
-wait $intel
-wait $arm
-wait $small
 
 # The name Docker has for it.
 platform() { if [ "$1" = armv7 ]; then echo linux/arm/v7; else echo "linux/$1"; fi; }
