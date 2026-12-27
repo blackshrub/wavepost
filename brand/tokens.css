@@ -1,0 +1,75 @@
+/* WavePost: one set of tokens for the site and the dashboard. Light and dark follow the system, or data-theme on the root. */
+@font-face { font-family: Gabarito; src: url("fonts/gabarito.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
+@font-face { font-family: "Reddit Sans"; src: url("fonts/reddit-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Reddit Mono"; src: url("fonts/reddit-mono.woff2") format("woff2"); font-weight: 400 600; font-display: swap; }
+:root {
+  color-scheme: light dark;
+  /* Surfaces */
+  --wp-ground: light-dark(#fbf7f3, #1a111f);
+  --wp-surface: light-dark(#ffffff, #241929);
+  --wp-sunk: light-dark(#f3ece6, #130c17);
+  --wp-hover: light-dark(#f7f0ea, #2d2034);
+  /* The brand field: the first screen of the site, the picture for links. Never inside the dashboard. */
+  --wp-field: light-dark(#ff8a4c, #3b1748);
+  --wp-on-field: light-dark(#2b1033, #fff1e8);
+  --wp-field-quiet: light-dark(#4f2340, #e9cbdb);
+  --wp-field-stop: light-dark(#ff7230, #2a0f35); /* the water under the wave line */
+  --wp-field-edge: light-dark(#2b1033, #ff8a4c); /* the wave line itself */
+  --wp-field-attention: light-dark(#4a2600, #ffd566);
+  /* Text */
+  --wp-text: light-dark(#26132f, #f7eff5);
+  --wp-text-2: light-dark(#5a4a60, #c9bacb);
+  --wp-text-3: light-dark(#6f5f75, #ab99af);
+  /* Lines: the first separates, the second is the edge of a control */
+  --wp-line: light-dark(#e8ddd8, #3b2c42);
+  --wp-edge: light-dark(#8b7b8f, #836f8b);
+  /* The one action colour */
+  --wp-action: light-dark(#2b1033, #ff8a4c);
+  --wp-action-hover: light-dark(#4a2157, #ffa273);
+  --wp-on-action: light-dark(#ffffff, #2b1033);
+  --wp-link: light-dark(#6b2680, #ffb088);
+  --wp-chosen: light-dark(#ffe6d6, #4a2a30);
+  /* States. What is in order keeps the text colour. Attention is golden yellow, never the brand orange, and has a word beside it. */
+  --wp-good: light-dark(#26132f, #f7eff5);
+  --wp-good-soft: light-dark(#f1eaf0, #33253b);
+  --wp-attention: light-dark(#765000, #ffd566);
+  --wp-attention-soft: light-dark(#ffedb0, #3a2d08);
+  --wp-attention-mark: light-dark(#b37c00, #ffc933);
+  --wp-broken: light-dark(#b3123a, #ff9db0);
+  --wp-broken-soft: light-dark(#fde8ed, #4a1428);
+  /* Code */
+  --wp-code: light-dark(#f3ece6, #130c17);
+  --wp-code-text: light-dark(#26132f, #f7eff5);
+  --wp-code-name: light-dark(#6b2680, #dcb9f2);
+  --wp-code-value: light-dark(#98380c, #ffb088);
+  --wp-code-quiet: light-dark(#6a5a70, #ab99af);
+  /* Type */
+  --wp-head: Gabarito, "Trebuchet MS", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --wp-sans: "Reddit Sans", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
+  --wp-mono: "Reddit Mono", ui-monospace, Menlo, Consolas, monospace;
+  --wp-display: 700 clamp(2.5rem, 1.4rem + 4vw, 4.75rem)/1.02 var(--wp-head);
+  --wp-title: 700 1.875rem/1.15 var(--wp-head);
+  --wp-heading: 600 1.25rem/1.3 var(--wp-head);
+  --wp-lead: 400 1.1875rem/1.5 var(--wp-sans);
+  --wp-body: 400 1rem/1.55 var(--wp-sans);
+  --wp-small: 400 0.875rem/1.45 var(--wp-sans);
+  --wp-note: 400 0.8125rem/1.4 var(--wp-sans);
+  --wp-code-type: 400 0.875rem/1.6 var(--wp-mono);
+  --wp-wide: 100%; /* Gabarito has one width. The name stays so that existing rules keep working. */
+  --wp-tight: -0.02em; /* letter-spacing of display, nothing else */
+  /* Space, radius, shadow */
+  --wp-1: 4px; --wp-2: 8px; --wp-3: 12px; --wp-4: 16px; --wp-6: 24px; --wp-8: 32px; --wp-12: 48px; --wp-16: 64px; --wp-24: 96px;
+  --wp-radius: 10px;        /* controls */
+  --wp-radius-surface: 16px; /* panels and dialogs */
+  --wp-shadow: 0 1px 2px rgb(43 16 51 / 0.10), 0 12px 32px rgb(43 16 51 / 0.16); /* only what floats: menus and dialogs */
+  --wp-focus: 2px solid var(--wp-link);
+  --wp-focus-field: 3px solid var(--wp-on-field); /* inside the brand field, where the link colour cannot be seen */
+}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* The state sign: five dots for queued, sending, accepted, delivered, read. Reached is full, to come is 25%.
+   The word always stands beside it: <span class="wp-sign"><i class="on"></i><i></i>...</span> delivered */
+.wp-sign { display: inline-flex; gap: 4px; align-items: center; vertical-align: middle; }
+.wp-sign i { width: 9px; height: 9px; border-radius: 50%; background: currentColor; opacity: 0.25; }
+.wp-sign i.on { opacity: 1; }
