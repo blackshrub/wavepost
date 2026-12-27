@@ -86,6 +86,28 @@ settings of its quick start, together with the database it needs. No number was 
 Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every single value is in
 [`field.json`](../bench/gateways/field.json).
 
+## How many numbers fit
+
+Measured on 27 December 2026 with a build of 1.3.0 on a rented server (Intel Xeon Gold 6336Y, Ubuntu 24.04), all numbers in one program.
+Practice numbers go through the same queue, database and webhooks as real ones:
+
+| Practice numbers | Memory | One processor core, at rest | One core, 10 messages a second |
+| ---: | ---: | ---: | ---: |
+| 0 | 21 MB | | |
+| 100 | 31 MB | under 0.1% | 2.7% |
+| 300 | 36 MB | 0.1% | 2.6% |
+| 1,000 | 46 MB | 1.0% | 2.7% |
+
+A practice number has no connection to WhatsApp. A real one adds an encrypted connection and the keys of the people it writes with, so plan
+with more. The real number we test with, one linked phone in a gateway of its own, held 21 MB of memory after five and a half hours, the
+gateway included. We have not run a thousand real numbers.
+
+To plan a server: 1 GB of memory and one core is a good start for the first hundred numbers. Look at the memory after a week with your own
+traffic, on the page "This server" or at `/v1/server/metrics`, before you add more. The disk fills first, with the pictures and films in `media`, and the
+settings say how long to keep them.
+
+Repeat it with [`bench/numbers.mjs`](../bench/numbers.mjs): `node bench/numbers.mjs ./wavepost 100 300 1000`.
+
 ## Side by side
 
 | | WavePost | OpenWA | Evolution API | WAHA | GOWA | WuzAPI | WPPConnect Server | Evolution Go | waxum |

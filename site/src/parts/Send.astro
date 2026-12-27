@@ -52,7 +52,7 @@ for (let x = 10; x <= 1000; x += 10) wave += `L${x} ${(20 - 14 * Math.cos(Math.P
       </ol>
     </div>
   </div>
-  <div class="sheets">
+  <div class="sheets" tabindex="0" role="group" aria-label="The request, its answer and the events">
     <figure><figcaption>Your request <button type="button" class="small" id="copy">Copy</button></figcaption><pre id="asked"></pre></figure>
     <figure><figcaption>The answer <span id="took"></span></figcaption><pre id="answered"><span class="quiet">Press Send to see it.</span></pre></figure>
     <figure><figcaption>Events to your server</figcaption><ol id="events"><li class="quiet">Each step comes here live, the way a webhook gets it.</li></ol></figure>
@@ -138,8 +138,8 @@ for (let x = 10; x <= 1000; x += 10) wave += `L${x} ${(20 - 14 * Math.cos(Math.P
     fieldset { grid-template-columns: 1fr 1fr; }
     .phone { width: 210px; margin-inline: auto; }
     .stations small { display: none; } .stations b { font-size: 0.8125rem; } .stations time { font-size: 0.75rem; }
-    .sheets { grid-template-columns: minmax(0, 1fr); }
-    figure pre, #events { height: auto; min-height: 90px; max-height: 260px; }
+    /* One at a time, with the edge of the next in sight. */
+    .sheets { grid-template-columns: repeat(3, 86%); overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; } figure { scroll-snap-align: start; }
   }
   @media (max-width: 18em) {
     fieldset { grid-template-columns: minmax(0, 1fr); } .line { flex-wrap: wrap; } #text { flex-basis: 100%; }

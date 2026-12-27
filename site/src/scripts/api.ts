@@ -2,7 +2,7 @@ import { call, copy, curl, paint, sandbox } from './sandbox';
 import { asked, has } from './words';
 
 interface Field { name: string; type: string; about: string; required?: boolean; sample?: string }
-interface Op { id: string; verb: string; path: string; about: string; scope: string; in: Field[]; query: Field[]; fields: Field[]; body?: object; first?: string; into?: string; more?: object; needs?: keyof typeof NEEDS }
+interface Op { id: string; verb: string; path: string; about: string; scope: string; in: Field[]; query: Field[]; fields: Field[]; body?: object; first?: string; fills?: string; into?: string; more?: object; needs?: keyof typeof NEEDS }
 
 /** What an operation needs that the sandbox does not have. scripts/examples.mjs finds out by running them all. */
 const NEEDS = {
@@ -51,7 +51,7 @@ async function onward(id: string, tell: (text: string, bad: boolean) => void) {
 
 /** Makes what this operation works on, with the example of the operation that makes it. */
 async function prepare(op: Op): Promise<string | undefined> {
-  const maker = (await load()).get(op.first!)!;
+  const maker = (await load()).get((op.first ?? op.fills)!)!;
   const path = maker.in.reduce((path, f) => path.replace(`{${f.name}}`, f.sample || '-'), maker.path);
   const { status, body } = await call(maker.verb, path, { ...maker.body, ...op.more });
   if (status >= 300) return;
@@ -62,6 +62,11 @@ async function prepare(op: Op): Promise<string | undefined> {
   }
   return body.id ?? maker.in.at(-1)?.sample;
 }
+
+/** Whether a list has something in it, also when it stands inside the answer. */
+const filled = (body: any) => (Array.isArray(body) ? body : Object.values(body).find(Array.isArray) ?? []).length > 0;
+/** The answer without the long rows of letters of a small picture. */
+const short = (body: any) => typeof body === 'object' ? JSON.parse(JSON.stringify(body, (_, one) => typeof one === 'string' && /^[\w+/=]{200,}$/.test(one) ? `${one.slice(0, 24)}… (${one.length} letters)` : one)) : body;
 
 function table(fields: Field[]): HTMLElement {
   return make('dl', {}, ...fields.map((f) =>
@@ -79,7 +84,19 @@ async function fill(row: HTMLDetailsElement) {
   const asks = op.query.slice(0, 12);
   const query = asks.length ? make('input', { value: asks.filter((f) => f.required).map((f) => `${f.name}=${f.sample ?? ''}`).join('&'), placeholder: asks.map((f) => `${f.name}=`).join('&').slice(0, 60) }) : undefined;
   const text = op.body ? make('textarea', { value: sessionStorage.getItem(`wavepost-body-${op.id}`) ?? JSON.stringify(op.body, null, 2), spellcheck: false, rows: 6 }) : undefined;
-  text?.addEventListener('input', () => sessionStorage.setItem(`wavepost-body-${op.id}`, text.value));
+  // A file inside the body stays on one line, and a picture is shown below it.
+  const seen = make('img', { alt: 'The picture in this body', hidden: true });
+  const look = () => {
+    const [, data] = text?.value.match(/"((?:iVBORw0KGgo|UklGR)[\w+/=]+)"/) ?? [];
+    seen.hidden = !data;
+    if (data) seen.src = `data:image/${data[0] === 'i' ? 'png' : 'webp'};base64,${data}`;
+  };
+  if (text && /[\w+/=]{80}/.test(text.value)) text.wrap = 'off';
+  look();
+  text?.addEventListener('input', () => {
+    look();
+    sessionStorage.setItem(`wavepost-body-${op.id}`, text.value);
+  });
   const [answer, said, then] = [make('pre', { hidden: true }), make('output'), make('p', { className: 'then', hidden: true })];
   let turn = 0;
   const run = make('button', { type: 'button', className: 'go' }, 'Run');
@@ -112,11 +129,20 @@ async function fill(row: HTMLDetailsElement) {
         const id = await prepare(op);
         if (id) empty.box.value = known[`${area}/${op.into}`] = id;
       }
-      const got = await call(op.verb, path(), body);
+      let got = await call(op.verb, path(), body);
+      const none = op.fills && got.status === 200 && !filled(got.body);
+      if (none) {
+        said.textContent = 'Making one first…';
+        await prepare(op);
+        got = await call(op.verb, path(), body);
+        then.hidden = !filled(got.body);
+        then.classList.remove('no');
+        then.textContent = 'There was none in your sandbox yet, so Run made one.';
+      }
       said.className = got.status < 400 ? '' : 'no';
       said.textContent = `${got.status} in ${got.ms} ms`;
       answer.hidden = false;
-      answer.innerHTML = got.body === '' ? 'Done. There is nothing to show for this one.' : paint(got.body);
+      answer.innerHTML = got.body === '' ? 'Done. There is nothing to show for this one.' : paint(short(got.body));
       // On a phone the answer begins below the edge.
       if (answer.getBoundingClientRect().top > innerHeight - 160) said.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       const id = got.body?.id ?? got.body?.[0]?.id ?? got.body?.items?.[0]?.id;
@@ -148,7 +174,7 @@ async function fill(row: HTMLDetailsElement) {
   const right = make('div', {});
   for (const { f, box } of inputs) right.append(make('label', {}, f.name, box));
   if (query) right.append(make('label', {}, 'After the question mark, if you like', query));
-  if (text) right.append(make('label', {}, 'Body', text));
+  if (text) right.append(make('label', {}, 'Body', text), seen);
   if (op.needs) right.append(make('p', { className: 'lead' }, ...words(`${NEEDS[op.needs]} Run shows you what the gateway says then.`)));
   right.append(make('div', { className: 'acts' }, run, copied, said), then, answer);
   row.append(make('div', { className: 'open' }, left, right));

@@ -14,14 +14,18 @@ async function look() {
   const found = !words.length ? [] : all
     .map(([at, name, more]) => {
       const [low, rest] = [name.toLowerCase(), `${more} ${at}`.toLowerCase()];
-      let [worth, met] = [0, 0];
+      let [worth, met, named] = [0, 0, false];
       for (const one of words) {
         const [inName, inRest] = [has(low, one), has(rest, one)];
-        worth += Math.max(inName * (low.startsWith(one[0]) ? 6 : 4), inRest);
+        // A word counts for more in a short name than somewhere in a long sentence.
+        worth += Math.max((inName * (low.startsWith(one[0]) ? 6 : 4)) / (name.length > 70 ? 2 : 1), inRest);
         met += Number(inName + inRest > 0);
+        named ||= inName > 0;
       }
       // Guides answer first, then operations and the names of events. The long list of complaints comes last.
-      const shelf = at.startsWith('/docs/complaints') ? -5 : /^[a-z_]+\.[a-z_]+$/.test(name) || at.startsWith('/console') ? 0 : 3;
+      const guide = !at.startsWith('/console') && !/^[a-z_]+\.[a-z_]+$/.test(name);
+      // A guide that has the words only somewhere in its text stays below the operations that are named after them.
+      const shelf = at.startsWith('/docs/complaints') ? -5 : guide && named ? 3 : 0;
       return { at, name, more, met, worth: worth + shelf };
     })
     // All words, or all but one when somebody typed a sentence.

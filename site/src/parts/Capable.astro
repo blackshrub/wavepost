@@ -16,8 +16,8 @@ const cut = (n: number) => [Math.floor(n / ROW), n % ROW] as const;
 <section class="wrap" id="capable">
   <h2>Why we say the most capable</h2>
   <p class="lead">
-    This is everything the eight other gateways can be asked to do, one dot for each thing. A full dot is something WavePost does too. We left
-    out {left} rings, because they are about the inside of that program. <a href="/docs/switch">See every line, and why</a>
+    The eight other gateways understand {many(routes + left)} requests between them, one dot each. WavePost does {many(routes)} of them too.
+    The {left} hollow dots only look after the inside of their own program. <a href="/docs/switch">See every line</a>
   </p>
   <ul class="field">
     {field.map(({ name, here, inside, version }) => {
@@ -26,7 +26,7 @@ const cut = (n: number) => [Math.floor(n / ROW), n % ROW] as const;
       const high = Math.ceil(all / ROW) * GAP;
       return (
         <li>
-          <svg viewBox={`0 0 ${ROW * GAP} ${high}`} width={ROW * GAP} height={high} role="img" aria-label={`${name}: ${here} of ${all} addresses are things WavePost does too`}>
+          <svg viewBox={`0 0 ${ROW * GAP} ${high}`} width={ROW * GAP} height={high} role="img" aria-label={`${name}: WavePost does ${here} of its ${all} requests too`}>
             <defs>
               <pattern id="full" width={GAP} height={GAP} patternUnits="userSpaceOnUse"><circle cx="4.5" cy="4.5" r="3.2" class="full" /></pattern>
               <pattern id="ring" width={GAP} height={GAP} patternUnits="userSpaceOnUse"><circle cx="4.5" cy="4.5" r="2.6" class="ring" /></pattern>
@@ -41,8 +41,8 @@ const cut = (n: number) => [Math.floor(n / ROW), n % ROW] as const;
     })}
   </ul>
   <dl>
-    <div><dt>{many(routes)}</dt><dd>addresses of the others that have their answer here, each with a test</dd></div>
-    <div><dt>{wishes}</dt><dd>features from their documentation, each with a test</dd></div>
+    <div><dt>{many(routes)}</dt><dd>requests of the other gateways that WavePost does too, each with a test</dd></div>
+    <div><dt>{wishes}</dt><dd>features their documentation names, each here with a test</dd></div>
     {complaints > 0 && <div><dt>{many(complaints)}</dt><dd>problems and wishes their users wrote on GitHub, each read and <a href="/docs/complaints">answered</a></dd></div>}
     <div><dt>{total}</dt><dd>operations in WavePost, <a href="/console">{runs} of them run in your browser</a></dd></div>
   </dl>

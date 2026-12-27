@@ -6,6 +6,7 @@ import Cases from '../parts/Cases.astro';
 import Capable from '../parts/Capable.astro';
 import Broken from '../parts/Broken.astro';
 import Start from '../parts/Start.astro';
+import Move from '../parts/Move.astro';
 import { total } from '../scripts/facts';
 
 const about = `Unofficial, free and on your own server. ${total} operations, and every message is followed from the queue to read, also when the server dies on the way. Try it on this page.`;
@@ -23,10 +24,11 @@ const about = `Unofficial, free and on your own server. ${total} operations, and
     <Trip />
   </section>
   <Send />
+  <Start />
   <Capable />
   <Cases />
   <Broken />
-  <Start />
+  <Move />
 </Page>
 <style>
   .first { position: relative; height: clamp(620px, 100svh - 64px, 800px); overflow: hidden; background: var(--wp-field); color: var(--wp-on-field); }

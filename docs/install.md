@@ -202,6 +202,20 @@ only the numbers that used it move.
 - **An address that never changes** comes with most rented servers. In a cloud, book a fixed address for the server or for its NAT gateway, and
   you need no proxy for that
 
+## Back up and restore
+
+```sh
+wavepost backup                                   # asks for a password, then writes one file here
+wavepost restore wavepost-2026-12-27.tar.gz.age   # on the new server, into an empty data folder
+```
+
+One file holds the numbers with their keys, the messages, the settings and the files. WavePost can keep running while you make it. After
+`restore` nobody scans a QR code again. Stop the old WavePost for good first, because WhatsApp ends a link that two programs use at once.
+
+Nobody can open the file without the password, so keep that somewhere else. For a copy every night, put it in `WAVEPOST_BACKUP_PASSWORD` and
+run the command from a timer. `wavepost restore FILE --look` opens a backup and only says what is in it. In Docker the same commands go behind
+`docker compose exec wavepost`, and what you write to `/data` lies in the volume.
+
 ## What lies where
 
 Everything is in the data folder, `/data` in the container:

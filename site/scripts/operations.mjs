@@ -58,7 +58,13 @@ const FIRST = {
   messages_vote: 'messages_send_poll', messages_votes: 'messages_send_poll', messages_file: 'messages_send_image', messages_file_link: 'messages_send_image', messages_call_off: 'messages_send_event',
   messages_cancel: ['messages_send_text', { send_at: LATER }], messages_ask_again: null, webhooks_resend: null, schedules_resume: null,
 };
+// Lists that are empty in a new sandbox. The page fills them with one before it shows them.
+const FILLS = {
+  groups_list: 'groups_create', channels_list: 'channels_create', communities_list: 'communities_create', labels_list: 'labels_save', blasts_list: 'blasts_create', bots_list: 'bots_create', incoming_list: 'incoming_create',
+  rules_list: 'rules_create', schedules_list: 'schedules_create', status_list: 'status_post_text', chats_list: 'messages_send_text', contacts_list: 'contacts_save',
+};
 const first = (op, path) => {
+  if (FILLS[op.operationId]) return { fills: FILLS[op.operationId] };
   const area = op.tags[0];
   // Things with a name of their own first: a label is put on a message, a file belongs to a channel.
   const making = Object.keys(MAKES).find((name) => path.includes(`/{${name}}`));

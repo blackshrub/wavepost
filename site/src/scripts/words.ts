@@ -2,7 +2,7 @@
 const SAME = [
   ['image', 'picture', 'photo', 'pic', 'gambar', 'foto'],
   ['file', 'document', 'pdf', 'attachment', 'dokumen'],
-  ['webhook', 'webhooks', 'incoming', 'receive', 'inbound', 'callback'],
+  ['webhook', 'webhooks', 'incoming', 'receive', 'inbound', 'callback', 'events'],
   ['voice', 'audio', 'sound'],
   ['blast', 'broadcast', 'bulk', 'campaign'],
   ['key', 'token', 'login', 'password'],

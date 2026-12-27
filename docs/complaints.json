@@ -6207,9 +6207,12 @@
    "id": "how-big-a-server",
    "area": "docs",
    "trouble": "How much memory and processor 150, 1,000 or hundreds of numbers need",
-   "state": "open",
-   "answer": "docs/comparison.md measures a gateway at rest and one under load with 40 practice numbers. No page says what a larger number of linked phones needs.",
-   "tests": [],
+   "state": "done",
+   "answer": "The part \"How many numbers fit\" of docs/comparison.md has the memory and processor time for 100, 300 and 1,000 practice numbers, says what a real one adds, and gives a size to start with.",
+   "tests": [
+    "many_numbers_connect_one_after_another_when_the_program_starts",
+    "the_links_in_the_docs_lead_somewhere"
+   ],
    "issues": {
     "evo": [
      2406
@@ -11238,9 +11241,11 @@
    "id": "many-numbers",
    "area": "memory",
    "trouble": "More sessions make the server slow, and nobody knows how many fit",
-   "state": "open",
-   "answer": "No browser and no database server per number. The published memory is without a linked number, so there is no figure per number.",
-   "tests": [],
+   "state": "done",
+   "answer": "No browser and no database server per number. 1,000 practice numbers in one WavePost take 46 MB of memory and 1% of one core at rest, and 2.7% with ten messages a second. Real numbers take more, which docs/comparison.md explains with the script to repeat the measurement. After a start they connect one after another.",
+   "tests": [
+    "many_numbers_connect_one_after_another_when_the_program_starts"
+   ],
    "issues": {
     "evo": [
      2555,
