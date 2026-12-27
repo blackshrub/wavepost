@@ -321,7 +321,9 @@ async fn kafka(mut wire: BufReader<TcpStream>, shelf: Shared) -> std::io::Result
         let mut asked = vec![0; size as usize];
         wire.read_exact(&mut asked).await?;
         let what = i16::from_be_bytes([asked[0], asked[1]]);
-        let rest = &asked[8 + 2 + 6..];
+        // After the name of the client, which has its length before it.
+        let name = i16::from_be_bytes([asked[8], asked[9]]) as usize;
+        let rest = &asked[10 + name..];
         let mut answer = asked[4..8].to_vec();
         match what {
             17 => {

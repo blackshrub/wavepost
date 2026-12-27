@@ -102,8 +102,10 @@ for name in "$image" "$former"; do
 done
 docker logout ghcr.io >/dev/null
 rm -f "$out/SHA256SUMS.sig" && ssh-keygen -q -Y sign -f "$key" -n file "$out/SHA256SUMS"
+# On the page of the release a link has to be whole.
+sed 's#](\.\./#](https://github.com/blackshrub/wavepost/blob/main/docs/#g' "docs/releases/$version.md" >"$out/notes.md"
 # shellcheck disable=SC2086
 (cd "$out" && gh release create "v$version" $files SHA256SUMS SHA256SUMS.sig --repo blackshrub/wavepost --target "$(git -C "$root" rev-parse HEAD)" \
-  --title "WavePost $version" --notes-file "$root/docs/releases/$version.md")
+  --title "WavePost $version" --notes-file notes.md)
 scripts/try-release.sh published "$version"
 echo "Now set the version in Cargo.toml to the next one with -dev, so a build from the code is not taken for this release."

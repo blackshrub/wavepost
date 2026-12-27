@@ -262,9 +262,8 @@ fn changed(
             let old = old.and_then(|t| serde_json::from_str::<Content>(&t).ok());
             // A piece of Meta AI without words takes none away. An edit of a picture brings only its new caption.
             let wordless = complete.is_some() && matches!(**content, Content::Other { .. });
-            let caption = |mut kept: Content| {
-                (wordless || content.text().is_some_and(|t| kept.set_caption(t))).then_some(kept)
-            };
+            let caption =
+                |mut kept: Content| (wordless || content.text().is_some_and(|t| kept.set_caption(t))).then_some(kept);
             let after = old.and_then(caption).unwrap_or_else(|| Content::clone(content));
             c.prepare_cached(
                 "UPDATE messages SET body = ?4, content = ?5, edited_at = ?6 WHERE device_id = ?1 AND id = ?2 AND chat = ?3",

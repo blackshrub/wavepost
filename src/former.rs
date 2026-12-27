@@ -192,7 +192,7 @@ mod tests {
                 UNION ALL SELECT url FROM deliveries ORDER BY 1";
             c.prepare(sql)?.query_map([], |r| r.get(0))?.collect::<rusqlite::Result<Vec<String>>>()
         };
-        let made = "INSERT INTO devices (id, created_at) VALUES ('shop', 1);
+        let made = "INSERT INTO devices (id, session, created_at) VALUES ('shop', 1, 1);
             INSERT INTO webhooks (id, device_id, config, created_at) VALUES
                 ('a', 'shop', '{\"url\":\"kafka://host, https://a.example/in\",\"paused\":true}', 1),
                 ('b', NULL, '{\"url\":\"kafka://host/orders\",\"paused\":false}', 1);

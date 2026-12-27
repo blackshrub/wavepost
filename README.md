@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="docs/images/banner.svg" width="100%" alt="A carrier pigeon waves a signal flag that spells WIGWAG, and flags on far hills pass it on">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="brand/icons/readme-dark.png">
+  <img src="brand/icons/readme-light.png" width="100%" alt="WavePost. Your message gets there. A wave line passes the five states of a message: queued, sending, accepted, delivered, read">
+</picture>
 </p>
 
 <p align="center">
@@ -19,10 +22,17 @@
   <a href="docs/start/zh.md">简体中文</a>
 </p>
 
-# 10,000 messages. 100 crashes. 0 lost.
+# The most capable WhatsApp gateway
 
-WavePost is the most reliable WhatsApp gateway you can run yourself. Of nine, only WavePost finishes a send after a crash. It is also the
-lightest, and the first to answer after a start. We tried to break it:
+There are eight other gateways you can run yourself. We took the route list of each and answered every line: 1,392 of their 1,464 routes have
+[their answer here](docs/routes.md), and the other 72 are about the insides of those programs. We did the same with [259 features](docs/switch/features.tsv)
+from their documentation and with [5,348 issues](docs/complaints.md) of the people who use them. Every "yes" in these lists has a test.
+
+What none of the eight does comes on top. Only WavePost finishes a send after a crash.
+
+## 10,000 messages. 100 crashes. 0 lost.
+
+WavePost is also the lightest of the nine, and the first to answer after a start. We tried to break it:
 
 | What we did to it | What it lost |
 | --- | --- |
@@ -589,7 +599,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WAVEPOST_CORS_ORIGINS` | none | Web pages that may call the API from a browser, such as `https://app.example.com`. A key in a page can be read by everybody who opens it, so give it one that may do little |
 | `WAVEPOST_GUESTS` | `0` | With `--demo`: how many visitors may each get a device and key of their own for an hour, from `POST /v1/guests` |
 | `WAVEPOST_BRAND_NAME` | `WavePost` | The name on the dashboard, on the page where customers link their number and in the description of the API |
-| `WAVEPOST_BRAND_LOGO` | the flag | A picture in the data folder, such as `logo.svg`, or `data:image/png;base64,...`. SVG, PNG, JPEG or WebP, at most 1 MB |
+| `WAVEPOST_BRAND_LOGO` | the wave | A picture in the data folder, such as `logo.svg`, or `data:image/png;base64,...`. SVG, PNG, JPEG or WebP, at most 1 MB |
 | `WAVEPOST_BRAND_HELP` | our pages | Where the links to help lead, such as `https://example.com/help` |
 | `WAVEPOST_LANGUAGE` | `en` | The language of the dashboard and of the page for customers: `en`, `es`, `id`, `pt`, `zh`, one of [your own](docs/dashboard.md#language), or `auto` to follow each browser |
 | `WAVEPOST_DEVICE_NAME` | `WavePost` | The name phones show under Linked devices. A device can have its own, `name_on_phone` in its settings |
@@ -763,10 +773,9 @@ WhatsApp Web. [The libraries inside](docs/libraries.md) tells how old ones and s
 No. There is no telemetry and no server of ours that it needs. [What your server connects to](docs/network.md) lists every host, for the rules
 of your firewall, and a test compares that list with the source.
 
-**Why does the pigeon wave another name?**
-WavePost was called Wigwag up to version 1.2. [The guide](docs/install.md#update) says what to do when you come from there. <!-- former-name -->
-A wigwag is a message sent by waving one flag. The US Army Signal Corps used it in the 1860s, and flags on hilltops passed the
-words on. The pigeon in the picture waves the word WIGWAG in the code of 1864: a wave to its right is a 1, to its left a 2.
+**Was it not called Wigwag?** <!-- former-name -->
+Yes, up to version 1.2. [The guide](docs/install.md#update) says what to do when you come from there. Your data, your keys and your
+links with the phones stay.
 
 ## Licence
 

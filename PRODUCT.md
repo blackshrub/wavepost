@@ -3,7 +3,8 @@
 WavePost is a self-hosted WhatsApp gateway written in Rust. Connect your numbers to your app over REST and webhooks, or to an
 AI agent over MCP. Your app sends a message with one HTTP request, and WavePost tells it what really happened to that message.
 
-A wigwag is a message sent by waving a flag.
+The sign is a W that is also a wave, and a wave line passes the five states of a message: queued, sending, accepted, delivered, read.
+It was called Wigwag up to version 1.2. <!-- former-name -->
 
 ## Who it is for
 
