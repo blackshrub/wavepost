@@ -100,7 +100,7 @@ pub struct Fake {
     peers: Peers,
     /// When set, "WhatsApp" refuses this version until it is renewed.
     pub outdated: AtomicBool,
-    /// What "WhatsApp" refuses: `renew`, `pair_code`, `confirm_passkey` or `decline`.
+    /// What "WhatsApp" refuses: `renew`, `pair_code`, `confirm_passkey`, `decline` or `download`.
     pub refuses: Arc<Mutex<HashSet<&'static str>>>,
     /// What it never answers: `qr`, `pair_code` or `confirm_passkey`.
     pub silent: Arc<Mutex<HashSet<&'static str>>>,
@@ -392,6 +392,9 @@ impl Link for FakeLink {
     /// The raw form of a simulated message is the file itself.
     async fn download(&self, raw: &[u8], of: Option<Key>, to: PathBuf) -> Result<(), ApiError> {
         self.fetched.lock().extend(of.map(|k| k.id));
+        if self.refuses.lock().contains("download") {
+            return Err(ApiError::new(502, "MEDIA_UNREACHABLE", "The file could not be fetched from WhatsApp now."));
+        }
         tokio::fs::write(to, raw).await.map_err(|e| anyhow::Error::from(e).into())
     }
 

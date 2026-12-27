@@ -783,7 +783,8 @@ impl Core {
     }
 
     pub async fn add_device(&self, new: NewDevice) -> Result<Device, ApiError> {
-        let id = new.id.filter(|s| !s.trim().is_empty()).unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
+        let id = new.id.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
+        let id = id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         if id.len() > 128 || id.chars().any(|c| c.is_control() || c == '/') {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "device_id: at most 128 characters, without a slash."));
         }

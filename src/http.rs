@@ -28,7 +28,11 @@ use crate::talk::Kind;
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let status = StatusCode::from_u16(self.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-        let body = json!({ "status": self.status, "code": self.code, "message": self.message, "results": null });
+        // `error` is what every operation answers. The other fields are what GOWA answers, whose clients come here too.
+        let error = json!({ "code": self.code, "message": self.message });
+        let body = json!({
+            "status": self.status, "code": self.code, "message": self.message, "results": null, "error": error,
+        });
         (status, Json(body)).into_response()
     }
 }

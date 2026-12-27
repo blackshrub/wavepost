@@ -3,8 +3,8 @@
 use std::sync::{Arc, OnceLock};
 
 use axum::body::Body;
-use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, RawPathParams, Request};
-use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
+use axum::extract::{DefaultBodyLimit, FromRequest, Multipart, OriginalUri, RawPathParams, Request};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodFilter, on};
 use axum::{Extension, Json, Router};
@@ -213,6 +213,14 @@ pub fn router(registry: Arc<Registry>, core: Arc<Core>) -> Router {
         };
         router = router.route(op.path, on(filter(op.verb), answer));
     }
+    let nowhere = async |method: Method, OriginalUri(uri): OriginalUri| {
+        let text = format!("There is no {method} {}. GET /v1/openapi.json lists every operation.", uri.path());
+        failure(&ApiError::new(404, "ROUTE_NOT_FOUND", text))
+    };
+    let otherwise = async |method: Method, OriginalUri(uri): OriginalUri| {
+        let text = format!("{} does not take {method}. GET /v1/openapi.json says what it takes.", uri.path());
+        failure(&ApiError::new(405, "METHOD_NOT_ALLOWED", text))
+    };
     // Files have their own limit in the media store.
-    router.layer(DefaultBodyLimit::disable())
+    router.layer(DefaultBodyLimit::disable()).fallback(nowhere).method_not_allowed_fallback(otherwise)
 }

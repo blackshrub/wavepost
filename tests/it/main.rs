@@ -10,6 +10,7 @@ mod chatwoot;
 mod common;
 mod condition;
 mod content;
+mod corners;
 mod dashboard;
 mod devices;
 mod docs;
