@@ -33,6 +33,7 @@ mod payloads;
 mod people;
 mod plans;
 mod promises;
+mod queues;
 mod reach;
 mod receipts;
 mod shop;

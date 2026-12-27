@@ -29,7 +29,7 @@ how Wigwag stands beside the other gateways is in [comparison.md](comparison.md)
 - [x] Send all events again since a moment
 - [x] A public playground: every visitor of a `--demo` server gets an own device and key for an hour
 - [x] A page your customer opens to link their own number, without an account on your server
-- [ ] Events to NATS, Kafka, RabbitMQ and SQS
+- [x] Events to NATS, Kafka, RabbitMQ, SQS and Pusher
 - [x] Every request in the dashboard as curl, TypeScript, Python, PHP and Go
 
 ## Keeping a business running

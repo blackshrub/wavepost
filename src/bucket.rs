@@ -93,25 +93,36 @@ fn mac(key: &[u8], text: &str) -> Vec<u8> {
     mac.finalize().into_bytes().to_vec()
 }
 
-/// The headers that prove who asks, by version 4 of Amazon's signature.
-fn signature(to: &Remote, method: &str, url: &Url, hash: &str, at: jiff::Timestamp) -> [(&'static str, String); 3] {
-    let time = at.strftime("%Y%m%dT%H%M%SZ").to_string();
-    let day = &time[..8];
-    let host = url.host_str().unwrap_or_default();
-    let host = url.port().map_or(host.to_owned(), |port| format!("{host}:{port}"));
-    let names = "host;x-amz-content-sha256;x-amz-date";
-    let request = format!(
-        "{method}\n{}\n\nhost:{host}\nx-amz-content-sha256:{hash}\nx-amz-date:{time}\n\n{names}\n{hash}",
-        url.path()
-    );
-    let scope = format!("{day}/{}/s3/aws4_request", to.region);
-    let text = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", hex::encode(Sha256::digest(request)));
-    let key = [day, &to.region, "s3", "aws4_request"]
-        .iter()
-        .fold(format!("AWS4{}", to.secret).into_bytes(), |key, part| mac(&key, part));
-    let proof = hex::encode(mac(&key, &text));
-    let who = format!("AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={names}, Signature={proof}", to.key_id);
-    [("x-amz-content-sha256", hash.to_owned()), ("x-amz-date", time), ("authorization", who)]
+/// Who asks a service of Amazon, or one that speaks like it.
+pub(crate) struct Signer<'a> {
+    pub key_id: &'a str,
+    pub secret: &'a str,
+    pub region: &'a str,
+    pub service: &'a str,
+}
+
+impl Signer<'_> {
+    /// The headers that prove who asks, by version 4 of Amazon's signature. `hash` is the one of the body.
+    pub fn sign(&self, method: &str, url: &Url, hash: &str, at: jiff::Timestamp) -> [(&'static str, String); 3] {
+        let time = at.strftime("%Y%m%dT%H%M%SZ").to_string();
+        let day = &time[..8];
+        let host = url.host_str().unwrap_or_default();
+        let host = url.port().map_or(host.to_owned(), |port| format!("{host}:{port}"));
+        let names = "host;x-amz-content-sha256;x-amz-date";
+        let request = format!(
+            "{method}\n{}\n\nhost:{host}\nx-amz-content-sha256:{hash}\nx-amz-date:{time}\n\n{names}\n{hash}",
+            url.path()
+        );
+        let scope = format!("{day}/{}/{}/aws4_request", self.region, self.service);
+        let text = format!("AWS4-HMAC-SHA256\n{time}\n{scope}\n{}", hex::encode(Sha256::digest(request)));
+        let key = [day, self.region, self.service, "aws4_request"]
+            .iter()
+            .fold(format!("AWS4{}", self.secret).into_bytes(), |key, part| mac(&key, part));
+        let proof = hex::encode(mac(&key, &text));
+        let who =
+            format!("AWS4-HMAC-SHA256 Credential={}/{scope}, SignedHeaders={names}, Signature={proof}", self.key_id);
+        [("x-amz-content-sha256", hash.to_owned()), ("x-amz-date", time), ("authorization", who)]
+    }
 }
 
 /// What the server says about a refusal, in its own words.
@@ -129,7 +140,7 @@ async fn refusal(answer: Response) -> anyhow::Error {
     }
 }
 
-fn hash_of(bytes: &[u8]) -> String {
+pub(crate) fn hash_of(bytes: &[u8]) -> String {
     hex::encode(Sha256::digest(bytes))
 }
 
@@ -177,7 +188,8 @@ impl Remote {
     ) -> Result<Response> {
         let url = self.base.join(name)?;
         let mut request = self.client.request(method.clone(), url.clone());
-        for (name, value) in signature(self, method.as_str(), &url, hash, jiff::Timestamp::now()) {
+        let keys = Signer { key_id: &self.key_id, secret: &self.secret, region: &self.region, service: "s3" };
+        for (name, value) in keys.sign(method.as_str(), &url, hash, jiff::Timestamp::now()) {
             request = request.header(name, value);
         }
         if let Some((body, size, kind)) = body {
@@ -441,7 +453,8 @@ mod tests {
 
         let at = "2013-05-24T00:00:00Z".parse().unwrap();
         let url = bucket.base.join("test.txt").unwrap();
-        let headers = signature(&bucket, "GET", &url, &hash_of(b""), at);
+        let headers = Signer { key_id: &bucket.key_id, secret: &bucket.secret, region: &bucket.region, service: "s3" }
+            .sign("GET", &url, &hash_of(b""), at);
         // Made by another program, which also makes the signature in Amazon's example.
         let proof = "2e46714501b0d9bc603dc14b792d5c58689e101d7de843b268d12fa638eb4bda";
         assert!(headers[2].1.ends_with(&format!("/20130524/us-east-1/s3/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature={proof}")), "{headers:?}");

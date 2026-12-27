@@ -266,7 +266,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 | **Shop** (11) | Products with pictures, a price, a sale price and your own code. Hide one, sort them into collections, switch the cart on or off, read what somebody ordered |
 | **Calls** (15) | Play a file, record both sides, or connect a voice program over a WebSocket |
 | **Contacts, chats, labels** (43) | Notes and your own fields on people, which come with every event. Who is blocked, who is online. One person under all their ids. Everything about one person in one answer or erased, as many days of old messages as you want when a number is linked, older ones on request, disappearing messages, unread, archive |
-| **Webhooks and events** (10) | Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left |
+| **Webhooks and events** (10) | Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](#into-a-queue) |
 | **Devices and keys** (31) | QR, code or passkey. A proxy per device. Health in words and a test message to the number itself. API keys limited to devices, to kinds of work, in time, to some chats, to a number of messages a day and to hours |
 
 **Why did this message not arrive?** `GET /v1/devices/{device}/messages/{id}/story` answers with every step and its time, what your webhooks
@@ -341,6 +341,24 @@ Somebody with a WhatsApp username and no visible number comes with `from_usernam
 
 `message.pinned` tells you that somebody pinned or unpinned a message, with `pinned_message_id` and `pinned`. Call events have `state` and
 `video`, and a call that was taken on the phone counts as answered.
+
+### Into a queue
+
+Write the address of a queue server where the address of a webhook stands, also in `WIGWAG_WEBHOOK`. The events wait on the same disk, in the same
+order, with the same log and the same button to send them again. One counts as delivered when the server has confirmed that it holds it.
+
+| Server | Address | Where an event goes |
+| --- | --- | --- |
+| RabbitMQ | `amqp://user:password@host/vhost?queue=orders` | Into the exchange `wigwag` with the key `{device}.{event}`, and from there into your queue. Wigwag makes both when they are missing. `exchange=` and `key=` choose others |
+| NATS | `nats://user:password@host/wigwag` | To the subject `wigwag.{device}.{event}`. JetStream keeps it, in a stream that Wigwag makes when none takes the subject |
+| Kafka, Redpanda | `kafka://user:password@host/topic` | Into the topic, with the chat as its key, so one chat stays in order. Login with SCRAM or PLAIN, chosen by itself |
+| Amazon SQS | `sqs://KEYID:SECRET@sqs.eu-west-1.amazonaws.com/ACCOUNT/orders` | Into the queue. One that ends with `.fifo` keeps the order of each number |
+| Pusher, Soketi | `pusher://KEY:SECRET@api-eu.pusher.com/APP?channel=wigwag` | To the channel, under the name of the event |
+
+`amqps://`, `nats+tls://` and `kafka+tls://` are the encrypted ways, `sqs+http://` and `pusher+http://` the plain ones for a server of your own. A
+wrong password, a missing virtual host or an exchange that no queue listens to comes back in words from `POST /v1/webhooks/{id}/test`. Every
+event carries its own id, the same after a repeat, so your program can tell a second one. `scripts/try-queues.sh` starts the real servers in
+Docker and sends 200 events through each: 0.7 seconds with NATS, 1.3 with RabbitMQ, 2.3 with Kafka and 3.3 with SQS, one after the other.
 
 ## Chatwoot
 
@@ -459,7 +477,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_LISTEN` | `127.0.0.1:3000` | Address and port. Without it, a `PORT` from a hosting panel is used on every address |
 | `WIGWAG_BASE_PATH` | none | A path in front of every address, such as `/whatsapp`, for a server behind a proxy that shares its name |
 | `WIGWAG_DATA` | `data` | The folder everything is kept in |
-| `WIGWAG_WEBHOOK` | none | Where events go, more than one with commas between them |
+| `WIGWAG_WEBHOOK` | none | Where events go: a web address or [a queue server](#into-a-queue), more than one with commas between them |
 | `WIGWAG_WEBHOOK_EVENTS` | all | Only these events. A name that is no event is reported in the log with the right one |
 | `WIGWAG_WEBHOOK_SECRET` | made at first start | Signs every webhook |
 | `WIGWAG_BASIC_AUTH` | none | `name:password` logins, for programs that cannot send a key |

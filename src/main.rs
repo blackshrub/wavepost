@@ -54,7 +54,7 @@ const HELP: &str = "Wigwag, a self-hosted WhatsApp gateway
 Settings come from the environment or from settings.env in the data folder:
   WIGWAG_LISTEN          Address and port (127.0.0.1:3000). With PORT alone: 0.0.0.0 and that port
   WIGWAG_DATA            Data folder (data)
-  WIGWAG_WEBHOOK         Where events go, more than one with commas between them
+  WIGWAG_WEBHOOK         Where events go: a web address, or a queue server such as amqp://, nats://, kafka:// or sqs://. Commas between more
 
 All settings and the documentation: https://github.com/blackshrub/wigwag";
 

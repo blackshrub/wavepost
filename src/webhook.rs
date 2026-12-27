@@ -1,6 +1,7 @@
-//! Webhooks. Every event is stored in the same transaction as the change it reports, then delivered until the receiver
-//! answers 2xx.
+//! Webhooks, and queue servers in their place. Every event is stored in the same transaction as the change it reports,
+//! then delivered until the receiver answers 2xx or the queue server has confirmed it.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
@@ -21,6 +22,7 @@ use crate::core::{ApiError, Core, STATUS, Settings, now};
 use crate::guard;
 use crate::health::Counts;
 use crate::ops::types::Address;
+use crate::queue::{self, Queues};
 
 const WAITS: [i64; 10] = [5, 15, 60, 300, 900, 3600, 7200, 14400, 28800, 28800];
 /// Receivers served at the same time.
@@ -39,7 +41,10 @@ pub fn rfc3339(at: i64) -> String {
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 #[serde(default, deny_unknown_fields)]
 pub struct Wish {
-    /// Where to send the events. Several addresses are separated by commas.
+    /// Where to send the events. Several addresses are separated by commas. A queue server can stand here too:
+    /// `amqp://user:password@host/vhost?queue=name` for RabbitMQ, `nats://host/subject`, `kafka://host/topic`,
+    /// `sqs://key:secret@sqs.region.amazonaws.com/account/queue` or `pusher://key:secret@host/app`. Its password is
+    /// shown as `***`, and stays as it is when you save it that way.
     pub url: String,
     /// Signs every request. The server's own secret is used when you leave it out.
     pub secret: Option<String>,
@@ -143,6 +148,7 @@ pub struct Webhooks {
     pub chatwoot: Bridges,
     /// One that checks certificates and one that accepts any. Made at the first delivery.
     clients: [OnceLock<reqwest::Client>; 2],
+    queues: Queues,
 }
 
 /// Every event there is. A name that is in no list is refused, because a webhook that waits for it would never hear one.
@@ -302,11 +308,29 @@ impl Webhooks {
             all: RwLock::new(all),
             chatwoot: Bridges::open(c, settings.chatwoot.clone())?,
             clients: Default::default(),
+            queues: Queues::default(),
         })
     }
 
     fn http(&self, any_certificate: bool) -> &reqwest::Client {
         self.clients[usize::from(any_certificate)].get_or_init(|| client(any_certificate))
+    }
+
+    /// One attempt to hand an event over. An error comes with the status when there is one.
+    async fn hand_over(&self, url: &str, wish: &Wish, parcel: &Parcel) -> (Option<u16>, Option<String>) {
+        let any = wish.accept_invalid_certificate;
+        if !queue::is_one(url) {
+            return post(self.http(any), url, wish, &self.secret, parcel).await;
+        }
+        let head: Head = serde_json::from_str(&parcel.body).unwrap_or_default();
+        let event = queue::Event {
+            id: &parcel.request_id,
+            name: &head.event,
+            device: head.device_id.as_deref().unwrap_or("wigwag"),
+            chat: head.payload.chat_id.as_deref().unwrap_or_default(),
+            body: &parcel.body,
+        };
+        (None, self.queues.send(self.http(any), url, any, &event).await.err())
     }
 
     fn receivers(&self, device: &str, event: &str, payload: &Value) -> Vec<(String, String)> {
@@ -475,6 +499,25 @@ fn readdress(c: &Connection, webhook: &str, old: &str, new: &str) -> rusqlite::R
     Ok(())
 }
 
+/// What a queue server wants to know of an event.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Head<'a> {
+    #[serde(borrow)]
+    event: Cow<'a, str>,
+    #[serde(borrow)]
+    device_id: Option<Cow<'a, str>>,
+    #[serde(borrow)]
+    payload: Chat<'a>,
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Chat<'a> {
+    #[serde(borrow)]
+    chat_id: Option<Cow<'a, str>>,
+}
+
 struct Parcel {
     seq: i64,
     request_id: String,
@@ -617,6 +660,11 @@ fn state(done: Option<i64>, next: Option<i64>) -> &'static str {
 
 /// An address as anybody may see it who may read messages.
 fn place(url: &str) -> String {
+    if queue::is_one(url) {
+        let (scheme, rest) = url.split_once("://").unwrap_or_default();
+        let rest = rest.split('?').next().unwrap_or_default();
+        return format!("{scheme}://{}", rest.rsplit('@').next().unwrap_or_default());
+    }
     let Ok(mut url) = reqwest::Url::parse(url) else { return String::new() };
     let _ = (url.set_username(""), url.set_password(None));
     url.set_query(None);
@@ -684,8 +732,14 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
         return bad("url: write where to send the events.".into());
     }
     for url in urls(&wish.url) {
+        if queue::is_one(url) {
+            match queue::fault(url) {
+                Some(why) => return bad(format!("url: \"{}\" cannot be used: {why}.", queue::hidden(url))),
+                None => continue,
+            }
+        }
         if !reqwest::Url::parse(url).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host()) {
-            return bad(format!("url: \"{url}\" is not a web address."));
+            return bad(format!("url: \"{url}\" is not a web address, nor one of a queue server that Wigwag knows."));
         }
     }
     if let Some(text) = wish.events.iter().find_map(|name| no_event(name)) {
@@ -722,8 +776,7 @@ impl Core {
                 match self.webhooks.wish(webhook).filter(|w| urls(&w.url).any(|u| u == url)) {
                     Some(wish) => {
                         let parcel = self.with_file(device, wish.embed_files_mb, parcel).await;
-                        let http = self.webhooks.http(wish.accept_invalid_certificate);
-                        Some(post(http, url, &wish, &self.webhooks.secret, &parcel).await)
+                        Some(self.webhooks.hand_over(url, &wish, &parcel).await)
                     }
                     None => None,
                 }
@@ -850,12 +903,13 @@ impl Core {
 
     pub async fn save_webhook(&self, id: String, device: Option<String>, mut wish: Wish) -> Result<Webhook, ApiError> {
         fixed(&id)?;
+        let before = self.webhooks.wish(&id).unwrap_or_default().url;
+        wish.url = urls(&wish.url).map(|url| queue::unhidden(url, &before)).collect::<Vec<_>>().join(",");
         check(&wish)?;
         // An empty secret takes the own secret away. Signing with an empty key would protect nothing.
         wish.secret = wish.secret.filter(|s| !s.is_empty());
         let text = serde_json::to_string(&wish).map_err(anyhow::Error::from)?;
         let (row, owner, at) = (id.clone(), device.clone(), now());
-        let before = self.webhooks.wish(&id).unwrap_or_default().url;
         let after = wish.url.clone();
         self.store
             .write(move |c| {
@@ -936,9 +990,8 @@ impl Core {
             Parcel { seq: 0, request_id: uuid::Uuid::new_v4().to_string(), body: body.to_string(), attempts: 0 };
         let device = self.webhook(id)?.device;
         let (start, at) = (Instant::now(), now());
-        let http = self.webhooks.http(wish.accept_invalid_certificate);
         let first = urls(&wish.url).next().unwrap_or_default().to_owned();
-        let (status, error) = post(http, &first, &wish, &self.webhooks.secret, &parcel).await;
+        let (status, error) = self.webhooks.hand_over(&first, &wish, &parcel).await;
         let took_ms = start.elapsed().as_millis() as u64;
         let (row, why, done) = (id.to_owned(), error.clone(), error.is_none().then(now));
         // Each delivery belongs to a device. A gateway without one has nowhere to write the test down.
@@ -1011,6 +1064,7 @@ pub struct Tested {
 
 fn shown(mut w: Webhook) -> Webhook {
     w.wish.secret = None;
+    w.wish.url = urls(&w.wish.url).map(queue::hidden).collect::<Vec<_>>().join(",");
     w.wish.headers.values_mut().for_each(|v| *v = "hidden".into());
     w
 }

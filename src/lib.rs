@@ -43,6 +43,7 @@ pub mod people;
 pub mod person;
 pub mod pictures;
 mod preview;
+mod queue;
 mod receipts;
 pub mod rules;
 pub mod schedule;
