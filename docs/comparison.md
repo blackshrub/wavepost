@@ -40,8 +40,8 @@ and it starts again at once. A message counts from the moment the API has answer
 | Requests, three at the same moment for each message | 30,000 |
 | Messages they became, each with one id | 10,000 |
 | Times the gateway was killed | 20 |
-| Webhook calls | 16,364 |
-| Calls that failed: the receiver hung up, answered with an error, or took the event and then hung up | 6,354 |
+| Webhook calls | 16,425 |
+| Calls that failed: the receiver hung up, answered with an error, or took the event and then hung up | 6,422 |
 | Times the receiver was gone altogether | 10 |
 | **Duplicates** | **0** |
 | **Events lost** | **0** |
