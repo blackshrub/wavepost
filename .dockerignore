@@ -8,4 +8,5 @@ Dockerfile
 .dockerignore
 *.md
 docs
+!docs/events.md
 bench

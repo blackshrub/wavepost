@@ -19,6 +19,7 @@ use tokio::task::JoinSet;
 
 use crate::chatwoot::{Bridges, RECEIVER};
 use crate::core::{ApiError, Core, STATUS, Settings, now};
+use crate::events;
 use crate::guard;
 use crate::health::Counts;
 use crate::ops::types::Address;
@@ -151,83 +152,14 @@ pub struct Webhooks {
     queues: Queues,
 }
 
-/// Every event there is. A name that is in no list is refused, because a webhook that waits for it would never hear one.
-pub const EVENTS: &[&str] = &[
-    "blast.completed",
-    "blast.paused",
-    "bot.ended",
-    "bot.failed",
-    "bot.paused",
-    "bot.resumed",
-    "bot.started",
-    "call.accept",
-    "call.connected",
-    "call.ended",
-    "call.offer",
-    "call.recording",
-    "call.reject",
-    "call.terminate",
-    "chat_presence",
-    "chat.changed",
-    "contact.about",
-    "contact.blocked",
-    "contact.favorites",
-    "contact.number_changed",
-    "community.groups",
-    "contact.opted_in",
-    "contact.opted_out",
-    "contact.phone_note",
-    "contact.picture",
-    "contact.unblocked",
-    "device.connected",
-    "device.created",
-    "device.disconnected",
-    "device.link_failed",
-    "device.link_page",
-    "device.logged_out",
-    "device.outdated",
-    "device.passkey",
-    "device.qr",
-    "device.qr_expired",
-    "device.reachout_timelock",
-    "device.removed",
-    "device.self_test",
-    "device.temporary_ban",
-    "group.info",
-    "group.joined",
-    "group.participants",
-    "history.failed",
-    "history.received",
-    "label.association",
-    "label.edit",
-    "message",
-    "message.ack",
-    "message.deleted",
-    "message.edited",
-    "message.event_answer",
-    "message.failed",
-    "message.needs_approval",
-    "message.pinned",
-    "message.poll_vote",
-    "message.reaction",
-    "message.refused",
-    "message.revoked",
-    "message.sent",
-    "message.starred",
-    "message.state",
-    "message.unreadable",
-    "newsletter.message",
-    "presence",
-];
-
 /// Names that GOWA documents and that WhatsApp's library does not report. Taken, so that a list from there still works.
 const FOREIGN: &[&str] = &["newsletter.joined", "newsletter.left", "newsletter.mute"];
 
 fn is_event(wanted: &str) -> bool {
     let wanted = wanted.trim();
     match wanted.strip_suffix('*') {
-        Some(start) => EVENTS.iter().any(|e| e.starts_with(start)),
-        None => EVENTS.iter().chain(FOREIGN).any(|e| e.eq_ignore_ascii_case(wanted)),
+        Some(start) => events::names().any(|e| e.starts_with(start)),
+        None => events::names().chain(FOREIGN.iter().copied()).any(|e| e.eq_ignore_ascii_case(wanted)),
     }
 }
 
@@ -239,12 +171,12 @@ pub fn no_event(wanted: &str) -> Option<String> {
     }
     let plain = |name: &str| name.to_lowercase().replace(|c: char| !c.is_ascii_alphanumeric(), "");
     let own = plain(wanted);
-    let near = |e: &&&str| {
+    let near = |e: &&str| {
         plain(e) == own || plain(e).strip_suffix('s') == Some(&own) || own.strip_suffix('s') == Some(&plain(e))
     };
     let kind = wanted.split(['.', '-', '_', ':']).next().unwrap_or_default().to_lowercase();
-    let same: Vec<&str> = EVENTS.iter().filter(|e| e.split('.').next() == Some(&kind)).copied().collect();
-    Some(match (EVENTS.iter().find(near), same.is_empty()) {
+    let same: Vec<&str> = events::names().filter(|e| e.split('.').next() == Some(&kind)).collect();
+    Some(match (events::names().find(near), same.is_empty()) {
         (Some(meant), _) => format!("There is no event \"{wanted}\". It is \"{meant}\"."),
         (None, false) => format!("There is no event \"{wanted}\". There are {}.", same.join(", ")),
         (None, true) => format!(
@@ -265,8 +197,9 @@ fn matches(wish: &Wish, event: &str, payload: &Value) -> bool {
     };
     !wish.paused
         && wish.until.is_none_or(|end| end > now())
-        // A bot that answers whatever it hears would answer itself, so what a program sent is told only when asked for.
-        && ((wish.events.is_empty() && event != "message.sent") || wish.events.iter().any(named))
+        // A bot that answers whatever it hears would answer itself, and a QR code comes every 20 seconds. Both are told
+        // only when asked for.
+        && ((wish.events.is_empty() && !matches!(event, "message.sent" | "device.qr" | "device.qr_expired")) || wish.events.iter().any(named))
         && (wish.chats.is_empty() || wish.chats.iter().any(|c| c.0 == chat))
         && !(wish.skip_groups && chat.ends_with("@g.us"))
         && !(wish.skip_direct && (chat.ends_with("@s.whatsapp.net") || chat.ends_with("@lid")))
@@ -334,7 +267,9 @@ impl Webhooks {
     }
 
     fn receivers(&self, device: &str, event: &str, payload: &Value) -> Vec<(String, String)> {
-        debug_assert!(EVENTS.contains(&event), "{event} is missing in EVENTS");
+        if cfg!(debug_assertions) {
+            events::check(event, payload);
+        }
         let all = self.all.read();
         let has_own = all.iter().any(|w| w.device.as_deref() == Some(device) && !w.wish.passing());
         let mine = all.iter().filter(|w| w.device.as_deref().is_none_or(|d| d == device));
@@ -372,6 +307,11 @@ pub fn enqueue(c: &Connection, hooks: &Webhooks, device: &str, event: &str, payl
         return Ok(());
     }
     address(c, hooks, device, event, payload, at, None).map(drop)
+}
+
+/// For news that is worthless a minute later: webhooks that ask for it get it, and it stands in no list of events.
+pub fn pass(c: &Connection, hooks: &Webhooks, device: &str, event: &str, payload: &Value) -> rusqlite::Result<()> {
+    address(c, hooks, device, event, payload, now(), None).map(drop)
 }
 
 /// Puts an event of the moment `at` into the queue of everyone who asked for it, or of `only` one of them.
@@ -977,6 +917,30 @@ impl Core {
         let ids: Vec<String> = self.webhooks.all.read().iter().filter(past).map(|w| w.id.clone()).collect();
         for id in ids {
             let _ = self.end_webhook(&id).await;
+        }
+    }
+
+    /// Tells the webhooks that a number was removed. Its queue goes with it, so this is sent from memory.
+    pub(crate) fn tell_removed(self: &Arc<Self>, device: &str) {
+        const GONE: &str = "device.removed";
+        let body =
+            json!({ "event": GONE, "device_id": device, "timestamp": rfc3339(now()), "payload": {} }).to_string();
+        for (webhook, url) in self.webhooks.receivers(device, GONE, &json!({})) {
+            let Some(wish) = self.webhooks.wish(&webhook) else { continue };
+            let request_id = uuid::Uuid::new_v4().to_string();
+            let mut parcel = Parcel { seq: 0, request_id, body: body.clone(), attempts: 0 };
+            let core = self.clone();
+            tokio::spawn(async move {
+                for wait in [5, 30, 0] {
+                    let (_, error) = core.webhooks.hand_over(&url, &wish, &parcel).await;
+                    let Some(error) = error else { return };
+                    parcel.attempts += 1;
+                    if wait == 0 {
+                        tracing::warn!(webhook, error, "a receiver did not hear that a number was removed");
+                    }
+                    tokio::time::sleep(Duration::from_secs(wait)).await;
+                }
+            });
         }
     }
 

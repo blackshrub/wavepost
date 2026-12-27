@@ -144,7 +144,11 @@ fn given(headers: &HeaderMap) -> impl Iterator<Item = Cow<'_, str>> {
         }
         _ => Some(Cow::Borrowed(value)),
     });
-    own.into_iter().chain(["x-api-key", "apikey", "token"].into_iter().filter_map(text).map(Cow::Borrowed))
+    let page = text("sec-websocket-protocol").and_then(|list| {
+        let (name, key) = list.split_once(',')?;
+        (name.trim() == crate::http::PROTOCOL).then(|| Cow::Borrowed(key.trim()))
+    });
+    own.into_iter().chain(page).chain(["x-api-key", "apikey", "token"].into_iter().filter_map(text).map(Cow::Borrowed))
 }
 
 /// Holds hashes only. Looking up a hash does not leak the secret through timing.

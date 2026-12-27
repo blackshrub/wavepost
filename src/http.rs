@@ -14,6 +14,8 @@ use axum::response::sse::{Event, KeepAlive, Sse};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
+use base64::Engine;
+use base64::prelude::BASE64_STANDARD;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
@@ -186,11 +188,21 @@ async fn welcome(State(core): App) -> Result<Response, ApiError> {
 async fn qr_picture(State(core): App, Path(file): Path<String>) -> Result<Response, ApiError> {
     let gone = || ApiError::new(404, "QR_EXPIRED", "This code has expired. Ask for a new one.");
     let qr = core.qr_by_token(file.trim_end_matches(".png")).ok_or_else(gone)?;
-    let code = qrcode::QrCode::new(&qr.code).map_err(anyhow::Error::from)?;
-    let picture = code.render::<image::Luma<u8>>().min_dimensions(512, 512).build();
+    let png = drawn(&qr.code)?;
+    Ok(([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "no-store")], png).into_response())
+}
+
+/// A QR code as a PNG.
+fn drawn(code: &str) -> anyhow::Result<Vec<u8>> {
+    let picture = qrcode::QrCode::new(code)?.render::<image::Luma<u8>>().min_dimensions(512, 512).build();
     let mut png = std::io::Cursor::new(Vec::new());
-    picture.write_to(&mut png, image::ImageFormat::Png).map_err(anyhow::Error::from)?;
-    Ok(([(header::CONTENT_TYPE, "image/png"), (header::CACHE_CONTROL, "no-store")], png.into_inner()).into_response())
+    picture.write_to(&mut png, image::ImageFormat::Png)?;
+    Ok(png.into_inner())
+}
+
+/// The same picture inside an address, for a receiver that shows it as it comes.
+pub(crate) fn data_url(code: &str) -> anyhow::Result<String> {
+    Ok(format!("data:image/png;base64,{}", BASE64_STANDARD.encode(drawn(code)?)))
 }
 
 /// The address a webhook gives for the file of a message. The file comes from WhatsApp the first time.
@@ -235,7 +247,10 @@ fn call_socket(
     let trusted = caller.is_some();
     // Without a key nobody learns which devices and calls exist.
     let live = core.talk(device, call).map_err(|e| if trusted { e } else { core.access.refusal(headers) })?;
-    Ok(socket.max_message_size(LARGEST_FRAME).on_upgrade(move |s| live.attach(kind, s, trusted, buffer_ms, caller)))
+    Ok(socket
+        .max_message_size(LARGEST_FRAME)
+        .protocols([PROTOCOL])
+        .on_upgrade(move |s| live.attach(kind, s, trusted, buffer_ms, caller)))
 }
 
 async fn call_sound(
@@ -276,6 +291,7 @@ async fn gowa_sound(
     let live = crate::gowa::calls::socket(&core, &caller, &q.device_id, &q.call_id)?;
     Ok(socket
         .max_message_size(LARGEST_FRAME)
+        .protocols([PROTOCOL])
         .on_upgrade(move |s| live.attach(Kind::Sound, s, false, None, Some(caller))))
 }
 
@@ -288,6 +304,7 @@ async fn gowa_pictures(
     let live = crate::gowa::calls::socket(&core, &caller, &q.device_id, &q.call_id)?;
     Ok(socket
         .max_message_size(LARGEST_FRAME)
+        .protocols([PROTOCOL])
         .on_upgrade(move |s| live.attach(Kind::Pictures, s, false, None, Some(caller))))
 }
 
@@ -299,6 +316,9 @@ struct Follow {
     /// Comma separated, `message.*` for a group.
     events: Option<String>,
 }
+
+/// A page in a browser cannot send headers with a WebSocket. It names this protocol, and its key after it.
+pub(crate) const PROTOCOL: &str = "wigwag";
 
 /// Everything that happens, live. A WebSocket when the client asks for one, otherwise server-sent events. Both start
 /// after the last event the client names, so a lost connection loses nothing.
@@ -329,7 +349,7 @@ async fn events(
         // Proxies such as nginx would otherwise collect events before passing them on.
         return Ok(([("x-accel-buffering", "no")], sse).into_response());
     };
-    Ok(socket.on_upgrade(async move |socket| {
+    Ok(socket.protocols([PROTOCOL]).on_upgrade(async move |socket| {
         let (mut to, mut from) = socket.split();
         let mut stream = std::pin::pin!(stream);
         let mut beat = tokio::time::interval(Duration::from_secs(25));

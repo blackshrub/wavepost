@@ -1,8 +1,9 @@
 //! Everything that happens, live and without gaps. Lasting events have a number and are read from disk in order, so a
-//! client that was away names the last number it saw and gets the rest.
+//! client that was away names the last number it saw and gets the rest. Which events there are and what they say stands in
+//! `docs/events.md`: this program reads the names there, and every test looks whether an event says what the page says.
 
 use std::collections::VecDeque;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use futures_util::{Stream, StreamExt};
@@ -16,7 +17,7 @@ use crate::core::{ApiError, Core, Notice, now};
 use crate::ops::Caller;
 
 /// Told live only: worthless a minute later, or already part of a stored event.
-const PASSING: [&str; 3] = ["device.qr", "device.qr_expired", "message.state"];
+const PASSING: [&str; 5] = ["device.link_page", "device.qr", "device.qr_expired", "device.removed", "message.state"];
 const PAGE: i64 = 500;
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -29,6 +30,77 @@ pub struct Event {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
     pub data: Value,
+}
+
+const PAGE_OF_EVENTS: &str = include_str!("../docs/events.md");
+
+/// One event of the page.
+#[derive(Debug)]
+pub struct Told {
+    pub name: &'static str,
+    pub words: String,
+    /// Name, kind and words of every field.
+    pub fields: Vec<[&'static str; 3]>,
+}
+
+/// Every event there is. A webhook that waits for another name is refused, because it would never hear one.
+pub fn list() -> &'static [Told] {
+    static LIST: LazyLock<Vec<Told>> = LazyLock::new(|| {
+        let mut all: Vec<Told> = Vec::new();
+        let mut whose: Vec<[&'static str; 3]> = Vec::new();
+        for line in PAGE_OF_EVENTS.lines() {
+            if let Some(name) = line.strip_prefix("### `") {
+                all.push(Told { name: name.trim_end_matches('`'), words: String::new(), fields: Vec::new() });
+            } else if let Some(row) = line.strip_prefix("| `") {
+                let Some((name, rest)) = row.split_once("` | ") else { continue };
+                let Some((kind, words)) = rest.trim_end_matches(" |").split_once(" | ") else { continue };
+                all.last_mut().map_or(&mut whose, |event| &mut event.fields).push([name, kind, words]);
+            } else if let Some(event) = all.last_mut()
+                && event.fields.is_empty()
+                && !line.is_empty()
+                && !line.starts_with(['|', '#'])
+            {
+                if !event.words.is_empty() {
+                    event.words.push(' ');
+                }
+                event.words.push_str(line);
+                // The table at the top holds for these.
+                if line.contains("(#who-and-where)") {
+                    event.fields.extend(&whose);
+                }
+            }
+        }
+        all
+    });
+    &LIST
+}
+
+pub fn names() -> impl Iterator<Item = &'static str> {
+    list().iter().map(|e| e.name)
+}
+
+/// Stops a test when an event and its page say different things.
+pub fn check(event: &str, data: &Value) {
+    let told = list().iter().find(|e| e.name == event);
+    let told = told.unwrap_or_else(|| panic!("{event} is missing in docs/events.md"));
+    let empty = serde_json::Map::new();
+    let data = data.as_object().unwrap_or(&empty);
+    for [name, kind, _] in &told.fields {
+        assert!(data.contains_key(*name) || kind.ends_with("not always"), "{event} came without {name}");
+    }
+    for (name, value) in data {
+        let kind = told.fields.iter().find(|f| f[0] == name).map(|f| f[1]);
+        let kind = kind.unwrap_or_else(|| panic!("{event} says {name}, and docs/events.md does not"));
+        let fits = match value {
+            Value::Null => kind.contains("null"),
+            Value::Bool(_) => kind.contains("yes or no"),
+            Value::Number(_) => kind.contains("number"),
+            Value::String(_) => kind.contains("text") || kind.contains("time"),
+            Value::Array(_) => kind.contains("list"),
+            Value::Object(_) => kind.contains("object"),
+        };
+        assert!(fits, "{event}: {name} is {value}, and docs/events.md says {kind}");
+    }
 }
 
 #[derive(Debug, Clone, Default)]

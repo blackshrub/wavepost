@@ -291,3 +291,40 @@ async fn the_webhook_from_the_settings_is_listed_and_changed_only_there() {
         assert!(status == 409 && text.contains("WIGWAG_WEBHOOK"), "{status} {answer}");
     }
 }
+
+#[tokio::test]
+async fn a_webhook_that_asks_gets_qr_codes_and_hears_of_a_removed_number() {
+    let api = Api::start().await;
+    let ((asks, url), (all, plain)) = (receiver().await, receiver().await);
+    for (url, events) in [(url, json!(["device.*"])), (plain, json!([]))] {
+        let (status, made) = api.ask("owner", "POST", "/v1/webhooks", json!({ "url": url, "events": events })).await;
+        assert_eq!(status, 201, "{made}");
+    }
+    let (status, _) = api.ask("owner", "POST", "/v1/devices", json!({ "id": "till" })).await;
+    assert_eq!(status, 201);
+    let (_, scan) = api.ask("owner", "GET", "/v1/devices/till/qr", Value::Null).await;
+    let told = |heard: &Heard, name: &str| heard.lock().iter().find(|e| e["event"] == name).cloned();
+    until("the code comes", async || told(&asks, "device.qr").is_some()).await;
+    let code = told(&asks, "device.qr").unwrap()["payload"].clone();
+    for field in ["code", "picture", "expires_at"] {
+        assert_eq!(code[field], scan[field], "{field}");
+    }
+    use base64::Engine;
+    let png = code["png"].as_str().unwrap().strip_prefix("data:image/png;base64,").unwrap();
+    let png = base64::prelude::BASE64_STANDARD.decode(png).unwrap();
+    let shown = api.http.get(format!("{}{}", api.base, code["picture"].as_str().unwrap())).send().await.unwrap();
+    assert_eq!(png, shown.bytes().await.unwrap(), "the picture inside is the one behind the address");
+
+    let mut stream = crate::calls::socket(&api, "/v1/events?events=device.removed", Some("owner")).await;
+    assert!(api.ask("owner", "DELETE", "/v1/devices/till", Value::Null).await.0 < 300);
+    until("both hear that it is gone", async || {
+        told(&asks, "device.removed").is_some() && told(&all, "device.removed").is_some()
+    })
+    .await;
+    let live = crate::calls::next(&mut stream).await.unwrap();
+    assert!(live.to_text().unwrap().contains("device.removed"), "{live}");
+    assert!(
+        told(&all, "device.created").is_some() && told(&all, "device.qr").is_none(),
+        "nobody asked for codes there"
+    );
+}

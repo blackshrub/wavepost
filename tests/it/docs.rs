@@ -261,6 +261,46 @@ async fn receives(place: &Place, program: &str, how: &[&str], code: &str) {
     assert!(line.unwrap().starts_with("shop 6281200000001"), "device, person and text stand in one line");
 }
 
+/// The line and the socket on the page both hear what happens, the second with the key a browser can give.
+#[tokio::test]
+async fn the_streams_on_the_page_of_events_work() {
+    let (place, all) = (Place::new().await, blocks(&page("docs/events.md")));
+    let device = json!({ "id": "shop" });
+    assert_eq!(place.ask("POST", "/v1/devices", &device).await.0, 201);
+    place.ask("GET", "/v1/devices/shop/qr", &Value::Null).await;
+    let key = std::fs::read_to_string(place.at("data/api-key")).unwrap().trim().to_owned();
+    let code = |kind: &str| place.here(&all.iter().find(|b| b.kind == kind).unwrap().text);
+    let mut line = Command::new("bash");
+    line.arg("-c").arg(code("sh")).env("KEY", &key).stdout(Stdio::piped()).stderr(Stdio::null());
+    let mut page = Command::new("node");
+    let script = format!("const key = {};{}live.onopen = () => console.log(\"open\");", json!(key), code("js"));
+    page.arg("--input-type=module").arg("-e").arg(script).stdout(Stdio::piped()).stderr(Stdio::inherit());
+    let mut hears = Vec::new();
+    for (mut program, ready) in [(line, ": ready"), (page, "open")] {
+        let mut child = Running(program.spawn().unwrap());
+        let mut lines = BufReader::new(child.0.stdout.take().unwrap()).lines().map_while(Result::ok);
+        let wait = tokio::task::spawn_blocking(move || {
+            let found = lines.any(|l| l.contains(ready));
+            (lines, found)
+        });
+        let (lines, found) = tokio::time::timeout(Duration::from_secs(20), wait).await.expect("it starts").unwrap();
+        assert!(found, "{ready}");
+        hears.push((child, lines));
+    }
+    let text = json!({ "to": "6281200000001", "text": "Hello stream", "wait_seconds": 5 });
+    for _ in 0..100 {
+        if place.ask("POST", "/v1/devices/shop/messages/text", &text).await.0 < 300 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    for (child, mut lines) in hears {
+        let heard = tokio::task::spawn_blocking(move || lines.any(|l| l.contains("I read: Hello stream")));
+        assert!(tokio::time::timeout(Duration::from_secs(20), heard).await.expect("the answer in time").unwrap());
+        drop(child);
+    }
+}
+
 #[tokio::test]
 async fn the_commands_of_the_first_steps_work() {
     let (place, all) = (Place::new().await, blocks(&page("docs/first-steps.md")));

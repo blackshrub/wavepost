@@ -1029,8 +1029,8 @@ impl Core {
             Ok(files)
         });
         let files = files.await?;
+        self.arc().tell_removed(id);
         self.forget_webhooks_of(id);
-        // Its queue is gone with it, so only the live stream can tell.
         self.tell("device.removed", id, vec![], json!({}));
         self.engine.remove(line.session.load(Ordering::Relaxed)).await?;
         // Looking for who else uses a file reads every message that has one, and nobody has to wait for that.
@@ -1071,6 +1071,13 @@ impl Core {
         Ok(())
     }
 
+    async fn passing_event(&self, device: &str, event: &'static str, payload: Value) -> Result<()> {
+        let (row, hooks) = (device.to_owned(), self.webhooks.clone());
+        self.store.write(move |c| webhook::pass(c, &hooks, &row, event, &payload)).await?;
+        self.hooks_due.notify_one();
+        Ok(())
+    }
+
     async fn handle(&self, device: &str, event: LinkEvent) -> Result<()> {
         let Ok(line) = self.line(device) else { return Ok(()) };
         if !matches!(event, LinkEvent::Offline { .. }) {
@@ -1104,7 +1111,12 @@ impl Core {
             LinkEvent::Qr { code, ttl } => {
                 let token = uuid::Uuid::new_v4().to_string();
                 let expires_at = now() + ttl.as_secs() as i64;
+                let picture = format!("{}/statics/qrcode/{token}.png", self.settings.base_path);
+                let data = json!({
+                    "code": code, "picture": picture, "png": crate::http::data_url(&code)?, "expires_at": expires_at,
+                });
                 *line.qr.lock() = Some(Qr { code, token, expires_at });
+                self.passing_event(device, "device.qr", data).await?;
                 self.tell("device.qr", device, vec![], json!({ "expires_at": expires_at }));
             }
             LinkEvent::QrExpired => {
@@ -1113,7 +1125,8 @@ impl Core {
                     link.stop().await;
                 }
                 self.linking_over(device, &line, "The time for linking ran out.").await?;
-                self.tell("device.qr_expired", device, vec![], Value::Null);
+                self.passing_event(device, "device.qr_expired", json!({})).await?;
+                self.tell("device.qr_expired", device, vec![], json!({}));
             }
             LinkEvent::Paired { business } => {
                 // That code is used up.
