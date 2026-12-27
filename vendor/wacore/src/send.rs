@@ -69,6 +69,7 @@ mod chat_theme;
 mod classify;
 mod dm;
 mod encrypt;
+mod forms;
 mod group;
 mod peer;
 mod resolved_devices;
@@ -78,6 +79,7 @@ pub use chat_theme::*;
 pub use classify::*;
 #[cfg(test)]
 pub(crate) use dm::partition_dm_devices;
+pub use forms::for_phone;
 pub use dm::*;
 pub use encrypt::*;
 pub use group::*;

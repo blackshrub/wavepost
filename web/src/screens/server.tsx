@@ -124,7 +124,7 @@ export const Server = () => {
         when={all.is}
         fallback={
           <Show when={wrong()} fallback={<Waiting rows={4} high={64} />}>
-            <div class="page narrow">
+            <div class="page">
               <Head title="This server" />
               <Empty icon="warn" title="This could not be read">
                 <p>{wrong()}</p>
@@ -143,7 +143,7 @@ export const Server = () => {
           const sys = () => a().use.system;
           const taken = () => Object.values(sys().folders).reduce((sum, n) => sum + n, 0);
           return (
-            <div class="page narrow">
+            <div class="page">
               <Head
                 title="This server"
                 about={`Wigwag ${a().info.version}${wrong() ? '' : `, running for ${since(a().use.uptime_seconds)}`}.`}

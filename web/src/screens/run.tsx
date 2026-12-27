@@ -204,8 +204,9 @@ export const Proxies = () => {
   const save = async () => {
     const address = (form.elements.namedItem('address') as HTMLInputElement).value.trim();
     if (!address) throw miss('address', 'Write the address of the proxy.');
+    const most = Number((form.elements.namedItem('most') as HTMLInputElement).value) || undefined;
     const old = open()?.is;
-    await (old ? ask('PUT /proxies/{proxy}', { proxy: old.id, address }) : ask('POST /proxies', { address }));
+    await (old ? ask('PUT /proxies/{proxy}', { proxy: old.id, address, most }) : ask('POST /proxies', { address, most }));
     setOpen();
     await refetch();
     tell(old ? 'Changed. Its numbers move to the new address.' : 'Added. Numbers without a proxy of their own use it.');
@@ -237,7 +238,13 @@ export const Proxies = () => {
                 <span class="names">
                   <span class="mono cut">{one.address}</span>
                   <small class="quiet">
-                    {said[one.id] ?? (one.devices.length ? `Used by ${one.devices.map(named).join(', ')}` : 'Not used yet')}
+                    {said[one.id] ??
+                      [
+                        one.devices.length ? `Used by ${one.devices.map(named).join(', ')}` : 'Not used yet',
+                        one.most && `${many(one.most, 'number')} at most`,
+                      ]
+                        .filter(Boolean)
+                        .join(', ')}
                   </small>
                 </span>
                 <Menu label={`More for ${one.address}`} button={() => <Icon name="more" />}>
@@ -283,6 +290,9 @@ export const Proxies = () => {
                 hint="Also http:// and https://. With a name and password: socks5://name:password@host:1080. They are kept and never shown again."
               >
                 <input class="in mono" name="address" autocomplete="off" spellcheck={false} placeholder="socks5://host:1080" />
+              </Field>
+              <Field label="Numbers at most" hint="When every proxy is full, the emptiest one takes more. Empty means no limit.">
+                <input class="in num" name="most" type="number" min="1" value={what().is?.most ?? ''} />
               </Field>
             </form>
           </Sheet>

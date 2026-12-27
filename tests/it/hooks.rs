@@ -61,6 +61,83 @@ async fn a_webhook_holds_the_file_when_asked() {
 }
 
 #[tokio::test]
+async fn a_webhook_holds_the_original_message_when_asked() {
+    let mut api = Api::linked().await;
+    let ((with, url), (without, plain)) = (receiver().await, receiver().await);
+    let hook = api.call("webhooks.create", json!({ "url": url, "events": ["message"], "embed_raw": true })).await;
+    api.call("webhooks.create", json!({ "url": plain, "events": ["message"] })).await;
+    let original = json!({ "extendedTextMessage": { "text": "Hello", "contextInfo": { "isForwarded": true } } });
+    let raw = Some(wigwag::form::write(&original).unwrap());
+    api.whatsapp.deliver("shop", Inbound { raw, ..received("T1", words("Hello"), None) }).await.unwrap();
+    until("both receivers hear it", async || with.lock().len() == 1 && without.lock().len() == 1).await;
+
+    let told = with.lock()[0]["payload"].clone();
+    assert_eq!((&told["body"], &told["raw"]), (&json!("Hello"), &original));
+    assert_eq!(told["raw"], api.call("messages.raw", json!({ "id": "T1" })).await["message"]);
+    assert_eq!(without.lock()[0]["payload"].get("raw"), None, "nobody asked for it there");
+    let log = api.call("webhooks.deliveries", json!({ "id": hook["id"] })).await;
+    assert_eq!((&log[0]["body"]["payload"]["id"], log[0]["body"]["payload"].get("raw")), (&json!("T1"), None));
+}
+
+/// The receiver never takes anything, and the address says how patient its webhook is.
+#[tokio::test]
+async fn a_webhook_is_tried_as_often_as_it_says() {
+    use axum::extract::Path;
+    use axum::http::{HeaderMap, StatusCode};
+    let mut api = Api::linked().await;
+    let tries = Arc::new(Mutex::new(Vec::new()));
+    let record = tries.clone();
+    let refuse = async move |Path(who): Path<String>, headers: HeaderMap, body: axum::Json<Value>| {
+        let text = |v: &str| v.to_owned();
+        let attempt = text(headers["x-webhook-attempt"].to_str().unwrap());
+        record.lock().push((who, text(body["event"].as_str().unwrap()), attempt));
+        StatusCode::INTERNAL_SERVER_ERROR
+    };
+    let app = axum::Router::new().route("/{who}", post(refuse));
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let base = format!("http://{}", socket.local_addr().unwrap());
+    tokio::spawn(async { axum::serve(socket, app).await });
+
+    let mut hooks = Vec::new();
+    for (who, retries) in [("never", 0), ("once", 1)] {
+        let wish = json!({ "url": format!("{base}/{who}"), "events": ["message", "device.removed"], "retries": retries,
+            "retry_wait_seconds": 1 });
+        hooks.push((api.call("webhooks.create", wish).await["id"].clone(), retries + 1));
+    }
+    api.whatsapp.deliver("shop", received("T1", words("Hello"), None)).await.unwrap();
+    // This one is sent from memory, with waits of its own.
+    assert_eq!(api.ask("owner", "POST", "/v1/devices", json!({ "id": "till" })).await.0, 201);
+    assert!(api.ask("owner", "DELETE", "/v1/devices/till", Value::Null).await.0 < 300);
+
+    for (id, calls) in hooks {
+        until("the event is given up", async || {
+            let log = api.call("webhooks.deliveries", json!({ "id": id })).await;
+            log[0]["state"] == "failed" && log[0]["attempts"] == calls && log[0]["next_at"].is_null()
+        })
+        .await;
+    }
+    let of = |who: &str, event: &str| {
+        let tries = tries.lock();
+        tries.iter().filter(|t| t.0 == who && t.1 == event).map(|t| t.2.clone()).collect::<Vec<_>>()
+    };
+    until("the removed number is told again", async || of("once", "device.removed").len() == 2).await;
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    for event in ["message", "device.removed"] {
+        assert_eq!(
+            (of("never", event), of("once", event)),
+            (vec!["1".into()], vec!["1".into(), "2".into()]),
+            "{event}"
+        );
+    }
+
+    for (field, value) in [("retries", 101), ("retry_wait_seconds", 0), ("retry_wait_seconds", 28801)] {
+        let (status, no) = api.ask("owner", "POST", "/v1/webhooks", json!({ "url": base, field: value })).await;
+        let text = no["error"]["message"].as_str().unwrap_or_default();
+        assert!(status == 400 && text.starts_with(field), "{status} {no}");
+    }
+}
+
+#[tokio::test]
 async fn the_server_does_not_call_itself_well_while_calls_and_messages_fail() {
     let mut api = Api::linked().await;
     let fact = async |api: &mut Api, about: &str| {
@@ -388,4 +465,72 @@ async fn nothing_calls_an_address_in_the_own_network_when_told_so() {
     api.call("devices.create", json!({ "id": "shop" })).await;
     let made = api.call("webhooks.create", webhook(&address)).await;
     assert_eq!(api.call("webhooks.test", json!({ "id": made["id"] })).await["ok"], true);
+}
+
+#[tokio::test]
+async fn a_webhook_that_keeps_failing_pauses_and_goes_on_by_itself() {
+    use axum::http::StatusCode;
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let mut api = Api::linked().await;
+    let (heard, works) = (Heard::default(), Arc::new(AtomicBool::new(false)));
+    let (record, answers) = (heard.clone(), works.clone());
+    let app = axum::Router::new().route(
+        "/",
+        post(async move |body: axum::Json<Value>| {
+            record.lock().push(body.0);
+            if answers.load(Ordering::Relaxed) { StatusCode::OK } else { StatusCode::INTERNAL_SERVER_ERROR }
+        }),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", socket.local_addr().unwrap());
+    tokio::spawn(async { axum::serve(socket, app).await });
+    let ask = json!({ "url": url, "events": ["message"], "retries": 0, "pause_after_failures": 2 });
+    let hook = api.call("webhooks.create", ask).await;
+    assert_eq!(hook.get("paused_by_failures"), None);
+    let id = json!({ "id": hook["id"] });
+
+    api.whatsapp.deliver("shop", received("A", words("one"), None)).await.unwrap();
+    until("the first one failed", async || heard.lock().len() == 1).await;
+    api.whatsapp.deliver("shop", received("B", words("two"), None)).await.unwrap();
+    until("the second one failed", async || heard.lock().len() == 2).await;
+    let pause = loop {
+        let now = api.call("webhooks.get", id.clone()).await;
+        if let Some(pause) = now.get("paused_by_failures") {
+            break pause.clone();
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    };
+    assert!(pause["error"].as_str().unwrap().contains("500") && pause["next_at"].as_i64() > pause["since"].as_i64());
+
+    // What comes now waits and is not sent.
+    for (id, text) in [("C", "three"), ("D", "four")] {
+        api.whatsapp.deliver("shop", received(id, words(text), None)).await.unwrap();
+    }
+    let log = api.call("webhooks.deliveries", id.clone()).await;
+    let states = |log: &Value| -> Vec<String> {
+        log.as_array().unwrap().iter().map(|d| format!("{} {}", d["body"]["payload"]["id"], d["state"])).collect()
+    };
+    assert_eq!(states(&log), [r#""D" "waiting""#, r#""C" "waiting""#, r#""B" "waiting""#, r#""A" "failed""#], "{log}");
+    assert_eq!((&log[0]["next_at"], &log[0]["attempts"]), (&Value::Null, &json!(0)));
+
+    // The receiver is back. The one that knocks goes first, and the others follow in their order.
+    works.store(true, Ordering::Relaxed);
+    tokio::time::sleep(std::time::Duration::from_secs(5)).await;
+    until("all of them came", async || ids(&heard).ends_with(&["B".into(), "C".into(), "D".into()])).await;
+    assert!(!ids(&heard)[2..ids(&heard).len() - 3].iter().any(|id| id != "B"), "only one knocks: {:?}", ids(&heard));
+    until("the pause is over", async || {
+        let path = format!("/v1/webhooks/{}", hook["id"].as_str().unwrap());
+        api.ask("owner", "GET", &path, Value::Null).await.1.get("paused_by_failures").is_none()
+    })
+    .await;
+
+    // Saving it lets them go on at once.
+    works.store(false, Ordering::Relaxed);
+    for id in ["E", "F"] {
+        api.whatsapp.deliver("shop", received(id, words("again"), None)).await.unwrap();
+        until("it was tried", async || heard.lock().iter().any(|b| b["payload"]["id"] == id)).await;
+    }
+    works.store(true, Ordering::Relaxed);
+    api.call("webhooks.update", json!({ "id": hook["id"], "paused": false })).await;
+    until("it came at once", async || ids(&heard).iter().filter(|id| *id == "F").count() == 2).await;
 }

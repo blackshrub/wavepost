@@ -233,3 +233,33 @@ async fn a_vote_that_comes_before_its_poll_counts_once_the_poll_is_here() {
     assert_eq!((&last["poll_message_id"], &last["options"]), (&json!("P1"), &Value::Null), "{last}");
     assert!(last["reason"].is_string() && last["from"] == ANA);
 }
+
+#[tokio::test]
+async fn a_vote_after_the_end_of_a_poll_does_not_count() {
+    let mut api = Api::linked().await;
+    let end = now() - 60;
+    let ask = json!({ "question": "Lunch?", "options": ["Rice", "Noodles"], "ends_at": end, "hidden_voters": true });
+    let mut poll = ask.clone();
+    poll["type"] = "poll".into();
+    let poll: wigwag::content::Content = serde_json::from_value(poll).unwrap();
+    api.whatsapp.deliver("shop", Inbound { content: poll, ..past("P1", ANA, 0) }).await.unwrap();
+    let vote = |id: &str, at: i64| {
+        let change = Change::Vote { target: "P1".into(), sealed: vec![1], nonce: Vec::new() };
+        Inbound { chat: ANA.into(), sender: ANA.into(), at, ..received(id, words(""), Some(change)) }
+    };
+    api.whatsapp.deliver("shop", vote("V1", end + 1)).await.unwrap();
+    assert!(told(&mut api, "message.poll_vote").await.is_empty());
+    api.whatsapp.deliver("shop", vote("V2", end)).await.unwrap();
+    let news = told(&mut api, "message.poll_vote").await;
+    assert_eq!((news.len(), &news[0]["options"]), (1, &json!(["Noodles"])));
+
+    // One of our own goes out with both, and milliseconds are refused.
+    let mut mine = ask;
+    (mine["to"], mine["ends_at"]) = (ANA.into(), (now() + 3600).into());
+    let sent = api.call("messages.send_poll", mine.clone()).await;
+    let kept = api.call("messages.get", json!({ "id": sent["id"] })).await;
+    assert_eq!((&kept["content"]["ends_at"], &kept["content"]["hidden_voters"]), (&mine["ends_at"], &json!(true)));
+    mine["ends_at"] = ((now() + 3600) * 1000).into();
+    let (status, answer) = api.ask("owner", "POST", "/v1/devices/shop/messages/poll", mine).await;
+    assert!(status == 400 && answer.to_string().contains("not milliseconds"), "{status} {answer}");
+}

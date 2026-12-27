@@ -58,6 +58,7 @@ export const code = (language: Language, { verb, path, body }: Pick<Asked, 'verb
 type Schema = {
   $ref?: string;
   example?: unknown;
+  const?: unknown;
   type?: string | string[];
   properties?: Record<string, Schema>;
   required?: string[];
@@ -84,26 +85,132 @@ type Described = {
   components: { schemas: Record<string, Schema> };
 };
 
-/** Something that fits the description, with only what is needed. */
-const SAMPLES: Record<string, string> = { text: 'Your order is ready', name: 'Web shop', url: 'https://shop.example/hook', emoji: '👍' };
-const sample = (s: Schema | undefined, all: Record<string, Schema>, depth = 0, name = ''): unknown => {
-  if (!s || depth > 5) return undefined;
+const PERSON = '6281200000001';
+const GROUP = '120363025000000001@g.us';
+const file = (name: string) => ({ url: `https://shop.example/${name}` });
+/** A whole hour, a day from now: a time that lies behind is refused. */
+const TOMORROW = Math.ceil(Date.now() / 36e5) * 3600 + 86400;
+/** @as-is */
+const BLAST = {
+  name: 'New this week',
+  content: { type: 'text', text: 'Hello {name}, your order is ready' },
+  recipients: [{ to: PERSON, variables: { name: 'Budi' } }],
+};
+/** What a field holds in the examples, by its name, or by the last word of the address and its name. @as-is */
+const SAMPLES: Record<string, unknown> = {
+  text: 'Your order is ready',
+  name: 'Web shop',
+  title: 'New this week',
+  description: 'Open every day from 9 to 5',
+  about: 'Open every day from 9 to 5',
+  message: 'We are open every day from 9 to 5.',
+  note: 'Pays on delivery',
+  label: 'Sales',
+  reason: 'We are busy now',
+  emoji: '👍',
+  url: 'https://shop.example/hook',
+  proxy: 'socks5://user:password@proxy.example:1080',
+  address: 'socks5://user:password@proxy.example:1080',
+  to: PERSON,
+  chat: PERSON,
+  user: PERSON,
+  phone: PERSON,
+  phones: [PERSON],
+  number: PERSON,
+  from: PERSON,
+  admin: PERSON,
+  owner: PERSON,
+  audience: [PERSON],
+  participants: [PERSON],
+  group: GROUP,
+  groups: [GROUP],
+  channel: '120363025000000002@newsletter',
+  devices: ['shop'],
+  permissions: ['read', 'send'],
+  question: 'When shall we deliver?',
+  options: ['Today', 'Tomorrow'],
+  option: 'Today',
+  button: 'Choose',
+  correct: 'Today',
+  buttons: [{ type: 'reply', id: 'today', text: 'Today' }],
+  'buttons.text': 'When shall we deliver?',
+  rows: [{ id: 'today', title: 'Today' }],
+  'list.text': 'When shall we deliver?',
+  shortcut: 'hours',
+  language: 'en',
+  currency: 'IDR',
+  amount: 125000,
+  price: 125000,
+  'bill.items': [{ name: 'Coffee, 1 kg', price: 125000 }],
+  reference: 'ORDER-1042',
+  latitude: -6.2,
+  longitude: 106.8,
+  first_at: TOMORROW,
+  starts_at: TOMORROW,
+  expires_at: TOMORROW,
+  seconds: 86400,
+  minutes: 60,
+  pin: '123456',
+  file: file('photo.jpg'),
+  'video.file': file('video.mp4'),
+  'video-note.file': file('video.mp4'),
+  'gif.file': file('video.mp4'),
+  'audio.file': file('song.mp3'),
+  'voice.file': file('voice.ogg'),
+  'sticker.file': file('sticker.webp'),
+  'document.file': file('price-list.pdf'),
+  'invoice.file': file('invoice.pdf'),
+  picture: file('photo.jpg'),
+  pictures: [file('photo.jpg')],
+  products: ['24680135792468'],
+  product_id: '24680135792468',
+  message_ids: ['3EB0C431C26A1916E07A'],
+  ids: ['3EB0C431C26A1916E07A'],
+  invite: 'https://chat.whatsapp.com/Gk3XyZ1abCdEfGhIjKlMnO',
+  fields: { customer: 4711 },
+  settings: { WIGWAG_KEEP_FILES_DAYS: '90' },
+  'raw.message': { extendedTextMessage: { text: 'Hello' } },
+  // What Meta asks for in its own words.
+  category: 'UTILITY',
+  categories: ['CONTACT_US'],
+  from_account: '102290129340398',
+  'graph.path': '{number}',
+  components: [{ type: 'BODY', text: 'Your order is ready' }],
+  // Not in the description that these belong together.
+  'schedules.': { to: PERSON, first_at: TOMORROW, content: { type: 'text', text: 'Your order is ready' } },
+  'blasts.': BLAST,
+  'preview.': BLAST,
+  'rules.': { words: ['price', 'cost'], reply: { type: 'text', text: 'Here is our price list: https://shop.example/prices' } },
+};
+/** Of a thing that needs no field at all, the first of these that it has. @as-is */
+const TELLING = ['url', 'name', 'proxy', 'about', 'description', 'label', 'emoji', 'reason', 'devices', 'language', 'seconds', 'minutes'];
+/** Something that fits the description, with only what is needed. `about` is the last word of the address. @as-is */
+const sample = (s: Schema | undefined, all: Record<string, Schema>, about = '', name = '', depth = 0): unknown => {
+  if (!s || depth > 12) return undefined;
+  const next = (one: Schema | undefined, called = name) => sample(one, all, about, called, depth + 1);
   if (s.example !== undefined) return s.example;
-  if (s.$ref) return s.$ref.endsWith('/Address') ? '6281200000001' : sample(all[s.$ref.split('/').at(-1)!], all, depth + 1, name);
+  if (s.const !== undefined) return s.const;
   if (s.enum) return s.enum[0];
-  if (s.allOf) return Object.assign({}, ...s.allOf.map((x) => sample(x, all, depth + 1)));
-  if (s.oneOf ?? s.anyOf) return sample((s.oneOf ?? s.anyOf)![0], all, depth + 1, name);
+  if (s.$ref) return next(all[s.$ref.split('/').at(-1)!]);
   const type = Array.isArray(s.type) ? s.type[0] : s.type;
-  if (s.properties) return Object.fromEntries((s.required ?? []).map((one) => [one, sample(s.properties![one], all, depth + 1, one)]));
+  for (const known of [SAMPLES[`${about}.${name}`], SAMPLES[name]])
+    if (known !== undefined && (Array.isArray(known) ? 'array' : typeof known) === (type?.replace('integer', 'number') ?? 'object'))
+      return known;
+  if (s.allOf) return Object.assign({}, ...s.allOf.map((x) => next(x)));
+  if (s.oneOf ?? s.anyOf) return next((s.oneOf ?? s.anyOf)![0]);
+  if (s.properties) {
+    const has = s.properties;
+    const one = TELLING.find((x) => has[x]);
+    return Object.fromEntries((s.required?.length ? s.required : one ? [one] : []).map((x) => [x, next(has[x], x)]));
+  }
+  if (type === 'array') return [next(s.items)];
   return type === 'string'
-    ? (SAMPLES[name] ?? 'text')
+    ? `your ${name.replaceAll('_', ' ')}`
     : type === 'integer' || type === 'number'
       ? 1
       : type === 'boolean'
         ? true
-        : type === 'array'
-          ? [sample(s.items, all, depth + 1)]
-          : {};
+        : {};
 };
 
 type Operation = { path: string; verb: string; op: Described['paths'][string][string]; find: string };
@@ -166,7 +273,8 @@ export const Api = () => {
       <For each={p.of} fallback={<li class="quiet">{told.loading ? 'Loading' : 'No operation has these words.'}</li>}>
         {(o) => {
           const key = `${o.verb} ${o.path}`;
-          const body = () => sample(o.op.requestBody?.content['application/json']?.schema, told()!.components.schemas);
+          const body = () =>
+            sample(o.op.requestBody?.content['application/json']?.schema, told()!.components.schemas, o.path.split('/').at(-1));
           return (
             <li>
               <button

@@ -62,3 +62,20 @@ async fn removing_a_device_leaves_the_others_alone() {
     let fresh = api.call("devices.create", json!({ "id": "shop" })).await;
     assert_eq!((&fresh["jid"], &fresh["name"]), (&Value::Null, &Value::Null));
 }
+
+#[tokio::test]
+async fn one_request_waits_until_the_number_is_connected() {
+    let mut api = Api::start().await;
+    api.call("devices.create", json!({ "id": "shop" })).await;
+    let from = std::time::Instant::now();
+    let early = api.call("devices.get", json!({ "wait_seconds": 1 })).await;
+    assert_ne!(early["state"], "logged_in", "nobody scanned a code yet");
+    assert!(from.elapsed().as_millis() >= 1000);
+    // The pretend phone scans the code as soon as there is one.
+    let wait = api.ask("owner", "GET", "/v1/devices/shop?wait_seconds=40", Value::Null);
+    let ((status, device), _) = tokio::join!(wait, api.ask("owner", "GET", "/v1/devices/shop/qr", Value::Null));
+    assert_eq!((status, &device["state"]), (200, &json!("logged_in")), "{device}");
+    assert!(from.elapsed().as_secs() < 30, "it answers at once and not when the time is up");
+    let (status, no) = api.ask("owner", "GET", "/v1/devices/shop?wait_seconds=51", Value::Null).await;
+    assert_eq!((status, &no["error"]["code"]), (400, &json!("VALIDATION_ERROR")));
+}

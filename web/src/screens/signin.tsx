@@ -74,7 +74,7 @@ export const SignIn = (p: { why?: string }) => {
             hint={
               login() ? undefined : (
                 <>
-                  It is in the file <code>api-key</code> in the data folder of the gateway.
+                  It is in the file <code>api-key</code> in the data folder of the server. Or ask whoever runs the server.
                 </>
               )
             }

@@ -101,6 +101,8 @@ A message came in, or somebody wrote one on the phone of this number. With the f
 | `expiration` | number, not always | Seconds until it disappears |
 | `view_once` | yes or no, not always | Yes when it can be opened once |
 | `media_info` | object, not always | Type, size, length and hash of the file |
+| `file` | object, not always | The file itself as `base64`, with `mime`, `name` and `size`, for a webhook with `embed_files_mb`. `error_code` and `error` instead when it could not be put in. In `message.sent` too |
+| `raw` | object, not always | The message as WhatsApp sent it, for a webhook with `embed_raw`. The same JSON that `messages.raw` gives, and missing when that has nothing. `message.sent` has it for a message with a file |
 | `image` | text or object, not always | Where to load the picture with your key. With a caption it is an object of `path` and `caption` |
 | `video` | text or object, not always | The same for a video |
 | `document` | text or object, not always | The same for a document |

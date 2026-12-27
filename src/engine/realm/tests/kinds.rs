@@ -93,6 +93,7 @@ async fn every_kind_of_message_says_the_same_on_the_other_side() {
         json!({ "type": "list", "text": "Pick", "button": "Menu", "footer": "F",
             "sections": [{ "title": "S", "rows": [{ "id": "a", "title": "A", "description": "D" }] }] }),
         json!({ "type": "buttons", "text": "Sure?", "buttons": buttons, "footer": "F", "file": file("photo.jpg") }),
+        json!({ "type": "buttons", "text": "Take SAVE10 today", "buttons": buttons, "title": "T" }),
         json!({ "type": "carousel", "text": "Offers", "cards": [card, card] }),
         json!({ "type": "product", "owner": ANA, "product_id": "9", "title": "Bag", "currency": "IDR", "price": 125000.0,
             "file": file("photo.jpg") }),

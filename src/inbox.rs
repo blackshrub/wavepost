@@ -330,15 +330,20 @@ fn changed(
             tell("message.pinned", target, json!({ "pinned_message_id": target, "pinned": on }))
         }
         Change::Vote { target, .. } | Change::Answer { target, .. } => {
+            let sql = "SELECT content FROM messages WHERE device_id = ?1 AND id = ?2 AND chat = ?3";
+            let poll: Option<Option<String>> =
+                c.prepare_cached(sql)?.query_row([device, target, &m.chat], |r| r.get(0)).optional()?;
+            let poll = poll.flatten().and_then(|t| serde_json::from_str(&t).ok());
+            // As on phones: nobody votes once a poll has ended, and what they chose before stays.
+            if matches!(&poll, Some(Content::Poll { ends_at: Some(end), .. }) if m.at > *end) {
+                return Ok(None);
+            }
             c.prepare_cached(
                 "INSERT OR REPLACE INTO votes (device_id, message, voter, options, at) VALUES (?1, ?2, ?3, ?4, ?5)",
             )?
             .execute(params![device, target, m.sender, text_of(&votes), m.at])?;
             if matches!(change, Change::Vote { .. }) {
-                let sql = "SELECT content FROM messages WHERE device_id = ?1 AND id = ?2 AND chat = ?3";
-                let poll: Option<Option<String>> =
-                    c.prepare_cached(sql)?.query_row([device, target, &m.chat], |r| r.get(0)).optional()?;
-                let (question, options) = match poll.flatten().and_then(|t| serde_json::from_str(&t).ok()) {
+                let (question, options) = match poll {
                     Some(Content::Poll { question, options, .. } | Content::Quiz { question, options, .. }) => {
                         (Some(question), options)
                     }

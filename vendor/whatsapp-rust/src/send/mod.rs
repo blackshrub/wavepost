@@ -1889,6 +1889,11 @@ fn classify_interactive(im: &wa::message::InteractiveMessage) -> Option<BizCateg
 /// `privacy_mode_ts` deterministically without touching the global time
 /// provider.
 fn infer_biz_node(msg: &wa::Message, now_unix_secs: u64) -> Option<Node> {
+    // WhatsApp drops a list without this part, and refuses one of the type `single_select`.
+    if wacore::proto_helpers::MessageExt::get_base_message(msg).list_message.is_set() {
+        let list = NodeBuilder::new("list").attr("type", "product_list").attr("v", "2").build();
+        return Some(NodeBuilder::new("biz").children([list]).build());
+    }
     let category = classify_interactive(extract_interactive_message(msg)?)?;
     let privacy_mode_ts = now_unix_secs
         .saturating_sub(BIZ_PRIVACY_MODE_TS_OFFSET)

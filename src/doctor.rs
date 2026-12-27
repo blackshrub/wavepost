@@ -8,6 +8,7 @@ use rusqlite::{Connection, OpenFlags};
 use crate::condition::Mood;
 use crate::core::now;
 use crate::engine::linked;
+use crate::mirror::Target;
 use crate::settings;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -218,13 +219,16 @@ async fn bucket() -> Option<Finding> {
     })
 }
 
-async fn postgres(data: &Path) -> Option<Finding> {
-    let todo = "Compare WIGWAG_POSTGRES with your server. Until then changes wait in the data folder.";
-    let place = match settings::postgres() {
+async fn live_copy(data: &Path) -> Option<Finding> {
+    let place = match settings::copy() {
         Ok(place) => place?,
-        Err(e) => return Some(broken(format!("PostgreSQL cannot be reached: {e:#}."), todo)),
+        Err(e) => return Some(broken(format!("The live copy has no place: {e:#}."), "Correct this setting.")),
     };
-    let (at, file) = (place.address.to_string(), data.join("wigwag.db"));
+    let todo = match place {
+        Target::Postgres(_) => "Compare WIGWAG_POSTGRES with your server. Until then changes wait in the data folder.",
+        Target::Mysql(_) => "Compare WIGWAG_MYSQL with your server. Until then changes wait in the data folder.",
+    };
+    let (name, at, file) = (place.name(), place.to_string(), data.join("wigwag.db"));
     let look = move || {
         let known = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY).ok();
         let gateway = known.and_then(|c| crate::mirror::gateway(&c).ok().flatten());
@@ -232,10 +236,8 @@ async fn postgres(data: &Path) -> Option<Finding> {
     };
     let tried = tokio::task::spawn_blocking(look).await.map_err(anyhow::Error::from).and_then(|r| r);
     Some(match tried {
-        Ok(()) => fine(format!("PostgreSQL takes the copy at {at}.")),
-        Err(e) => {
-            broken(format!("PostgreSQL does not take the copy: {}.", format!("{e:#}").trim_end_matches('.')), todo)
-        }
+        Ok(()) => fine(format!("{name} takes the copy at {at}.")),
+        Err(e) => broken(format!("{name} does not take the copy: {}.", format!("{e:#}").trim_end_matches('.')), todo),
     })
 }
 
@@ -289,7 +291,7 @@ pub async fn local(data: &Path, listen: &str) -> Vec<Finding> {
 pub async fn run(data: &Path, listen: &str, offline: bool) -> bool {
     let releases = settings::releases().map(|r| r.filter(|_| !offline));
     let (about, here, files, copy, outside) =
-        tokio::join!(version(releases), local(data, listen), bucket(), postgres(data), async {
+        tokio::join!(version(releases), local(data, listen), bucket(), live_copy(data), async {
             if offline { None } else { Some(whatsapp(data).await) }
         });
     let found: Vec<Finding> = [about].into_iter().chain(here).chain(files).chain(copy).chain(outside).collect();

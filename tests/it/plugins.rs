@@ -1,0 +1,241 @@
+//! Small programs of the owner that run inside the gateway, and what they cannot do to it.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use wigwag::core::Core;
+use wigwag::engine::fake::Fake;
+
+use crate::common::{Api, settings};
+use crate::content::{received, words};
+
+const GROUP: &str = "120363000000000001@g.us";
+
+/// A plugin that hears messages and does this with them.
+fn plugin(id: &str, fields: &str, does: &str) -> String {
+    format!(
+        "export const plugin = {{ id: '{id}', name: 'Test', about: 'A test.', version: '1', events: ['message'],
+            fields: [{fields}] }};
+        export async function on(event, wigwag) {{
+            const data = event.data;
+            if (data.is_from_me) return;
+            const say = (text) => wigwag.call('messages.send_text', {{ to: data.chat_id, text }});
+            {does}
+        }}"
+    )
+}
+
+async fn install(api: &mut Api, id: &str, does: &str) -> Value {
+    api.call("plugins.install", json!({ "source": plugin(id, "", does) })).await
+}
+
+async fn say(api: &Api, id: &str, text: &str) {
+    api.whatsapp.deliver("shop", received(id, words(text), None)).await.unwrap();
+}
+
+/// Waits long: a plugin that is stopped had 5 seconds of a processor, and here many tests share it.
+async fn soon(what: &str, mut fits: impl AsyncFnMut() -> bool) {
+    for _ in 0..1800 {
+        if fits().await {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    panic!("this did not happen: {what}");
+}
+
+async fn sends(whatsapp: &Fake, text: &str) {
+    let there = async || whatsapp.sent.lock().iter().any(|m| m.content.text().is_some_and(|t| t == text));
+    soon(text, there).await;
+}
+
+/// Until the log of this plugin has these words.
+async fn logs(api: &mut Api, id: &str, text: &str) {
+    soon(text, async || api.call("plugins.log", json!({ "id": id })).await["lines"].to_string().contains(text)).await;
+}
+
+#[tokio::test]
+async fn one_from_the_catalog_copies_messages_to_a_group() {
+    let mut api = Api::linked().await;
+    let catalog = api.call("plugins.catalog", json!({})).await;
+    assert_eq!(catalog.as_array().unwrap().len(), 3, "{catalog}");
+    let made = api.call("plugins.install", json!({ "from": "forward-to-group" })).await;
+    assert_eq!((&made["waits_for"], &made["permissions"]), (&json!(["words", "group"]), &json!(["read", "send"])));
+    let fill = json!({ "id": "forward-to-group", "settings": { "words": "refund, broken", "group": GROUP } });
+    assert_eq!(api.call("plugins.update", fill).await["waits_for"], json!([]));
+
+    say(&api, "F1", "Good morning").await;
+    say(&api, "F2", "It came BROKEN").await;
+    let copied = async || {
+        let all = api.whatsapp.sent.lock();
+        all.iter().any(|m| m.content.text().is_some_and(|t| t.ends_with("(6281234567890):\nIt came BROKEN")))
+    };
+    soon("a copy in the group", copied).await;
+    let all = api.call("messages.list", json!({ "chat": GROUP })).await;
+    assert_eq!(all["messages"].as_array().unwrap().len(), 1, "{all}");
+}
+
+#[tokio::test]
+async fn one_asks_a_shop_and_its_secret_is_never_told() {
+    let mut api = Api::linked().await;
+    let shop = axum::Router::new().fallback(async |uri: axum::http::Uri, headers: axum::http::HeaderMap| {
+        let token = headers.get("authorization").and_then(|v| v.to_str().ok()).unwrap_or_default().to_owned();
+        format!("{} for {token}", uri.path())
+    });
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}/{{number}}", socket.local_addr().unwrap());
+    tokio::spawn(async { axum::serve(socket, shop).await });
+
+    let wish = json!({ "from": "order-status", "settings": { "address": address, "token": "hush-hush" } });
+    let made = api.call("plugins.install", wish).await;
+    say(&api, "O1", "Where is my order #123?").await;
+    sends(&api.whatsapp, "/123 for Bearer hush-hush").await;
+
+    let one = api.call("plugins.get", json!({ "id": "order-status" })).await;
+    let changed = api.call("plugins.update", json!({ "id": "order-status", "settings": { "word": "parcel" } })).await;
+    let list = api.call("plugins.list", json!({})).await;
+    for answer in [&made, &one, &changed, &list] {
+        assert!(!answer.to_string().contains("hush-hush"), "{answer}");
+    }
+    assert_eq!((&changed["secrets"], &changed["settings"]["word"]), (&json!(["token"]), &json!("parcel")));
+    say(&api, "O2", "parcel 7").await;
+    sends(&api.whatsapp, "/7 for Bearer hush-hush").await;
+}
+
+#[tokio::test]
+async fn settings_have_a_kind() {
+    let mut api = Api::linked().await;
+    let fields = "{ name: 'times', label: 'Times', kind: 'number' }, { name: 'loud', label: 'Loud', kind: 'yes_no' },
+        { name: 'word', label: 'Word', kind: 'choice', choices: ['Hi', 'Hello'], must: true }";
+    let does = "const { times, loud, word } = wigwag.settings; await say(word.repeat(times) + (loud ? '!' : ''));";
+    let source = plugin("greeter", fields, does);
+    for bad in [json!({ "times": "2" }), json!({ "word": "Bye" }), json!({ "loud": 1 }), json!({ "other": "x" })] {
+        let wish = json!({ "source": source, "settings": bad });
+        let (status, answer) = api.ask("owner", "POST", "/v1/plugins", wish).await;
+        assert_eq!((status, &answer["error"]["code"]), (400, &json!("VALIDATION_ERROR")), "{answer}");
+    }
+    let given = json!({ "times": 2, "loud": true, "word": "Hi" });
+    api.call("plugins.install", json!({ "source": source, "settings": given })).await;
+    say(&api, "S1", "x").await;
+    sends(&api.whatsapp, "HiHi!").await;
+    // A newer source keeps what was filled in.
+    let newer = api.call("plugins.install", json!({ "source": source.replace("'!'", "'?'") })).await;
+    assert_eq!(newer["settings"], given);
+    say(&api, "S2", "x").await;
+    sends(&api.whatsapp, "HiHi?").await;
+
+    let (status, answer) = api.ask("owner", "POST", "/v1/plugins", json!({ "source": "export const x = ;" })).await;
+    assert_eq!((status, &answer["error"]["code"]), (422, &json!("PLUGIN_BROKEN")), "{answer}");
+}
+
+#[tokio::test]
+async fn what_it_keeps_is_there_after_a_restart() {
+    let mut api = Api::linked().await;
+    let does = "const count = ((await wigwag.kept('count')) ?? 0) + 1; await wigwag.keep('count', count);
+        try { await wigwag.keep('big', 'x'.repeat(2 << 20)); } catch (e) { await say(`${count} ${e.code}`); }";
+    install(&mut api, "counter", does).await;
+    say(&api, "K1", "one").await;
+    sends(&api.whatsapp, "1 KEPT_TOO_MUCH").await;
+
+    let after = Arc::new(Fake::remembering(&api.whatsapp));
+    let core = Core::start(api.core.store.clone(), after.clone(), settings()).await.unwrap();
+    soon("the number is online again", async || core.is_online("shop")).await;
+    after.deliver("shop", received("K2", words("two"), None)).await.unwrap();
+    sends(&after, "2 KEPT_TOO_MUCH").await;
+}
+
+#[tokio::test]
+async fn an_endless_loop_is_cut_and_hurts_nobody() {
+    let mut api = Api::linked().await;
+    install(&mut api, "loop", "try { while (true) {} } catch { await say('caught'); }").await;
+    install(&mut api, "echo", "await say(`echo ${data.body}`);").await;
+    say(&api, "L1", "hello").await;
+    // The gateway and the other plugin go on meanwhile.
+    sends(&api.whatsapp, "echo hello").await;
+    logs(&mut api, "loop", "so it was stopped").await;
+    let one = api.call("plugins.get", json!({ "id": "loop" })).await;
+    assert!(one["last_error"].is_string() && one["paused"] == false, "{one}");
+    assert!(!api.whatsapp.sent.lock().iter().any(|m| m.content.text().is_some_and(|t| t == "caught")));
+}
+
+#[tokio::test]
+async fn too_much_memory_is_cut() {
+    let mut api = Api::linked().await;
+    let does = "if (data.body === 'eat') { const all = []; while (true) all.push('x'.repeat(100000) + all.length); }
+        await say('still here');";
+    install(&mut api, "eater", does).await;
+    say(&api, "M1", "eat").await;
+    logs(&mut api, "eater", "Failed").await;
+    say(&api, "M2", "hello").await;
+    sends(&api.whatsapp, "still here").await;
+}
+
+#[tokio::test]
+async fn it_does_only_what_its_owner_allows() {
+    let mut api = Api::linked().await;
+    api.call("devices.create", json!({ "id": "office" })).await;
+    let does = "for (const [name, input] of [['contacts.list', { device: 'office' }], ['messages.send_text', { to: '6281234567890', text: 'x' }],
+            ['keys.list', {}], ['nothing.here', {}]]) {
+            try { await wigwag.call(name, input); } catch (e) { console.log(name, e.code); }
+        }
+        console.log('all tried');";
+    let wish = json!({ "source": plugin("curious", "", does), "permissions": ["read"], "device": "shop" });
+    api.call("plugins.install", wish).await;
+    say(&api, "C1", "x").await;
+    logs(&mut api, "curious", "all tried").await;
+    let log = api.call("plugins.log", json!({ "id": "curious" })).await["lines"].to_string();
+    for line in [
+        "contacts.list DEVICE_NOT_ALLOWED",
+        "messages.send_text MISSING_PERMISSION",
+        "keys.list MISSING_PERMISSION",
+        "nothing.here ROUTE_NOT_FOUND",
+    ] {
+        assert!(log.contains(line), "{line}: {log}");
+    }
+
+    // A key gives a plugin no more than it has itself.
+    let key = json!({ "name": "Office", "permissions": ["read", "admin"], "devices": ["office"] });
+    let key = api.call("keys.create", key).await["secret"].as_str().unwrap().to_owned();
+    let mut wish = json!({ "source": plugin("other", "", ""), "permissions": ["read"] });
+    let (status, answer) = api.ask(&key, "POST", "/v1/plugins", wish.clone()).await;
+    assert_eq!((status, &answer["error"]["code"]), (403, &json!("KEY_FOR_SOME_DEVICES")));
+    wish["device"] = json!("office");
+    wish["permissions"] = json!(["send"]);
+    let (status, answer) = api.ask(&key, "POST", "/v1/plugins", wish).await;
+    assert_eq!((status, &answer["error"]["code"]), (403, &json!("MISSING_PERMISSION")));
+    assert_eq!(api.ask(&key, "GET", "/v1/plugins", Value::Null).await.1, json!([]));
+    assert_eq!(api.ask(&key, "DELETE", "/v1/plugins/curious", Value::Null).await.0, 403);
+}
+
+#[tokio::test]
+async fn it_stays_out_of_your_own_network() {
+    let careful = |s: &mut wigwag::core::Settings| {
+        s.stay_outside = true;
+        s.media_hosts = Vec::new();
+    };
+    let mut api = Api::set(Arc::default(), careful).await.link().await;
+    let does = "try { await wigwag.fetch('http://127.0.0.1:9/'); } catch (e) { console.log('refused', e.code); }";
+    install(&mut api, "inside", does).await;
+    say(&api, "N1", "x").await;
+    logs(&mut api, "inside", "refused ADDRESS_NOT_ALLOWED").await;
+}
+
+#[tokio::test]
+async fn after_twenty_failures_it_pauses() {
+    let mut api = Api::linked().await;
+    install(&mut api, "faulty", "if (data.body !== 'works') throw new Error('no idea'); await say('better');").await;
+    for n in 0..20 {
+        say(&api, &format!("P{n}"), "x").await;
+    }
+    let paused = async || api.call("plugins.get", json!({ "id": "faulty" })).await["paused"] == true;
+    soon("a pause", paused).await;
+    let one = api.call("plugins.get", json!({ "id": "faulty" })).await;
+    let why = one["paused_because"].as_str().unwrap();
+    assert!(why.contains("20 times") && why.contains("no idea"), "{why}");
+
+    let goes_on = api.call("plugins.update", json!({ "id": "faulty", "paused": false })).await;
+    assert_eq!((&goes_on["paused"], &goes_on["paused_because"]), (&json!(false), &Value::Null));
+    say(&api, "P20", "works").await;
+    sends(&api.whatsapp, "better").await;
+}

@@ -60,9 +60,11 @@ const PLACES: Place[] = [
     tabs: [
       ['api', 'API'],
       ['webhooks', 'Webhooks'],
+      ['incoming', 'Incoming webhooks'],
       ['keys', 'Keys'],
     ],
   },
+  { word: 'Plugins', icon: 'plug', server: true, tabs: [['plugins', 'Plugins']] },
   { word: 'This server', icon: 'server', server: true, admin: true, tabs: [['server', 'This server']] },
 ];
 const link = (p: Place, to: string) => (p.server ? href(to) : href('n', id(), to));

@@ -7,7 +7,7 @@ import './styles/guest.css';
 import { Refusal } from './api';
 import { Icon } from './ui/icons';
 import { Act, copy, Field, Note, Toasts, wrong } from './ui/parts';
-import { PairSteps, ScanSteps } from './ui/steps';
+import { atWhatsApp, PairSteps, PasskeySteps, ScanSteps } from './ui/steps';
 import { inText, many } from './words';
 
 type Now = {
@@ -17,6 +17,8 @@ type Now = {
   until: number;
   tries_left: number;
   problem: string | null;
+  /** Set when WhatsApp wants the passkey of the number. */
+  passkey: { status: string; code?: string; error?: string } | null;
   /** What the list of linked devices on the phone calls this. */
   shown_as: string;
   mark: string;
@@ -35,7 +37,7 @@ const kept: { pair: string; typed: string } = (() => {
   }
 })();
 
-async function talk<T>(what: 'now' | 'begin', more: object, signal?: AbortSignal): Promise<T> {
+async function talk<T>(what: 'now' | 'begin' | 'passkey/confirm', more: object, signal?: AbortSignal): Promise<T> {
   const answer = await fetch(new URL(`../link/${what}`, document.baseURI), {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
@@ -153,8 +155,10 @@ const Page = () => {
     await begin(digits);
   };
   const turn = (to: 'scan' | 'type') => (setWay(to), setError(''));
+  const step = () => (now()?.passkey?.status !== 'none' ? now()?.passkey : null);
+  const confirm = () => talk<Now>('passkey/confirm', {}).then(take, lost);
   const who = () => now()?.name;
-  const used = () => now()?.state === 'ready' && now()?.tries_left === 0;
+  const used = () => now()?.state === 'ready' && now()?.tries_left === 0 && !step();
   const over = () => now()?.state === 'ready' && begun();
 
   return (
@@ -193,6 +197,16 @@ const Page = () => {
               </p>
             </div>
           </Match>
+          <Match when={step()}>
+            {(s) => (
+              <PasskeySteps
+                compare={s().status === 'awaiting_confirmation'}
+                code={s().code}
+                open={() => window.open(atWhatsApp(location.href), '_blank', 'noopener')}
+                confirm={confirm}
+              />
+            )}
+          </Match>
           <Match when={now()}>
             {(n) => (
               <>
@@ -209,7 +223,10 @@ const Page = () => {
                 <Show when={n().problem && n().state !== 'linked'}>
                   <Note kind="bad">{PROBLEMS[n().problem!] ?? 'That did not work. Try again with a new code.'}</Note>
                 </Show>
-                <Show when={over() && !n().problem && n().tries_left > 0}>
+                <Show when={n().passkey?.error}>
+                  <Note kind="bad">The passkey step did not work. Try again with a new code.</Note>
+                </Show>
+                <Show when={over() && !n().problem && !n().passkey && n().tries_left > 0}>
                   <Note kind="ask">That code has expired. You can get a new one.</Note>
                 </Show>
                 <Show when={n().state === 'codes' || n().tries_left > 0}>

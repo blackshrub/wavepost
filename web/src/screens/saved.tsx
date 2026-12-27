@@ -34,7 +34,7 @@ export const Saved = (p: { onClose: () => void; put: (text: string) => void }) =
                 <li>
                   <button type="button" class="saved" onClick={() => (p.onClose(), p.put(t.text))}>
                     <b>{t.id}</b>
-                    <span class="two" dir="auto">
+                    <span class="brief" dir="auto">
                       {t.text}
                     </span>
                   </button>

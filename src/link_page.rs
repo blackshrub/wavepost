@@ -15,7 +15,8 @@ use serde_json::{Value, json};
 use tokio::time::{Instant, timeout_at};
 
 use crate::access::{Hash, hash};
-use crate::core::{ApiError, Core, now};
+use crate::core::{ApiError, Core, NO_PASSKEY, PasskeyStep, now};
+use crate::ops::devices::PasskeyAnswer;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS link_pages (
@@ -89,6 +90,26 @@ fn within(field: &str, value: i64, most: i64) -> Result<i64, ApiError> {
     Err(ApiError::new(400, "VALIDATION_ERROR", format!("{field}: Choose a number from 1 to {most}.")))
 }
 
+fn ended() -> ApiError {
+    let text = "This link does not work any more. Ask the person who sent it for a new one.";
+    ApiError::new(404, "LINK_ENDED", text)
+}
+
+/// The passkey step for whoever holds the link. A code is in it only when somebody has to compare it.
+fn passkey(step: PasskeyStep) -> Option<Value> {
+    if step.status == "none" && step.error.is_none() {
+        return None;
+    }
+    let mut told = json!({ "status": step.status });
+    let compare = step.code.filter(|_| !step.skip_code).map(Value::from);
+    for (name, value) in [("public_key", step.challenge), ("code", compare), ("error", step.error.map(Value::from))] {
+        if let Some(value) = value {
+            told[name] = value;
+        }
+    }
+    Some(told)
+}
+
 impl Core {
     /// A new link ends the one before it.
     pub async fn new_link_page(&self, device: &str, wish: NewLinkPage) -> Result<LinkPage, ApiError> {
@@ -149,8 +170,13 @@ impl Core {
         let id: Hash = hash(code);
         let sql = format!("{PAGE} WHERE hash = ?1 AND expires_at > ?2");
         let found = self.store.read_now(|c| c.query_row(&sql, params![id, now()], read).optional())?;
-        let text = "This link does not work any more. Ask the person who sent it for a new one.";
-        found.ok_or_else(|| ApiError::new(404, "LINK_ENDED", text))
+        found.ok_or_else(ended)
+    }
+
+    /// The device of a link that was not used yet. A used one reaches no later step of the same device.
+    fn still_open(&self, code: &str) -> Result<String, ApiError> {
+        let page = self.invited(code)?;
+        if page.linked_at.is_some() { Err(ended()) } else { Ok(page.device) }
     }
 
     pub(crate) async fn could_not_link(&self, device: &str, data: Value) -> anyhow::Result<()> {
@@ -198,6 +224,7 @@ impl Core {
             tries_left: page.tries_left,
             shown_as: self.device_settings(&page.device)?.name_on_phone.unwrap_or_else(|| self.name_on_phone.clone()),
             problem: page.problem.and_then(|p| p["reason"].as_str().map(str::to_owned)),
+            passkey: if page.linked_at.is_none() { passkey(line.passkey()) } else { None },
             mark: String::new(),
         };
         standing.mark = hex::encode(&hash(&json!(standing).to_string())[..8]);
@@ -216,6 +243,8 @@ struct Standing {
     tries_left: i64,
     /// Why the last scan did not work, as a word.
     problem: Option<String>,
+    /// Set when WhatsApp wants the passkey of the number, which only a page of WhatsApp can ask for.
+    passkey: Option<Value>,
     /// The name in the list of linked devices on the phone, to find it there again.
     shown_as: String,
     /// Sent back with the next question, which is answered when something is different.
@@ -265,6 +294,13 @@ pub(crate) async fn begin(State(core): State<Arc<Core>>, Json(wish): Json<Begin>
         crate::core::address(phone)?;
     }
     core.take_try(&device).await?;
+    // What went wrong with a passkey belongs to the try before this one.
+    if let Ok(line) = core.line(&device) {
+        let mut step = line.passkey.lock();
+        if step.status == "none" {
+            *step = NO_PASSKEY;
+        }
+    }
     let pair_code = match phone {
         Some(phone) => core.pair_code(&device, phone).await.map(Some),
         None => core.login(&device).await.map(|_| None),
@@ -287,4 +323,35 @@ pub(crate) async fn begin(State(core): State<Arc<Core>>, Json(wish): Json<Begin>
     };
     let (_, standing) = core.standing(&wish.code)?;
     Ok((FRESH, Json(json!({ "pair_code": pair_code, "now": standing }))).into_response())
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Signed {
+    code: String,
+    answer: PasskeyAnswer,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Compared {
+    code: String,
+}
+
+/// What the browser signed on a page of WhatsApp.
+pub(crate) async fn answer_passkey(
+    State(core): State<Arc<Core>>,
+    Json(wish): Json<Signed>,
+) -> Result<Response, ApiError> {
+    let device = core.still_open(&wish.code)?;
+    let (answer, credential) = wish.answer.open()?;
+    core.answer_passkey(&device, answer, credential).await?;
+    Ok((FRESH, Json(core.standing(&wish.code)?.1)).into_response())
+}
+
+/// The phone shows the same code, or WhatsApp wants no comparison.
+pub(crate) async fn confirm_passkey(
+    State(core): State<Arc<Core>>,
+    Json(wish): Json<Compared>,
+) -> Result<Response, ApiError> {
+    core.confirm_passkey(&core.still_open(&wish.code)?).await?;
+    Ok((FRESH, Json(core.standing(&wish.code)?.1)).into_response())
 }

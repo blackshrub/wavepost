@@ -118,7 +118,7 @@ export const Outbox = () => {
               {(m) => (
                 <li>
                   <a class="cells out" href={href('n', id(), 'outbox', view(), m.id)} aria-current={chosen() === m.id ? 'true' : undefined}>
-                    <Mast state={m.state} />
+                    <Mast state={m.state} word />
                     <span class="to">
                       <Show when={names()[m.chat]}>
                         {(name) => (

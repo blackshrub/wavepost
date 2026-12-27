@@ -235,7 +235,7 @@ async fn new_chats_are_counted_by_day_with_what_whatsapp_did() {
     );
 }
 
-fn base64(bytes: &[u8]) -> String {
+pub(crate) fn base64(bytes: &[u8]) -> String {
     base64::Engine::encode(&base64::engine::general_purpose::STANDARD, bytes)
 }
 

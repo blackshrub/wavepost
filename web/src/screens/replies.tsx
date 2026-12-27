@@ -4,7 +4,7 @@ import { ask, miss } from '../api';
 import { id, may } from '../state';
 import type { Match, Rule, Template, Tried } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, copy, Empty, Field, Fold, Head, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
+import { Act, copy, Empty, Field, Fold, Head, Menu, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { when as at, many } from '../words';
 import { textOf } from './saved';
@@ -342,7 +342,7 @@ export const Replies = () => {
                           : `, from ${r.hours.from} to ${r.hours.until}`
                         : ''}
                     </p>
-                    <p class="two" dir="auto">
+                    <p class="brief" dir="auto">
                       {textOf(r) || (r.react ? `Reacts with ${r.react}` : 'Passes it on')}
                     </p>
                     <p class="quiet small num">
@@ -365,12 +365,16 @@ export const Replies = () => {
                           )
                         }
                       />
-                      <button type="button" class="icon" aria-label={`Change ${r.name}`} onClick={() => setEditing(r)}>
-                        <Icon name="edit" />
-                      </button>
-                      <button type="button" class="icon" aria-label={`Delete ${r.name}`} onClick={() => drop(r).catch(wrong)}>
-                        <Icon name="trash" />
-                      </button>
+                      <Menu label={`More for ${r.name}`} button={() => <Icon name="more" />}>
+                        <button type="button" onClick={() => setEditing(r)}>
+                          <Icon name="edit" />
+                          Change
+                        </button>
+                        <button type="button" class="no" onClick={() => drop(r).catch(wrong)}>
+                          <Icon name="trash" />
+                          Delete
+                        </button>
+                      </Menu>
                     </span>
                   </Show>
                 </li>
@@ -409,22 +413,23 @@ export const Replies = () => {
                       <p class="quiet small">{t.variables.length ? `Fill in: ${t.variables.join(', ')}` : 'Nothing to fill in'}</p>
                     </div>
                     <Show when={may('manage')}>
-                      <span class="row">
-                        <button type="button" class="icon" aria-label={`Change ${t.id}`} onClick={() => setWriting(t)}>
+                      <Menu label={`More for ${t.id}`} button={() => <Icon name="more" />}>
+                        <button type="button" onClick={() => setWriting(t)}>
                           <Icon name="edit" />
+                          Change
                         </button>
                         <button
                           type="button"
-                          class="icon"
-                          aria-label={`Delete ${t.id}`}
+                          class="no"
                           onClick={async () =>
                             (await sure(`Delete “${t.id}”?`, 'Programs that send it by this name get an error from then on.', 'Delete')) &&
                             ask('DELETE /templates/{id}', { id: t.id }).then(templates.read, wrong)
                           }
                         >
                           <Icon name="trash" />
+                          Delete
                         </button>
-                      </span>
+                      </Menu>
                     </Show>
                   </li>
                 )}

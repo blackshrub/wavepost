@@ -504,8 +504,9 @@ mod tests {
     }
     /// Against a real server: `WIGWAG_TEST_S3=http://key:secret@host:port/bucket`, with a bucket that is there.
     #[tokio::test]
+    #[ignore = "needs a server, see scripts/try-servers.sh"]
     async fn a_real_server_takes_a_file_and_gives_it_back() {
-        let Ok(at) = std::env::var("WIGWAG_TEST_S3") else { return };
+        let at = std::env::var("WIGWAG_TEST_S3").expect("WIGWAG_TEST_S3 names a server");
         let mut url: Url = at.parse().unwrap();
         let plain = |t: &str| percent_encoding::percent_decode_str(t).decode_utf8().unwrap().into_owned();
         let mut place = Place {

@@ -183,7 +183,7 @@ fn told(event: &str) -> bool {
 impl Bridges {
     pub fn open(c: &Db, server: FromEnvironment, guard: crate::media::Guard) -> rusqlite::Result<Self> {
         let all = c
-            .prepare("SELECT device_id, config, created_at, updated_at FROM chatwoot")?
+            .prepare("SELECT device_id, unseal(config) AS config, created_at, updated_at FROM chatwoot")?
             .query_map([], |r| {
                 let wish = serde_json::from_str(&r.get::<_, String>(1)?).unwrap_or_default();
                 Ok((r.get(0)?, Kept { wish, created_at: r.get(2)?, updated_at: r.get(3)? }))
@@ -368,8 +368,10 @@ impl Core {
 
     /// A connection that is in the database and not in memory yet.
     pub(crate) async fn know_chatwoot(&self, device: &str) -> Result<(), ApiError> {
-        let (own, sql) =
-            (device.to_owned(), "SELECT config, created_at, updated_at FROM chatwoot WHERE device_id = ?1");
+        let (own, sql) = (
+            device.to_owned(),
+            "SELECT unseal(config) AS config, created_at, updated_at FROM chatwoot WHERE device_id = ?1",
+        );
         let read = |r: &rusqlite::Row| {
             let wish = serde_json::from_str(&r.get::<_, String>(0)?).unwrap_or_default();
             Ok(Kept { wish, created_at: r.get(1)?, updated_at: r.get(2)? })
@@ -387,7 +389,7 @@ impl Core {
         self.store
             .write(move |c| {
                 c.execute(
-                    "INSERT INTO chatwoot (device_id, config, created_at, updated_at) VALUES (?1, ?2, ?3, ?4)
+                    "INSERT INTO chatwoot (device_id, config, created_at, updated_at) VALUES (?1, seal(?2), ?3, ?4)
                      ON CONFLICT DO UPDATE SET config = ?2, updated_at = ?4",
                     params![row, text, created_at, at],
                 )

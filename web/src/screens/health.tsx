@@ -28,9 +28,12 @@ export const TITLES: Record<string, string> = {
   faults: 'Errors',
   bucket: 'Bucket',
   postgres: 'PostgreSQL',
+  mysql: 'MySQL',
 };
 const LOOK = { good: 'good', attention: 'ask', stopped: 'bad' } as const;
 type Seen = Omit<Fact, 'state'> & { state: keyof typeof LOOK };
+/** The gateway calls a few failures good. The line that tells of them still has no tick. */
+const signOf = (f: Seen) => LOOK[f.state === 'good' && f.about === 'messages' && /\d (of .+ )?failed/.test(f.text) ? 'attention' : f.state];
 
 const says = (f: Seen) => {
   if (!f.at) return f.text;
@@ -77,8 +80,8 @@ export const Checked = (
           <For each={p.facts.filter((f) => p.old || f !== worst())}>
             {(f) => (
               <li>
-                <span class={LOOK[f.state]}>
-                  <Icon name={f.state === 'good' ? 'check' : 'warn'} size={18} />
+                <span class={signOf(f)}>
+                  <Icon name={signOf(f) === 'good' ? 'check' : 'warn'} size={18} />
                 </span>
                 <b>{TITLES[f.about] ?? f.about}</b>
                 <div>

@@ -100,7 +100,7 @@ fn needed(c: &Connection) -> rusqlite::Result<HashSet<String>> {
     let mut found = HashSet::new();
     let mut sql = c.prepare_cached(
         "SELECT content FROM templates UNION ALL SELECT plan FROM schedules UNION ALL SELECT config FROM rules
-         UNION ALL SELECT content FROM blasts UNION ALL SELECT settings FROM devices
+         UNION ALL SELECT unseal(wish) FROM incoming UNION ALL SELECT content FROM blasts UNION ALL SELECT settings FROM devices
          UNION ALL SELECT content FROM messages WHERE from_me = 1 AND state IN (0, 1) AND content IS NOT NULL
          UNION ALL SELECT body FROM deliveries WHERE next_at IS NOT NULL AND webhook_id = 'chatwoot'",
     )?;

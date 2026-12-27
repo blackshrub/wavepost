@@ -31,7 +31,7 @@ CREATE INDEX IF NOT EXISTS key_sends_at ON key_sends (key_id, at);
 pub const WAITS: &str = "WAITS_FOR_APPROVAL";
 const DAY: i64 = 86_400;
 /// The end of the year 9999: the queue does not reach a message that waits for a person.
-const NEVER: i64 = 253_402_300_799;
+pub(crate) const NEVER: i64 = 253_402_300_799;
 /// Waiting messages shown at once, the oldest first.
 const SHOWN: i64 = 200;
 

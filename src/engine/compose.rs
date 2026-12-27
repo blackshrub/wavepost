@@ -72,8 +72,10 @@ impl Uploaded {
         macro_rules! path_of {
             ($($part:ident),*) => { None $( .or(body.$part.as_option().and_then(|m| m.direct_path.as_ref())) )* };
         }
-        let path =
-            path_of!(image_message, video_message, ptv_message, audio_message, document_message, sticker_message)?;
+        let file =
+            path_of!(image_message, video_message, ptv_message, audio_message, document_message, sticker_message);
+        let link = || body.extended_text_message.as_option().and_then(|m| m.thumbnail_direct_path.as_ref());
+        let path = file.or_else(link)?;
         let kept = self.0.lock();
         kept.values().find(|(p, _)| p.direct_path == *path).and_then(|(p, _)| p.handle.clone())
     }
@@ -633,8 +635,10 @@ pub(super) async fn compose(
                 out.contacts_array_message = MessageField::some(many);
             }
         }
-        Content::Poll { question, options, choices, .. } => {
+        Content::Poll { question, options, choices, ends_at, hidden_voters } => {
             let mut poll = poll(question, options, *choices, None);
+            poll.end_time = ends_at.map(|end| end * 1000);
+            poll.hide_participant_name = hidden_voters.then_some(true);
             poll.context_info = with.context();
             if *choices == 1 {
                 out.poll_creation_message_v3 = MessageField::some(poll);
@@ -666,26 +670,46 @@ pub(super) async fn compose(
             out.event_message = MessageField::some(event);
         }
         Content::List { text, button, sections, title, footer } => {
-            let rows = |s: &crate::content::ListSection| {
-                let rows: Vec<_> = s
-                    .rows
-                    .iter()
-                    .map(|r| json!({ "header": "", "title": r.title, "description": r.description.as_deref().unwrap_or(""), "id": r.id }))
-                    .collect();
-                json!({ "title": s.title, "rows": rows })
+            use part::list_message as inner;
+            let row = |r: &crate::content::ListRow| {
+                let mut row = inner::Row::default();
+                (row.row_id, row.title) = (Some(r.id.clone()), Some(r.title.clone()));
+                row.description = r.description.clone();
+                row
             };
-            let list = json!({ "title": button, "sections": sections.iter().map(rows).collect::<Vec<_>>() });
-            let mut inner = with
-                .interactive(title.as_ref(), text, footer.as_ref(), None, vec![("single_select".into(), list)])
-                .await?;
-            inner.context_info = with.context();
-            out.interactive_message = MessageField::some(inner);
+            let group = |s: &crate::content::ListSection| {
+                let mut group = inner::Section::default();
+                (group.title, group.rows) = (Some(s.title.clone()), s.rows.iter().map(row).collect());
+                group
+            };
+            // The newer form, a button named `single_select`, shows on Android only. This one shows everywhere.
+            let mut list = part::ListMessage::default();
+            (list.title, list.description) = (title.clone(), Some(text.clone()));
+            (list.button_text, list.footer_text) = (Some(button.clone()), footer.clone());
+            list.list_type = Some(inner::ListType::SINGLE_SELECT);
+            list.sections = sections.iter().map(group).collect();
+            list.context_info = with.context();
+            out.list_message = MessageField::some(list);
         }
         Content::Buttons { text, buttons, title, footer, file } => {
             let flow = buttons.iter().map(flow).collect();
             let mut inner = with.interactive(title.as_ref(), text, footer.as_ref(), file.as_ref(), flow).await?;
             inner.context_info = with.context();
             out.interactive_message = MessageField::some(inner);
+            // In a chat with one person the engine gives each phone and computer its own form. A group gets one for all.
+            if message.chat.ends_with("@g.us")
+                && let Some(shown) = whatsapp_rust::wacore::send::for_phone(&out)
+            {
+                out = shown;
+                let code =
+                    buttons.iter().find_map(|b| if let Button::Copy { code, .. } = b { Some(code) } else { None });
+                if let Some(body) = out.interactive_message.as_option_mut().and_then(|i| i.body.as_option_mut())
+                    && let Some(code) = code.filter(|code| !text.contains(code.as_str()))
+                {
+                    // WhatsApp on a computer does not show the card with the code.
+                    body.text = Some(format!("{text}\n{code}"));
+                }
+            }
         }
         Content::Carousel { text, cards, footer } => {
             use part::interactive_message as inner;
@@ -1053,6 +1077,7 @@ mod tests {
             json!({ "type": "contacts", "contacts": [{ "name": "Ana", "phone": "1" }, { "name": "Budi", "phone": "2" }] }),
             json!({ "type": "poll", "question": "Tea?", "options": ["Yes", "No"], "choices": 1 }),
             json!({ "type": "poll", "question": "Tea?", "options": ["Yes", "No", "Later"], "choices": 2 }),
+            json!({ "type": "poll", "question": "Tea?", "options": ["Yes", "No"], "choices": 1, "ends_at": 1_900_000_000, "hidden_voters": true }),
             json!({ "type": "quiz", "question": "1 + 1?", "options": ["2", "3"], "correct": "2" }),
             json!({ "type": "event", "name": "Opening", "starts_at": 1800000000, "description": "D",
                 "place": { "latitude": 1.0, "longitude": 2.0, "name": "Hall" }, "extra_guests": true }),

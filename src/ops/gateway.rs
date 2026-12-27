@@ -482,9 +482,30 @@ fn devices() -> Vec<Op> {
             },
         )
         .status(201),
-        op("devices.get", Get, "/devices/{device}", Read, "Read one device.", |cx, _: Nothing| async move {
-            cx.core.device(&cx.device).await
-        }),
+        op(
+            "devices.get",
+            Get,
+            "/devices/{device}",
+            Read,
+            "Read one device, or wait until it is connected.",
+            |cx, i: OneDevice| async move {
+                if i.wait_seconds > 50 {
+                    return Err(ApiError::new(400, "VALIDATION_ERROR", "wait_seconds: 1 to 50."));
+                }
+                cx.core.line(&cx.device)?;
+                // It listens before it looks, so that nothing falls between the two.
+                let mut news = cx.core.subscribe();
+                let connected = async {
+                    while !cx.core.is_online(&cx.device) {
+                        if let Err(tokio::sync::broadcast::error::RecvError::Closed) = news.recv().await {
+                            break;
+                        }
+                    }
+                };
+                let _ = tokio::time::timeout(Duration::from_secs(i.wait_seconds), connected).await;
+                cx.core.device(&cx.device).await
+            },
+        ),
         op(
             "devices.delete",
             Delete,
@@ -588,6 +609,14 @@ async fn several(cx: &Context, i: Several) -> Result<Vec<String>, ApiError> {
     }
     let all = cx.core.devices().await?.into_iter();
     Ok(all.filter(|d| d.jid.is_some() && cx.caller.may_use(&d.id).is_ok()).map(|d| d.id).collect())
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct OneDevice {
+    /// Answer once the number is connected, and after so many seconds at the latest, up to 50. `state` says which it was.
+    #[serde(default)]
+    wait_seconds: u64,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]

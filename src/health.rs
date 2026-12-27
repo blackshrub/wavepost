@@ -137,6 +137,9 @@ pub struct Metrics {
     /// Only when a copy goes to PostgreSQL.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub postgres: Option<crate::mirror::MirrorMetrics>,
+    /// Only when a copy goes to MySQL or MariaDB.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mysql: Option<crate::mirror::MirrorMetrics>,
     /// Faults in Wigwag since the start. The log names the place of each.
     pub faults: u64,
     pub system: SystemMetrics,
@@ -298,15 +301,17 @@ fn facts(m: &Metrics, newer: Option<Release>, looked_up: Option<i64>, error: Opt
         };
         add("bucket", what, None);
     }
-    if let Some(copy) = &m.postgres {
+    let postgres = "Compare WIGWAG_POSTGRES with your server. Until then changes wait in the data folder.";
+    let mysql = "Compare WIGWAG_MYSQL with your server. Until then changes wait in the data folder.";
+    for (about, name, next, copy) in
+        [("postgres", "PostgreSQL", postgres, &m.postgres), ("mysql", "MySQL", mysql, &m.mysql)]
+    {
+        let Some(copy) = copy else { continue };
         let what = match &copy.error {
-            Some(e) => {
-                let next = "Compare WIGWAG_POSTGRES with your server. Until then changes wait in the data folder.";
-                (Attention, format!("PostgreSQL does not take the copy: {}.", e.trim_end_matches('.')), Some(next))
-            }
-            None => (Good, format!("PostgreSQL has the copy.{}", waiting(copy.waiting, "changes are")), None),
+            Some(e) => (Attention, format!("{name} does not take the copy: {}.", e.trim_end_matches('.')), Some(next)),
+            None => (Good, format!("{name} has the copy.{}", waiting(copy.waiting, "changes are")), None),
         };
-        add("postgres", what, None);
+        add(about, what, None);
     }
     // What the program holds itself. The number of the container counts files that the system keeps at hand too.
     let mb = |bytes: u64| bytes / (1024 * 1024);
@@ -443,6 +448,9 @@ impl Core {
         let waiting = self.store.read(|c| c.query_row(sql, [], |r| r.get(0))).await?;
         let core = self.arc();
         let system = tokio::task::spawn_blocking(move || core.system()).await.map_err(anyhow::Error::from)?;
+        let copy = self.mirror.as_ref().map(|m| m.metrics()).transpose()?;
+        let to_mysql = self.mirror.as_ref().is_some_and(|m| matches!(m.place, crate::mirror::Target::Mysql(_)));
+        let (postgres, mysql) = if to_mysql { (None, copy) } else { (copy, None) };
         Ok(Metrics {
             version: crate::update::running(),
             started_at: self.health.started_at,
@@ -455,7 +463,8 @@ impl Core {
             },
             requests: self.health.requests.metrics(),
             bucket: self.media.bucket.as_ref().map(|b| b.metrics()),
-            postgres: self.mirror.as_ref().map(|m| m.metrics()).transpose()?,
+            postgres,
+            mysql,
             faults: crate::guard::FAULTS.load(Ordering::Relaxed),
             system,
         })
@@ -510,11 +519,12 @@ impl Metrics {
             let help = "Whether the last attempt to reach the bucket worked.";
             family("bucket_up", "gauge", help, one(bucket.error.is_none().into()));
         }
-        if let Some(copy) = &self.postgres {
-            let help = "Changed rows that are not in PostgreSQL yet.";
-            family("postgres_waiting", "gauge", help, one(copy.waiting as f64));
-            let help = "Whether the last attempt to copy to PostgreSQL worked.";
-            family("postgres_up", "gauge", help, one(copy.error.is_none().into()));
+        for (short, name, copy) in [("postgres", "PostgreSQL", &self.postgres), ("mysql", "MySQL", &self.mysql)] {
+            let Some(copy) = copy else { continue };
+            let help = format!("Changed rows that are not in {name} yet.");
+            family(&format!("{short}_waiting"), "gauge", &help, one(copy.waiting as f64));
+            let help = format!("Whether the last attempt to copy to {name} worked.");
+            family(&format!("{short}_up"), "gauge", &help, one(copy.error.is_none().into()));
         }
         let s = &self.system;
         family("faults_total", "counter", "Faults in Wigwag.", one(self.faults as f64));
@@ -544,6 +554,7 @@ mod tests {
             requests: RequestMetrics::default(),
             bucket: None,
             postgres: None,
+            mysql: None,
             faults: 0,
             system: SystemMetrics {
                 memory_bytes: 70 << 20,
@@ -595,11 +606,12 @@ mod tests {
         ill.faults = 2;
         ill.bucket = Some(BucketMetrics { waiting: 3, error: Some("403 Forbidden.".into()) });
         ill.postgres = Some(MirrorMetrics { waiting: 0, error: Some("password refused".into()) });
+        ill.mysql = Some(MirrorMetrics { waiting: 0, error: Some("password refused".into()) });
         ill.system.container_memory_limit_bytes = Some(72 << 20);
         let ill = told(&ill, None);
         assert_eq!(ill.summary, "The bucket takes no files: 403 Forbidden.");
         let wrong: Vec<_> = ill.facts.iter().filter(|f| f.state != Mood::Good).map(|f| f.about).collect();
-        assert_eq!(wrong, ["bucket", "postgres", "memory", "faults"]);
+        assert_eq!(wrong, ["bucket", "postgres", "mysql", "memory", "faults"]);
         assert!(ill.facts.iter().all(|f| (f.state == Mood::Good) == f.next.is_none()));
     }
 

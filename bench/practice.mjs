@@ -51,15 +51,17 @@ export async function start() {
 }
 
 /** Starts the program for the first time and links the numbers. New chats are not paced, that is another promise. */
-export async function begin(file) {
+export async function begin(file, numbers = devices) {
   program = file;
   await start();
-  for (let d = 0; d < devices; d++) {
-    await call('POST', '/v1/devices', { id: `d${d}` });
-    await call('PATCH', `/v1/devices/d${d}/settings`, { new_chats_per_minute: 0, new_chats_per_day: 0 });
-    await call('GET', `/v1/devices/d${d}/qr`);
-  }
+  for (let d = 0; d < numbers; d++) await link(d);
   while ((await call('GET', '/v1/devices')).some((d) => d.state !== 'logged_in')) await sleep(100);
+}
+
+export async function link(d) {
+  await call('POST', '/v1/devices', { id: `d${d}` });
+  await call('PATCH', `/v1/devices/d${d}/settings`, { new_chats_per_minute: 0, new_chats_per_day: 0 });
+  await call('GET', `/v1/devices/d${d}/qr`);
 }
 
 export async function end() {
@@ -68,11 +70,11 @@ export async function end() {
 }
 
 /** Asks for message `n` until there is an answer. The key makes that safe. Gives the id. */
-export async function send(n) {
-  const body = { to: `62812000005${String(Math.floor(n / devices) % people).padStart(2, '0')}`, text: `Message ${n}` };
+export async function send(n, numbers = devices) {
+  const body = { to: `62812000005${String(Math.floor(n / numbers) % people).padStart(2, '0')}`, text: `Message ${n}` };
   for (;;) {
     try {
-      return (await call('POST', `/v1/devices/d${n % devices}/messages/text`, body, { 'idempotency-key': `n${n}` })).id;
+      return (await call('POST', `/v1/devices/d${n % numbers}/messages/text`, body, { 'idempotency-key': `n${n}` })).id;
     } catch (e) {
       if (e.status && e.status < 500) throw e;
       await sleep(20);

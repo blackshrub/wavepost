@@ -28,6 +28,9 @@ const STAYS: &[&str] = &[
     "link_pages",
     "mirror_waiting",
     "pictures",
+    // A plugin is a program with permissions. Whoever runs the other gateway decides about its own.
+    "plugin_kept",
+    "plugins",
     "self_tests",
 ];
 /// Tables that name their device through another one: the table, its column, and where that points.
@@ -52,7 +55,8 @@ fn columns(c: &Connection, table: &str) -> rusqlite::Result<Vec<String>> {
     c.prepare_cached("SELECT name FROM pragma_table_info(?1)")?.query_map([table], |r| r.get(0))?.collect()
 }
 
-/// Copies rows between two databases that may be of different versions. `change` may give a value of its own to a column.
+/// Copies rows between two databases that may be of different versions. A secret is opened with the key of the one and
+/// sealed with the key of the other. `change` may give a value of its own to a column.
 fn copy(
     from: &Connection,
     to: &Connection,
@@ -69,9 +73,12 @@ fn copy(
         return Ok(0);
     }
     let list = both.iter().map(|name| format!("\"{name}\"")).collect::<Vec<_>>().join(", ");
-    let marks = vec!["?"; both.len()].join(", ");
+    let secret = |name: &String| crate::seal::sealed(table, name);
+    let marks = both.iter().map(|name| if secret(name) { "seal(?)" } else { "?" }).collect::<Vec<_>>().join(", ");
+    let read = both.iter().map(|name| if secret(name) { format!("unseal(\"{name}\")") } else { format!("\"{name}\"") });
+    let read = read.collect::<Vec<_>>().join(", ");
     let mut put = to.prepare(&format!("INSERT INTO \"{table}\" ({list}) VALUES ({marks})"))?;
-    let mut get = from.prepare(&format!("SELECT {list}, * FROM \"{table}\" WHERE {}", which.0))?;
+    let mut get = from.prepare(&format!("SELECT {read}, * FROM \"{table}\" WHERE {}", which.0))?;
     let mut rows = get.query(params_from_iter(which.1))?;
     let mut count = 0;
     while let Some(row) = rows.next()? {
@@ -186,13 +193,15 @@ impl Core {
         self.engine().hand_out(session, &scratch.0.join(backup::SESSIONS)).await?;
         let place = scratch.0.join(backup::DATABASE);
         // Opening it makes the tables. It closes before the rows go in.
-        drop(Store::open(&place)?);
+        // Its secrets go in readable, because the password seals the whole file and the other gateway has a key of its own.
+        drop(Store::open_with(&place, None)?);
         backup::closed(&place).await?;
         let own = id.to_owned();
         let needed = self
             .store
             .read(move |from| {
                 let mut to = Connection::open(&place)?;
+                crate::seal::Seal::default().teach(&to)?;
                 let all = to.transaction()?;
                 // One moment of the database for all tables.
                 let from = from.unchecked_transaction()?;
@@ -249,13 +258,16 @@ impl Core {
         if let Some(there) = self.devices().await?.iter().find(|d| phone.is_some() && same(d)) {
             return Err(taken(format!("This number is linked here already, as \"{}\".", there.id)));
         }
+        let place = scratch.0.join(backup::DATABASE);
+        let from =
+            Connection::open_with_flags(place, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| internal(e.into()))?;
+        self.store.seal_of(&from).map_err(refused)?.teach(&from).map_err(|e| internal(e.into()))?;
         let sessions = scratch.0.join(backup::SESSIONS);
         let session = self.engine().take_in(sessions.is_file().then_some(sessions.as_path())).await?;
-        let (place, old, new) = (scratch.0.join(backup::DATABASE), old.clone(), name.clone());
+        let (old, new) = (old.clone(), name.clone());
         let put = self
             .store
             .write(move |to| {
-                let from = Connection::open_with_flags(&place, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
                 device(&from, to, &old, &new, Some(session))?;
                 if !start {
                     let sql = "INSERT OR IGNORE INTO stopped (device_id, at) VALUES (?1, ?2)";

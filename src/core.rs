@@ -90,7 +90,7 @@ pub struct Settings {
     /// Where files stay, when that is not the disk of this server.
     pub bucket: Option<crate::bucket::Place>,
     /// Where a live copy goes for reports.
-    pub postgres: Option<crate::mirror::Place>,
+    pub copy: Option<crate::mirror::Target>,
     /// Web pages of other hosts that may call the API from a browser.
     pub cors: Vec<axum::http::HeaderValue>,
     /// The proxy of every device that has none of its own. With several, each device takes one of them.
@@ -319,6 +319,7 @@ pub struct Core {
     /// Held while lines of the log are on their way to the database.
     pub(crate) audit_writing: tokio::sync::Mutex<()>,
     pub(crate) bots: crate::bot::Desk,
+    pub(crate) plugins: crate::plugins::Desk,
     pub media: MediaStore,
     pub mirror: Option<Arc<crate::mirror::Mirror>>,
     pub access: Access,
@@ -412,7 +413,7 @@ impl Core {
         let files = store.folder.join("media");
         let bucket = settings.bucket.as_ref().map(|b| Bucket::open(b, store.clone(), files.clone())).transpose()?;
         let media = MediaStore::open(files, settings.media_hosts.clone(), bucket)?;
-        let mirror = crate::mirror::Mirror::open(settings.postgres.clone(), &store).await?;
+        let mirror = crate::mirror::Mirror::open(settings.copy.clone(), &store).await?;
         let proxies = Proxy::several(settings.proxy.as_deref().unwrap_or_default())?;
         let proxies = RwLock::new(store.read(move |c| crate::pool::open(c, proxies)).await?);
         let name_on_phone = settings.name_on_phone.clone().unwrap_or_else(|| "Wigwag".into());
@@ -438,6 +439,7 @@ impl Core {
             audit_waits: Arc::default(),
             let_in: Mutex::default(),
             audit_writing: tokio::sync::Mutex::default(),
+            plugins: crate::plugins::Desk::new(guard.clone()),
             bots: crate::bot::Desk::new(guard),
             proxies,
             bucket_troubles: Default::default(),
@@ -472,6 +474,8 @@ impl Core {
                 _ => {}
             }
         }
+        // Before the first number is online, so that a plugin hears what waited for it.
+        guard::lasting(core.me.clone(), crate::plugins::run);
         core.open_all(linked).await;
         guard::lasting(core.clone(), webhook::deliver);
         guard::lasting(core.clone(), crate::chatwoot::serve);
@@ -805,7 +809,7 @@ impl Core {
     }
 
     fn set_way(&self, id: &str) -> Result<Option<String>, ApiError> {
-        let sql = "SELECT proxy FROM devices WHERE id = ?1";
+        let sql = "SELECT unseal(proxy) FROM devices WHERE id = ?1";
         Ok(self.store.read_now(|c| c.prepare_cached(sql)?.query_row([id], |r| r.get(0)))?)
     }
 
@@ -840,7 +844,7 @@ impl Core {
             None => None,
         };
         let row = id.to_owned();
-        let sql = "UPDATE devices SET proxy = ?2 WHERE id = ?1 AND proxy IS NOT ?2";
+        let sql = "UPDATE devices SET proxy = seal(?2) WHERE id = ?1 AND unseal(proxy) IS NOT ?2";
         let changed = self.store.write(move |c| c.execute(sql, params![row, address])).await? > 0;
         let open = line.link.lock().await.is_some();
         if changed && open {
@@ -944,7 +948,7 @@ impl Core {
         self.store
             .write(move |c| {
                 c.execute(
-                    "INSERT INTO devices (id, session, proxy, created_at) VALUES (?1, ?2, ?3, ?4)",
+                    "INSERT INTO devices (id, session, proxy, created_at) VALUES (?1, ?2, seal(?3), ?4)",
                     params![row, session, proxy, now()],
                 )
             })

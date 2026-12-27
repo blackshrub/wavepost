@@ -508,6 +508,12 @@ impl Core {
                         next_at = CASE WHEN ?2 = 'running' THEN max(starts_at, ?4) END WHERE id = ?1",
                     params![id, to, why, now()],
                 )?;
+                if to == "running" {
+                    c.execute(
+                        "INSERT OR REPLACE INTO blast_resumes (blast_id, at) VALUES (?1, ?2)",
+                        params![id, now()],
+                    )?;
+                }
                 if to == "cancelled" {
                     c.execute(
                         "UPDATE blast_people SET status = 'cancelled' WHERE blast_id = ?1 AND status = 'pending'",
@@ -571,9 +577,12 @@ impl Core {
                     .optional()?;
                 let failures = c
                     .prepare_cached(
+                        // Somebody who lets it go on has seen the failures before that, so they no longer count.
                         "SELECT count(*) FROM (SELECT m.state AS state FROM blast_people p JOIN messages m
                             ON m.device_id = ?2 AND m.id = p.message_id AND m.chat = p.chat
-                         WHERE p.blast_id = ?1 AND p.status = 'handed' ORDER BY p.n DESC LIMIT ?3) WHERE state = -1",
+                         WHERE p.blast_id = ?1 AND p.status = 'handed'
+                            AND m.created_at >= coalesce((SELECT at FROM blast_resumes WHERE blast_id = ?1), 0)
+                         ORDER BY p.n DESC LIMIT ?3) WHERE state = -1",
                     )?
                     .query_row(params![row, key, FAILURES_IN_A_ROW], |r| r.get(0))?;
                 Ok((next, failures))

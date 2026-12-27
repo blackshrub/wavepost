@@ -181,7 +181,12 @@ async fn run() -> Result<bool> {
     // Colours are for a person at a terminal. Panels and log collectors would show the signs that make them.
     let lines =
         tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal()).with_writer(|| wigwag::log::Out);
-    tracing_subscriber::registry().with(filter).with(lines).with(wigwag::log::Kept).init();
+    tracing_subscriber::registry()
+        .with(filter)
+        .with(wigwag::log::Calm::default())
+        .with(lines)
+        .with(wigwag::log::Kept)
+        .init();
     wigwag::guard::watch();
     let listen = wigwag::settings::listen()?;
     if looking {

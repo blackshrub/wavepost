@@ -10,6 +10,7 @@ use rusqlite::Connection;
 use tokio::sync::oneshot;
 
 use crate::guard;
+use crate::seal::{self, Seal};
 
 const MAX_GROUP: usize = 512;
 
@@ -22,12 +23,15 @@ pub struct Store {
     pub folder: PathBuf,
     writer: mpsc::Sender<Job>,
     readers: Arc<Readers>,
+    /// What the secrets in it are sealed with. See `seal`.
+    key: Option<Arc<str>>,
 }
 
 const IDLE: usize = 16;
 
 struct Readers {
     path: PathBuf,
+    seal: Seal,
     idle: Mutex<Vec<Connection>>,
 }
 
@@ -239,6 +243,10 @@ CREATE TABLE IF NOT EXISTS blasts (
     created_at INTEGER NOT NULL,
     updated_at INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS blast_resumes (
+    blast_id TEXT PRIMARY KEY REFERENCES blasts(id) ON DELETE CASCADE,
+    at INTEGER NOT NULL
+) STRICT;
 CREATE INDEX IF NOT EXISTS blasts_due ON blasts (next_at) WHERE next_at IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS blasts_key ON blasts (device_id, request_key) WHERE request_key IS NOT NULL;
 CREATE TABLE IF NOT EXISTS blast_people (
@@ -356,8 +364,9 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
 }
 
 /// The writer has set up the file. Doing it again here takes a lock, and the first readers would wait for each other.
-fn reader(path: &Path) -> rusqlite::Result<Connection> {
+fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
+    seal.teach(&conn)?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.pragma_update(None, "query_only", true)?;
     conn.set_prepared_statement_cache_capacity(64);
@@ -412,6 +421,11 @@ fn upgrade(conn: &Connection, steps: &[&str], fresh: bool) -> Result<()> {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Self> {
+        Self::open_with(path, crate::settings::env(&["WIGWAG_SEAL_KEY"]).as_deref())
+    }
+
+    /// The same with this key for its secrets, whatever the settings say.
+    pub fn open_with(path: &Path, key: Option<&str>) -> Result<Self> {
         let conn = connect(path).with_context(|| format!("open {}", path.display()))?;
         let folder = match path.parent() {
             Some(folder) if folder != Path::new("") => folder.to_owned(),
@@ -429,7 +443,7 @@ impl Store {
             conn.execute_batch(QUESTIONS_BEFORE_A_MAILING)?;
         }
         conn.execute_batch(&format!(
-            "{SCHEMA} {}{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} COMMIT;",
+            "{SCHEMA} {} {}{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             crate::story::SCHEMA,
             crate::receipts::SCHEMA,
             crate::limits::SCHEMA,
@@ -440,6 +454,7 @@ impl Store {
             crate::bucket::SCHEMA,
             crate::mirror::SCHEMA,
             crate::link_page::SCHEMA,
+            crate::incoming::SCHEMA,
             crate::person::SCHEMA,
             crate::pictures::SCHEMA,
             crate::late_votes::SCHEMA,
@@ -447,11 +462,23 @@ impl Store {
             crate::pool::SCHEMA,
             crate::own_bucket::SCHEMA,
             crate::cloud::SCHEMA,
-            crate::relay::SCHEMA
+            crate::relay::SCHEMA,
+            crate::plugins::SCHEMA
         ))?;
+        let seal = Seal::begin(&conn, key)?;
+        conn.execute_batch("COMMIT")?;
+        if let Err(e) = seal::clean(&conn) {
+            tracing::warn!(error = %e, "the database could not be written anew, so secrets of before may still stand in free places of it. The next start tries again");
+        }
         let (writer, jobs) = mpsc::channel();
         std::thread::Builder::new().name("store-writer".into()).spawn(move || write_loop(&conn, &jobs))?;
-        Ok(Self { folder, writer, readers: Arc::new(Readers { path: path.into(), idle: Mutex::default() }) })
+        let readers = Arc::new(Readers { path: path.into(), seal, idle: Mutex::default() });
+        Ok(Self { folder, writer, readers, key: key.map(Arc::from) })
+    }
+
+    /// The seal of another database that was sealed with the same key, or was never sealed.
+    pub(crate) fn seal_of(&self, c: &Connection) -> Result<Seal> {
+        Seal::of(c, self.key.as_deref())
     }
 
     /// Runs `f` in a transaction shared with other waiting writes. Returns after the commit is on disk.
@@ -507,7 +534,7 @@ impl Readers {
         let idle = self.idle.lock().pop();
         let conn = match idle {
             Some(conn) => conn,
-            None => reader(&self.path)?,
+            None => reader(&self.path, &self.seal)?,
         };
         let result = f(&conn);
         // A rush of readers may open many. They are not kept for ever, each holds memory and two files.

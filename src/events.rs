@@ -86,7 +86,12 @@ pub fn check(event: &str, data: &Value) {
     let empty = serde_json::Map::new();
     let data = data.as_object().unwrap_or(&empty);
     for [name, kind, _] in &told.fields {
-        assert!(data.contains_key(*name) || kind.ends_with("not always"), "{event} came without {name}");
+        let there = data.contains_key(*name) || kind.ends_with("not always");
+        if !there {
+            // Names only, so it may stand in the log. The guard around this piece of work tells only the place.
+            tracing::error!(event, field = name, "an event came without a field that its page promises");
+        }
+        assert!(there, "{event} came without {name}");
     }
     for (name, value) in data {
         let kind = told.fields.iter().find(|f| f[0] == name).map(|f| f[1]);

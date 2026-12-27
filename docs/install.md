@@ -155,6 +155,9 @@ only the numbers that used it move.
 - **Webhooks and files from other sites** come and go from your server as before
 - **One address for many numbers** is what a company network does too. WhatsApp sees that they belong together. One proxy for each number keeps
   them apart
+- **A proxy that changes its address** or drops the line ends the connection each time. Wigwag connects again by itself and what was on its way
+  arrives once. The login belongs to the number and not to the address, but a number that moves between countries all day looks odd to WhatsApp,
+  so choose "sticky" or "static" in the settings of your provider
 - **An address that never changes** comes with most rented servers. In a cloud, book a fixed address for the server or for its NAT gateway, and
   you need no proxy for that
 
@@ -176,10 +179,24 @@ Files that end in `-wal` and `-shm` belong to the database next to them. Copy th
 copy of one file from a running server can be broken.
 
 Do not write into the databases yourself. The running program holds part of them in memory, so your change is lost or does harm. For your
-own reports there is [a copy in PostgreSQL](../README.md#a-copy-in-postgresql), and for changes the API.
+own reports there is [a copy in PostgreSQL or MySQL](../README.md#a-copy-in-postgresql-or-mysql), and for changes the API.
 
 In [a bucket](../README.md#files-in-a-bucket) an object has the same name as in `media`. To find the message it belongs to, look for the
 name in `content.file.id`. The message also has the chat and the name the sender gave the file.
+
+## Seal the secrets
+
+`WIGWAG_SEAL_KEY` seals the secrets in `wigwag.db`: the keys, headers and addresses of webhooks, the tokens of Chatwoot and Meta, the service
+keys of bots, the login of a bucket, the passwords of proxies and what plugins hold. It takes 12 characters or more, and `openssl rand -hex 32` makes a good one.
+`WIGWAG_SEAL_KEY_FILE` reads it from a file.
+
+- The first start with it seals what is there and writes the database anew once. That needs free space of twice its size, and time when it
+  is large.
+- Keep the key in a safe place. Wigwag does not start with this folder without it, and it cannot be changed or taken away later.
+- A backup and a second server hold the sealed rows, so they need the same key. The file of one number does not, because its own password
+  seals it.
+- Messages are not sealed. The keys of the numbers in `sessions.db` and the two secrets in files of their own are not sealed either.
+- Backups of before still have the secrets readable.
 
 ## Without Docker
 

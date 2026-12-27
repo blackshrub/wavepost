@@ -38,7 +38,7 @@ async fn a_text_in_a_channel_reaches_its_followers() {
     let refused = town.send("budi", &id, "Me too").await;
     let state = town.until("budi", "messages.get", json!({ "id": refused }), |m| m["state"] == "failed").await;
     assert!(state["error"].is_string(), "{state:#}");
-    assert_eq!(town.call("budi", "devices.get", json!({ "id": "budi" })).await["state"], "logged_in");
+    assert_eq!(town.call("budi", "devices.get", json!({})).await["state"], "logged_in");
 }
 
 /// A picture and a document go up without a key, and a follower downloads the very same bytes.
@@ -73,6 +73,29 @@ async fn files_in_a_channel_come_out_the_same() {
         let again = town.core.channel_file("budi", channel, number).await.unwrap();
         assert!(std::fs::read(again.file.unwrap()).unwrap() == *body, "another {kind} came out of the post");
     }
+}
+
+/// The picture of a link goes up like a file. It also goes out when the program was started anew between the upload and
+/// the sending, because the number of the upload is gone by then.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_link_with_a_picture_goes_into_a_channel_also_after_a_restart() {
+    let (town, id) = channel().await;
+    let mut photo = Vec::new();
+    let image = image::RgbImage::from_pixel(600, 315, image::Rgb([200, 30, 90]));
+    image.write_to(&mut std::io::Cursor::new(&mut photo), image::ImageFormat::Jpeg).unwrap();
+    let link = json!({ "type": "link", "to": id, "url": "https://example.com/bags", "title": "Bags",
+        "description": "All of them", "picture": { "base64": BASE64_STANDARD.encode(&photo) } });
+    let sent = town.call("ana", "messages.send", link).await["id"].as_str().unwrap().to_owned();
+    town.stands("ana", &sent, "accepted").await;
+    let there = |a: &Value| a["messages"].as_array().is_some_and(|all| all.iter().any(|m| m["kind"] == "link"));
+    town.until("budi", "messages.list", json!({ "chat": id }), there).await;
+
+    town.call("ana", "devices.stop", json!({})).await;
+    let row = sent.clone();
+    let again = "UPDATE messages SET state = 0, not_before = 0 WHERE device_id = 'ana' AND id = ?1 AND raw IS NOT NULL";
+    assert_eq!(town.core.store.write(move |c| c.execute(again, [row])).await.unwrap(), 1);
+    town.call("ana", "devices.start", json!({})).await;
+    town.stands("ana", &sent, "accepted").await;
 }
 
 /// WhatsApp leaves fields out: no role, no link, no picture, no count. Reading, listing and following still work.

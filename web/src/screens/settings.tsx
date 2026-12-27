@@ -56,7 +56,7 @@ export const Settings = (p: { device: string; way: string; may: boolean }) => {
         [!s.mark_read && s.read_on_answer, 'Marks a chat as read when you answer'],
         [s.show_online, 'Always online'],
       ],
-      'Does nothing by itself',
+      'Nothing happens by itself',
     );
   const keeps = () =>
     s.only_send
@@ -93,7 +93,7 @@ export const Settings = (p: { device: string; way: string; may: boolean }) => {
   return (
     <Show when={ready()}>
       <fieldset class="settings folds" disabled={!p.may}>
-        <Fold title="Calls and reading" now={byItself()}>
+        <Fold title="Calls and read receipts" now={byItself()}>
           <Switch
             label="Refuse calls"
             hint="The other side hears that nobody answers."
@@ -181,6 +181,14 @@ export const Settings = (p: { device: string; way: string; may: boolean }) => {
               value={s.history_days}
               set={(n) => save({ history_days: n })}
             />
+            <Amount
+              label="Megabytes of old messages to load at most"
+              hint="It counts when you link the number again. Empty lets WhatsApp choose."
+              least={1}
+              most={102400}
+              value={s.history_mb}
+              set={(n) => save({ history_mb: n })}
+            />
           </Show>
         </Fold>
         <Fold title="Sending hours" now={s.send_hours ? `${s.send_hours.from} to ${s.send_hours.until}` : 'At any time'}>
@@ -235,18 +243,21 @@ export const Settings = (p: { device: string; way: string; may: boolean }) => {
             />
           </div>
         </Fold>
-        <Fold title="Words that stop your news" now={s.opt_out_words?.join(', ') || 'None'}>
-          <Field label="Words that mean “no more news”" hint="Whoever sends one of them is left out of every blast.">
+        <Fold title="Words to get no more blasts" now={s.opt_out_words?.join(', ') || 'None'}>
+          <Field
+            label="What a person writes to get no more blasts"
+            hint="Any one of these words is enough. You can still write to that person yourself."
+          >
             <input class="in" value={s.opt_out_words?.join(', ') ?? ''} onChange={(e) => save({ opt_out_words: words(e) })} />
           </Field>
-          <Field label="Answer to them">
+          <Field label="What they get as an answer">
             <input
               class="in"
               value={s.opt_out_reply ?? ''}
               onChange={(e) => save({ opt_out_reply: e.currentTarget.value.trim() || null })}
             />
           </Field>
-          <Field label="Words that mean “send me news again”">
+          <Field label="What a person writes to get your blasts again">
             <input class="in" value={s.opt_in_words?.join(', ') ?? ''} onChange={(e) => save({ opt_in_words: words(e) })} />
           </Field>
         </Fold>

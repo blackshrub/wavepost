@@ -606,11 +606,9 @@ mod tests {
     /// The tables that the three gateways made themselves, with the same made-up numbers in them.
     /// Runs with a server to fill: WIGWAG_TEST_POSTGRES=postgres://postgres:password@127.0.0.1:5432
     #[tokio::test]
+    #[ignore = "needs a server, see scripts/try-servers.sh"]
     async fn keys_from_postgres_open_messages_here() {
-        let Some(at) = crate::moves::on_a_server() else {
-            println!("skipped: WIGWAG_TEST_POSTGRES names no server");
-            return;
-        };
+        let at = crate::moves::on_a_server();
         let (gowa, keys) = (at("gowa"), at("gowa-keys"));
         let (auth, users, wuzapi) = (at("evolution-auth"), at("evolution-users"), at("wuzapi"));
         let settings = format!("DB_URI={gowa}\nDB_KEYS_URI={keys}\n");

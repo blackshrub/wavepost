@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Tries both clients on a practice gateway of its own: ./clients/try.sh target/release/wigwag
+# Tries the clients on a practice gateway of its own: ./clients/try.sh target/release/wigwag
 # Needs Node.js 22.18 or later, Python 3.10 or later, and uv, which brings mypy when it is not installed.
+# Go and PHP run from here, or from their Docker image when that is on this machine. Otherwise their part is left out.
 set -euo pipefail
 program=$(realpath "${1:?Give the program: ./clients/try.sh target/release/wigwag}")
 cd "$(dirname "$(realpath "$0")")"
@@ -35,9 +36,27 @@ step 'The tests, one after the other on the same gateway'
 node --test --test-reporter=dot typescript/test/client.test.ts
 "$work/venv/bin/python" python/test/test_client.py
 
-step 'The examples of both pages'
+# Runs a command with Go or PHP in the folder of that client. $1 is the program, $2 its image.
+left_out=
+inside() {
+  local name=$1 image=$2
+  shift 2
+  if command -v "$name" >/dev/null; then (cd "$name" && "$@")
+  elif docker image inspect "$image" >/dev/null 2>&1; then
+    docker run --rm --network host -e WIGWAG_URL -e WIGWAG_KEY -e GOCACHE=/tmp/go -v "$PWD/$name:/w:ro" -w /w "$image" "$@"
+  else
+    echo "LEFT OUT: there is no $name here and no image $image"
+    left_out+=" $name"
+  fi
+}
+step 'Go'
+inside go golang:alpine sh -c 'test -z "$(gofmt -l .)" && go vet . && go test -count=1 .'
+step 'PHP'
+inside php php:8.4-fpm-alpine sh -c 'for file in $(find src test -name "*.php"); do php -l "$file" >/dev/null || exit 1; done; php test/client.php'
+
+step 'The examples of the pages for TypeScript and Python'
 mkdir "$work/examples"
 (cd "$work/examples" && npm init -y >/dev/null && npm install --no-audit --no-fund --loglevel=error "$OLDPWD/typescript")
 node try-examples.mjs "$work/examples" "$work/venv/bin/python"
 
-step 'All of it works'
+step "${left_out:+Not tried:$left_out. }All that was tried works"

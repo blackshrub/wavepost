@@ -62,7 +62,7 @@ impl Core {
         F: Future<Output = Result<Value, ApiError>>,
     {
         let Request { name, asked, secret } = request;
-        let sql = "SELECT asked, answer FROM repeats WHERE name = ?1 AND at > ?2";
+        let sql = "SELECT asked, unseal(answer) FROM repeats WHERE name = ?1 AND at > ?2";
         let found = self.store.read_now(|c| {
             let read = |r: &rusqlite::Row| Ok((r.get::<_, Vec<u8>>(0)?, r.get::<_, String>(1)?));
             c.prepare_cached(sql)?.query_row(params![name, now() - KEPT], read).optional()
@@ -80,7 +80,7 @@ impl Core {
         if let (Some(field), Some(fields)) = (secret, kept.as_object_mut()) {
             fields.remove(field);
         }
-        let sql = "INSERT OR REPLACE INTO repeats (name, asked, answer, at) VALUES (?1, ?2, ?3, ?4)";
+        let sql = "INSERT OR REPLACE INTO repeats (name, asked, answer, at) VALUES (?1, ?2, seal(?3), ?4)";
         let write = move |c: &rusqlite::Connection| c.execute(sql, params![name, asked, kept.to_string(), now()]);
         if let Err(e) = self.store.write(write).await {
             tracing::warn!(error = %e, "an answer could not be kept, so the same request would be done again");

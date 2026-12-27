@@ -67,7 +67,7 @@ pub(crate) fn open(c: &Connection, environment: Vec<Proxy>) -> rusqlite::Result<
         environment.into_iter().map(|proxy| Shared { id: id_of(&proxy), proxy, added_at: None, most: None }).collect();
     let added: Vec<(String, String, i64, Option<u32>)> = c
         .prepare(
-            "SELECT id, address, added_at, most FROM proxies LEFT JOIN proxy_limits USING (id) ORDER BY added_at, id",
+            "SELECT id, unseal(address), added_at, most FROM proxies LEFT JOIN proxy_limits USING (id) ORDER BY added_at, id",
         )?
         .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
         .collect::<rusqlite::Result<_>>()?;
@@ -156,7 +156,7 @@ impl Core {
             .write(move |c| {
                 c.execute("DELETE FROM proxies WHERE id = ?1", [&gone])?;
                 c.execute(
-                    "INSERT INTO proxies (id, address, added_at) VALUES (?1, ?2, ?3)",
+                    "INSERT INTO proxies (id, address, added_at) VALUES (?1, seal(?2), ?3)",
                     params![row.0, row.1, at],
                 )?;
                 c.execute("INSERT INTO proxy_limits SELECT ?1, ?2 WHERE ?2 IS NOT NULL", params![row.0, most])

@@ -5,12 +5,14 @@ import { homedir, tmpdir } from 'node:os';
 import { delimiter, join } from 'node:path';
 
 const NAMES = ['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'chrome'];
-const KEPT = ['.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell', '.cache/puppeteer/chrome/*/*/chrome'];
+const SMALL = '.cache/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell';
+const WHOLE = ['.cache/ms-playwright/chromium-*/*/chrome', '.cache/puppeteer/chrome/*/*/chrome'];
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** The program that WIGWAG_BROWSER names, or a Chrome that is already here. */
-export async function find() {
-  if (process.env.WIGWAG_BROWSER) return process.env.WIGWAG_BROWSER;
+/** The program that WIGWAG_BROWSER names, or a Chrome that is already here. `whole`: not the small one, which takes no extension. */
+export async function find(whole = false) {
+  const named = process.env.WIGWAG_BROWSER;
+  if (named && !(whole && named.includes('headless-shell'))) return named;
   for (const folder of (process.env.PATH ?? '').split(delimiter)) {
     for (const name of NAMES) {
       const at = join(folder, name);
@@ -23,11 +25,11 @@ export async function find() {
         return at;
     }
   }
-  for (const kept of KEPT) for await (const at of glob(join(homedir(), kept))) return at;
+  for (const kept of whole ? WHOLE : [SMALL, ...WHOLE]) for await (const at of glob(join(homedir(), kept))) return at;
   return null;
 }
 
-export async function launch(program) {
+export async function launch(program, more = []) {
   const folder = await mkdtemp(join(tmpdir(), 'wigwag-browser-'));
   // Over a pipe, and not over a port: then Chrome ends by itself when this script is gone, however it went.
   const own = [
@@ -37,6 +39,8 @@ export async function launch(program) {
     '--no-first-run',
     '--disable-gpu',
     '--hide-scrollbars',
+    // Without it a whole Chrome waits for the password store of a desktop before it loads anything, and a server has none.
+    '--password-store=basic',
     // A server has no mouse, and a page would take the large window for a tablet. A phone is told apart below.
     '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
   ];
@@ -44,7 +48,7 @@ export async function launch(program) {
   own.push('--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows');
   // Chrome refuses its sandbox to the administrator of a machine.
   if (process.getuid?.() === 0) own.push('--no-sandbox');
-  const child = spawn(program, [...own, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
+  const child = spawn(program, [...own, ...more, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe', 'pipe', 'pipe'] });
   const [, , complaints, to, from] = child.stdio;
   const asked = new Map();
   const pages = new Map();
@@ -84,9 +88,11 @@ export async function launch(program) {
       to.write(`${JSON.stringify({ id: next, method: what, params, sessionId })}\0`);
     });
   return {
-    /** A window with a memory of its own. `look`: { width, height, phone, dark, scale }. */
+    /** One order to the browser itself. */
+    order: ask,
+    /** A window with a memory of its own. `look`: { width, height, phone, dark, scale, shared }. An extension works only in a shared one. */
     async page(look) {
-      const { browserContextId } = await ask('Target.createBrowserContext');
+      const { browserContextId } = look.shared ? {} : await ask('Target.createBrowserContext');
       const { targetId } = await ask('Target.createTarget', { url: 'about:blank', browserContextId });
       const { sessionId } = await ask('Target.attachToTarget', { targetId, flatten: true });
       const page = new Page((what, params) => ask(what, params, sessionId), look);
@@ -131,7 +137,13 @@ class Page {
     ]);
   }
 
+  /** What a script wants to hear itself, by the name of the event. */
+  hears = {};
+  /** One order in the words of the browser. */
+  order = (what, params) => this.#ask(what, params);
+
   heard(what, of) {
+    this.hears[what]?.(of);
     if (what === 'Network.requestWillBeSent' && !['EventSource', 'Image'].includes(of.type)) this.#loading.set(of.requestId, of);
     // What a page still wanted when it was left never ends.
     else if (what === 'Page.frameNavigated' && !of.frame.parentId) {

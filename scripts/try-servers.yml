@@ -1,0 +1,39 @@
+# The servers of scripts/try-servers.sh. They listen on this computer only, keep everything in memory and are gone afterwards.
+name: wigwag-try-servers
+x-all: &all { restart: "no", mem_limit: 1g }
+services:
+  postgres18:
+    <<: *all
+    image: postgres:18-alpine
+    environment: { POSTGRES_PASSWORD: made-up }
+    ports: ["127.0.0.1:25418:5432"]
+    tmpfs: [/var/lib/postgresql]
+    healthcheck: { test: pg_isready -h 127.0.0.1 -U postgres, interval: 1s, retries: 90 }
+  postgres12:
+    <<: *all
+    image: postgres:12-alpine
+    environment: { POSTGRES_PASSWORD: made-up }
+    ports: ["127.0.0.1:25412:5432"]
+    tmpfs: [/var/lib/postgresql/data]
+    healthcheck: { test: pg_isready -h 127.0.0.1 -U postgres, interval: 1s, retries: 90 }
+  mysql:
+    <<: *all
+    image: mysql:8.4
+    environment: { MYSQL_ROOT_PASSWORD: made-up }
+    ports: ["127.0.0.1:23308:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck: { test: mysqladmin ping -h 127.0.0.1 -pmade-up, interval: 1s, retries: 90 }
+  mariadb:
+    <<: *all
+    image: mariadb:11
+    environment: { MARIADB_ROOT_PASSWORD: made-up }
+    ports: ["127.0.0.1:23311:3306"]
+    tmpfs: [/var/lib/mysql]
+    healthcheck: { test: mariadb-admin ping -h 127.0.0.1 -pmade-up, interval: 1s, retries: 90 }
+  s3:
+    <<: *all
+    image: versity/versitygw:latest
+    entrypoint: [sh, -c, "mkdir -p /data/wigwag && exec versitygw posix /data"]
+    environment: { ROOT_ACCESS_KEY: shop, ROOT_SECRET_KEY: made-up-secret }
+    ports: ["127.0.0.1:29000:7070"]
+    tmpfs: [/data]

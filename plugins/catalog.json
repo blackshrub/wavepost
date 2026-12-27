@@ -1,0 +1,23 @@
+[
+  {
+    "id": "away-calendar",
+    "name": "Away calendar",
+    "about": "Answers people who write on a day you are closed, once a day each.",
+    "file": "away-calendar.js",
+    "sha256": "663fa5eacb718e8081fa2fd2c1be6d47dac77c9d3efc5824a18c5234557cd516"
+  },
+  {
+    "id": "forward-to-group",
+    "name": "Forward to a group",
+    "about": "Copies messages that hold one of your words to a group.",
+    "file": "forward-to-group.js",
+    "sha256": "3ed35b9cbf359cc0edd7f93f0cd28a1c18e0a88d1d39d638f8dcbbce5cf90712"
+  },
+  {
+    "id": "order-status",
+    "name": "Order status",
+    "about": "Answers a message such as \"order 123\" with what your shop says about that order.",
+    "file": "order-status.js",
+    "sha256": "438d8924910157161c4a0b91f7874c6eaac31a07337b86b27102e6436384759e"
+  }
+]

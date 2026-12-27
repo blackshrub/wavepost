@@ -1830,10 +1830,11 @@ class DevicesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/export", locals(), file=True)
 
-    def get(self, *, device: str) -> Device:
-        """Read one device.
+    def get(self, *, device: str, wait_seconds: int = UNSET) -> Device:
+        """Read one device, or wait until it is connected.
 
         device: The id of a device, or `default` for the only one there is.
+        wait_seconds: Answer once the number is connected, and after so many seconds at the latest, up to 50. `state` says which it was.
         """
         return self._gateway.call("GET", "/v1/devices/{device}", locals())
 
@@ -1990,7 +1991,7 @@ class DevicesApi(Methods):
         """
         return self._gateway.call("PUT", "/v1/devices/{device}/proxy", locals())
 
-    def set_webhook(self, *, device: str, accept_invalid_certificate: bool = UNSET, chats: List[Address] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, events: List[str] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, paused: bool = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
+    def set_webhook(self, *, device: str, accept_invalid_certificate: bool = UNSET, chats: List[Address] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, events: List[str] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
         """Change the device's own webhook. An empty url turns it off. A new url clears the secret and headers unless you send them too.
 
         device: The id of a device, or `default` for the only one there is.
@@ -1998,11 +1999,16 @@ class DevicesApi(Methods):
         chats: Only events of these chats. Empty means every chat.
         collect_seconds: Wait this many seconds after a message for more of the same chat, and give them in one event. Its `payload` is the first message, and `payload.messages` holds all of them. After a minute the event goes out in any case.
         embed_files_mb: Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none.
+        embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
+        pause_after_failures: Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once.
         paused: The webhook stays and gets nothing.
+        retries: How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day.
+        retry_same_wait: Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it.
+        retry_wait_seconds: Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours.
         secret: Signs every request. The server's own secret is used when you leave it out.
         skip_channels: Nothing from channels.
         skip_direct: Leave out chats with one person.
@@ -2357,6 +2363,59 @@ class GroupsApi(Methods):
         days: How many days back, today included, up to 366.
         """
         return self._gateway.call("GET", "/v1/devices/{device}/groups/{group}/stats", locals())
+
+
+class IncomingApi(Methods):
+    def create(self, *, device: str, content: Content, to: str, name: str | None = UNSET, once_by: str | None = UNSET, only_when: Dict[str, str] = UNSET, secret: str | None = UNSET, signature_header: str | None = UNSET, idempotency_key: str | None = None) -> Incoming:
+        """Get an address that a shop, a form or a monitor calls. What it sends, as JSON or a form, becomes a message.
+
+        device: The id of a device, or `default` for the only one there is.
+        content: The message, with places in any of its texts.
+        to: Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group.
+        name: What you call it in lists.
+        once_by: What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept.
+        only_when: Sends only when each of these fields has this value, such as `{"status": "paid"}`.
+        secret: Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64.
+        signature_header: The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/incoming", locals())
+
+    def delete(self, *, device: str, id: str, idempotency_key: str | None = None) -> Done:
+        """Remove an incoming webhook. Its address stops working.
+
+        device: The id of a device, or `default` for the only one there is.
+        id: The id of the incoming webhook, from `incoming.list`.
+        """
+        return self._gateway.call("DELETE", "/v1/devices/{device}/incoming/{id}", locals())
+
+    def get(self, *, device: str, id: str) -> Incoming:
+        """Read one incoming webhook, and how its newest call went.
+
+        device: The id of a device, or `default` for the only one there is.
+        id: The id of the incoming webhook, from `incoming.list`.
+        """
+        return self._gateway.call("GET", "/v1/devices/{device}/incoming/{id}", locals())
+
+    def list(self, *, device: str) -> List[Incoming]:
+        """List the addresses that turn a call into a message.
+
+        device: The id of a device, or `default` for the only one there is.
+        """
+        return self._gateway.call("GET", "/v1/devices/{device}/incoming", locals())
+
+    def update(self, *, device: str, id: str, content: IncomingUpdateContentText | IncomingUpdateContentLink | IncomingUpdateContentImage | IncomingUpdateContentVideo | IncomingUpdateContentGif | IncomingUpdateContentVideoNote | IncomingUpdateContentVoice | IncomingUpdateContentAudio | IncomingUpdateContentDocument | IncomingUpdateContentSticker | IncomingUpdateContentLocation | IncomingUpdateContentLiveLocation | IncomingUpdateContentContacts | IncomingUpdateContentPoll | IncomingUpdateContentQuiz | IncomingUpdateContentEvent | IncomingUpdateContentList | IncomingUpdateContentButtons | IncomingUpdateContentCarousel | IncomingUpdateContentProduct | IncomingUpdateContentProducts | IncomingUpdateContentCatalog | IncomingUpdateContentOrder | IncomingUpdateContentBill | IncomingUpdateContentOrderStatus | IncomingUpdateContentInvoice | IncomingUpdateContentPaymentRequest | IncomingUpdateContentScheduledCall | IncomingUpdateContentChannelInvite | IncomingUpdateContentRaw | IncomingUpdateContentGroupInvite | IncomingUpdateContentChannelAdminInvite | IncomingUpdateContentAlbum | IncomingUpdateContentPhoneRequest | IncomingUpdateContentLocationRequest | IncomingUpdateContentTemplate | IncomingUpdateContentFlow | IncomingUpdateContentOther | IncomingUpdateContentUnreadable | IncomingUpdateContentChoice = UNSET, name: str | None = UNSET, once_by: str | None = UNSET, only_when: Dict[str, str] = UNSET, secret: str | None = UNSET, signature_header: str | None = UNSET, to: str = UNSET, idempotency_key: str | None = None) -> Incoming:
+        """Change an incoming webhook. Its address stays, and only the fields you send change.
+
+        device: The id of a device, or `default` for the only one there is.
+        content: The message, with places in any of its texts.
+        name: What you call it in lists.
+        once_by: What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept.
+        only_when: Sends only when each of these fields has this value, such as `{"status": "paid"}`.
+        secret: Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64.
+        signature_header: The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`.
+        to: Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group.
+        """
+        return self._gateway.call("PATCH", "/v1/devices/{device}/incoming/{id}", locals())
 
 
 class KeysApi(Methods):
@@ -3401,9 +3460,9 @@ class MessagesApi(Methods):
         by_person: A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
         choices: How many answers one person may pick. One when left out.
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
-        ends_at: When the voting ends, in seconds since 1970. Only in polls that came in.
+        ends_at: When the voting ends, in seconds since 1970. A vote after it does not count.
         forwarded: Show the message as forwarded.
-        hidden_voters: The people in the chat do not see who voted for what. Only in polls that came in.
+        hidden_voters: The people in the chat do not see who voted for what. You still do.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
@@ -3738,6 +3797,59 @@ class OptOutsApi(Methods):
         contact: A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
         """
         return self._gateway.call("DELETE", "/v1/devices/{device}/opt-outs/{contact}", locals())
+
+
+class PluginsApi(Methods):
+    def catalog(self) -> List[PluginHead]:
+        """List the plugins that come with Wigwag, with the settings each one has."""
+        return self._gateway.call("GET", "/v1/plugins/catalog", locals())
+
+    def delete(self, *, id: str, idempotency_key: str | None = None) -> Done:
+        """Remove a plugin with everything it kept.
+
+        id: The id of the plugin, from `plugins.list`.
+        """
+        return self._gateway.call("DELETE", "/v1/plugins/{id}", locals())
+
+    def get(self, *, id: str) -> WithSource:
+        """Read one plugin with its source.
+
+        id: The id of the plugin, from `plugins.list`.
+        """
+        return self._gateway.call("GET", "/v1/plugins/{id}", locals())
+
+    def install(self, *, device: str | None = UNSET, from_: str | None = UNSET, permissions: List[Scope] | None = UNSET, settings: Dict[str, Any] = UNSET, source: str | None = UNSET, idempotency_key: str | None = None) -> Plugin:
+        """Install a plugin from the catalog or from its source. An id that is there already gets the new source and keeps its settings.
+
+        device: The only device it hears and uses. `*`, or nothing, for all of them.
+        from_: The id of a plugin from `plugins.catalog`.
+        permissions: What it may do. `read` and `send` when you leave this out.
+        settings: Values for its fields, by name.
+        source: Or the plugin itself: one JavaScript file.
+        """
+        return self._gateway.call("POST", "/v1/plugins", locals())
+
+    def list(self) -> List[Plugin]:
+        """List the plugins, and how each one does."""
+        return self._gateway.call("GET", "/v1/plugins", locals())
+
+    def log(self, *, id: str) -> PluginLog:
+        """Read the last lines a plugin wrote, and how many events it missed.
+
+        id: The id of the plugin, from `plugins.list`.
+        """
+        return self._gateway.call("GET", "/v1/plugins/{id}/log", locals())
+
+    def update(self, *, id: str, device: str | None = UNSET, paused: bool | None = UNSET, permissions: List[Literal["read"] | Literal["send"] | Literal["manage"] | Literal["privacy"] | Literal["delete"] | Literal["session"] | Literal["admin"] | Literal["files"]] | None = UNSET, settings: Dict[str, Any] = UNSET, idempotency_key: str | None = None) -> Plugin:
+        """Change the settings, the permissions or the device of a plugin, pause it, or let it go on.
+
+        id: The id of the plugin, from `plugins.list`.
+        device: The only device it hears and uses. `*` for all of them.
+        paused: The webhook stays and gets nothing.
+        permissions: What it may do from now on. Left out, this stays as it is.
+        settings: Only the settings you send change. `null` takes one away.
+        """
+        return self._gateway.call("PATCH", "/v1/plugins/{id}", locals())
 
 
 class PrivacyApi(Methods):
@@ -4116,7 +4228,7 @@ class ServerApi(Methods):
         return self._gateway.call("PATCH", "/v1/server/settings", locals())
 
     def health(self) -> Condition:
-        """Read how the server is doing, in words: the disk, memory, faults, the bucket, PostgreSQL and its version, and what to do about each."""
+        """Read how the server is doing, in words: the disk, memory, faults, the bucket, the live copy and its version, and what to do about each."""
         return self._gateway.call("GET", "/v1/server/health", locals())
 
     def info(self) -> ServerInfo:
@@ -4292,7 +4404,7 @@ class TemplatesApi(Methods):
 
 
 class WebhooksApi(Methods):
-    def create(self, *, accept_invalid_certificate: bool = UNSET, chats: List[Address] = UNSET, collect_seconds: int = UNSET, device: str = UNSET, embed_files_mb: int = UNSET, events: List[str] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, paused: bool = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
+    def create(self, *, accept_invalid_certificate: bool = UNSET, chats: List[Address] = UNSET, collect_seconds: int = UNSET, device: str = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, events: List[str] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
         """Send events to an address of yours, of one device or of all.
 
         accept_invalid_certificate: Accept a certificate that cannot be verified. Only for a receiver on your own network.
@@ -4300,11 +4412,16 @@ class WebhooksApi(Methods):
         collect_seconds: Wait this many seconds after a message for more of the same chat, and give them in one event. Its `payload` is the first message, and `payload.messages` holds all of them. After a minute the event goes out in any case.
         device: The device to listen to. Every device when left out.
         embed_files_mb: Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none.
+        embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
+        pause_after_failures: Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once.
         paused: The webhook stays and gets nothing.
+        retries: How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day.
+        retry_same_wait: Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it.
+        retry_wait_seconds: Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours.
         secret: Signs every request. The server's own secret is used when you leave it out.
         skip_channels: Nothing from channels.
         skip_direct: Leave out chats with one person.
@@ -4371,18 +4488,23 @@ class WebhooksApi(Methods):
         """
         return self._gateway.call("POST", "/v1/webhooks/{id}/test", locals())
 
-    def update(self, *, id: str, accept_invalid_certificate: bool = UNSET, chats: List[str] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, events: List[str] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, paused: bool = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
+    def update(self, *, id: str, accept_invalid_certificate: bool = UNSET, chats: List[str] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, events: List[str] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
         """Change a webhook. Only the fields you send change. A new url clears the secret and headers unless you send them too.
 
         accept_invalid_certificate: Accept a certificate that cannot be verified. Only for a receiver on your own network.
         chats: Only events of these chats. Empty means every chat.
         collect_seconds: Wait this many seconds after a message for more of the same chat, and give them in one event. Its `payload` is the first message, and `payload.messages` holds all of them. After a minute the event goes out in any case.
         embed_files_mb: Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none.
+        embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
+        pause_after_failures: Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once.
         paused: The webhook stays and gets nothing.
+        retries: How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day.
+        retry_same_wait: Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it.
+        retry_wait_seconds: Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours.
         secret: Signs every request. The server's own secret is used when you leave it out.
         skip_channels: Nothing from channels.
         skip_direct: Leave out chats with one person.
@@ -4436,11 +4558,13 @@ class Api:
         self.devices = DevicesApi(gateway)
         self.events = EventsApi(gateway)
         self.groups = GroupsApi(gateway)
+        self.incoming = IncomingApi(gateway)
         self.keys = KeysApi(gateway)
         self.labels = LabelsApi(gateway)
         self.media = MediaApi(gateway)
         self.messages = MessagesApi(gateway)
         self.opt_outs = OptOutsApi(gateway)
+        self.plugins = PluginsApi(gateway)
         self.privacy = PrivacyApi(gateway)
         self.profile = ProfileApi(gateway)
         self.proxies = ProxiesApi(gateway)

@@ -2,6 +2,7 @@
 //   node scripts/flows.mjs http://127.0.0.1:3000 KEY [word of a flow]
 // Meant for a practice gateway, `wigwag --demo`. The tests run it too, tests/it/browser.rs.
 import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, request } from 'node:http';
@@ -392,6 +393,57 @@ const FLOWS = {
     assert.deepEqual([now.name, now.permissions], ['Web shop', ['read', 'send']]);
   },
 
+  /** A shop gets an address and calls it, and the screen says that the message went out. */
+  async incoming(browser) {
+    const page = await enter(browser, DESKTOP, 'incoming');
+    await page.press('New incoming webhook');
+    await page.write('Name', 'Till');
+    await page.write('Message', 'Order {{id}} is paid.');
+    await page.press('Make the address');
+    const address = await until('the address is shown', () => page.run(() => document.querySelector('.secret code')?.textContent));
+    const call = () =>
+      fetch(address, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ phone: '6281234567890', id: 7 }),
+      });
+    assert.equal((await call()).status, 200);
+    await until('it says that it was sent', () => page.run(() => /its message was sent/.test(document.body.innerText)));
+    await page.press('I have it');
+    await page.press('Delete');
+    await until('it asks first', () => page.run(() => /Delete “Till”/.test(document.body.innerText)));
+    await page.press('Delete');
+    await until('it is gone', () => page.run(() => !document.querySelector('.rows')));
+    assert.equal((await call()).status, 404);
+  },
+
+  async plugins(browser) {
+    const page = await enter(browser, DESKTOP, 'plugins');
+    const says = (what, words) =>
+      until(what, () => page.run(`() => document.querySelector('main').innerText.includes(${JSON.stringify(words)})`));
+    await says('the catalog is there', 'Away calendar');
+    await page.press('Install “Away calendar”');
+    await page.write('Open on', 'mon, tue');
+    await page.write('Time zone', 'Asia/Jakarta');
+    await page.write('What it answers', 'We are closed today.');
+    await page.press('Install');
+    await says('it works', 'It works.');
+    await page.press('Settings');
+    await page.write('What it answers', 'We are back on Monday.');
+    await page.press('Save');
+    await says('the new answer is there', 'We are back on Monday.');
+    await page.press('Pause');
+    await says('it is paused', 'You paused it.');
+    await page.press('Go on');
+    await says('it goes on', 'It works.');
+    await page.press('More for this plugin');
+    await page.press('Delete');
+    await until('it asks first', () => page.run(() => /Delete “Away calendar”/.test(document.body.innerText)));
+    await page.press('Delete');
+    await says('it can be installed again', 'Ready to install');
+    await until('it is gone', () => page.run(() => !document.querySelector('a[href*="plugins/"]')));
+  },
+
   /** A program that knows only the address asks to be let in, and somebody says yes, with less than it asked for. */
   async allow(browser) {
     const program = await pretend(() => [200, {}]);
@@ -430,6 +482,29 @@ const FLOWS = {
     await until('the program is told', async () => program.got.some((one) => one.path.includes('error=access_denied')));
     assert.equal((await ask('GET', 'keys')).length, before);
     program.end();
+  },
+
+  /** The API page asks for no key: it stands in the code by its name. The code works as it is shown, also after the page was opened again. */
+  async code(browser) {
+    const page = await enter(browser, DESKTOP, 'api');
+    const shown = () => page.run(() => document.querySelector('.code pre')?.innerText ?? '');
+    const start = (program, ...args) =>
+      new Promise((done) =>
+        execFile(program, args, { env: { ...process.env, WIGWAG_KEY: key }, timeout: 20000 }, (error, out, said) => done(error ? `${error} ${said}` : out)),
+      );
+    for (let again = 0; again < 2; again += 1) {
+      await page.write('Search the operations', 'send text');
+      await page.press('Send a text', false);
+      await page.press('curl');
+      const curl = await until('the code is there', async () => (await shown()).startsWith('curl') && shown());
+      assert.ok(curl.includes('Bearer $WIGWAG_KEY') && !curl.includes(key), curl);
+      const sent = JSON.parse(await start('bash', '-c', curl.replace(/^curl/, 'curl -s')));
+      assert.ok(sent.id, `${curl}\n${JSON.stringify(sent)}`);
+      await page.press('TypeScript');
+      const script = await until('the other language', async () => (await shown()).startsWith('const') && shown());
+      assert.match(await start(process.execPath, '--input-type=module', '-e', script), /id: '/);
+      await page.open(`${at}/dashboard/api`);
+    }
   },
 
   /** What a number did, the way it goes out, and a proxy that does not work. A password is never shown. */

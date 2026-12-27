@@ -102,8 +102,9 @@ pub async fn every_operation(api: &mut Api) {
     api.called.insert("blasts.retry".into());
 }
 
+/// Half a minute at most, because a full machine is slow. Who waits for something that comes does not wait longer for it.
 pub async fn until(what: &str, mut fits: impl AsyncFnMut() -> bool) {
-    for _ in 0..800 {
+    for _ in 0..3000 {
         if fits().await {
             return;
         }
@@ -322,6 +323,28 @@ async fn a_blast_waits_while_whatsapp_limits_the_number() {
         api.ask("owner", "POST", &format!("/v1/devices/shop/blasts/{id}/resume"), Value::Null).await;
     assert_eq!((status, &refused["error"]["code"]), (409, &json!("NUMBER_LIMITED")), "{refused}");
     assert_eq!(api.core.blast("shop", &id).unwrap().status, "paused");
+}
+
+#[tokio::test]
+async fn a_blast_stops_after_five_failures_in_a_row() {
+    let mut api = Api::linked().await;
+    // From now on nothing arrives.
+    let lost = "CREATE TRIGGER lost AFTER UPDATE OF state ON messages WHEN new.state >= 2
+        BEGIN UPDATE messages SET state = -1, error = 'lost' WHERE seq = new.seq; END";
+    api.core.store.write(move |c| c.execute_batch(lost)).await.unwrap();
+    let people: Vec<Value> = (1..=8).map(|n| json!({ "to": format!("628120000000{n}") })).collect();
+    let text = json!({ "type": "text", "text": "Hi" });
+    let blast = json!({ "name": "News", "recipients": people, "content": text, "interval_seconds": 1 });
+    let id = api.call("blasts.create", blast).await["id"].as_str().unwrap().to_owned();
+    until("the stop", async || api.core.blast("shop", &id).unwrap().status == "paused").await;
+    let stopped = api.call("blasts.get", json!({ "id": id })).await;
+    assert_eq!((&stopped["counts"]["failed"], &stopped["counts"]["pending"]), (&json!(5), &json!(3)), "{stopped}");
+    assert!(stopped["last_error"].as_str().unwrap().starts_with("The last 5 messages failed."), "{stopped}");
+    // Once the cause is gone, it goes on with the others.
+    api.core.store.write(|c| c.execute_batch("DROP TRIGGER lost")).await.unwrap();
+    api.call("blasts.resume", json!({ "id": id })).await;
+    until("the end", async || api.core.blast("shop", &id).unwrap().status == "completed").await;
+    assert_eq!(api.core.blast("shop", &id).unwrap().counts.sent, 3);
 }
 
 #[tokio::test]

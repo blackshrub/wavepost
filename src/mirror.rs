@@ -1,11 +1,12 @@
-//! A live copy in PostgreSQL of what reports ask about: messages, chats, contacts, calls, reactions, votes and devices.
+//! A live copy in PostgreSQL, MySQL or MariaDB of what reports ask about: messages, chats, contacts, calls, reactions,
+//! votes and devices.
 //!
 //! The data folder stays the truth. Triggers write down which rows changed, in the same transaction as the change, and
 //! one thread brings those rows over as they are by then. Doing that twice changes nothing, so whichever side stops,
 //! the copy catches up.
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
+use std::fmt::{self, Write as _};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 
@@ -20,6 +21,8 @@ use serde_json::{Map, Value};
 use crate::moves::Address;
 use crate::moves::postgres::Server;
 use crate::store::Store;
+
+pub mod mysql;
 
 /// `mirror_waiting` needs AUTOINCREMENT: a number that came back after its row was removed would let a change that
 /// arrives during a trip be removed together with the change that trip carried.
@@ -47,6 +50,8 @@ const OWN: &str = "wigwag_copy";
 #[derive(Clone, Copy, PartialEq)]
 enum Kind {
     Text,
+    /// An id or a word of ours. MySQL finds rows by these, and a key there takes no long text.
+    Short,
     Whole,
     Yes,
     /// Seconds here, a time there. A negative one means always.
@@ -54,12 +59,12 @@ enum Kind {
     Json,
     State,
 }
-use Kind::{Json, State, Text, Time, Whole, Yes};
+use Kind::{Json, Short, State, Text, Time, Whole, Yes};
 
 impl Kind {
     const fn there(self) -> &'static str {
         match self {
-            Text | State => "text",
+            Text | Short | State => "text",
             Whole => "bigint",
             Yes => "boolean",
             Time => "timestamptz",
@@ -86,8 +91,8 @@ const TABLES: &[Table] = &[
         here: "devices",
         key: 1,
         columns: &[
-            ("id", "id", Text),
-            ("jid", "jid", Text),
+            ("id", "id", Short),
+            ("jid", "jid", Short),
             ("name", "name", Text),
             ("is_business", "business", Yes),
             ("linked_at", "linked_at", Time),
@@ -102,8 +107,8 @@ const TABLES: &[Table] = &[
         here: "chats",
         key: 2,
         columns: &[
-            ("device_id", "device_id", Text),
-            ("id", "chat", Text),
+            ("device_id", "device_id", Short),
+            ("id", "chat", Short),
             ("name", "name", Text),
             ("last_at", "last_at", Time),
             ("last_in_at", "last_in_at", Time),
@@ -121,9 +126,9 @@ const TABLES: &[Table] = &[
         here: "people",
         key: 2,
         columns: &[
-            ("device_id", "device_id", Text),
-            ("id", "id", Text),
-            ("lid", "lid", Text),
+            ("device_id", "device_id", Short),
+            ("id", "id", Short),
+            ("lid", "lid", Short),
             ("name", "coalesce(saved_name, own_name)", Text),
             ("saved_name", "saved_name", Text),
             ("own_name", "own_name", Text),
@@ -139,17 +144,17 @@ const TABLES: &[Table] = &[
         key: 1,
         columns: &[
             ("seq", "seq", Whole),
-            ("device_id", "device_id", Text),
-            ("id", "id", Text),
-            ("chat", "chat", Text),
-            ("sender", "sender", Text),
+            ("device_id", "device_id", Short),
+            ("id", "id", Short),
+            ("chat", "chat", Short),
+            ("sender", "sender", Short),
             ("from_me", "from_me", Yes),
-            ("kind", "kind", Text),
+            ("kind", "kind", Short),
             ("text", "body", Text),
             ("content", "content", Json),
-            ("reply_to", "reply_to", Text),
+            ("reply_to", "reply_to", Short),
             ("state", "state", State),
-            ("error_code", "error_code", Text),
+            ("error_code", "error_code", Short),
             ("error", "error", Text),
             ("metadata", "metadata", Json),
             ("send_at", "send_at", Time),
@@ -165,19 +170,19 @@ const TABLES: &[Table] = &[
         here: "calls",
         key: 2,
         columns: &[
-            ("device_id", "device_id", Text),
-            ("id", "id", Text),
-            ("caller", "caller", Text),
-            ("direction", "direction", Text),
-            ("group_id", "group_id", Text),
+            ("device_id", "device_id", Short),
+            ("id", "id", Short),
+            ("caller", "caller", Short),
+            ("direction", "direction", Short),
+            ("group_id", "group_id", Short),
             ("video", "video", Yes),
-            ("state", "state", Text),
+            ("state", "state", Short),
             ("auto_rejected", "auto_rejected", Yes),
             ("reason", "reason", Text),
             ("started_at", "started_at", Time),
             ("answered_at", "answered_at", Time),
             ("ended_at", "ended_at", Time),
-            ("recording_id", "recording", Text),
+            ("recording_id", "recording", Short),
         ],
         indexes: &["started_at"],
     },
@@ -186,9 +191,9 @@ const TABLES: &[Table] = &[
         here: "reactions",
         key: 3,
         columns: &[
-            ("device_id", "device_id", Text),
-            ("message", "message", Text),
-            ("sender", "sender", Text),
+            ("device_id", "device_id", Short),
+            ("message", "message", Short),
+            ("sender", "sender", Short),
             ("emoji", "emoji", Text),
             ("at", "at", Time),
         ],
@@ -199,9 +204,9 @@ const TABLES: &[Table] = &[
         here: "votes",
         key: 3,
         columns: &[
-            ("device_id", "device_id", Text),
-            ("message", "message", Text),
-            ("voter", "voter", Text),
+            ("device_id", "device_id", Short),
+            ("message", "message", Short),
+            ("voter", "voter", Short),
             ("options", "options", Json),
             ("at", "at", Time),
         ],
@@ -339,7 +344,109 @@ fn quoted(text: &str) -> String {
     format!("E'{}'", text.replace('\\', "\\\\").replace('\'', "''"))
 }
 
+/// The rows of a trip that are gone and those that are here, by the number of their table.
+type Changes = BTreeMap<usize, (Vec<Value>, Vec<Value>)>;
+
+/// How far the copy is, from the line kept there. An error when it is the one of another gateway.
+fn state(
+    lines: Vec<String>,
+    gateway: Option<&str>,
+    (what, name): (&str, &str),
+    setting: &str,
+) -> Result<Option<(String, i64)>> {
+    let mut state = lines.into_iter().map(|line| line.splitn(3, ' ').map(str::to_owned).collect::<Vec<_>>());
+    let Some([owner, upto, run]) = state.next().and_then(|s| <[String; 3]>::try_from(s).ok()) else {
+        return Ok(None);
+    };
+    ensure!(
+        gateway.is_none_or(|g| g == owner),
+        "the {what} {name} holds the copy of another gateway. Name another {what} in {setting}, or remove that one if \
+         nobody needs it"
+    );
+    Ok(Some((run, upto.parse()?)))
+}
+
 /// Where the copy goes.
+#[derive(Debug, Clone)]
+pub enum Target {
+    Postgres(Place),
+    Mysql(mysql::Address),
+}
+
+/// Never with the password.
+impl fmt::Display for Target {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self {
+            Self::Postgres(place) => place.address.fmt(f),
+            Self::Mysql(address) => address.fmt(f),
+        }
+    }
+}
+
+impl Target {
+    pub const fn name(&self) -> &'static str {
+        match self {
+            Self::Postgres(_) => "PostgreSQL",
+            Self::Mysql(_) => "MySQL",
+        }
+    }
+
+    /// Opens a connection and makes what is missing. Says how far the copy is, or None when it has to begin.
+    fn enter(&self, gateway: &str) -> Result<(Link, Option<(String, i64)>)> {
+        Ok(match self {
+            Self::Postgres(place) => {
+                let mut server = Server::connect(&place.address)?;
+                let there = place.enter(&mut server, Some(gateway))?;
+                (Link::Postgres(server), there)
+            }
+            Self::Mysql(address) => {
+                let (server, there) = address.enter(Some(gateway), true)?;
+                (Link::Mysql(server), there)
+            }
+        })
+    }
+
+    /// What empties the copy and gives it a new name.
+    fn begin(&self, gateway: &str, run: &str, upto: i64) -> Vec<String> {
+        match self {
+            Self::Postgres(place) => vec![place.begin(gateway, run, upto)],
+            Self::Mysql(_) => mysql::begin(gateway, run, upto),
+        }
+    }
+
+    fn trip(&self, changes: Changes, last: i64) -> Vec<String> {
+        match self {
+            Self::Postgres(place) => vec![place.trip(changes, last)],
+            Self::Mysql(_) => mysql::trip(changes, last),
+        }
+    }
+
+    /// For `wigwag doctor`: everything a start does there, and nothing of it stays.
+    pub fn try_it(&self, gateway: Option<&str>) -> Result<()> {
+        match self {
+            Self::Postgres(place) => place.try_it(gateway),
+            Self::Mysql(address) => address.enter(gateway, false).map(drop),
+        }
+    }
+}
+
+/// An open connection to it.
+enum Link {
+    Postgres(Server),
+    Mysql(mysql::Server),
+}
+
+impl Link {
+    /// An error ends the connection, and with it what the server has not kept yet.
+    fn tell(&mut self, all: &[String]) -> Result<()> {
+        all.iter().try_for_each(|sql| match self {
+            Self::Postgres(server) => server.list(sql).map(drop),
+            Self::Mysql(server) => server.list(sql).map(drop),
+        })
+    }
+}
+
+/// A schema in PostgreSQL.
 #[derive(Debug, Clone)]
 pub struct Place {
     pub address: Address,
@@ -380,25 +487,38 @@ impl Place {
             TABLES.iter().for_each(|t| sql.push_str(&t.made(&schema)));
             server.list(&sql)?;
         }
-        let mut state = server
-            .list(&format!("SELECT concat_ws(' ', gateway, upto, run) FROM {schema}.{OWN}"))?
-            .into_iter()
-            .map(|line| line.splitn(3, ' ').map(str::to_owned).collect::<Vec<_>>());
-        let Some([owner, upto, run]) = state.next().and_then(|s| <[String; 3]>::try_from(s).ok()) else {
-            return Ok(None);
-        };
-        ensure!(
-            gateway.is_none_or(|g| g == owner),
-            "the schema {} holds the copy of another gateway. Name another schema in WIGWAG_POSTGRES_SCHEMA, or remove \
-             that one if nobody needs it",
-            self.schema
-        );
-        let upto = upto.parse()?;
-        Ok(whole.then_some((run, upto)))
+        let lines = server.list(&format!("SELECT concat_ws(' ', gateway, upto, run) FROM {schema}.{OWN}"))?;
+        let known = state(lines, gateway, ("schema", &self.schema), "WIGWAG_POSTGRES_SCHEMA")?;
+        Ok(known.filter(|_| whole))
     }
 
-    /// For `wigwag doctor`: everything a start does there, and then not.
-    pub fn try_it(&self, gateway: Option<&str>) -> Result<()> {
+    fn begin(&self, gateway: &str, run: &str, upto: i64) -> String {
+        let schema = self.schema();
+        let all: Vec<_> = TABLES.iter().map(|t| format!("{schema}.{}", t.name)).collect();
+        format!(
+            "BEGIN; TRUNCATE {}; DELETE FROM {schema}.{OWN};
+             INSERT INTO {schema}.{OWN} (gateway, run, upto) VALUES ({}, '{run}', {upto}); COMMIT",
+            all.join(", "),
+            quoted(gateway)
+        )
+    }
+
+    fn trip(&self, changes: Changes, last: i64) -> String {
+        let schema = self.schema();
+        let mut sql = String::from("BEGIN;");
+        for (n, (gone, here)) in changes {
+            if !gone.is_empty() {
+                sql.push_str(&TABLES[n].removal(&schema, &gone));
+            }
+            if !here.is_empty() {
+                sql.push_str(&TABLES[n].arrival(&schema, &here));
+            }
+        }
+        let _ = write!(sql, "UPDATE {schema}.{OWN} SET upto = {last}, copied_at = now(); COMMIT");
+        sql
+    }
+
+    fn try_it(&self, gateway: Option<&str>) -> Result<()> {
         let mut server = Server::connect(&self.address)?;
         server.list("BEGIN")?;
         self.enter(&mut server, gateway)?;
@@ -414,7 +534,7 @@ pub fn gateway(c: &Connection) -> rusqlite::Result<Option<String>> {
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct MirrorMetrics {
-    /// Changed rows that are not in PostgreSQL yet.
+    /// Changed rows that are not in the copy yet.
     pub waiting: i64,
     /// Why the last attempt failed. Missing while all is well.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -422,7 +542,7 @@ pub struct MirrorMetrics {
 }
 
 pub struct Mirror {
-    place: Place,
+    pub place: Target,
     store: Store,
     gateway: String,
     trouble: Mutex<Option<String>>,
@@ -430,14 +550,14 @@ pub struct Mirror {
 
 /// Rows for one trip.
 struct Batch {
-    sql: String,
+    sql: Vec<String>,
     last: i64,
     full: bool,
 }
 
 impl Mirror {
     /// Begins to write down changes, or stops when there is no place for them.
-    pub async fn open(place: Option<Place>, store: &Store) -> Result<Option<Arc<Self>>> {
+    pub async fn open(place: Option<Target>, store: &Store) -> Result<Option<Arc<Self>>> {
         let noted = "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'trigger' AND name GLOB 'mirror_*')";
         if place.is_none() && !store.read_now(|c| c.query_row(noted, [], |r| r.get::<_, bool>(0)))? {
             return Ok(None);
@@ -475,9 +595,8 @@ impl Mirror {
     }
 
     /// Opens a connection, and begins the copy again when the two sides do not belong together.
-    fn connect(&self, runtime: &tokio::runtime::Handle) -> Result<Server> {
-        let mut server = Server::connect(&self.place.address)?;
-        let there = self.place.enter(&mut server, Some(&self.gateway))?;
+    fn connect(&self, runtime: &tokio::runtime::Handle) -> Result<Link> {
+        let (mut server, there) = self.place.enter(&self.gateway)?;
         let (run, upto, newest) = self.store.read_now(|c| {
             c.query_row(
                 "SELECT run, upto, coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'mirror_waiting'), 0)
@@ -491,7 +610,7 @@ impl Mirror {
         if there.as_ref().is_some_and(fits) {
             return Ok(server);
         }
-        tracing::info!("copying everything to PostgreSQL");
+        tracing::info!("copying everything to {}", self.place.name());
         let run = uuid::Uuid::new_v4().simple().to_string();
         let kept = run.clone();
         // This side first: if the other half fails, the names differ and it begins again.
@@ -508,14 +627,7 @@ impl Mirror {
             }
             Ok(())
         }))?;
-        let schema = self.place.schema();
-        let all: Vec<_> = TABLES.iter().map(|t| format!("{schema}.{}", t.name)).collect();
-        let gateway = quoted(&self.gateway);
-        server.list(&format!(
-            "BEGIN; TRUNCATE {}; DELETE FROM {schema}.{OWN};
-             INSERT INTO {schema}.{OWN} (gateway, run, upto) VALUES ({gateway}, '{run}', {newest}); COMMIT",
-            all.join(", ")
-        ))?;
+        server.tell(&self.place.begin(&self.gateway, &run, newest))?;
         Ok(server)
     }
 
@@ -527,7 +639,7 @@ impl Mirror {
                 .collect::<Result<_, _>>()?;
             let mut full = notes.len() == ROWS;
             let (mut last, mut size) = (0, 0);
-            let mut changes = BTreeMap::<usize, (Vec<Value>, Vec<Value>)>::new();
+            let mut changes = Changes::new();
             for (seq, place, key) in notes {
                 last = seq;
                 let Some((n, table)) = TABLES.iter().enumerate().find(|(_, t)| t.name == place) else { continue };
@@ -547,30 +659,19 @@ impl Mirror {
             if last == 0 {
                 return Ok(None);
             }
-            let schema = self.place.schema();
-            let mut sql = String::from("BEGIN;");
-            for (n, (gone, here)) in changes {
-                if !gone.is_empty() {
-                    sql.push_str(&TABLES[n].removal(&schema, &gone));
-                }
-                if !here.is_empty() {
-                    sql.push_str(&TABLES[n].arrival(&schema, &here));
-                }
-            }
-            let _ = write!(sql, "UPDATE {schema}.{OWN} SET upto = {last}, copied_at = now(); COMMIT");
-            Ok(Some(Batch { sql, last, full }))
+            Ok(Some(Batch { sql: self.place.trip(changes, last), last, full }))
         })
     }
 
     /// Brings over everything that waits.
-    fn carry(&self, server: &mut Option<Server>, runtime: &tokio::runtime::Handle) -> Result<()> {
+    fn carry(&self, server: &mut Option<Link>, runtime: &tokio::runtime::Handle) -> Result<()> {
         // Not before there is a connection, because the first one decides what waits.
         let mut to = match server.take() {
             Some(server) => server,
             None => self.connect(runtime)?,
         };
         while let Some(Batch { sql, last, full }) = self.batch()? {
-            to.list(&sql)?;
+            to.tell(&sql)?;
             runtime.block_on(self.store.write(move |c| {
                 c.execute("DELETE FROM mirror_waiting WHERE seq <= ?1", [last])?;
                 c.execute("UPDATE mirror_state SET upto = ?1", params![last])
@@ -588,7 +689,7 @@ impl Mirror {
 /// from stopping.
 pub fn run(mirror: &Arc<Mirror>) -> Result<()> {
     let (mirror, runtime) = (Arc::downgrade(mirror), tokio::runtime::Handle::current());
-    std::thread::Builder::new().name("postgres-copy".into()).spawn(move || work(&mirror, &runtime))?;
+    std::thread::Builder::new().name("live-copy".into()).spawn(move || work(&mirror, &runtime))?;
     Ok(())
 }
 
@@ -596,12 +697,13 @@ fn work(mirror: &Weak<Mirror>, runtime: &tokio::runtime::Handle) {
     let mut server = None;
     let mut pause = OFTEN;
     while let Some(here) = mirror.upgrade() {
+        let name = here.place.name();
         let trouble = here.carry(&mut server, runtime).err().map(|e| format!("{e:#}"));
         let before = std::mem::replace(&mut *here.trouble.lock(), trouble.clone());
         drop(here);
         match (&before, &trouble) {
-            (None, Some(why)) => tracing::warn!(error = why, "PostgreSQL does not take the copy, so changes wait here"),
-            (Some(_), None) => tracing::info!("PostgreSQL takes the copy again"),
+            (None, Some(why)) => tracing::warn!(error = why, "{name} does not take the copy, so changes wait here"),
+            (Some(_), None) => tracing::info!("{name} takes the copy again"),
             _ => {}
         }
         pause = if trouble.is_some() { (pause * 2).min(Duration::from_secs(60)) } else { OFTEN };
@@ -618,7 +720,7 @@ mod tests {
     async fn opened(dir: &std::path::Path, on: bool) -> (Store, Option<Arc<Mirror>>) {
         let store = Store::open(&dir.join("t.db")).unwrap();
         let address = Address::parse("postgres://nobody@localhost:1/none").unwrap();
-        let place = on.then(|| Place { address, schema: "a\"b".into() });
+        let place = on.then(|| Target::Postgres(Place { address, schema: "a\"b".into() }));
         let mirror = Mirror::open(place, &store).await.unwrap();
         (store, mirror)
     }
@@ -711,6 +813,7 @@ mod tests {
         .await;
         let Batch { sql, last, full } = mirror.batch().unwrap().unwrap();
         assert!(!full && last == waiting(&store).last().unwrap().0);
+        let [sql] = &sql[..] else { panic!("{sql:?}") };
         for part in [
             r#""text":"it''s \\\\''; DROP""#,
             r#""content":{"a":"\\\\u0000 x"}"#,
@@ -727,11 +830,9 @@ mod tests {
 
     /// Runs with a server: WIGWAG_TEST_POSTGRES=postgres://postgres:password@127.0.0.1:5432
     #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "needs a server, see scripts/try-servers.sh"]
     async fn a_real_server_holds_the_same_rows_whatever_happens_to_it() {
-        let Ok(address) = std::env::var("WIGWAG_TEST_POSTGRES") else {
-            println!("skipped: WIGWAG_TEST_POSTGRES names no server");
-            return;
-        };
+        let address = std::env::var("WIGWAG_TEST_POSTGRES").expect("WIGWAG_TEST_POSTGRES names a server");
         let address = Address::parse(&format!("{address}/postgres")).unwrap();
         let schema = format!("Copy '\"{}", uuid::Uuid::new_v4().simple());
         let place = Place { address: address.clone(), schema: schema.clone() };
@@ -762,7 +863,7 @@ mod tests {
             INSERT INTO people (device_id, id, own_name, updated_at) VALUES ('d', 'p', 'Ani', 1);
             INSERT INTO chats (device_id, chat, muted_until) VALUES ('d', 'c', -1)"#)
         .await;
-        let mirror = Mirror::open(Some(place.clone()), &store).await.unwrap().unwrap();
+        let mirror = Mirror::open(Some(Target::Postgres(place.clone())), &store).await.unwrap().unwrap();
         run(&mirror).unwrap();
         until("SELECT text FROM @.messages", "it's \\ \"é\" 😀").await;
         until("SELECT content->>'text' || (metadata->'order')::text || state FROM @.messages", "ab7delivered").await;
@@ -806,7 +907,7 @@ mod tests {
         // Another gateway does not write over it, and neither does this one over tables of somebody else.
         let other = tempfile::tempdir().unwrap();
         let second = Store::open(&other.path().join("t.db")).unwrap();
-        let mirror = Mirror::open(Some(place.clone()), &second).await.unwrap().unwrap();
+        let mirror = Mirror::open(Some(Target::Postgres(place.clone())), &second).await.unwrap().unwrap();
         let why = |mirror: &Mirror| format!("{:#}", mirror.connect(&tokio::runtime::Handle::current()).err().unwrap());
         assert!(why(&mirror).contains("the copy of another gateway"));
         until("SELECT count(*) FROM @.messages", "1").await;
@@ -814,5 +915,111 @@ mod tests {
         assert!(why(&mirror).contains("already has a table messages of something else"));
         assert_eq!(ask(format!("SELECT count(*) FROM {inside}.messages")), ["0"]);
         ask(format!("DROP SCHEMA {inside} CASCADE"));
+    }
+
+    /// Runs with a server: WIGWAG_TEST_MYSQL=mysql://root:password@127.0.0.1:3306, once with MySQL and once with MariaDB.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    #[ignore = "needs a server, see scripts/try-servers.sh"]
+    async fn a_real_mysql_holds_the_same_rows_whatever_happens_to_it() {
+        let server = std::env::var("WIGWAG_TEST_MYSQL").expect("WIGWAG_TEST_MYSQL names a server");
+        let name = format!("copy-{}", uuid::Uuid::new_v4().simple());
+        let at = |database: &str| mysql::Address::parse(&format!("{server}/{database}")).unwrap();
+        let (root, address) = (at("mysql"), at(&name));
+        let ask = |to: &mysql::Address, sql: &str| {
+            mysql::Server::connect(to).and_then(|mut s| s.list(sql)).unwrap_or_else(|e| panic!("{sql}: {e:#}"))
+        };
+        let until = async |sql: &str, wanted: &str| {
+            for _ in 0..150 {
+                let found = mysql::Server::connect(&address).and_then(|mut s| s.list(sql));
+                if found.is_ok_and(|found| found.join(",") == wanted) {
+                    return;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            panic!("{sql} is {:?} and not {wanted}", ask(&address, sql));
+        };
+        let cut = || {
+            let others = "SELECT id FROM information_schema.processlist WHERE id <> connection_id() AND db = ";
+            for id in ask(&root, &format!("{others}'{name}'")) {
+                // One that has just left is no trouble.
+                let _ = mysql::Server::connect(&root).and_then(|mut s| s.list(&format!("KILL {id}")));
+            }
+        };
+        ask(&root, &format!("CREATE DATABASE `{name}`"));
+
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("t.db")).unwrap();
+        sql(&store, DEVICE).await;
+        // Ids that differ in a letter or in a space at the end, one that is too long, and JSON that is too deep.
+        sql(&store, r#"INSERT INTO messages (device_id, id, chat, from_me, kind, body, content, metadata, state, created_at, updated_at)
+            VALUES ('d', 'before', 'c', 0, 'text', 'it''s \ "é" 😀' || char(0), '{"type":"text","text":"a\u0000b"}', '{"order":7}', 3, 1700000000, 1);
+            INSERT INTO people (device_id, id, own_name, updated_at) VALUES ('d', 'p', 'Ani', 1), ('d', 'P', 'Budi', 1);
+            INSERT INTO reactions VALUES ('d', 'm', 'p', 'a', 5), ('d', 'm ', 'p', 'b', 5), ('d', printf('%0400d', 1), 'p', 'c', 5);
+            INSERT INTO votes VALUES ('d', 'm', 'v', printf('%.*c', 50, '[') || printf('%.*c', 50, ']'), 1);
+            INSERT INTO chats (device_id, chat, muted_until) VALUES ('d', 'c', -1)"#)
+        .await;
+        let target = Target::Mysql(address.clone());
+        target.try_it(None).unwrap();
+        assert_eq!(ask(&address, "SHOW TABLES"), Vec::<String>::new(), "the doctor leaves nothing");
+        let mirror = Mirror::open(Some(target.clone()), &store).await.unwrap().unwrap();
+        run(&mirror).unwrap();
+        until("SELECT text FROM messages", "it's \\ \"é\" 😀").await;
+        let parts = "json_unquote(json_extract(content, '$.text')), json_extract(metadata, '$.order'), state, from_me";
+        until(&format!("SELECT concat({parts}) FROM messages"), "ab7delivered0").await;
+        until("SELECT created_at FROM messages", "2023-11-14 22:13:20").await;
+        until("SELECT name FROM contacts ORDER BY id", "Budi,Ani").await;
+        until("SELECT emoji FROM reactions ORDER BY emoji", "a,b,c").await;
+        until("SELECT json_type(options) FROM votes", "STRING").await;
+        until("SELECT muted_until > utc_timestamp() + INTERVAL 100 YEAR FROM chats", "1").await;
+
+        // Changes and removals, also in one trip.
+        sql(
+            &store,
+            "UPDATE messages SET state = 4; UPDATE people SET id = 'q' WHERE id = 'p'; UPDATE votes SET options = '[]';
+            DELETE FROM reactions WHERE message <> 'm'; DELETE FROM chats",
+        )
+        .await;
+        until("SELECT state FROM messages", "read").await;
+        until("SELECT id FROM contacts ORDER BY id", "P,q").await;
+        until("SELECT emoji FROM reactions", "a").await;
+        until("SELECT json_type(options) FROM votes", "ARRAY").await;
+        until("SELECT count(*) FROM chats", "0").await;
+        for _ in 0..50 {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            if waiting(&store).is_empty() {
+                break;
+            }
+        }
+        assert_eq!(waiting(&store), []);
+
+        // The connection breaks, then the server comes back from an old backup, then somebody removes a table.
+        cut();
+        sql(&store, "UPDATE people SET note = 'one'").await;
+        until("SELECT note FROM contacts", "one,one").await;
+        ask(&address, "UPDATE wigwag_copy SET upto = 1");
+        ask(&address, "DELETE FROM messages");
+        cut();
+        sql(&store, "UPDATE devices SET name = 'Shop'").await;
+        until("SELECT count(*) FROM messages", "1").await;
+        until("SELECT name FROM devices", "Shop").await;
+        ask(&address, "DROP TABLE reactions");
+        cut();
+        sql(&store, "UPDATE devices SET name = 'Shop 2'").await;
+        until("SELECT emoji FROM reactions", "a").await;
+        until("SELECT name FROM devices", "Shop 2").await;
+        target.try_it(Some(&mirror.gateway)).unwrap();
+
+        // Another gateway does not write over it, and neither does this one over tables of somebody else.
+        let other = tempfile::tempdir().unwrap();
+        let second = Store::open(&other.path().join("t.db")).unwrap();
+        let mirror = Mirror::open(Some(target), &second).await.unwrap().unwrap();
+        let why = |mirror: &Mirror| format!("{:#}", mirror.connect(&tokio::runtime::Handle::current()).err().unwrap());
+        assert!(why(&mirror).contains("the copy of another gateway"));
+        until("SELECT count(*) FROM messages", "1").await;
+        ask(&root, &format!("DROP DATABASE `{name}`"));
+        ask(&root, &format!("CREATE DATABASE `{name}`"));
+        ask(&address, "CREATE TABLE messages (mine int)");
+        assert!(why(&mirror).contains("already has a table messages of something else"));
+        ask(&root, &format!("DROP DATABASE `{name}`"));
     }
 }

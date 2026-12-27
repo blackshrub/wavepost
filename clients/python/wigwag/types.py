@@ -1083,9 +1083,9 @@ class ContentPoll(_ContentPollRequired, total=False):
     choices: int
     "How many answers one person may pick. One when left out."
     ends_at: int | None
-    "When the voting ends, in seconds since 1970. Only in polls that came in."
+    "When the voting ends, in seconds since 1970. A vote after it does not count."
     hidden_voters: bool
-    "The people in the chat do not see who voted for what. Only in polls that came in."
+    "The people in the chat do not see who voted for what. You still do."
 
 
 class ContentQuiz(TypedDict):
@@ -1530,9 +1530,9 @@ class _ContentAnswerPollRequired(TypedDict):
 
 class ContentAnswerPoll(_ContentAnswerPollRequired, total=False):
     ends_at: int | None
-    "When the voting ends, in seconds since 1970. Only in polls that came in."
+    "When the voting ends, in seconds since 1970. A vote after it does not count."
     hidden_voters: bool
-    "The people in the chat do not see who voted for what. Only in polls that came in."
+    "The people in the chat do not see who voted for what. You still do."
 
 
 class ContentAnswerQuiz(TypedDict):
@@ -1884,6 +1884,7 @@ class _DeliveryRequired(TypedDict):
     event: str
     id: int
     next_at: int | None
+    "Nothing also while it waits for a webhook that pauses by itself."
     request_id: str
     "Sent along as `X-Webhook-Request-Id`, the same for every attempt."
     state: str
@@ -2417,6 +2418,61 @@ class Incident(TypedDict):
     reason: str | None
 
 
+class _IncomingRequired(TypedDict):
+    content: ContentAnswer
+    "The message, with places in any of its texts."
+    created_at: int
+    device: str
+    has_secret: bool
+    id: str
+    last: LastCall | None
+    "How the newest call went."
+    name: str | None
+    "What you call it in lists."
+    once_by: str | None
+    "What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept."
+    only_when: Dict[str, str]
+    "Sends only when each of these fields has this value, such as `{\"status\": \"paid\"}`."
+    secret: str | None
+    "Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64."
+    signature_header: str | None
+    "The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`."
+    to: str
+    "Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group."
+
+
+class Incoming(_IncomingRequired, total=False):
+    "What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`."
+
+    path: str | None
+    "Put the address of your gateway in front of it. Told only once, when it is made."
+
+
+class _IncomingWishRequired(TypedDict):
+    content: Content
+    "The message, with places in any of its texts."
+    to: str
+    "Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group."
+
+
+class IncomingWish(_IncomingWishRequired, total=False):
+    "What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`."
+
+    name: str | None
+    "What you call it in lists."
+    once_by: str | None
+    "What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept."
+    only_when: Dict[str, str]
+    "Sends only when each of these fields has this value, such as `{\"status\": \"paid\"}`."
+    secret: str | None
+    "Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64."
+    signature_header: str | None
+    "The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`."
+
+
+InstallPlugin = TypedDict("InstallPlugin", {"device": "str | None", "from": "str | None", "permissions": "List[Scope] | None", "settings": "Dict[str, Any]", "source": "str | None"}, total=False)
+
+
 class Invite(TypedDict):
     link: str
 
@@ -2452,6 +2508,9 @@ class Key(_KeyRequired, total=False):
     "So many requests a minute at most. The next one gets 429 and how long to wait."
 
 
+Kind: TypeAlias = Union["Literal[\"text\", \"number\", \"yes_no\"]", "Literal[\"secret\"]", "Literal[\"choice\"]"]
+
+
 class Label(TypedDict):
     chats: List[str]
     color: int | None
@@ -2472,6 +2531,16 @@ class Last(TypedDict):
     state: str
     "`delivered`, `waiting` or `failed`."
     status: int | None
+
+
+class LastCall(TypedDict):
+    "Nothing of what was sent, because that is about a person."
+
+    at: int
+    error: str | None
+    "The code of the error, or the places that got no value."
+    state: str
+    "`sent`, `skipped` or `failed`."
 
 
 class Limits(TypedDict, total=False):
@@ -2762,13 +2831,15 @@ class _MetricsRequired(TypedDict):
 class Metrics(_MetricsRequired, total=False):
     bucket: BucketMetrics | None
     "Only when files are kept in a bucket."
+    mysql: MirrorMetrics | None
+    "Only when a copy goes to MySQL or MariaDB."
     postgres: MirrorMetrics | None
     "Only when a copy goes to PostgreSQL."
 
 
 class _MirrorMetricsRequired(TypedDict):
     waiting: int
-    "Changed rows that are not in PostgreSQL yet."
+    "Changed rows that are not in the copy yet."
 
 
 class MirrorMetrics(_MirrorMetricsRequired, total=False):
@@ -3158,6 +3229,14 @@ class PasskeyStep(TypedDict):
     "`none`, `awaiting_response` or `awaiting_confirmation`."
 
 
+class Pause(TypedDict):
+    error: str
+    "What went wrong the last time."
+    next_at: int
+    "When it is tried again."
+    since: int
+
+
 class PayPix(TypedDict):
     "A Pix key. The person writes the amount."
 
@@ -3302,6 +3381,75 @@ class Plan(_PlanRequired, total=False):
     "The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out."
     weekdays: List[int]
     "For a weekly repeat: 0 or 7 is Sunday, 6 is Saturday. The day of `first_at` when left out."
+
+
+class Plugin(TypedDict):
+    "What a plugin says about itself."
+
+    about: str
+    created_at: int
+    device: str | None
+    "The only device it hears and uses. Nothing for all of them."
+    events: List[str]
+    "The events it hears, with `message.*` for a group of them."
+    fields: List[PluginField]
+    id: str
+    last_error: str | None
+    last_error_at: int | None
+    name: str
+    paused: bool
+    paused_because: str | None
+    "Why Wigwag paused it. Nothing when you did."
+    permissions: List[Scope]
+    "What it may do."
+    secrets: List[str]
+    "The secrets that are filled in, by name."
+    settings: Dict[str, Any]
+    "Without the secrets."
+    sha256: str
+    "Of its source."
+    updated_at: int
+    version: str
+    waits_for: List[str]
+    "The settings that have to be filled in before it does anything."
+
+
+class PluginField(TypedDict):
+    "One setting of a plugin."
+
+    about: str | None
+    choices: List[str]
+    kind: Kind
+    label: str
+    must: bool
+    "The plugin does nothing before this is filled in."
+    name: str
+
+
+class PluginHead(TypedDict):
+    "What a plugin says about itself."
+
+    about: str
+    events: List[str]
+    "The events it hears, with `message.*` for a group of them."
+    fields: List[PluginField]
+    id: str
+    name: str
+    version: str
+
+
+class PluginLine(TypedDict):
+    at: int
+    text: str
+
+
+class PluginLog(TypedDict):
+    "Since the start of Wigwag."
+
+    dropped: int
+    "Events it never heard, because 200 others were already waiting for it."
+    lines: List[PluginLine]
+    "The last 50 lines, the oldest first."
 
 
 Presence: TypeAlias = Literal["online", "offline"]
@@ -4352,11 +4500,11 @@ class SendAnyPoll(_SendAnyPollRequired, total=False):
     disappearing_seconds: int | None
     "The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay."
     ends_at: int | None
-    "When the voting ends, in seconds since 1970. Only in polls that came in."
+    "When the voting ends, in seconds since 1970. A vote after it does not count."
     forwarded: bool
     "Show the message as forwarded."
     hidden_voters: bool
-    "The people in the chat do not see who voted for what. Only in polls that came in."
+    "The people in the chat do not see who voted for what. You still do."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
     mention_all: bool
@@ -6359,11 +6507,11 @@ class SendPoll(_SendPollRequired, total=False):
     disappearing_seconds: int | None
     "The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay."
     ends_at: int | None
-    "When the voting ends, in seconds since 1970. Only in polls that came in."
+    "When the voting ends, in seconds since 1970. A vote after it does not count."
     forwarded: bool
     "Show the message as forwarded."
     hidden_voters: bool
-    "The people in the chat do not see who voted for what. Only in polls that came in."
+    "The people in the chat do not see who voted for what. You still do."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
     mention_all: bool
@@ -7614,6 +7762,8 @@ class _WebhookRequired(TypedDict):
     "Nothing means every device."
     embed_files_mb: int
     "Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none."
+    embed_raw: bool
+    "Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either."
     events: List[str]
     "Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself."
     has_secret: bool
@@ -7624,7 +7774,15 @@ class _WebhookRequired(TypedDict):
     "Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected."
     once: bool
     "Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up."
+    pause_after_failures: int
+    "Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once."
     paused: bool
+    retries: int | None
+    "How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day."
+    retry_same_wait: bool
+    "Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it."
+    retry_wait_seconds: int | None
+    "Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours."
     secret: str | None
     "Signs every request. The server's own secret is used when you leave it out."
     skip_channels: bool
@@ -7647,6 +7805,8 @@ class Webhook(_WebhookRequired, total=False):
     "Set by `WIGWAG_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own."
     last: Last | None
     "How the newest call that was tried went."
+    paused_by_failures: Pause | None
+    "Set while it pauses by itself, see `pause_after_failures`."
 
 
 class WebhookMetrics(TypedDict):
@@ -7705,6 +7865,8 @@ class Wish(TypedDict, total=False):
     "Wait this many seconds after a message for more of the same chat, and give them in one event. Its `payload` is the first message, and `payload.messages` holds all of them. After a minute the event goes out in any case."
     embed_files_mb: int
     "Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none."
+    embed_raw: bool
+    "Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either."
     events: List[str]
     "Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself."
     headers: Dict[str, str]
@@ -7713,7 +7875,15 @@ class Wish(TypedDict, total=False):
     "Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected."
     once: bool
     "Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up."
+    pause_after_failures: int
+    "Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once."
     paused: bool
+    retries: int | None
+    "How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day."
+    retry_same_wait: bool
+    "Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it."
+    retry_wait_seconds: int | None
+    "Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours."
     secret: str | None
     "Signs every request. The server's own secret is used when you leave it out."
     skip_channels: bool
@@ -7733,6 +7903,38 @@ Wish2 = TypedDict("Wish2", {"chats": "Where", "cooldown_seconds": "int | None", 
 
 
 Wish3 = TypedDict("Wish3", {"chats": "Where", "choices": "Choices", "collect_seconds": "int", "end_mark": "str | None", "ends_after_minutes": "int", "except": "List[Address]", "gateway_url": "str | None", "goodbye": "str | None", "hours": "Hours | None", "listen": "Listen | None", "match": "Match", "most_answers_per_hour": "int", "name": "str", "nudge": "Nudge | None", "on_failure": "str | None", "only": "List[Address]", "only_when_named": "bool", "only_when_they_start": "bool", "pause_words": "List[str]", "paused": "bool", "person_mark": "str | None", "person_words": "List[str]", "quiet_minutes_after_person": "int", "reactions": "bool", "restart_after_minutes": "int", "resume_words": "List[str]", "service": "Service", "split": "bool", "stop_words": "List[str]", "typing": "bool", "typing_seconds": "int", "variables": "Dict[str, Any]", "words": "List[str]"}, total=False)
+
+
+class WithSource(TypedDict):
+    "What a plugin says about itself."
+
+    about: str
+    created_at: int
+    device: str | None
+    "The only device it hears and uses. Nothing for all of them."
+    events: List[str]
+    "The events it hears, with `message.*` for a group of them."
+    fields: List[PluginField]
+    id: str
+    last_error: str | None
+    last_error_at: int | None
+    name: str
+    paused: bool
+    paused_because: str | None
+    "Why Wigwag paused it. Nothing when you did."
+    permissions: List[Scope]
+    "What it may do."
+    secrets: List[str]
+    "The secrets that are filled in, by name."
+    settings: Dict[str, Any]
+    "Without the secrets."
+    sha256: str
+    "Of its source."
+    source: str
+    updated_at: int
+    version: str
+    waits_for: List[str]
+    "The settings that have to be filled in before it does anything."
 
 
 class Words(TypedDict):
@@ -9534,6 +9736,8 @@ class MessagePayload(_MessagePayloadRequired, total=False):
     "The same for a document"
     expiration: float
     "Seconds until it disappears"
+    file: Dict[str, Any]
+    "The file itself as `base64`, with `mime`, `name` and `size`, for a webhook with `embed_files_mb`. `error_code` and `error` instead when it could not be put in. In `message.sent` too"
     forwarded: bool
     "Whether it was forwarded"
     forwarding_score: float
@@ -9574,6 +9778,8 @@ class MessagePayload(_MessagePayloadRequired, total=False):
     "The words of that one"
     quoted_type: str
     "What kind of message that one is, such as `image`"
+    raw: Dict[str, Any]
+    "The message as WhatsApp sent it, for a webhook with `embed_raw`. The same JSON that `messages.raw` gives, and missing when that has nothing. `message.sent` has it for a message with a file"
     referral: Dict[str, Any]
     "The ad that led here, with `ctwa_clid`"
     replied_to_sender: str
@@ -10787,6 +10993,967 @@ class GroupsSetPicturePicture(TypedDict, total=False):
     url: str | None
 
 
+class _IncomingUpdateContentTextRequired(TypedDict):
+    text: str
+    type: Literal["text"]
+
+
+class IncomingUpdateContentText(_IncomingUpdateContentTextRequired, total=False):
+    link_preview: bool
+    "Show a preview of the first link in the text."
+
+
+class IncomingUpdateContentLinkPicture(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentLinkRequired(TypedDict):
+    type: Literal["link"]
+    url: str
+
+
+class IncomingUpdateContentLink(_IncomingUpdateContentLinkRequired, total=False):
+    description: str | None
+    picture: IncomingUpdateContentLinkPicture | None
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    text: str | None
+    "Text above the link."
+    title: str | None
+
+
+class IncomingUpdateContentImageFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentImageRequired(TypedDict):
+    file: IncomingUpdateContentImageFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["image"]
+
+
+class IncomingUpdateContentImage(_IncomingUpdateContentImageRequired, total=False):
+    caption: str | None
+    compress: bool
+    "Shrink it to 1600 pixels first, like the phone app does."
+    view_once: bool
+
+
+class IncomingUpdateContentVideoFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentVideoRequired(TypedDict):
+    file: IncomingUpdateContentVideoFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["video"]
+
+
+class IncomingUpdateContentVideo(_IncomingUpdateContentVideoRequired, total=False):
+    caption: str | None
+    compress: bool
+    "Shrink it to 1280 pixels first, like the phone app does."
+    view_once: bool
+
+
+class IncomingUpdateContentGifFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentGifRequired(TypedDict):
+    file: IncomingUpdateContentGifFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["gif"]
+
+
+class IncomingUpdateContentGif(_IncomingUpdateContentGifRequired, total=False):
+    caption: str | None
+
+
+class IncomingUpdateContentVideoNoteFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class IncomingUpdateContentVideoNote(TypedDict):
+    file: IncomingUpdateContentVideoNoteFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["video_note"]
+
+
+class IncomingUpdateContentVoiceFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentVoiceRequired(TypedDict):
+    file: IncomingUpdateContentVoiceFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["voice"]
+
+
+class IncomingUpdateContentVoice(_IncomingUpdateContentVoiceRequired, total=False):
+    view_once: bool
+
+
+class IncomingUpdateContentAudioFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class IncomingUpdateContentAudio(TypedDict):
+    file: IncomingUpdateContentAudioFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["audio"]
+
+
+class IncomingUpdateContentDocumentFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentDocumentRequired(TypedDict):
+    file: IncomingUpdateContentDocumentFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["document"]
+
+
+class IncomingUpdateContentDocument(_IncomingUpdateContentDocumentRequired, total=False):
+    caption: str | None
+
+
+class IncomingUpdateContentStickerFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class IncomingUpdateContentSticker(TypedDict):
+    file: IncomingUpdateContentStickerFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["sticker"]
+
+
+class IncomingUpdateContentLocationPicture(TypedDict, total=False):
+    "Shown on the message in place of the map."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentLocationRequired(TypedDict):
+    latitude: float
+    longitude: float
+    type: Literal["location"]
+
+
+class IncomingUpdateContentLocation(_IncomingUpdateContentLocationRequired, total=False):
+    address: str | None
+    name: str | None
+    picture: IncomingUpdateContentLocationPicture | None
+    "Shown on the message in place of the map."
+    url: str | None
+
+
+class IncomingUpdateContentLiveLocationPicture(TypedDict, total=False):
+    "Shown on the message in place of the map."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentLiveLocationRequired(TypedDict):
+    latitude: float
+    longitude: float
+    type: Literal["live_location"]
+
+
+class IncomingUpdateContentLiveLocation(_IncomingUpdateContentLiveLocationRequired, total=False):
+    accuracy_meters: int | None
+    caption: str | None
+    heading: int | None
+    "Direction in degrees from north."
+    picture: IncomingUpdateContentLiveLocationPicture | None
+    "Shown on the message in place of the map."
+    sequence: int
+    "Counts up with every update of the same live location."
+    speed: float | None
+    "Meters per second."
+
+
+class _IncomingUpdateContentContactsContactsItemRequired(TypedDict):
+    name: str
+
+
+class IncomingUpdateContentContactsContactsItem(_IncomingUpdateContentContactsContactsItemRequired, total=False):
+    email: str | None
+    organization: str | None
+    phone: str | None
+    "Phone number with country code. The person can then be opened in WhatsApp with one tap."
+    url: str | None
+    vcard: str | None
+    "A complete vCard. It replaces the other fields."
+
+
+class IncomingUpdateContentContacts(TypedDict):
+    contacts: List[IncomingUpdateContentContactsContactsItem]
+    type: Literal["contacts"]
+
+
+class _IncomingUpdateContentPollRequired(TypedDict):
+    options: List[str]
+    "2 to 12 answers."
+    question: str
+    type: Literal["poll"]
+
+
+class IncomingUpdateContentPoll(_IncomingUpdateContentPollRequired, total=False):
+    choices: int
+    "How many answers one person may pick. One when left out."
+    ends_at: int | None
+    "When the voting ends, in seconds since 1970. A vote after it does not count."
+    hidden_voters: bool
+    "The people in the chat do not see who voted for what. You still do."
+
+
+class IncomingUpdateContentQuiz(TypedDict):
+    correct: str
+    "The right answer, written exactly like in `options`."
+    options: List[str]
+    question: str
+    type: Literal["quiz"]
+
+
+class _IncomingUpdateContentEventPlaceRequired(TypedDict):
+    latitude: float
+    longitude: float
+
+
+class IncomingUpdateContentEventPlace(_IncomingUpdateContentEventPlaceRequired, total=False):
+    address: str | None
+    name: str | None
+
+
+class _IncomingUpdateContentEventRequired(TypedDict):
+    name: str
+    starts_at: int
+    "Unix time in seconds."
+    type: Literal["event"]
+
+
+class IncomingUpdateContentEvent(_IncomingUpdateContentEventRequired, total=False):
+    canceled: bool
+    "Set when it was called off, which `messages.call_off` does."
+    description: str | None
+    ends_at: int | None
+    extra_guests: bool
+    "Let people bring guests."
+    join_link: str | None
+    place: IncomingUpdateContentEventPlace | None
+
+
+class _IncomingUpdateContentListSectionsItemRowsItemRequired(TypedDict):
+    id: str
+    "Comes back in the webhook when someone picks this row."
+    title: str
+
+
+class IncomingUpdateContentListSectionsItemRowsItem(_IncomingUpdateContentListSectionsItemRowsItemRequired, total=False):
+    description: str | None
+
+
+class _IncomingUpdateContentListSectionsItemRequired(TypedDict):
+    rows: List[IncomingUpdateContentListSectionsItemRowsItem]
+
+
+class IncomingUpdateContentListSectionsItem(_IncomingUpdateContentListSectionsItemRequired, total=False):
+    title: str
+
+
+class _IncomingUpdateContentListRequired(TypedDict):
+    button: str
+    "The text on the button that opens the list."
+    sections: List[IncomingUpdateContentListSectionsItem]
+    text: str
+    type: Literal["list"]
+
+
+class IncomingUpdateContentList(_IncomingUpdateContentListRequired, total=False):
+    footer: str | None
+    title: str | None
+
+
+class IncomingUpdateContentButtonsButtonsItemReply(TypedDict):
+    "Answers with its text. `id` comes back in the webhook."
+
+    id: str
+    text: str
+    type: Literal["reply"]
+
+
+class IncomingUpdateContentButtonsButtonsItemUrl(TypedDict):
+    "Opens a web page."
+
+    text: str
+    type: Literal["url"]
+    url: str
+
+
+class IncomingUpdateContentButtonsButtonsItemCall(TypedDict):
+    "Calls a phone number."
+
+    phone: str
+    text: str
+    type: Literal["call"]
+
+
+class IncomingUpdateContentButtonsButtonsItemCopy(TypedDict):
+    "Copies a code to the clipboard."
+
+    code: str
+    text: str
+    type: Literal["copy"]
+
+
+class IncomingUpdateContentButtonsButtonsItemPix(TypedDict):
+    "Pays with Pix, which only phones in Brazil can. It copies the key, and WhatsApp allows no other button beside it."
+
+    key: str
+    key_type: Literal["cpf", "cnpj", "email", "phone"] | Literal["random"]
+    "What a Pix key is."
+    name: str
+    "Who gets the money, as people see it."
+    type: Literal["pix"]
+
+
+class IncomingUpdateContentButtonsButtonsItemOther(TypedDict):
+    "Any other button of WhatsApp, by the name and the parameters it has in WhatsApp's protocol."
+
+    name: str
+    params: Any
+    type: Literal["other"]
+
+
+class IncomingUpdateContentButtonsFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentButtonsRequired(TypedDict):
+    buttons: List[IncomingUpdateContentButtonsButtonsItemReply | IncomingUpdateContentButtonsButtonsItemUrl | IncomingUpdateContentButtonsButtonsItemCall | IncomingUpdateContentButtonsButtonsItemCopy | IncomingUpdateContentButtonsButtonsItemPix | IncomingUpdateContentButtonsButtonsItemOther]
+    text: str
+    type: Literal["buttons"]
+
+
+class IncomingUpdateContentButtons(_IncomingUpdateContentButtonsRequired, total=False):
+    file: IncomingUpdateContentButtonsFile | None
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    footer: str | None
+    title: str | None
+
+
+class IncomingUpdateContentCarouselCardsItemButtonsItemReply(TypedDict):
+    "Answers with its text. `id` comes back in the webhook."
+
+    id: str
+    text: str
+    type: Literal["reply"]
+
+
+class IncomingUpdateContentCarouselCardsItemButtonsItemUrl(TypedDict):
+    "Opens a web page."
+
+    text: str
+    type: Literal["url"]
+    url: str
+
+
+class IncomingUpdateContentCarouselCardsItemButtonsItemCall(TypedDict):
+    "Calls a phone number."
+
+    phone: str
+    text: str
+    type: Literal["call"]
+
+
+class IncomingUpdateContentCarouselCardsItemButtonsItemCopy(TypedDict):
+    "Copies a code to the clipboard."
+
+    code: str
+    text: str
+    type: Literal["copy"]
+
+
+class IncomingUpdateContentCarouselCardsItemButtonsItemPix(TypedDict):
+    "Pays with Pix, which only phones in Brazil can. It copies the key, and WhatsApp allows no other button beside it."
+
+    key: str
+    key_type: Literal["cpf", "cnpj", "email", "phone"] | Literal["random"]
+    "What a Pix key is."
+    name: str
+    "Who gets the money, as people see it."
+    type: Literal["pix"]
+
+
+class IncomingUpdateContentCarouselCardsItemButtonsItemOther(TypedDict):
+    "Any other button of WhatsApp, by the name and the parameters it has in WhatsApp's protocol."
+
+    name: str
+    params: Any
+    type: Literal["other"]
+
+
+class IncomingUpdateContentCarouselCardsItemFile(TypedDict, total=False):
+    "An image or a video."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentCarouselCardsItemRequired(TypedDict):
+    buttons: List[IncomingUpdateContentCarouselCardsItemButtonsItemReply | IncomingUpdateContentCarouselCardsItemButtonsItemUrl | IncomingUpdateContentCarouselCardsItemButtonsItemCall | IncomingUpdateContentCarouselCardsItemButtonsItemCopy | IncomingUpdateContentCarouselCardsItemButtonsItemPix | IncomingUpdateContentCarouselCardsItemButtonsItemOther]
+    file: IncomingUpdateContentCarouselCardsItemFile
+    "An image or a video."
+    text: str
+
+
+class IncomingUpdateContentCarouselCardsItem(_IncomingUpdateContentCarouselCardsItemRequired, total=False):
+    footer: str | None
+    title: str
+
+
+class _IncomingUpdateContentCarouselRequired(TypedDict):
+    cards: List[IncomingUpdateContentCarouselCardsItem]
+    "2 to 10 cards."
+    text: str
+    type: Literal["carousel"]
+
+
+class IncomingUpdateContentCarousel(_IncomingUpdateContentCarouselRequired, total=False):
+    footer: str | None
+
+
+class IncomingUpdateContentProductFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentProductRequired(TypedDict):
+    owner: str
+    "The business that owns the catalog."
+    product_id: str
+    title: str
+    type: Literal["product"]
+
+
+class IncomingUpdateContentProduct(_IncomingUpdateContentProductRequired, total=False):
+    currency: str | None
+    "Three letters, such as `IDR`."
+    description: str | None
+    file: IncomingUpdateContentProductFile | None
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    footer: str | None
+    price: float | None
+    sale_price: float | None
+    "Lower than the price, which is then shown crossed out."
+    text: str | None
+    url: str | None
+
+
+class _IncomingUpdateContentProductsSectionsItemRequired(TypedDict):
+    products: List[str]
+    "The ids of the products, from `business.products`."
+
+
+class IncomingUpdateContentProductsSectionsItem(_IncomingUpdateContentProductsSectionsItemRequired, total=False):
+    "Products of one catalog under one heading."
+
+    title: str
+
+
+class _IncomingUpdateContentProductsRequired(TypedDict):
+    button: str
+    "The text on the button that opens the list."
+    owner: str
+    "The business that owns the catalog."
+    sections: List[IncomingUpdateContentProductsSectionsItem]
+    "At most 30 products in all. The picture of the first one is on the message."
+    text: str
+    type: Literal["products"]
+
+
+class IncomingUpdateContentProducts(_IncomingUpdateContentProductsRequired, total=False):
+    footer: str | None
+    title: str | None
+
+
+class IncomingUpdateContentCatalogFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentCatalogRequired(TypedDict):
+    owner: str
+    "The business that owns the catalog."
+    title: str
+    type: Literal["catalog"]
+
+
+class IncomingUpdateContentCatalog(_IncomingUpdateContentCatalogRequired, total=False):
+    description: str | None
+    file: IncomingUpdateContentCatalogFile | None
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    footer: str | None
+    text: str | None
+
+
+class _IncomingUpdateContentOrderRequired(TypedDict):
+    order: str
+    "The id of the order."
+    token: str
+    "Opens the order. WhatsApp makes it together with the id."
+    type: Literal["order"]
+
+
+class IncomingUpdateContentOrder(_IncomingUpdateContentOrderRequired, total=False):
+    currency: str | None
+    items: int | None
+    "How many products."
+    seller: str | None
+    "The business that sells them."
+    text: str | None
+    title: str | None
+    total_1000: int | None
+    "The total times 1000."
+
+
+class _IncomingUpdateContentBillBillItemsItemRequired(TypedDict):
+    name: str
+    price: float
+    "For one piece."
+
+
+class IncomingUpdateContentBillBillItemsItem(_IncomingUpdateContentBillBillItemsItemRequired, total=False):
+    code: str | None
+    "Your own code of the product."
+    quantity: int
+    sale_price: float | None
+    "Lower than the price, which is then shown crossed out."
+
+
+class IncomingUpdateContentBillBillPayItemPix(TypedDict):
+    "A Pix key. The person writes the amount."
+
+    key: str
+    key_type: Literal["cpf", "cnpj", "email", "phone"] | Literal["random"]
+    "What a Pix key is."
+    name: str
+    "Who gets the money, as people see it."
+    type: Literal["pix"]
+
+
+class IncomingUpdateContentBillBillPayItemPixCode(TypedDict):
+    "A Pix code that holds the amount, made by your bank."
+
+    code: str
+    key: str
+    key_type: Literal["cpf", "cnpj", "email", "phone"] | Literal["random"]
+    "What a Pix key is."
+    name: str
+    type: Literal["pix_code"]
+
+
+class IncomingUpdateContentBillBillPayItemLink(TypedDict):
+    "A web page where people pay."
+
+    type: Literal["link"]
+    url: str
+
+
+class IncomingUpdateContentBillBillPayItemBoleto(TypedDict):
+    "The number of a Brazilian boleto."
+
+    number: str
+    type: Literal["boleto"]
+
+
+class IncomingUpdateContentBillBillPayItemOther(TypedDict):
+    "Any other way, in WhatsApp's own form of `payment_settings`, such as a payment gateway in India."
+
+    settings: Any
+    type: Literal["other"]
+
+
+class _IncomingUpdateContentBillBillRequired(TypedDict):
+    currency: str
+    "Three letters, such as `BRL`."
+    items: List[IncomingUpdateContentBillBillItemsItem]
+    reference: str
+    "Your own number of the order. `messages.send_order_status` names it again."
+
+
+class IncomingUpdateContentBillBill(_IncomingUpdateContentBillBillRequired, total=False):
+    digital: bool
+    "Nothing has to be delivered."
+    discount: float | None
+    pay: List[IncomingUpdateContentBillBillPayItemPix | IncomingUpdateContentBillBillPayItemPixCode | IncomingUpdateContentBillBillPayItemLink | IncomingUpdateContentBillBillPayItemBoleto | IncomingUpdateContentBillBillPayItemOther]
+    "The ways to pay. Without one the bill only shows what was ordered."
+    shipping: float | None
+    tax: float | None
+
+
+class IncomingUpdateContentBillFile(TypedDict, total=False):
+    "An image above it."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentBillRequired(TypedDict):
+    bill: IncomingUpdateContentBillBill
+    text: str
+    type: Literal["bill"]
+
+
+class IncomingUpdateContentBill(_IncomingUpdateContentBillRequired, total=False):
+    file: IncomingUpdateContentBillFile | None
+    "An image above it."
+    footer: str | None
+
+
+class _IncomingUpdateContentOrderStatusRequired(TypedDict):
+    reference: str
+    "The `reference` of the bill."
+    status: Literal["pending", "processing", "partially_shipped", "shipped", "completed", "canceled"]
+    "How far an order is."
+    text: str
+    type: Literal["order_status"]
+
+
+class IncomingUpdateContentOrderStatus(_IncomingUpdateContentOrderStatusRequired, total=False):
+    footer: str | None
+    note: str | None
+    "Why, such as the reason it was cancelled."
+
+
+class IncomingUpdateContentInvoiceFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentInvoiceRequired(TypedDict):
+    file: IncomingUpdateContentInvoiceFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["invoice"]
+
+
+class IncomingUpdateContentInvoice(_IncomingUpdateContentInvoiceRequired, total=False):
+    note: str | None
+    token: str | None
+    "Your own number of the invoice."
+
+
+class _IncomingUpdateContentPaymentRequestRequired(TypedDict):
+    amount: float
+    currency: str
+    "Three letters, such as `INR`."
+    type: Literal["payment_request"]
+
+
+class IncomingUpdateContentPaymentRequest(_IncomingUpdateContentPaymentRequestRequired, total=False):
+    expires_at: int | None
+    "Unix time in seconds."
+    note: str | None
+
+
+class _IncomingUpdateContentScheduledCallRequired(TypedDict):
+    starts_at: int
+    "Unix time in seconds."
+    title: str
+    type: Literal["scheduled_call"]
+
+
+class IncomingUpdateContentScheduledCall(_IncomingUpdateContentScheduledCallRequired, total=False):
+    canceled: bool
+    "Set when it was called off, which `messages.call_off` does."
+    video: bool
+
+
+class IncomingUpdateContentChannelInvitePicture(TypedDict, total=False):
+    "The picture on the card."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentChannelInviteRequired(TypedDict):
+    channel: str
+    "A phone number with country code, or a WhatsApp address such as `120363025@g.us`."
+    name: str
+    type: Literal["channel_invite"]
+
+
+class IncomingUpdateContentChannelInvite(_IncomingUpdateContentChannelInviteRequired, total=False):
+    caption: str | None
+    picture: IncomingUpdateContentChannelInvitePicture | None
+    "The picture on the card."
+
+
+class IncomingUpdateContentRaw(TypedDict):
+    message: Any
+    "Such as `{\"extendedTextMessage\": {\"text\": \"Hello\"}}`. Bytes are base64. It goes out as it is, without mentions or an answer added."
+    type: Literal["raw"]
+
+
+class _IncomingUpdateContentGroupInviteRequired(TypedDict):
+    code: str
+    "The code at the end of the invite link, or the one a group operation returned for this person."
+    group: str
+    "A phone number with country code, or a WhatsApp address such as `120363025@g.us`."
+    name: str
+    type: Literal["group_invite"]
+
+
+class IncomingUpdateContentGroupInvite(_IncomingUpdateContentGroupInviteRequired, total=False):
+    caption: str | None
+    expires_at: int | None
+
+
+class _IncomingUpdateContentChannelAdminInviteRequired(TypedDict):
+    channel: str
+    "A phone number with country code, or a WhatsApp address such as `120363025@g.us`."
+    name: str
+    type: Literal["channel_admin_invite"]
+
+
+class IncomingUpdateContentChannelAdminInvite(_IncomingUpdateContentChannelAdminInviteRequired, total=False):
+    caption: str | None
+    expires_at: int | None
+
+
+class IncomingUpdateContentAlbumItemsItemFile(TypedDict, total=False):
+    "An image or a video."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _IncomingUpdateContentAlbumItemsItemRequired(TypedDict):
+    file: IncomingUpdateContentAlbumItemsItemFile
+    "An image or a video."
+
+
+class IncomingUpdateContentAlbumItemsItem(_IncomingUpdateContentAlbumItemsItemRequired, total=False):
+    caption: str | None
+
+
+class IncomingUpdateContentAlbum(TypedDict):
+    items: List[IncomingUpdateContentAlbumItemsItem]
+    "2 to 30 images or videos."
+    type: Literal["album"]
+
+
+class IncomingUpdateContentPhoneRequest(TypedDict):
+    type: Literal["phone_request"]
+
+
+class _IncomingUpdateContentLocationRequestRequired(TypedDict):
+    text: str
+    type: Literal["location_request"]
+
+
+class IncomingUpdateContentLocationRequest(_IncomingUpdateContentLocationRequestRequired, total=False):
+    footer: str | None
+
+
+class _IncomingUpdateContentTemplateRequired(TypedDict):
+    language: str
+    "The language of the template as Meta writes it, such as `id` or `en_US`."
+    name: str
+    type: Literal["template"]
+
+
+class IncomingUpdateContentTemplate(_IncomingUpdateContentTemplateRequired, total=False):
+    components: List[Any]
+    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Budi\"}]}]`."
+
+
+class _IncomingUpdateContentFlowRequired(TypedDict):
+    button: str
+    "The text on the button that opens the form."
+    flow: str
+    "The id of the flow, or its name."
+    text: str
+    type: Literal["flow"]
+
+
+class IncomingUpdateContentFlow(_IncomingUpdateContentFlowRequired, total=False):
+    data: Any
+    "What the first screen gets to show."
+    draft: bool
+    "Send a flow that is not published yet, to try it."
+    footer: str | None
+    screen: str | None
+    "The first screen. Without it, the endpoint of the flow is asked."
+    title: str | None
+    token: str | None
+    "Your own word for this one form. It comes back with the answers."
+
+
+class _IncomingUpdateContentOtherRequired(TypedDict):
+    kind: str
+    type: Literal["other"]
+
+
+class IncomingUpdateContentOther(_IncomingUpdateContentOtherRequired, total=False):
+    "A message this version cannot describe. Its text, when it has one, is still there."
+
+    text: str | None
+
+
+class IncomingUpdateContentUnreadable(TypedDict):
+    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke Wigwag. When the words come later, they take this place."
+
+    reason: str
+    type: Literal["unreadable"]
+
+
+class _IncomingUpdateContentChoiceRequired(TypedDict):
+    id: str
+    text: str
+    type: Literal["choice"]
+
+
+_IncomingUpdateContentChoiceOptional = TypedDict("_IncomingUpdateContentChoiceOptional", {"description": "str | None", "from": "str"}, total=False)
+
+
+class IncomingUpdateContentChoice(_IncomingUpdateContentChoiceRequired, _IncomingUpdateContentChoiceOptional):
+    pass
+
+
 _KeysChangeLimitsHoursRequired = TypedDict("_KeysChangeLimitsHoursRequired", {"from": "str", "timezone": "str", "until": "str"})
 
 
@@ -11117,9 +12284,9 @@ class RulesUpdateReplyPoll(_RulesUpdateReplyPollRequired, total=False):
     choices: int
     "How many answers one person may pick. One when left out."
     ends_at: int | None
-    "When the voting ends, in seconds since 1970. Only in polls that came in."
+    "When the voting ends, in seconds since 1970. A vote after it does not count."
     hidden_voters: bool
-    "The people in the chat do not see who voted for what. Only in polls that came in."
+    "The people in the chat do not see who voted for what. You still do."
 
 
 class RulesUpdateReplyQuiz(TypedDict):
@@ -12078,9 +13245,9 @@ class TemplatesSaveContentPoll(_TemplatesSaveContentPollRequired, total=False):
     choices: int
     "How many answers one person may pick. One when left out."
     ends_at: int | None
-    "When the voting ends, in seconds since 1970. Only in polls that came in."
+    "When the voting ends, in seconds since 1970. A vote after it does not count."
     hidden_voters: bool
-    "The people in the chat do not see who voted for what. Only in polls that came in."
+    "The people in the chat do not see who voted for what. You still do."
 
 
 class TemplatesSaveContentQuiz(TypedDict):

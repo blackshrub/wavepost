@@ -176,6 +176,13 @@ fn interactive(m: &part::InteractiveMessage) -> Content {
             Some(name) => Button::Other { name: name.into(), params },
         });
     }
+    // The form of a copy button that phones show.
+    let more = flow.message_params_json.as_deref().and_then(|p| serde_json::from_str::<Value>(p).ok());
+    if let Some(offer) = more.as_ref().map(|p| &p["limited_time_offer"])
+        && let Some(code) = offer["copy_code"].as_str().filter(|c| !c.is_empty())
+    {
+        buttons.push(Button::Copy { text: offer["text"].as_str().unwrap_or(code).into(), code: code.into() });
+    }
     let file = m.header.as_option().and_then(above);
     Content::Buttons { text, buttons, title, footer, file }
 }

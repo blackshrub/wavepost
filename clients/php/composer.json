@@ -1,0 +1,14 @@
+{
+  "name": "blackshrub/wigwag",
+  "description": "Client for Wigwag, the self-hosted WhatsApp gateway",
+  "type": "library",
+  "license": "MIT",
+  "require": {
+    "php": ">=8.2",
+    "ext-curl": "*",
+    "ext-json": "*"
+  },
+  "autoload": {
+    "psr-4": { "Wigwag\\": "src/" }
+  }
+}

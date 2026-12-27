@@ -44,6 +44,7 @@ export default defineConfig(({ command }) => ({
     proxy: {
       '/v1': { target: to, ws: true },
       '/statics': to,
+      '^/in/': to,
       '/link': { target: to, bypass: (asked) => (asked.method === 'GET' ? '/dashboard/link.html' : undefined) },
     },
   },

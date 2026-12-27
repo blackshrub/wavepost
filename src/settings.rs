@@ -94,6 +94,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_LISTEN",
     "WIGWAG_LOG",
     "WIGWAG_MEDIA_HOSTS",
+    "WIGWAG_MYSQL",
     "WIGWAG_NEW_CHATS_PER_DAY",
     "WIGWAG_NEW_CHATS_PER_MINUTE",
     "WIGWAG_POSTGRES",
@@ -107,6 +108,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_S3_PREFIX",
     "WIGWAG_S3_REGION",
     "WIGWAG_S3_SECRET",
+    "WIGWAG_SEAL_KEY",
     "WIGWAG_SPEECH_KEY",
     "WIGWAG_SPEECH_MODEL",
     "WIGWAG_SPEECH_URL",
@@ -135,7 +137,7 @@ pub struct Active {
 /// Every setting that is not left at its default. A password in an address is hidden, and so is the user before it.
 pub fn active() -> Vec<Active> {
     let hidden = |name: &str| {
-        ["WIGWAG_KEY", "WIGWAG_SPEECH_KEY"].contains(&name)
+        ["WIGWAG_KEY", "WIGWAG_SEAL_KEY", "WIGWAG_SPEECH_KEY"].contains(&name)
             || ["PASSWORD", "SECRET", "AUTH", "KEY_ID"].iter().any(|part| name.ends_with(part))
     };
     let shown = |value: String| match reqwest::Url::parse(&value) {
@@ -361,7 +363,7 @@ pub fn server(demo: bool, key: &str, webhook_secret: &str) -> Result<Settings> {
             .unwrap_or_default(),
         stay_outside: !yes("WIGWAG_CALL_INSIDE")?,
         bucket: bucket(),
-        postgres: postgres()?,
+        copy: copy()?,
         cors: cors()?,
         proxy: env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]),
         name_on_phone: env(&["WIGWAG_DEVICE_NAME", "APP_OS"]),
@@ -467,11 +469,21 @@ pub fn bucket() -> Option<crate::bucket::Place> {
 }
 
 /// Where a live copy goes for reports.
-pub fn postgres() -> Result<Option<crate::mirror::Place>> {
-    let Some(address) = env(&["WIGWAG_POSTGRES"]) else { return Ok(None) };
+pub fn copy() -> Result<Option<crate::mirror::Target>> {
+    use crate::mirror::{Place, Target, mysql};
+    let (postgres, mysql) = (env(&["WIGWAG_POSTGRES"]), env(&["WIGWAG_MYSQL"]));
+    // Only one list says which changes wait.
+    anyhow::ensure!(
+        postgres.is_none() || mysql.is_none(),
+        "WIGWAG_POSTGRES and WIGWAG_MYSQL are both set, and the copy goes to one server. Leave one of them out"
+    );
+    if let Some(address) = mysql {
+        return Ok(Some(Target::Mysql(mysql::Address::parse(address.trim()).context("WIGWAG_MYSQL")?)));
+    }
+    let Some(address) = postgres else { return Ok(None) };
     let address = crate::moves::Address::parse(address.trim()).context("WIGWAG_POSTGRES")?;
     let schema = env(&["WIGWAG_POSTGRES_SCHEMA"]).map_or_else(|| "wigwag".into(), |s| s.trim().to_owned());
-    Ok(Some(crate::mirror::Place { address, schema }))
+    Ok(Some(Target::Postgres(Place { address, schema })))
 }
 
 /// The names that GOWA uses for it, which work here as they are.

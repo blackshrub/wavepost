@@ -885,9 +885,9 @@ export type Content = {
 } | {
   /** How many answers one person may pick. One when left out. */
   choices?: number;
-  /** When the voting ends, in seconds since 1970. Only in polls that came in. */
+  /** When the voting ends, in seconds since 1970. A vote after it does not count. */
   ends_at?: number | null;
-  /** The people in the chat do not see who voted for what. Only in polls that came in. */
+  /** The people in the chat do not see who voted for what. You still do. */
   hidden_voters?: boolean;
   /** 2 to 12 answers. */
   options: Array<string>;
@@ -1173,9 +1173,9 @@ export type ContentAnswer = {
 } | {
   /** How many answers one person may pick. One when left out. */
   choices: number;
-  /** When the voting ends, in seconds since 1970. Only in polls that came in. */
+  /** When the voting ends, in seconds since 1970. A vote after it does not count. */
   ends_at?: number | null;
-  /** The people in the chat do not see who voted for what. Only in polls that came in. */
+  /** The people in the chat do not see who voted for what. You still do. */
   hidden_voters?: boolean;
   /** 2 to 12 answers. */
   options: Array<string>;
@@ -1455,6 +1455,7 @@ export type Delivery = {
   id: number;
   /** The person or group it is about, when their name is known. */
   name?: string | null;
+  /** Nothing also while it waits for a webhook that pauses by itself. */
   next_at: number | null;
   /** Sent along as `X-Webhook-Request-Id`, the same for every attempt. */
   request_id: string;
@@ -1910,6 +1911,60 @@ export type Incident = {
   held_back: boolean;
   reason: string | null;
 };
+/** What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`. */
+export type Incoming = {
+  /** The message, with places in any of its texts. */
+  content: ContentAnswer;
+  created_at: number;
+  device: string;
+  has_secret: boolean;
+  id: string;
+  /** How the newest call went. */
+  last: LastCall | null;
+  /** What you call it in lists. */
+  name: string | null;
+  /** What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept. */
+  once_by: string | null;
+  /** Sends only when each of these fields has this value, such as `{"status": "paid"}`. */
+  only_when: Record<string, string>;
+  /** Put the address of your gateway in front of it. Told only once, when it is made. */
+  path?: string | null;
+  /** Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. */
+  secret: string | null;
+  /** The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`. */
+  signature_header: string | null;
+  /** Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group. */
+  to: string;
+};
+/** What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`. */
+export type IncomingWish = {
+  /** The message, with places in any of its texts. */
+  content: Content;
+  /** What you call it in lists. */
+  name?: string | null;
+  /** What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept. */
+  once_by?: string | null;
+  /** Sends only when each of these fields has this value, such as `{"status": "paid"}`. */
+  only_when?: Record<string, string>;
+  /** Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. */
+  secret?: string | null;
+  /** The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`. */
+  signature_header?: string | null;
+  /** Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group. */
+  to: string;
+};
+export type InstallPlugin = {
+  /** The only device it hears and uses. `*`, or nothing, for all of them. */
+  device?: string | null;
+  /** The id of a plugin from `plugins.catalog`. */
+  from?: string | null;
+  /** What it may do. `read` and `send` when you leave this out. */
+  permissions?: Array<Scope> | null;
+  /** Values for its fields, by name. */
+  settings?: Record<string, unknown>;
+  /** Or the plugin itself: one JavaScript file. */
+  source?: string | null;
+};
 export type Invite = {
   link: string;
 };
@@ -1938,6 +1993,7 @@ export type Key = {
   /** So many requests a minute at most. The next one gets 429 and how long to wait. */
   requests_per_minute?: number | null;
 };
+export type Kind = "text" | "number" | "yes_no" | "secret" | "choice";
 export type Label = {
   chats: Array<string>;
   color: number | null;
@@ -1955,6 +2011,14 @@ export type Last = {
   /** `delivered`, `waiting` or `failed`. */
   state: string;
   status: number | null;
+};
+/** Nothing of what was sent, because that is about a person. */
+export type LastCall = {
+  at: number;
+  /** The code of the error, or the places that got no value. */
+  error: string | null;
+  /** `sent`, `skipped` or `failed`. */
+  state: string;
 };
 export type Limits = {
   /** Each message waits until a person approves it. */
@@ -2186,6 +2250,8 @@ export type Metrics = {
   devices: Array<DeviceMetrics>;
   /** Faults in Wigwag since the start. The log names the place of each. */
   faults: number;
+  /** Only when a copy goes to MySQL or MariaDB. */
+  mysql?: MirrorMetrics | null;
   /** Only when a copy goes to PostgreSQL. */
   postgres?: MirrorMetrics | null;
   requests: RequestMetrics;
@@ -2198,7 +2264,7 @@ export type Metrics = {
 export type MirrorMetrics = {
   /** Why the last attempt failed. Missing while all is well. */
   error?: string | null;
-  /** Changed rows that are not in PostgreSQL yet. */
+  /** Changed rows that are not in the copy yet. */
   waiting: number;
 };
 export type Mood = "good" | "attention" | "stopped";
@@ -2501,6 +2567,13 @@ export type PasskeyStep = {
   /** `none`, `awaiting_response` or `awaiting_confirmation`. */
   status: string;
 };
+export type Pause = {
+  /** What went wrong the last time. */
+  error: string;
+  /** When it is tried again. */
+  next_at: number;
+  since: number;
+};
 /** One way to pay a bill. */
 export type Pay = {
   key: string;
@@ -2598,6 +2671,66 @@ export type Plan = {
   to: Destination;
   /** For a weekly repeat: 0 or 7 is Sunday, 6 is Saturday. The day of `first_at` when left out. */
   weekdays?: Array<number>;
+};
+/** What a plugin says about itself. */
+export type Plugin = {
+  about: string;
+  created_at: number;
+  /** The only device it hears and uses. Nothing for all of them. */
+  device: string | null;
+  /** The events it hears, with `message.*` for a group of them. */
+  events: Array<string>;
+  fields: Array<PluginField>;
+  id: string;
+  last_error: string | null;
+  last_error_at: number | null;
+  name: string;
+  paused: boolean;
+  /** Why Wigwag paused it. Nothing when you did. */
+  paused_because: string | null;
+  /** What it may do. */
+  permissions: Array<Scope>;
+  /** The secrets that are filled in, by name. */
+  secrets: Array<string>;
+  /** Without the secrets. */
+  settings: Record<string, unknown>;
+  /** Of its source. */
+  sha256: string;
+  updated_at: number;
+  version: string;
+  /** The settings that have to be filled in before it does anything. */
+  waits_for: Array<string>;
+};
+/** One setting of a plugin. */
+export type PluginField = {
+  about: string | null;
+  choices: Array<string>;
+  kind: Kind;
+  label: string;
+  /** The plugin does nothing before this is filled in. */
+  must: boolean;
+  name: string;
+};
+/** What a plugin says about itself. */
+export type PluginHead = {
+  about: string;
+  /** The events it hears, with `message.*` for a group of them. */
+  events: Array<string>;
+  fields: Array<PluginField>;
+  id: string;
+  name: string;
+  version: string;
+};
+export type PluginLine = {
+  at: number;
+  text: string;
+};
+/** Since the start of Wigwag. */
+export type PluginLog = {
+  /** Events it never heard, because 200 others were already waiting for it. */
+  dropped: number;
+  /** The last 50 lines, the oldest first. */
+  lines: Array<PluginLine>;
 };
 export type Presence = "online" | "offline";
 /** What a blast would do, without sending anything. */
@@ -3472,11 +3605,11 @@ export type SendAny = {
   choices?: number;
   /** The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay. */
   disappearing_seconds?: number | null;
-  /** When the voting ends, in seconds since 1970. Only in polls that came in. */
+  /** When the voting ends, in seconds since 1970. A vote after it does not count. */
   ends_at?: number | null;
   /** Show the message as forwarded. */
   forwarded?: boolean;
-  /** The people in the chat do not see who voted for what. Only in polls that came in. */
+  /** The people in the chat do not see who voted for what. You still do. */
   hidden_voters?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
@@ -5189,11 +5322,11 @@ export type SendPoll = {
   choices?: number;
   /** The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay. */
   disappearing_seconds?: number | null;
-  /** When the voting ends, in seconds since 1970. Only in polls that came in. */
+  /** When the voting ends, in seconds since 1970. A vote after it does not count. */
   ends_at?: number | null;
   /** Show the message as forwarded. */
   forwarded?: boolean;
-  /** The people in the chat do not see who voted for what. Only in polls that came in. */
+  /** The people in the chat do not see who voted for what. You still do. */
   hidden_voters?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
@@ -6146,6 +6279,8 @@ export type Webhook = {
   device: string | null;
   /** Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none. */
   embed_files_mb: number;
+  /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
+  embed_raw: boolean;
   /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
   events: Array<string>;
   /** Set by `WIGWAG_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own. */
@@ -6160,7 +6295,17 @@ export type Webhook = {
   last?: Last | null;
   /** Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up. */
   once: boolean;
+  /** Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once. */
+  pause_after_failures: number;
   paused: boolean;
+  /** Set while it pauses by itself, see `pause_after_failures`. */
+  paused_by_failures?: Pause | null;
+  /** How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day. */
+  retries: number | null;
+  /** Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it. */
+  retry_same_wait: boolean;
+  /** Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours. */
+  retry_wait_seconds: number | null;
   /** Signs every request. The server's own secret is used when you leave it out. */
   secret: string | null;
   skip_channels: boolean;
@@ -6218,6 +6363,8 @@ export type Wish = {
   collect_seconds?: number;
   /** Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none. */
   embed_files_mb?: number;
+  /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
+  embed_raw?: boolean;
   /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
   events?: Array<string>;
   /** Extra headers for the receiver, such as an authorization. */
@@ -6226,7 +6373,15 @@ export type Wish = {
   kinds?: Array<string>;
   /** Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up. */
   once?: boolean;
+  /** Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once. */
+  pause_after_failures?: number;
   paused?: boolean;
+  /** How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day. */
+  retries?: number | null;
+  /** Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it. */
+  retry_same_wait?: boolean;
+  /** Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours. */
+  retry_wait_seconds?: number | null;
   /** Signs every request. The server's own secret is used when you leave it out. */
   secret?: string | null;
   skip_channels?: boolean;
@@ -6344,6 +6499,36 @@ export type Wish3 = {
   variables?: Record<string, unknown>;
   /** Words that start it. Empty means every message. Bots with words come before bots without. */
   words?: Array<string>;
+};
+/** What a plugin says about itself. */
+export type WithSource = {
+  about: string;
+  created_at: number;
+  /** The only device it hears and uses. Nothing for all of them. */
+  device: string | null;
+  /** The events it hears, with `message.*` for a group of them. */
+  events: Array<string>;
+  fields: Array<PluginField>;
+  id: string;
+  last_error: string | null;
+  last_error_at: number | null;
+  name: string;
+  paused: boolean;
+  /** Why Wigwag paused it. Nothing when you did. */
+  paused_because: string | null;
+  /** What it may do. */
+  permissions: Array<Scope>;
+  /** The secrets that are filled in, by name. */
+  secrets: Array<string>;
+  /** Without the secrets. */
+  settings: Record<string, unknown>;
+  /** Of its source. */
+  sha256: string;
+  source: string;
+  updated_at: number;
+  version: string;
+  /** The settings that have to be filled in before it does anything. */
+  waits_for: Array<string>;
 };
 export type Words = {
   text: string;
@@ -6915,6 +7100,8 @@ export interface Events {
     document?: string | Record<string, unknown>;
     /** Seconds until it disappears */
     expiration?: number;
+    /** The file itself as `base64`, with `mime`, `name` and `size`, for a webhook with `embed_files_mb`. `error_code` and `error` instead when it could not be put in. In `message.sent` too */
+    file?: Record<string, unknown>;
     /** Whether it was forwarded */
     forwarded?: boolean;
     /** How many times */
@@ -6967,6 +7154,8 @@ export interface Events {
     quoted_body?: string;
     /** What kind of message that one is, such as `image` */
     quoted_type?: string;
+    /** The message as WhatsApp sent it, for a webhook with `embed_raw`. The same JSON that `messages.raw` gives, and missing when that has nothing. `message.sent` has it for a message with a file */
+    raw?: Record<string, unknown>;
     /** The ad that led here, with `ctwa_clid` */
     referral?: Record<string, unknown>;
     /** The message it answers */
@@ -9384,10 +9573,12 @@ export interface Api {
       /** The id of a device, or `default` for the only one there is. */
       device: string;
     } & ExportDevice, options?: Options): Promise<Response>;
-    /** Read one device. */
+    /** Read one device, or wait until it is connected. */
     get(input: {
       /** The id of a device, or `default` for the only one there is. */
       device: string;
+      /** Answer once the number is connected, and after so many seconds at the latest, up to 50. `state` says which it was. */
+      wait_seconds?: number;
     }, options?: Options): Promise<Device>;
     /** Read how a number is doing, in words: the connection, a restriction, what failed, how many people answer, and what to do about it. */
     health(input: {
@@ -9497,6 +9688,8 @@ export interface Api {
       collect_seconds?: number;
       /** Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none. */
       embed_files_mb?: number;
+      /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
+      embed_raw?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
       /** Extra headers for the receiver, such as an authorization. */
@@ -9505,8 +9698,16 @@ export interface Api {
       kinds?: Array<string>;
       /** Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up. */
       once?: boolean;
+      /** Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once. */
+      pause_after_failures?: number;
       /** The webhook stays and gets nothing. */
       paused?: boolean;
+      /** How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day. */
+      retries?: number | null;
+      /** Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it. */
+      retry_same_wait?: boolean;
+      /** Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours. */
+      retry_wait_seconds?: number | null;
       /** Signs every request. The server's own secret is used when you leave it out. */
       secret?: string | null;
       /** Nothing from channels. */
@@ -9856,6 +10057,645 @@ export interface Api {
       /** How many days back, today included, up to 366. */
       days?: number;
     }, options?: Options): Promise<GroupStats>;
+  };
+  incoming: {
+    /** Get an address that a shop, a form or a monitor calls. What it sends, as JSON or a form, becomes a message. */
+    create(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+    } & IncomingWish, options?: Options): Promise<Incoming>;
+    /** Remove an incoming webhook. Its address stops working. */
+    delete(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The id of the incoming webhook, from `incoming.list`. */
+      id: string;
+    }, options?: Options): Promise<Done>;
+    /** Read one incoming webhook, and how its newest call went. */
+    get(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The id of the incoming webhook, from `incoming.list`. */
+      id: string;
+    }, options?: Options): Promise<Incoming>;
+    /** List the addresses that turn a call into a message. */
+    list(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+    }, options?: Options): Promise<Array<Incoming>>;
+    /** Change an incoming webhook. Its address stays, and only the fields you send change. */
+    update(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      id: string;
+    } & {
+      /** The message, with places in any of its texts. */
+      content?: {
+        /** Show a preview of the first link in the text. */
+        link_preview?: boolean;
+        text: string;
+        type: "text";
+      } | {
+        description?: string | null;
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        picture?: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        } | null;
+        /** Text above the link. */
+        text?: string | null;
+        title?: string | null;
+        type: "link";
+        url: string;
+      } | {
+        caption?: string | null;
+        /** Shrink it to 1600 pixels first, like the phone app does. */
+        compress?: boolean;
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        };
+        type: "image";
+        view_once?: boolean;
+      } | {
+        caption?: string | null;
+        /** Shrink it to 1280 pixels first, like the phone app does. */
+        compress?: boolean;
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        };
+        type: "video";
+        view_once?: boolean;
+      } | {
+        caption?: string | null;
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        };
+        type: "gif";
+      } | {
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        };
+        type: "video_note";
+      } | {
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        };
+        type: "voice";
+        view_once?: boolean;
+      } | {
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        };
+        type: "audio";
+      } | {
+        caption?: string | null;
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        };
+        type: "document";
+      } | {
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        };
+        type: "sticker";
+      } | {
+        address?: string | null;
+        latitude: number;
+        longitude: number;
+        name?: string | null;
+        /** Shown on the message in place of the map. */
+        picture?: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        } | null;
+        type: "location";
+        url?: string | null;
+      } | {
+        accuracy_meters?: number | null;
+        caption?: string | null;
+        /** Direction in degrees from north. */
+        heading?: number | null;
+        latitude: number;
+        longitude: number;
+        /** Shown on the message in place of the map. */
+        picture?: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        } | null;
+        /** Counts up with every update of the same live location. */
+        sequence?: number;
+        /** Meters per second. */
+        speed?: number | null;
+        type: "live_location";
+      } | {
+        contacts: Array<{
+          email?: string | null;
+          name: string;
+          organization?: string | null;
+          /** Phone number with country code. The person can then be opened in WhatsApp with one tap. */
+          phone?: string | null;
+          url?: string | null;
+          /** A complete vCard. It replaces the other fields. */
+          vcard?: string | null;
+        }>;
+        type: "contacts";
+      } | {
+        /** How many answers one person may pick. One when left out. */
+        choices?: number;
+        /** When the voting ends, in seconds since 1970. A vote after it does not count. */
+        ends_at?: number | null;
+        /** The people in the chat do not see who voted for what. You still do. */
+        hidden_voters?: boolean;
+        /** 2 to 12 answers. */
+        options: Array<string>;
+        question: string;
+        type: "poll";
+      } | {
+        /** The right answer, written exactly like in `options`. */
+        correct: string;
+        options: Array<string>;
+        question: string;
+        type: "quiz";
+      } | {
+        /** Set when it was called off, which `messages.call_off` does. */
+        canceled?: boolean;
+        description?: string | null;
+        ends_at?: number | null;
+        /** Let people bring guests. */
+        extra_guests?: boolean;
+        join_link?: string | null;
+        name: string;
+        place?: {
+          address?: string | null;
+          latitude: number;
+          longitude: number;
+          name?: string | null;
+        } | null;
+        /** Unix time in seconds. */
+        starts_at: number;
+        type: "event";
+      } | {
+        /** The text on the button that opens the list. */
+        button: string;
+        footer?: string | null;
+        sections: Array<{
+          rows: Array<{
+            description?: string | null;
+            /** Comes back in the webhook when someone picks this row. */
+            id: string;
+            title: string;
+          }>;
+          title?: string;
+        }>;
+        text: string;
+        title?: string | null;
+        type: "list";
+      } | {
+        buttons: Array<{
+          id: string;
+          text: string;
+          type: "reply";
+        } | {
+          text: string;
+          type: "url";
+          url: string;
+        } | {
+          phone: string;
+          text: string;
+          type: "call";
+        } | {
+          code: string;
+          text: string;
+          type: "copy";
+        } | {
+          key: string;
+          /** What a Pix key is. */
+          key_type: "cpf" | "cnpj" | "email" | "phone" | "random";
+          /** Who gets the money, as people see it. */
+          name: string;
+          type: "pix";
+        } | {
+          name: string;
+          params: unknown;
+          type: "other";
+        }>;
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file?: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        } | null;
+        footer?: string | null;
+        text: string;
+        title?: string | null;
+        type: "buttons";
+      } | {
+        /** 2 to 10 cards. */
+        cards: Array<{
+          buttons: Array<{
+            id: string;
+            text: string;
+            type: "reply";
+          } | {
+            text: string;
+            type: "url";
+            url: string;
+          } | {
+            phone: string;
+            text: string;
+            type: "call";
+          } | {
+            code: string;
+            text: string;
+            type: "copy";
+          } | {
+            key: string;
+            /** What a Pix key is. */
+            key_type: "cpf" | "cnpj" | "email" | "phone" | "random";
+            /** Who gets the money, as people see it. */
+            name: string;
+            type: "pix";
+          } | {
+            name: string;
+            params: unknown;
+            type: "other";
+          }>;
+          /** An image or a video. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          footer?: string | null;
+          text: string;
+          title?: string;
+        }>;
+        footer?: string | null;
+        text: string;
+        type: "carousel";
+      } | {
+        /** Three letters, such as `IDR`. */
+        currency?: string | null;
+        description?: string | null;
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file?: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        } | null;
+        footer?: string | null;
+        /** The business that owns the catalog. */
+        owner: string;
+        price?: number | null;
+        product_id: string;
+        /** Lower than the price, which is then shown crossed out. */
+        sale_price?: number | null;
+        text?: string | null;
+        title: string;
+        type: "product";
+        url?: string | null;
+      } | {
+        /** The text on the button that opens the list. */
+        button: string;
+        footer?: string | null;
+        /** The business that owns the catalog. */
+        owner: string;
+        /** At most 30 products in all. The picture of the first one is on the message. */
+        sections: Array<{
+          /** The ids of the products, from `business.products`. */
+          products: Array<string>;
+          title?: string;
+        }>;
+        text: string;
+        title?: string | null;
+        type: "products";
+      } | {
+        description?: string | null;
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file?: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        } | null;
+        footer?: string | null;
+        /** The business that owns the catalog. */
+        owner: string;
+        text?: string | null;
+        title: string;
+        type: "catalog";
+      } | {
+        currency?: string | null;
+        /** How many products. */
+        items?: number | null;
+        /** The id of the order. */
+        order: string;
+        /** The business that sells them. */
+        seller?: string | null;
+        text?: string | null;
+        title?: string | null;
+        /** Opens the order. WhatsApp makes it together with the id. */
+        token: string;
+        /** The total times 1000. */
+        total_1000?: number | null;
+        type: "order";
+      } | {
+        bill: {
+          /** Three letters, such as `BRL`. */
+          currency: string;
+          /** Nothing has to be delivered. */
+          digital?: boolean;
+          discount?: number | null;
+          items: Array<{
+            /** Your own code of the product. */
+            code?: string | null;
+            name: string;
+            /** For one piece. */
+            price: number;
+            quantity?: number;
+            /** Lower than the price, which is then shown crossed out. */
+            sale_price?: number | null;
+          }>;
+          /** The ways to pay. Without one the bill only shows what was ordered. */
+          pay?: Array<{
+            key: string;
+            /** What a Pix key is. */
+            key_type: "cpf" | "cnpj" | "email" | "phone" | "random";
+            /** Who gets the money, as people see it. */
+            name: string;
+            type: "pix";
+          } | {
+            code: string;
+            key: string;
+            /** What a Pix key is. */
+            key_type: "cpf" | "cnpj" | "email" | "phone" | "random";
+            name: string;
+            type: "pix_code";
+          } | {
+            type: "link";
+            url: string;
+          } | {
+            number: string;
+            type: "boleto";
+          } | {
+            settings: unknown;
+            type: "other";
+          }>;
+          /** Your own number of the order. `messages.send_order_status` names it again. */
+          reference: string;
+          shipping?: number | null;
+          tax?: number | null;
+        };
+        /** An image above it. */
+        file?: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        } | null;
+        footer?: string | null;
+        text: string;
+        type: "bill";
+      } | {
+        footer?: string | null;
+        /** Why, such as the reason it was cancelled. */
+        note?: string | null;
+        /** The `reference` of the bill. */
+        reference: string;
+        /** How far an order is. */
+        status: "pending" | "processing" | "partially_shipped" | "shipped" | "completed" | "canceled";
+        text: string;
+        type: "order_status";
+      } | {
+        /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+        file: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        };
+        note?: string | null;
+        /** Your own number of the invoice. */
+        token?: string | null;
+        type: "invoice";
+      } | {
+        amount: number;
+        /** Three letters, such as `INR`. */
+        currency: string;
+        /** Unix time in seconds. */
+        expires_at?: number | null;
+        note?: string | null;
+        type: "payment_request";
+      } | {
+        /** Set when it was called off, which `messages.call_off` does. */
+        canceled?: boolean;
+        /** Unix time in seconds. */
+        starts_at: number;
+        title: string;
+        type: "scheduled_call";
+        video?: boolean;
+      } | {
+        caption?: string | null;
+        /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
+        channel: string;
+        name: string;
+        /** The picture on the card. */
+        picture?: {
+          base64?: string | null;
+          id?: string | null;
+          /** Found from the file itself when left out. */
+          mime?: string | null;
+          /** The file name people see. */
+          name?: string | null;
+          url?: string | null;
+        } | null;
+        type: "channel_invite";
+      } | {
+        /** Such as `{"extendedTextMessage": {"text": "Hello"}}`. Bytes are base64. It goes out as it is, without mentions or an answer added. */
+        message: unknown;
+        type: "raw";
+      } | {
+        caption?: string | null;
+        /** The code at the end of the invite link, or the one a group operation returned for this person. */
+        code: string;
+        expires_at?: number | null;
+        /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
+        group: string;
+        name: string;
+        type: "group_invite";
+      } | {
+        caption?: string | null;
+        /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
+        channel: string;
+        expires_at?: number | null;
+        name: string;
+        type: "channel_admin_invite";
+      } | {
+        /** 2 to 30 images or videos. */
+        items: Array<{
+          caption?: string | null;
+          /** An image or a video. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+        }>;
+        type: "album";
+      } | {
+        type: "phone_request";
+      } | {
+        footer?: string | null;
+        text: string;
+        type: "location_request";
+      } | {
+        /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`. */
+        components?: Array<unknown>;
+        /** The language of the template as Meta writes it, such as `id` or `en_US`. */
+        language: string;
+        name: string;
+        type: "template";
+      } | {
+        /** The text on the button that opens the form. */
+        button: string;
+        /** What the first screen gets to show. */
+        data?: unknown;
+        /** Send a flow that is not published yet, to try it. */
+        draft?: boolean;
+        /** The id of the flow, or its name. */
+        flow: string;
+        footer?: string | null;
+        /** The first screen. Without it, the endpoint of the flow is asked. */
+        screen?: string | null;
+        text: string;
+        title?: string | null;
+        /** Your own word for this one form. It comes back with the answers. */
+        token?: string | null;
+        type: "flow";
+      } | {
+        kind: string;
+        text?: string | null;
+        type: "other";
+      } | {
+        reason: string;
+        type: "unreadable";
+      } | {
+        description?: string | null;
+        /** Where it was picked: `list`, `buttons`, `template` or `interactive`. */
+        from?: string;
+        id: string;
+        text: string;
+        type: "choice";
+      };
+      /** What you call it in lists. */
+      name?: string | null;
+      /** What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept. */
+      once_by?: string | null;
+      /** Sends only when each of these fields has this value, such as `{"status": "paid"}`. */
+      only_when?: Record<string, string>;
+      /** Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. */
+      secret?: string | null;
+      /** The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`. */
+      signature_header?: string | null;
+      /** Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group. */
+      to?: string;
+    }, options?: Options): Promise<Incoming>;
   };
   keys: {
     /** Change the name, permissions, devices, end, limits, addresses or pace of an API key. Its secret stays. */
@@ -10571,6 +11411,43 @@ export interface Api {
       contact: string;
     }, options?: Options): Promise<Done>;
   };
+  plugins: {
+    /** List the plugins that come with Wigwag, with the settings each one has. */
+    catalog(input?: Record<string, never>, options?: Options): Promise<Array<PluginHead>>;
+    /** Remove a plugin with everything it kept. */
+    delete(input: {
+      /** The id of the plugin, from `plugins.list`. */
+      id: string;
+    }, options?: Options): Promise<Done>;
+    /** Read one plugin with its source. */
+    get(input: {
+      /** The id of the plugin, from `plugins.list`. */
+      id: string;
+    }, options?: Options): Promise<WithSource>;
+    /** Install a plugin from the catalog or from its source. An id that is there already gets the new source and keeps its settings. */
+    install(input?: InstallPlugin, options?: Options): Promise<Plugin>;
+    /** List the plugins, and how each one does. */
+    list(input?: Record<string, never>, options?: Options): Promise<Array<Plugin>>;
+    /** Read the last lines a plugin wrote, and how many events it missed. */
+    log(input: {
+      /** The id of the plugin, from `plugins.list`. */
+      id: string;
+    }, options?: Options): Promise<PluginLog>;
+    /** Change the settings, the permissions or the device of a plugin, pause it, or let it go on. */
+    update(input: {
+      /** The id of the plugin, from `plugins.list`. */
+      id: string;
+    } & {
+      /** The only device it hears and uses. `*` for all of them. */
+      device?: string | null;
+      /** The webhook stays and gets nothing. */
+      paused?: boolean | null;
+      /** What it may do from now on. Left out, this stays as it is. */
+      permissions?: Array<"read" | "send" | "manage" | "privacy" | "delete" | "session" | "admin" | "files"> | null;
+      /** Only the settings you send change. `null` takes one away. */
+      settings?: Record<string, unknown>;
+    }, options?: Options): Promise<Plugin>;
+  };
   privacy: {
     /** Change who can see or do one thing. */
     change(input: {
@@ -10979,9 +11856,9 @@ export interface Api {
       } | {
         /** How many answers one person may pick. One when left out. */
         choices?: number;
-        /** When the voting ends, in seconds since 1970. Only in polls that came in. */
+        /** When the voting ends, in seconds since 1970. A vote after it does not count. */
         ends_at?: number | null;
-        /** The people in the chat do not see who voted for what. Only in polls that came in. */
+        /** The people in the chat do not see who voted for what. You still do. */
         hidden_voters?: boolean;
         /** 2 to 12 answers. */
         options: Array<string>;
@@ -11459,7 +12336,7 @@ export interface Api {
     }, options?: Options): Promise<Page>;
     /** Change settings of the server. They are checked, kept in `settings.env` in its data folder, and count from its next start on. The answer shows every setting as it will be. */
     changeSettings(input: ChangeSettings, options?: Options): Promise<Array<Active>>;
-    /** Read how the server is doing, in words: the disk, memory, faults, the bucket, PostgreSQL and its version, and what to do about each. */
+    /** Read how the server is doing, in words: the disk, memory, faults, the bucket, the live copy and its version, and what to do about each. */
     health(input?: Record<string, never>, options?: Options): Promise<Condition>;
     /** Read the version and the limits of this server, and whether a newer version is out. */
     info(input?: Record<string, never>, options?: Options): Promise<ServerInfo>;
@@ -11739,9 +12616,9 @@ export interface Api {
       } | {
         /** How many answers one person may pick. One when left out. */
         choices?: number;
-        /** When the voting ends, in seconds since 1970. Only in polls that came in. */
+        /** When the voting ends, in seconds since 1970. A vote after it does not count. */
         ends_at?: number | null;
-        /** The people in the chat do not see who voted for what. Only in polls that came in. */
+        /** The people in the chat do not see who voted for what. You still do. */
         hidden_voters?: boolean;
         /** 2 to 12 answers. */
         options: Array<string>;
@@ -12180,6 +13057,8 @@ export interface Api {
       device?: string;
       /** Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none. */
       embed_files_mb?: number;
+      /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
+      embed_raw?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
       /** Extra headers for the receiver, such as an authorization. */
@@ -12188,8 +13067,16 @@ export interface Api {
       kinds?: Array<string>;
       /** Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up. */
       once?: boolean;
+      /** Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once. */
+      pause_after_failures?: number;
       /** The webhook stays and gets nothing. */
       paused?: boolean;
+      /** How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day. */
+      retries?: number | null;
+      /** Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it. */
+      retry_same_wait?: boolean;
+      /** Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours. */
+      retry_wait_seconds?: number | null;
       /** Signs every request. The server's own secret is used when you leave it out. */
       secret?: string | null;
       /** Nothing from channels. */
@@ -12267,6 +13154,8 @@ export interface Api {
       collect_seconds?: number;
       /** Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none. */
       embed_files_mb?: number;
+      /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
+      embed_raw?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
       /** Extra headers for the receiver, such as an authorization. */
@@ -12275,8 +13164,16 @@ export interface Api {
       kinds?: Array<string>;
       /** Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up. */
       once?: boolean;
+      /** Pause this webhook by itself when this many events in a row could not be delivered. Zero never does. What comes meanwhile waits for up to a week, and one event is tried again at least every five minutes. When it is taken, all go on in their order. Saving the webhook, for example with `paused: false`, lets them go on at once. */
+      pause_after_failures?: number;
       /** The webhook stays and gets nothing. */
       paused?: boolean;
+      /** How many times an event is sent again when the receiver does not take it. Zero means one try and no more. Left out, it is ten times within about a day. */
+      retries?: number | null;
+      /** Wait equally long before every new try: `retry_wait_seconds`, or five seconds without it. */
+      retry_same_wait?: boolean;
+      /** Seconds before the second try. Each later wait is twice as long as the one before, up to eight hours. Left out, the waits go from five seconds to eight hours. */
+      retry_wait_seconds?: number | null;
       /** Signs every request. The server's own secret is used when you leave it out. */
       secret?: string | null;
       /** Nothing from channels. */
@@ -12588,6 +13485,13 @@ export const operations: Record<string, Record<string, [verb: string, path: stri
     settings: ['PATCH', '/v1/devices/{device}/groups/{group}/settings'],
     stats: ['GET', '/v1/devices/{device}/groups/{group}/stats'],
   },
+  incoming: {
+    create: ['POST', '/v1/devices/{device}/incoming'],
+    delete: ['DELETE', '/v1/devices/{device}/incoming/{id}'],
+    get: ['GET', '/v1/devices/{device}/incoming/{id}'],
+    list: ['GET', '/v1/devices/{device}/incoming'],
+    update: ['PATCH', '/v1/devices/{device}/incoming/{id}'],
+  },
   keys: {
     change: ['PATCH', '/v1/keys/{id}'],
     create: ['POST', '/v1/keys'],
@@ -12691,6 +13595,15 @@ export const operations: Record<string, Record<string, [verb: string, path: stri
     add: ['PUT', '/v1/devices/{device}/opt-outs/{contact}'],
     list: ['GET', '/v1/devices/{device}/opt-outs'],
     remove: ['DELETE', '/v1/devices/{device}/opt-outs/{contact}'],
+  },
+  plugins: {
+    catalog: ['GET', '/v1/plugins/catalog'],
+    delete: ['DELETE', '/v1/plugins/{id}'],
+    get: ['GET', '/v1/plugins/{id}'],
+    install: ['POST', '/v1/plugins'],
+    list: ['GET', '/v1/plugins'],
+    log: ['GET', '/v1/plugins/{id}/log'],
+    update: ['PATCH', '/v1/plugins/{id}'],
   },
   privacy: {
     change: ['PUT', '/v1/devices/{device}/privacy/{setting}'],

@@ -28,6 +28,9 @@ Each request goes to `/v1/devices/shop/messages/...` with your key, like the one
 
 1 to 10 buttons with up to 25 letters each. `title` and `file` put a headline or a picture, video or document above the text.
 
+A message without a file takes one `copy` button. Phones show it as a card with the code, and WhatsApp on a computer as a button. In a
+group everybody gets the card, so Wigwag also writes the code under the text when it is not in there yet.
+
 ## A list
 
 `POST .../messages/list`
@@ -84,7 +87,8 @@ message it belongs to. Compare the `id`, because the text changes with your word
 ## When every phone has to show it
 
 WhatsApp gives buttons and lists to businesses on its official API first. It decides for each version of its app whether it draws them for
-a linked device, and changes that without notice. Three ways do not depend on it:
+a linked device, and changes that without notice. On an iPhone with the WhatsApp of December 2026 we saw reply, link, call and copy buttons,
+also in a group, and a carousel. A Pix button did not show there; the number was not in Brazil. Three ways do not depend on it:
 
 - **Numbers in the text.** "Reply 1 to book, 2 for another time." Wigwag's bots do this by themselves.
 - **A poll.** `POST .../messages/poll` with one choice. Every phone shows it, and `message.poll_vote` brings the answer.

@@ -331,9 +331,14 @@ impl World {
             }
             A::CommunityJoinGroup(a) => return answer(self.group(&a.group)?),
             A::CommunityParticipants(a) => {
-                self.group(&a.community)?;
+                let mut people = self.group(&a.community)?.participants.clone();
                 let inside = self.groups.values().filter(|g| g.community.as_ref() == Some(&a.community.0));
-                return answer(inside.flat_map(|g| g.participants.clone()).collect::<Vec<_>>());
+                for one in inside.flat_map(|g| g.participants.clone()) {
+                    if !people.iter().any(|p| p.id == one.id) {
+                        people.push(one);
+                    }
+                }
+                return answer(people);
             }
             A::CommunityAdd(a) => {
                 return self.change(&a.community, &a.participants, |g, id| {

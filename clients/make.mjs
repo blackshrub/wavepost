@@ -1,8 +1,8 @@
-// Makes the typed parts of both clients from the description a running gateway gives of itself.
+// Makes the typed parts of the clients from the description a running gateway gives of itself.
 //   node clients/make.mjs http://127.0.0.1:3000           writes them
 //   node clients/make.mjs http://127.0.0.1:3000 --check   changes nothing, and fails when they are out of date
 // A file with the description does as well as an address.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, unlinkSync, writeFileSync } from 'node:fs';
 
 const args = process.argv.slice(2);
 const check = args.includes('--check');
@@ -264,8 +264,240 @@ function python() {
   };
 }
 
+function go() {
+  const capitals = /^(id|url|qr|jid|api)$/i;
+  const title = (name) => name.split(/[^a-z0-9]+/i).filter(Boolean).map((w) => (capitals.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join('').replace(/^\d/, 'N$&');
+  const note = '// Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.';
+  const real = (s) => (s?.$ref && refName(s) !== 'Event' ? real(doc.components.schemas[refName(s)]) : s);
+  const comment = (text, pad = '') => (text ? [`${pad}// ${oneLine(text)}`] : []);
+  const forms = (s) => (s.oneOf ?? s.anyOf ?? []).filter((m) => m.type !== 'null');
+  const values = (s) => (s?.const !== undefined ? [s.const] : s?.enum ? s.enum.filter((v) => v !== null) : s?.type || !s ? [] : forms(real(s)).flatMap(values));
+  const about = (s) => {
+    const fixed = values(s);
+    return [s?.description, fixed.length && `${s.$ref ? '' : fixed.length > 1 ? 'One of ' : 'Always '}${s.$ref ? '' : `${fixed.join(', ')}.`}`].filter(Boolean).join(' ');
+  };
+  const mayBeNull = (s) => [real(s)?.type].flat().includes('null') || !!s?.enum?.includes(null) || !!(real(s)?.oneOf ?? real(s)?.anyOf)?.some(mayBeNull);
+
+  const lines = [];
+  const used = new Set([...schemas.map(([name]) => name), 'API', 'Client', 'Error', 'Event', 'FollowOptions', 'Option', 'Ptr', 'New', 'WebhookEvent', ...groups.map((g) => `${title(g)}API`)]);
+  const named = new Map(schemas.map(([name, s]) => [JSON.stringify(s), name]));
+  const unique = (name) => {
+    let free = name;
+    for (let n = 2; used.has(free); n++) free = `${name}${n}`;
+    used.add(free);
+    return free;
+  };
+  // Go has no unions: a message of any kind is one struct with the fields of every kind.
+  const merged = (some) => {
+    const properties = {};
+    for (const s of some) for (const [field, f] of Object.entries(s.properties)) (properties[field] ??= []).push(f);
+    for (const [field, all] of Object.entries(properties)) {
+      const kinds = [...new Map(all.map((f) => [JSON.stringify({ ...f, description: '' }), f])).values()];
+      properties[field] = kinds.length === 1 ? kinds[0] : kinds.every((f) => f.const !== undefined) ? { enum: kinds.map((f) => f.const) } : { oneOf: kinds };
+    }
+    return { properties, required: Object.keys(properties).filter((field) => some.every((s) => s.required?.includes(field))) };
+  };
+  const struct = (name, s, extra = []) => {
+    const at = lines.push('') - 1; // The types inside come after it.
+    const fields = Object.entries(s.properties).map(([field, f]) => {
+      const kind = type(f, name + title(field));
+      const must = s.required?.includes(field);
+      const pointer = (!must || mayBeNull(f)) && !/^(\[|map|any$)/.test(f.$ref ? type(real(f), kind) : kind);
+      return [...comment(about(f), '\t'), `\t${title(field)} ${pointer ? '*' : ''}${kind} \`json:"${field}${must ? '' : ',omitempty'}"\``].join('\n');
+    });
+    lines[at] = [...comment(about(s)), `type ${name} struct {`, [...fields, ...extra].join('\n\n'), '}', ''].join('\n');
+  };
+  const inline = (s, name) => {
+    const key = JSON.stringify(s);
+    if (!named.has(key)) {
+      const free = unique(name);
+      named.set(key, free);
+      struct(free, s);
+    }
+    return named.get(key);
+  };
+  const type = (s, name) => {
+    if (s === true || !s) return 'any';
+    if (s.$ref) return refName(s);
+    if (values(s).length) return { string: 'string', boolean: 'bool', number: 'int64' }[typeof values(s)[0]];
+    const some = forms(s);
+    if (some.length === 1) return type(some[0], name);
+    if (some.length) {
+      if (some.every((m) => real(m).properties)) return inline(merged(some.map(real)), name);
+      const kinds = new Set(some.map((m) => type(m, name)));
+      return kinds.size === 1 ? [...kinds][0] : 'any';
+    }
+    const kinds = [s.type].flat().filter((t) => t !== 'null');
+    if (kinds.length !== 1) return 'any';
+    if (kinds[0] === 'array') return `[]${type(s.items, `${name}Item`)}`;
+    if (kinds[0] !== 'object') return { string: 'string', integer: 'int64', number: 'float64', boolean: 'bool' }[kinds[0]] ?? 'any';
+    if (Object.keys(s.properties ?? {}).length) return inline(s, name);
+    const value = typeof s.additionalProperties === 'object' ? s.additionalProperties : null;
+    return `map[string]${value && mayBeNull(value) ? '*' : ''}${type(value, `${name}Value`)}`;
+  };
+
+  for (const [name, s] of schemas) {
+    const some = forms(s);
+    if (s.properties) struct(name, s, name === 'Media' ? ['\t// A file of this computer. It is uploaded by itself.\n\tPath string `json:"-"`', '\t// The file itself. It is uploaded by itself.\n\tBytes []byte `json:"-"`'] : []);
+    else if (some.length && some.every((m) => real(m).properties)) struct(name, { ...merged(some.map(real)), description: s.description });
+    else lines.push(...comment(about(s) || `${name} is ${type(s, name)}.`), `type ${name} = ${type(s, name)}`, '');
+  }
+  const payloads = [];
+  for (const [name, s] of events) {
+    const kind = unique(`${title(name)}Payload`);
+    payloads.push([name, kind]);
+    if (s.properties) struct(kind, { ...s, description: doc.webhooks[name].post.summary });
+    else lines.push(...comment(doc.webhooks[name].post.summary), `type ${kind} ${type(s, kind)}`, '');
+  }
+
+  const api = ['// API has every operation of the gateway, in groups.', 'type API struct {', groups.map((g) => `\t${title(g)} ${title(g)}API`).join('\n\n'), '}', '', 'func newAPI(c *Client) API {', '\treturn API{', ...groups.map((g) => `\t\t${title(g)}API{c},`), '\t}', '}', ''];
+  for (const group of groups) {
+    api.push(`// ${title(group)}API has the operations of the group ${group}.`, `type ${title(group)}API struct{ c *Client }`, '');
+    for (const op of operations.filter((o) => o.group === group)) {
+      const name = title(`${group}_${op.name}`);
+      const body = op.body && real(op.body);
+      const sent = body?.properties ? body : body && forms(body).length ? merged(forms(body).map(real)) : null;
+      let input = '';
+      if (sent && op.body.$ref && !Object.keys(op.params.properties).length) {
+        input = unique(name);
+        lines.push(`// ${input} is what ${title(group)}.${title(op.name)} takes.`, `type ${input} = ${refName(op.body)}`, '');
+      } else if (sent || Object.keys(op.params.properties).length) {
+        input = unique(name);
+        struct(input, {
+          description: `${input} is what ${title(group)}.${title(op.name)} takes.`,
+          properties: { ...op.params.properties, ...sent?.properties },
+          required: [...op.params.required, ...(sent?.required ?? [])],
+        });
+      }
+      const answer = op.file ? '*http.Response' : type(op.out, `${name}Answer`);
+      api.push(
+        ...comment(op.summary),
+        `func (g ${title(group)}API) ${title(op.name)}(ctx context.Context${input && `, in ${input}`}, options ...Option) (${answer}, error) {`,
+        `\treturn ${op.file ? 'open' : `call[${answer}]`}(ctx, g.c, "${op.verb}", "${op.path}", ${input ? 'in' : 'nil'}, options)`,
+        '}',
+        '',
+      );
+    }
+  }
+  lines.push('var payloads = map[string]func() any{', ...payloads.map(([name, kind]) => `\t// ${kind}\n\t"${name}": func() any { return new(${kind}) },\n`), '}', '');
+  return {
+    'go/types.go': [note, '', 'package wigwag', '', ...lines].join('\n').replace(/\n\n+}/g, '\n}').trimEnd() + '\n',
+    'go/api.go': [note, '', 'package wigwag', '', 'import (', '\t"context"', '\t"net/http"', ')', '', ...api].join('\n').trimEnd() + '\n',
+  };
+}
+
+function php() {
+  const note = '// Made by clients/make.mjs from /v1/openapi.json. Do not change it by hand.';
+  const title = (name) => pascal(name);
+  const safe = (text) => oneLine(text).replaceAll('*/', '* /');
+  const refs = (s) => [...JSON.stringify(s ?? null).matchAll(/"#\/components\/schemas\/(\w+)"/g)].map(([, name]) => name);
+  const reach = new Map();
+  for (const [name] of schemas) {
+    const all = new Set();
+    const go = (one) => refs(doc.components.schemas[one]).forEach((next) => all.has(next) || (all.add(next), go(next)));
+    go(name);
+    reach.set(name, all);
+  }
+  const literal = (v) => (typeof v === 'string' ? `'${v.replaceAll("'", "\\'")}'` : String(v));
+  // PHPStan does not know a type that holds itself, so there the inner one is open.
+  const type = (s, inside) => {
+    if (s === true || !s) return 'mixed';
+    if (s.$ref) return reach.get(refName(s))?.has(inside) ? 'array<string, mixed>' : refName(s);
+    if (s.const !== undefined) return literal(s.const);
+    if (s.enum) return s.enum.map(literal).join('|');
+    const many = s.oneOf ?? s.anyOf;
+    if (many) return [...new Set(many.map((m) => type(m, inside)))].join('|');
+    const names = { string: 'string', integer: 'int', number: 'float', boolean: 'bool', null: 'null', array: () => `list<${type(s.items, inside)}>`, object: () => object(s, inside) };
+    return [s.type].flat().map((t) => (typeof names[t] === 'function' ? names[t]() : (names[t] ?? 'mixed'))).join('|');
+  };
+  const object = (s, inside) => {
+    const fields = Object.entries(s.properties ?? {});
+    if (!fields.length) return `array<string, ${typeof s.additionalProperties === 'object' ? type(s.additionalProperties, inside) : 'mixed'}>`;
+    return `array{${fields.map(([name, f]) => `${/^\w+$/.test(name) ? name : literal(name)}${s.required?.includes(name) ? '' : '?'}: ${type(f, inside)}`).join(', ')}}`;
+  };
+  const native = (s) => {
+    const kinds = (one) => {
+      if (one === true || !one) return ['mixed'];
+      if (one.$ref) return refName(one) === 'Media' ? ['array', 'File'] : refName(one) === 'Event' ? ['array'] : kinds(doc.components.schemas[refName(one)]);
+      const fixed = one.const !== undefined ? [one.const] : one.enum;
+      if (fixed) return fixed.map((v) => (v === null ? 'null' : { string: 'string', number: 'int', boolean: 'bool' }[typeof v]));
+      if (one.oneOf ?? one.anyOf) return (one.oneOf ?? one.anyOf).flatMap(kinds);
+      return [one.type].flat().map((t) => ({ string: 'string', integer: 'int', number: 'float', boolean: 'bool', null: 'null', array: 'array', object: 'array' })[t] ?? 'mixed');
+    };
+    const all = [...new Set(kinds(s))];
+    return all.includes('mixed') ? ['mixed'] : all;
+  };
+
+  // An empty array of PHP is written as a list, so the gateway has to be told where names and values go.
+  const isMap = (s) => {
+    if (s?.$ref) return isMap(doc.components.schemas[refName(s)]);
+    if (s?.oneOf ?? s?.anyOf) return (s.oneOf ?? s.anyOf).filter((one) => one.type !== 'null').every(isMap);
+    return [s?.type].flat().includes('object') && !s.properties;
+  };
+
+  const files = {};
+  const types = schemas.map(([name, s]) => ` * @phpstan-type ${name} ${type(s, name)}${name === 'Media' ? '|File' : ''}`);
+  const event = (fields) => events.map(([name, s]) => `array{event: '${name}', ${fields(type(s))}}`).join('|');
+  types.push(
+    ` * @phpstan-type Event ${event((data) => `id: int|null, device: string, at: int, data: ${data}, ids?: list<string>`)}`,
+    ` * @phpstan-type WebhookEvent ${event((data) => `device_id: string, device_jid?: string, timestamp: string, payload: ${data}`)}`,
+  );
+  files['php/src/Types.php'] = ['<?php', note, '', 'namespace Wigwag;', '', '/**', ' * The shapes of what goes in and what comes back, for your editor and PHPStan.', ' *', ...types, ' */', 'final class Types', '{', '}', ''].join('\n');
+  files['php/src/Api.php'] = [
+    '<?php', note, '', 'namespace Wigwag;', '', '/**', ' * Every operation of the gateway, in groups. A group is loaded when it is first used.', ' *',
+    ...groups.map((g) => ` * @property-read Api\\${title(g)} $${camel(g)}`), ' */', 'abstract class Api', '{',
+    `    private const GROUPS = [${groups.map((g) => `'${camel(g)}' => Api\\${title(g)}::class`).join(', ')}];`,
+    '', '    /** @var array<string, object> */', '    private array $groups = [];', '',
+    '    public function __construct(protected readonly Gateway $gateway)', '    {', '    }', '',
+    '    public function __get(string $name): object', '    {',
+    '        $group = self::GROUPS[$name] ?? throw new \\Error("There is no group $name");', '',
+    '        return $this->groups[$name] ??= new $group($this->gateway);', '    }', '}', '',
+  ].join('\n');
+  for (const group of groups) {
+    const body = [];
+    const seen = new Set();
+    // The live stream has no end, so it is only in Wigwag::follow.
+    for (const op of operations.filter((o) => o.group === group && o.path !== '/v1/events')) {
+      const of = op.body?.$ref ? doc.components.schemas[refName(op.body)] : op.body;
+      const several = !!of?.oneOf;
+      const maps = Object.entries(of?.properties ?? {}).filter(([, f]) => isMap(f)).map(([field]) => field);
+      const all = [op.params, ...(of?.properties ? [of] : [])].flatMap((s) => Object.entries(s.properties).map(([field, f]) => ({ field, f, must: s.required?.includes(field) })));
+      const fields = [...all.filter((f) => f.must), ...all.filter((f) => !f.must)];
+      const write = (s) => (refs(s).forEach((name) => seen.add(name)), type(s));
+      const about = [safe(op.summary), ''];
+      if (several) about.push(`@param ${write(op.body)} $message`);
+      for (const { field, f, must } of fields) about.push(`@param ${write(f)}${must ? '' : '|NotGiven'} $${field} ${safe(f.description)}`.trimEnd());
+      about.push(`@return ${op.file ? 'resource An open stream with the file' : write(op.out)}`);
+      const given = [
+        ...(several ? ['array $message'] : []),
+        ...fields.map(({ field, f, must }) => {
+          const kinds = native(f);
+          return `${kinds[0] === 'mixed' || must ? kinds.join('|') : [...kinds, 'NotGiven'].join('|')} $${field}${must ? '' : ' = NotGiven::Value'}`;
+        }),
+        ...(op.verb === 'GET' ? [] : ['?string $idempotencyKey = null']),
+      ];
+      const sent = several ? `[...$message, ${[...fields.map(({ field }) => field), 'idempotencyKey'].map((f) => `'${f}' => $${f}`).join(', ')}]` : 'get_defined_vars()';
+      const back = op.file ? '' : `: ${native(op.out).map((k) => (k === 'File' ? null : k)).filter(Boolean).join('|')}`;
+      body.push('', '    /**', ...about.map((line) => `     * ${line}`.trimEnd()), '     */', `    public function ${camel(op.name)}(${given.join(', ')})${back}`, '    {', `        return $this->gateway->call('${op.verb}', '${op.path}', ${sent}${op.file ? ', file: true' : ''}${maps.length ? `, maps: [${maps.map((f) => `'${f}'`).join(', ')}]` : ''});`, '    }');
+    }
+    files[`php/src/Api/${title(group)}.php`] = [
+      '<?php', note, '', 'namespace Wigwag\\Api;', '', 'use Wigwag\\{File, Gateway, NotGiven, Types};', '',
+      ...(seen.size ? ['/**', ...[...seen].sort().map((name) => ` * @phpstan-import-type ${name} from Types`), ' */'] : []),
+      `final class ${title(group)}`, '{', '    public function __construct(private readonly Gateway $gateway)', '    {', '    }', ...body, '}', '',
+    ].join('\n');
+  }
+  return files;
+}
+
 const old = [];
-for (const [name, text] of Object.entries({ ...typescript(), ...python() })) {
+const made = { ...typescript(), ...python(), ...go(), ...php() };
+// The file of a group that is gone.
+for (const name of readdirSync(new URL('php/src/Api/', import.meta.url)).map((name) => `php/src/Api/${name}`)) {
+  if (made[name]) continue;
+  old.push(name);
+  if (!check) unlinkSync(new URL(name, import.meta.url));
+}
+for (const [name, text] of Object.entries(made)) {
   const place = new URL(name, import.meta.url);
   let now = '';
   try {

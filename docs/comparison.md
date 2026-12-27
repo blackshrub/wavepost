@@ -110,7 +110,7 @@ Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every 
 | Test numbers without a phone | yes | no | no | no | no | no | no | no | no |
 | Moves numbers in without a QR code | yes | no | no | no | no | no | no | no | only from waxum |
 | Dashboard | yes | yes | yes | yes | yes | yes | no | yes | yes |
-| PostgreSQL | a live copy for reports, the data stays in one folder | yes | yes | yes | yes | yes | no | yes | yes |
+| PostgreSQL | yes, as a live copy for reports. The gateway itself needs no database server | yes | yes | yes | yes | yes | no | yes | yes |
 | Files on S3 | yes | yes | yes | yes | yes | yes | yes | yes | recordings |
 | Chatwoot | yes | yes | yes | yes | yes | no | yes | no | no |
 | Official Cloud API too | [yes](official-api.md) | no | yes | no | no | no | no | no | yes |

@@ -49,12 +49,21 @@ struct CheckProxy {
 /// What `navigator.credentials.get()` gave, with its bytes in base64url.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
-struct PasskeyAnswer {
+pub(crate) struct PasskeyAnswer {
     id: String,
     raw_id: String,
     #[serde(rename = "type")]
     kind: String,
     response: PasskeyProof,
+}
+
+impl PasskeyAnswer {
+    /// The answer as WhatsApp reads it, and the id of the passkey.
+    pub(crate) fn open(&self) -> Result<(Vec<u8>, Vec<u8>), ApiError> {
+        let bad = |_| ApiError::new(400, "VALIDATION_ERROR", "rawId: this is not base64url.");
+        let credential = BASE64_URL_SAFE_NO_PAD.decode(self.raw_id.trim_end_matches('=')).map_err(bad)?;
+        Ok((serde_json::to_vec(self).map_err(anyhow::Error::from)?, credential))
+    }
 }
 
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
@@ -133,15 +142,7 @@ async fn own_webhook(cx: &Context) -> Result<Webhook, ApiError> {
         return Ok(webhook);
     }
     let created_at = cx.core.device(&cx.device).await?.created_at;
-    Ok(Webhook {
-        id,
-        device: Some(cx.device.clone()),
-        wish: Wish::default(),
-        has_secret: false,
-        from_environment: false,
-        created_at,
-        last: None,
-    })
+    Ok(Webhook::new(id, Some(cx.device.clone()), Wish::default(), created_at))
 }
 
 pub fn ops() -> Vec<Op> {
@@ -219,9 +220,7 @@ pub fn ops() -> Vec<Op> {
             Admin,
             "Pass on what the browser answered to the passkey challenge.",
             |cx, i: PasskeyAnswer| async move {
-                let bad = |_| ApiError::new(400, "VALIDATION_ERROR", "rawId: this is not base64url.");
-                let credential = BASE64_URL_SAFE_NO_PAD.decode(i.raw_id.trim_end_matches('=')).map_err(bad)?;
-                let answer = serde_json::to_vec(&i).map_err(anyhow::Error::from)?;
+                let (answer, credential) = i.open()?;
                 cx.core.answer_passkey(&cx.device, answer, credential).await.map(|()| DONE)
             },
         )
@@ -331,7 +330,7 @@ pub fn ops() -> Vec<Op> {
             Get,
             "/server/health",
             Admin,
-            "Read how the server is doing, in words: the disk, memory, faults, the bucket, PostgreSQL and its version, and what to do about each.",
+            "Read how the server is doing, in words: the disk, memory, faults, the bucket, the live copy and its version, and what to do about each.",
             |cx, _: Nothing| async move { cx.core.server_health().await },
         ),
         op(

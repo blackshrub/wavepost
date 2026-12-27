@@ -7,7 +7,7 @@ import { Icon, type IconName } from './icons';
 /** A flag that climbs with the message and lies on the ground when it failed. */
 export const Mast = (p: { state: string; word?: boolean }) => (
   <span class="state" title={said(p.state)}>
-    <svg class="mast" viewBox="0 0 14 16" data-state={p.state} role="img" aria-label={said(p.state)}>
+    <svg class="mast" viewBox="0 0 14 16" data-state={p.state} role="img" aria-label={said(p.state)} aria-hidden={p.word}>
       <g class="all">
         <path class="pole" d="M2 1v14" />
         <g class="up">
@@ -325,6 +325,7 @@ export const Amount = (p: {
   label: string;
   hint?: JSX.Element;
   value: number | null | undefined;
+  least?: number;
   most?: number;
   set: (n: number | null) => void;
 }) => {
@@ -332,7 +333,7 @@ export const Amount = (p: {
   const check = (e: Event & { currentTarget: HTMLInputElement }) => {
     const box = e.currentTarget;
     const fits = box.checkValidity();
-    setWrong(fits ? '' : p.most ? `Write a whole number from 0 to ${p.most}.` : 'Write a whole number, 0 or more.');
+    setWrong(fits ? '' : p.most ? `Write a whole number from ${p.least ?? 0} to ${p.most}.` : 'Write a whole number, 0 or more.');
     if (fits) p.set(box.value === '' ? null : Number(box.value));
   };
   return (
@@ -341,7 +342,7 @@ export const Amount = (p: {
         class="in num"
         type="number"
         inputmode="numeric"
-        min="0"
+        min={p.least ?? 0}
         max={p.most}
         aria-invalid={wrong() ? 'true' : undefined}
         value={p.value ?? ''}

@@ -452,10 +452,10 @@ kinds! {
         /// How many answers one person may pick. One when left out.
         #[serde(default = "one")]
         choices: u32,
-        /// When the voting ends, in seconds since 1970. Only in polls that came in.
+        /// When the voting ends, in seconds since 1970. A vote after it does not count.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         ends_at: Option<i64>,
-        /// The people in the chat do not see who voted for what. Only in polls that came in.
+        /// The people in the chat do not see who voted for what. You still do.
         #[serde(default, skip_serializing_if = "std::ops::Not::not")]
         hidden_voters: bool,
     }
@@ -958,8 +958,8 @@ impl Content {
                     Self::Poll { choices, .. } if *choices == 0 || *choices as usize > options.len() => {
                         Err(wrong(format!("choices: give 1 to {}.", options.len())))
                     }
-                    Self::Poll { ends_at: Some(_), .. } | Self::Poll { hidden_voters: true, .. } => {
-                        Err(wrong("ends_at and hidden_voters stand in polls that came in. They cannot be sent yet."))
+                    Self::Poll { ends_at: Some(end), .. } if *end > 100_000_000_000 => {
+                        Err(wrong("ends_at: give seconds since 1970, not milliseconds."))
                     }
                     Self::Quiz { correct, .. } if !options.contains(correct) => {
                         Err(wrong("correct: write the right answer exactly like in options."))
@@ -984,8 +984,11 @@ impl Content {
                     required("sections.rows.title", &row.title, 24)
                 })
             }
-            Self::Buttons { text, buttons, .. } => {
+            Self::Buttons { text, buttons, file, .. } => {
                 required("text", text, 1024)?;
+                if file.is_none() && buttons.iter().filter(|b| matches!(b, Button::Copy { .. })).count() > 1 {
+                    return Err(wrong("buttons: phones show one copy button in a message without a file."));
+                }
                 check_buttons(buttons)
             }
             Self::Carousel { text, cards, .. } => {

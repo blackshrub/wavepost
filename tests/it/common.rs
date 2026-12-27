@@ -47,6 +47,11 @@ impl Api {
         let mut settings = settings();
         wish(&mut settings);
         let store = Store::open(&dir.path().join("wigwag.db")).unwrap();
+        Self::over(dir, store, whatsapp, settings).await
+    }
+
+    /// With a store that the test opened itself in this folder.
+    pub async fn over(dir: TempDir, store: Store, whatsapp: Arc<Fake>, settings: Settings) -> Self {
         let core = Core::start(store, whatsapp.clone(), settings).await.unwrap();
         let shared = core.clone();
         let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();

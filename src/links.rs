@@ -51,14 +51,14 @@ pub async fn open(
 impl Core {
     /// Made once and kept with the data, so links survive a restart.
     pub(crate) async fn link_secret(&self) -> Result<String, ApiError> {
-        let sql = "SELECT value FROM secrets WHERE name = 'links'";
+        let sql = "SELECT unseal(value) FROM secrets WHERE name = 'links'";
         let known: Option<String> = self.store.read_now(|c| c.query_row(sql, [], |r| r.get(0)).optional())?;
         if let Some(known) = known {
             return Ok(known);
         }
         let made = [uuid::Uuid::new_v4(), uuid::Uuid::new_v4()].map(|u| u.simple().to_string()).concat();
         let kept = self.store.write(move |c| {
-            c.execute("INSERT OR IGNORE INTO secrets (name, value) VALUES ('links', ?1)", [made])?;
+            c.execute("INSERT OR IGNORE INTO secrets (name, value) VALUES ('links', seal(?1))", [made])?;
             c.query_row(sql, [], |r| r.get(0))
         });
         Ok(kept.await?)

@@ -187,7 +187,8 @@ fn account(r: &rusqlite::Row) -> rusqlite::Result<Option<Account>> {
 }
 
 fn accounts(c: &Connection) -> rusqlite::Result<Vec<Account>> {
-    let sql = "SELECT device_id, config, verify_token, since FROM cloud_accounts";
+    let sql =
+        "SELECT device_id, unseal(config) AS config, unseal(verify_token) AS verify_token, since FROM cloud_accounts";
     let all: rusqlite::Result<Vec<_>> = c.prepare_cached(sql)?.query_map([], account)?.collect();
     Ok(all?.into_iter().flatten().collect())
 }
@@ -200,7 +201,7 @@ pub(crate) fn is_official(c: &Connection, device: &str) -> rusqlite::Result<bool
 
 /// Whether nobody told Meta where this gateway is, as far as can be seen from here: no address was given, and nothing came in.
 pub(crate) fn is_deaf(c: &Connection, device: &str) -> rusqlite::Result<bool> {
-    let sql = "SELECT EXISTS (SELECT 1 FROM cloud_accounts a WHERE a.device_id = ?1 AND a.config ->> 'gateway' IS NULL
+    let sql = "SELECT EXISTS (SELECT 1 FROM cloud_accounts a WHERE a.device_id = ?1 AND unseal(a.config) ->> 'gateway' IS NULL
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.device_id = ?1 AND m.from_me = 0 AND m.created_at >= a.since))";
     c.prepare_cached(sql)?.query_row([device], |r| r.get(0))
 }
@@ -288,7 +289,7 @@ pub(crate) fn open(
 
 impl Core {
     pub(crate) fn cloud_account(&self, device: &str) -> Result<Option<Account>, ApiError> {
-        let sql = "SELECT device_id, config, verify_token, since FROM cloud_accounts WHERE device_id = ?1";
+        let sql = "SELECT device_id, unseal(config) AS config, unseal(verify_token) AS verify_token, since FROM cloud_accounts WHERE device_id = ?1";
         let found = self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device], account).optional())?;
         Ok(found.flatten())
     }
@@ -364,7 +365,7 @@ impl Core {
                 // With its number the device opens again after a restart, like one that is linked.
                 c.execute("UPDATE devices SET jid = ?2 WHERE id = ?1", [&row, &jid])?;
                 c.execute(
-                    "INSERT INTO cloud_accounts (device_id, config, verify_token, since) VALUES (?1, ?2, ?3, ?4)
+                    "INSERT INTO cloud_accounts (device_id, config, verify_token, since) VALUES (?1, seal(?2), seal(?3), ?4)
                      ON CONFLICT DO UPDATE SET config = ?2",
                     params![row, text, verify, now()],
                 )

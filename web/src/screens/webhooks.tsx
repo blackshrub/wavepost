@@ -1,13 +1,14 @@
 // Where the gateway tells your programs what happened, and how that went each time.
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { ask, miss } from '../api';
+import { phrase } from '../phrase';
 import { back, go, href, parts } from '../route';
 import { devices, may, me } from '../state';
 import type { Delivery, Webhook } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, copy, Empty, Field, Fold, Head, Menu, Note, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
-import { inText, many, moment } from '../words';
+import { count, inText, lasts, many, moment } from '../words';
 import { ANSWER, about } from './deliveries';
 
 const GROUPS: [string, string, string][] = [
@@ -37,6 +38,20 @@ const path = (url: string | undefined) => {
   }
 };
 
+const numberOf = (value: string) => (value === '' ? undefined : Number(value));
+/** What a list offers, with the value that is set even when it came through the API. */
+const among = (offered: number[], set?: number | null) => [...new Set([...offered, ...(set == null ? [] : [set])])].sort((a, b) => a - b);
+
+/** Why it pauses by itself, and what happens next. */
+const Stopped = (p: { why: NonNullable<Webhook['paused_by_failures']>; children?: JSX.Element }) => (
+  <Note kind="bad">
+    <b>Paused by itself {inText(p.why.since)}, because your program did not take the events.</b> New events wait. The next try is{' '}
+    {inText(p.why.next_at)}, and when it works, all of them follow.
+    <p class="small">{p.why.error}</p>
+    {p.children}
+  </Note>
+);
+
 const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) => void }) => {
   const w = p.of;
   const [all, setAll] = createSignal(!w?.events?.length);
@@ -49,6 +64,17 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
   const [files, setFiles] = createSignal(w?.embed_files_mb ?? 0);
   const [collect, setCollect] = createSignal(w?.collect_seconds ?? 0);
   const [signed, setSigned] = createSignal(!!w?.has_secret);
+  const [raw, setRaw] = createSignal(!!w?.embed_raw);
+  // Nothing stands for the plan of the gateway: ten times within a day.
+  const [retries, setRetries] = createSignal(w?.retries ?? undefined);
+  const [wait, setWait] = createSignal(w?.retry_wait_seconds ?? undefined);
+  const [same, setSame] = createSignal(!!w?.retry_same_wait);
+  const [stop, setStop] = createSignal(w?.pause_after_failures ?? 0);
+  const fails = () =>
+    [
+      retries() === 0 ? 'Not tried again' : retries() ? `Tried again ${many(retries() ?? 0, 'time')}` : 'Tried again for a day',
+      stop() ? `pauses after ${many(stop(), 'failed event')}` : 'never pauses by itself',
+    ].join(', ');
   const told = () => {
     const from = [
       [people(), 'chats with one person'],
@@ -104,13 +130,19 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
       ...headers(),
       embed_files_mb: Number(value('files')),
       collect_seconds: Number(value('collect')),
+      embed_raw: raw(),
+      retries: retries() ?? null,
+      retry_wait_seconds: wait() ?? null,
+      retry_same_wait: same(),
+      pause_after_failures: stop(),
       ...(value('secret') ? { secret: value('secret') } : {}),
     };
     const saved = w
       ? await ask('PATCH /webhooks/{id}', { id: w.id, ...wish })
       : await ask('POST /webhooks', { ...wish, device: value('device') || undefined });
+    // First the new address: a sheet that closes before it goes one step back in the history, and that would win.
+    await p.done(saved);
     p.onClose();
-    p.done(saved);
   };
   return (
     <Sheet
@@ -123,7 +155,8 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
       }
     >
       <div class="form" ref={form}>
-        <Field label="Address" hint="Where your program listens. Wigwag tries again for a day until it answers with 200.">
+        <Show when={w?.paused_by_failures}>{(why) => <Stopped why={why()} />}</Show>
+        <Field label="Address" hint="Where your program listens. It answers with 200 when it has the event.">
           <input class="in" name="url" type="url" value={w?.url ?? ''} placeholder="https://example.com/whatsapp" />
         </Field>
         <Show when={!w && devices.length > 1}>
@@ -220,6 +253,61 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
                 onInput={(e) => setSigned(!!w?.has_secret || !!e.currentTarget.value.trim())}
               />
             </Field>
+            <Tick
+              on={raw()}
+              set={setRaw}
+              label="Also as WhatsApp sent it"
+              hint="Adds the untouched message to each event, for fields that Wigwag does not name."
+            />
+          </Fold>
+          <Fold title="When your program does not answer" now={fails()}>
+            <Field label="Try again">
+              <select class="in" name="retries" onChange={(e) => setRetries(numberOf(e.currentTarget.value))}>
+                <option value="">Ten times within a day</option>
+                <For each={among([0, 3, 5, 20, 100], w?.retries)}>
+                  {(n) => (
+                    <option value={n} selected={n === w?.retries}>
+                      {n ? many(n, 'time') : 'Never'}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </Field>
+            <Show when={retries() !== 0}>
+              <Field label="First wait">
+                <select class="in" name="wait" onChange={(e) => setWait(numberOf(e.currentTarget.value))}>
+                  <option value="">5 seconds</option>
+                  <For each={among([10, 60, 300, 900, 3600], w?.retry_wait_seconds)}>
+                    {(s) => (
+                      <option value={s} selected={s === wait()}>
+                        {s < 60 ? many(s, 'second') : lasts(s)}
+                      </option>
+                    )}
+                  </For>
+                </select>
+              </Field>
+              <Tick
+                on={same()}
+                set={setSame}
+                label="Always wait equally long"
+                hint="Otherwise each wait is longer than the one before, up to 8 hours."
+              />
+            </Show>
+            <Field
+              label="Pause by itself"
+              hint="Events wait for up to a week while it pauses. One is tried every few minutes, and when your program takes it, the others follow in order."
+            >
+              <select class="in" name="stop" onChange={(e) => setStop(Number(e.currentTarget.value))}>
+                <option value="0">Never</option>
+                <For each={among([5, 10, 20, 50], w?.pause_after_failures || undefined)}>
+                  {(n) => (
+                    <option value={n} selected={n === w?.pause_after_failures}>
+                      {phrase('After {0} failed events in a row', n)}
+                    </option>
+                  )}
+                </For>
+              </select>
+            </Field>
           </Fold>
         </div>
       </div>
@@ -239,6 +327,28 @@ const VIEWS = [
   ['waiting', 'Tries again'],
   ['delivered', 'Got it'],
 ] as const;
+const PAGE = 100;
+/** What came of sending it again, and what happens next. The gateway begins to count anew then, so no number of a try stands here. */
+const After = (p: { of: Delivery; again: boolean }) => {
+  const next = () => (p.of.state === 'waiting' && p.of.next_at) || undefined;
+  return (
+    <Show when={p.again} fallback={<Show when={next()}>{(at) => <>The next try goes out {inText(at())}.</>}</Show>}>
+      <Show when={p.of.attempts} fallback="On its way again.">
+        <Show
+          when={p.of.state !== 'delivered'}
+          fallback={
+            <>
+              It answered with {p.of.status} in {p.of.took_ms} ms.
+            </>
+          }
+        >
+          <span class="bad">{p.of.error ?? 'It did not work this time either.'}</span>{' '}
+          <Show when={next()}>{(at) => <>The tries start from the beginning again, the next one goes out {inText(at())}.</>}</Show>
+        </Show>
+      </Show>
+    </Show>
+  );
+};
 const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
   // webhooks/<id>/<which>/<one of them>
   const view = createMemo(() => VIEWS.find(([name]) => name === parts()[2])?.[0] ?? 'all');
@@ -246,18 +356,40 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
   const show = (which: string, one?: number) => go(href('webhooks', p.hook.id, which, one ? String(one) : undefined), true);
   const id = createMemo(() => p.hook.id);
   let found = false;
+  // How many the gateway still tries. Under "Failed" nobody would know of them.
+  const [trying, setTrying] = createSignal(0);
+  // The one that was sent again by hand, whose answer stands beside the button.
+  const [again, setAgain] = createSignal<number>();
   const list = reading<Delivery>(
     async () => {
       const wish = { id: id(), state: view() === 'all' ? undefined : view() };
-      const newest = await ask('GET /webhooks/{id}/deliveries', { ...wish, limit: 100 }, { quiet: true });
+      const [newest, waiting] = await Promise.all([
+        ask('GET /webhooks/{id}/deliveries', { ...wish, limit: PAGE }, { quiet: true }),
+        wish.state === 'failed' ? ask('GET /webhooks/{id}/deliveries', { ...wish, state: 'waiting', limit: PAGE }, { quiet: true }) : [],
+      ]);
+      setTrying(waiting.length);
       const one = open();
       if (!one || newest.some((d) => d.id === one)) return newest;
-      // A link to one that is older than this page.
-      const older = await ask('GET /webhooks/{id}/deliveries', { ...wish, before: one + 1, limit: 1 }, { quiet: true });
-      return [...newest, ...older.filter((d) => d.id === one)];
+      // A link to one that is older than this page, or one that left this state while it is open.
+      const other = await ask('GET /webhooks/{id}/deliveries', { id: id(), before: one + 1, limit: 1 }, { quiet: true });
+      return [...newest, ...other.filter((d) => d.id === one)].sort((a, b) => b.id - a.id);
     },
     () => [id(), view()],
     () => true,
+  );
+  // One program that is off gives every event the same reason, so that stands once above them.
+  const shared = createMemo(() => {
+    const times = new Map<string, number>();
+    for (const { error } of list.all) if (error) times.set(error, (times.get(error) ?? 0) + 1);
+    const [most] = [...times].sort((a, b) => b[1] - a[1]);
+    return most?.[1] > 1 ? { error: most[0], times: most[1] } : undefined;
+  });
+  const Trying = () => (
+    <>
+      {trying() < PAGE
+        ? many(trying(), 'event is still being tried.', 'events are still being tried.')
+        : phrase('At least {0} events are still being tried.', PAGE)}
+    </>
   );
   const test = async () => {
     const said = await ask('POST /webhooks/{id}/test', { id: p.hook.id });
@@ -277,8 +409,8 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
       ))
     )
       return;
-    const { count } = await ask('POST /webhooks/{id}/resend', { id: p.hook.id, since: day });
-    tell(count ? `${many(count, 'event')} on the way again.` : 'There were no events in the last 24 hours.');
+    const sent = await ask('POST /webhooks/{id}/resend', { id: p.hook.id, since: day });
+    tell(sent.count ? `${many(sent.count, 'event')} on the way again.` : 'There were no events in the last 24 hours.');
   };
   const drop = async () => {
     if (!(await sure('Delete this webhook?', `${host(p.hook.url)} hears nothing more from this gateway.`, 'Delete'))) return;
@@ -333,6 +465,24 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
       <Show when={p.hook.paused}>
         <Note kind="ask">Paused. New events are not sent to it until you let it go on.</Note>
       </Show>
+      <Show when={!p.hook.paused && p.hook.paused_by_failures}>
+        {(why) => (
+          <Stopped why={why()}>
+            <div class="row">
+              <Act
+                icon="play"
+                run={async () => {
+                  await ask('PATCH /webhooks/{id}', { id: p.hook.id, paused: false });
+                  p.changed();
+                  tell('It goes on. The events that waited are sent now.');
+                }}
+              >
+                Go on now
+              </Act>
+            </div>
+          </Stopped>
+        )}
+      </Show>
       <div class="views" role="group" aria-label="Which events">
         <For each={VIEWS}>
           {([name, word]) => (
@@ -346,11 +496,40 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
         of={list}
         high={44}
         empty={
-          <Empty icon="hook" title={view() === 'all' ? 'Nothing was sent yet' : 'None of these'}>
-            <p>{view() === 'all' ? 'Send a test, or wait for the next message.' : 'No event is in this state.'}</p>
-          </Empty>
+          <Show
+            when={trying()}
+            fallback={
+              <Empty icon="hook" title={view() === 'all' ? 'Nothing was sent yet' : 'None of these'}>
+                <p>{view() === 'all' ? 'Send a test, or wait for the next message.' : 'No event is in this state.'}</p>
+              </Empty>
+            }
+          >
+            <Empty icon="hook" title="No event was given up">
+              <p>
+                <Trying />
+              </p>
+              <button type="button" class="btn" onClick={() => show('waiting')}>
+                Show them
+              </button>
+            </Empty>
+          </Show>
         }
       >
+        <Show when={trying()}>
+          <Note>
+            <Trying />{' '}
+            <button type="button" class="link" onClick={() => show('waiting')}>
+              Show them
+            </button>
+          </Note>
+        </Show>
+        <Show when={shared()}>
+          {(why) => (
+            <Note kind="bad">
+              {count(why().times)} events did not arrive for this reason: {why().error}
+            </Note>
+          )}
+        </Show>
         <ul class="rows">
           <For each={list.all}>
             {(d) => (
@@ -370,33 +549,26 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
                   <Answer state={d.state} status={d.status} />
                   <span class="quiet small num">{d.took_ms ? `${d.took_ms} ms` : ''}</span>
                   <time class="quiet small num">{moment(d.created_at)}</time>
-                  <Show when={d.error}>
+                  <Show when={d.error !== shared()?.error && d.error}>
                     <span class="why small bad">{d.error}</span>
                   </Show>
                 </button>
                 <Show when={open() === d.id}>
                   <div class="more">
-                    <Show when={d.state !== 'delivered' && d.next_at}>
-                      <p class="small">
-                        Try {d.attempts + 1} goes out {inText(d.next_at!)}.
-                      </p>
-                    </Show>
                     <pre>{JSON.stringify(d.body, null, 2)}</pre>
                     <div class="row">
                       <Act
                         icon="again"
                         run={async () => {
                           await ask('POST /deliveries/{id}/resend', { id: d.id });
-                          // It begins to count again, so the first try that ended is this one.
+                          // The gateway counts from 0 again, so the first try that ended is this one.
                           let now: Delivery | undefined;
                           for (let i = 0; i < 20 && !now?.attempts; i += 1) {
-                            await new Promise((later) => setTimeout(later, 300));
                             await list.read();
+                            setAgain(d.id);
                             now = list.all.find((x) => x.id === d.id);
+                            if (!now?.attempts) await new Promise((later) => setTimeout(later, 300));
                           }
-                          if (!now?.attempts) tell('On its way again.');
-                          else if (now.state === 'delivered') tell(`It answered with ${now.status} in ${now.took_ms} ms.`);
-                          else tell(now.error ?? 'It did not work this time either.', { bad: true });
                         }}
                       >
                         Send this again
@@ -405,6 +577,9 @@ const One = (p: { hook: Webhook; changed: () => void; edit: () => void }) => {
                         <Icon name="copy" size={18} />
                         Copy
                       </button>
+                      <p class="small after" role="status">
+                        <After of={d} again={again() === d.id} />
+                      </p>
                     </div>
                   </div>
                 </Show>
@@ -475,7 +650,10 @@ const All = () => {
                         <Show when={w.from_environment}>
                           <span class="tag">From the server</span>
                         </Show>
-                        <Show when={!w.paused} fallback={<span class="tag ask">Paused</span>}>
+                        <Show
+                          when={!w.paused && !w.paused_by_failures}
+                          fallback={<span class={`tag ${w.paused ? 'ask' : 'bad'}`}>{w.paused ? 'Paused' : 'Paused by itself'}</span>}
+                        >
                           <Show when={w.last} fallback={<span class="tag">Nothing sent yet</span>}>
                             {(last) => <Answer state={last().state} status={last().status} />}
                           </Show>
@@ -487,8 +665,13 @@ const All = () => {
                             : 'every event'}
                         </span>
                         <time class="quiet small num">{w.last ? moment(w.last.at) : ''}</time>
-                        <Show when={w.last?.state !== 'delivered' && w.last?.error}>
-                          {(why) => <span class="why small bad">{why()}</span>}
+                        <Show when={w.paused_by_failures?.error ?? (w.last?.state !== 'delivered' && w.last?.error)}>
+                          {(why) => (
+                            <span class="why small bad">
+                              {why()}
+                              <Show when={!w.paused && w.paused_by_failures}>{(self) => <> Tried again {inText(self().next_at)}.</>}</Show>
+                            </span>
+                          )}
                         </Show>
                       </a>
                     </li>

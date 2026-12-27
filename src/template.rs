@@ -36,6 +36,14 @@ fn places(text: &str) -> Vec<(usize, usize, &str)> {
     found
 }
 
+pub(crate) fn has_places(text: &str) -> bool {
+    !places(text).is_empty()
+}
+
+pub(crate) fn value<'a>(with: &'a Variables, name: &str) -> Option<&'a String> {
+    with.get(name).or_else(|| with.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v))
+}
+
 fn each_text(value: &mut Value, work: &mut impl FnMut(&mut String)) {
     match value {
         Value::String(text) => work(text),
@@ -80,15 +88,19 @@ pub fn fill_text(text: &str, variables: &Value, phone: &str) -> String {
 /// Fills in every place once. What a value contains is never filled in again.
 pub fn fill(content: &Content, with: &Variables) -> Result<Content, ApiError> {
     let mut value = value_of(content);
+    fill_all(&mut value, with)?;
+    serde_json::from_value(value).map_err(|e| ApiError::new(422, "VALIDATION_ERROR", e.to_string()))
+}
+
+/// The same for every text in a value.
+pub(crate) fn fill_all(all: &mut Value, with: &Variables) -> Result<(), ApiError> {
     let mut missing: Vec<String> = Vec::new();
-    each_text(&mut value, &mut |text| {
+    each_text(all, &mut |text| {
         let mut done = String::with_capacity(text.len());
         let mut from = 0;
         for (start, end, name) in places(text) {
             done.push_str(&text[from..start]);
-            let given =
-                with.get(name).or_else(|| with.iter().find(|(k, _)| k.eq_ignore_ascii_case(name)).map(|(_, v)| v));
-            match given {
+            match value(with, name) {
                 Some(value) => done.push_str(value),
                 None if !missing.iter().any(|m| m == name) => missing.push(name.to_owned()),
                 None => {}
@@ -104,7 +116,7 @@ pub fn fill(content: &Content, with: &Variables) -> Result<Content, ApiError> {
         let text = format!("No value for {}.", missing.join(", "));
         return Err(ApiError::new(422, "VARIABLE_MISSING", text));
     }
-    serde_json::from_value(value).map_err(|e| ApiError::new(422, "VALIDATION_ERROR", e.to_string()))
+    Ok(())
 }
 
 impl Core {

@@ -20,6 +20,8 @@ fi
 # These take seconds, so they come before the long part.
 node scripts/libraries.mjs
 scripts/try-release.sh parts
+# Real PostgreSQL, MySQL, MariaDB and S3 servers. TESTS is a test program that is there already, or one is built.
+scripts/try-servers.sh "${TESTS:-}"
 
 # Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. One after the other, because the last
 # step of each takes about 10 GB of memory. The full link-time optimisation of Cargo.toml takes minutes longer than "thin" and makes the program 18 MB smaller.

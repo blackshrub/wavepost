@@ -89,4 +89,4 @@ No answer at all is an `OSError`, as everywhere in Python. The gateway gets 120 
 ## Change it
 
 `wigwag/_api.py` and `wigwag/types.py` are made from the description of a running gateway: `node clients/make.mjs http://localhost:3000`.
-`clients/try.sh PROGRAM` tests this client and the one for TypeScript.
+`clients/try.sh PROGRAM` tests this client and the others.

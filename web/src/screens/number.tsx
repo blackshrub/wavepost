@@ -70,7 +70,7 @@ export const NumberScreen = () => (
         tell('Stopped. Messages wait here.');
       };
       return (
-        <div class="page narrow one-number">
+        <div class="page one-number">
           <Head
             title={nameOf(d)}
             about={

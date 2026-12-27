@@ -184,4 +184,4 @@ done
 - **Name devices differently on each gateway**, such as `wa1-shop`. An event carries the name and the number of the device, but not the gateway.
 - **Link a number on one gateway only.** On two it counts as two linked devices, and both report every message to you.
 - **A new number** goes where there is room: `POST /v1/devices` on that gateway, and a new line in your list.
-- **One place to read all of them:** each gateway can [copy into the same PostgreSQL](../README.md#a-copy-in-postgresql), with its own `WIGWAG_POSTGRES_SCHEMA`.
+- **One place to read all of them:** each gateway can [copy into the same PostgreSQL](../README.md#a-copy-in-postgresql-or-mysql), with its own `WIGWAG_POSTGRES_SCHEMA`.

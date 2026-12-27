@@ -91,6 +91,28 @@ fn probe(path: &Path) -> String {
     String::from_utf8(out.unwrap().stdout).unwrap()
 }
 
+/// A picture goes out as sharp as it is. Whoever wants a small one asks for it.
+#[tokio::test]
+async fn a_large_picture_stays_sharp_or_becomes_small_when_asked() {
+    let mut api = Api::linked().await;
+    let dir = tempfile::tempdir().unwrap();
+    let from = dir.path().join("large.jpg");
+    let made = ["-v", "error", "-f", "lavfi", "-i", "testsrc2=s=3000x2000", "-frames:v", "1", "-q:v", "2"];
+    assert!(Command::new("ffmpeg").args(made).arg(&from).status().unwrap().success());
+    let bytes = std::fs::read(&from).unwrap();
+    let file = json!({ "base64": STANDARD.encode(&bytes), "name": "large.jpg" });
+    let ask = json!({ "to": FRIEND, "file": file, "wait_seconds": 20 });
+    api.call("messages.send_image", ask.clone()).await;
+    let mut small = ask;
+    small["compress"] = true.into();
+    api.call("messages.send_image", small).await;
+    let sent = api.whatsapp.sent.lock();
+    let [sharp, small] = [0, 1].map(|n| file_of(&sent[n].content).facts.as_ref().unwrap());
+    assert_eq!((sharp.width, sharp.height, sharp.size), (Some(3000), Some(2000), bytes.len() as u64));
+    assert_eq!((small.width, small.height), (Some(1600), Some(1067)));
+    assert!(small.size * 2 < sharp.size, "{} and {}", small.size, sharp.size);
+}
+
 #[tokio::test]
 async fn files_reach_whatsapp_in_a_form_it_shows() {
     let mut api = Api::linked().await;

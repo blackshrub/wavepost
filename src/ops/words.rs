@@ -7,6 +7,8 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("webhooks", "id", "The id of the webhook, from `webhooks.list`."),
     ("blasts", "id", "The id of the blast, from the answer to `blasts.create`."),
     ("bots", "id", "The id of the bot, from `bots.list`."),
+    ("plugins", "id", "The id of the plugin, from `plugins.list`."),
+    ("incoming", "id", "The id of the incoming webhook, from `incoming.list`."),
     ("rules", "id", "The id of the rule, from `rules.list`."),
     ("templates", "id", "The id of the template. You choose it when you save one."),
     ("schedules", "id", "The id of the schedule, from `schedules.list`."),

@@ -34,4 +34,4 @@ ready kafka "Kafka Server started"
 WIGWAG_TEST_QUEUES="amqp://shop:p/w@d@127.0.0.1:25672/?queue=orders
 nats://shop:p/w@d@127.0.0.1:24222/
 sqs+http://KEY:SECRET@127.0.0.1:29324/000000000000/orders
-kafka://127.0.0.1:29092/sales" cargo test --test it real_queue_servers -- --nocapture
+kafka://127.0.0.1:29092/sales" cargo test --test it real_queue_servers -- --ignored --nocapture

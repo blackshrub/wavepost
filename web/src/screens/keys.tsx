@@ -10,7 +10,7 @@ import { doing } from '../ui/shell';
 import { count, inText, many, phone } from '../words';
 import { Days, here } from './schedules';
 
-const MAY: [Scope, string, string][] = [
+export const MAY: [Scope, string, string][] = [
   ['read', 'Read chats', 'Chats, messages, contacts and groups.'],
   ['send', 'Send', 'Messages, schedules, blasts and calls.'],
   ['manage', 'Change', 'Groups, contacts, automatic replies and settings.'],
@@ -34,6 +34,7 @@ export const keyForm = (was?: Key, first: { name?: string; permissions?: Scope[]
   const [days, setDays] = createSignal(had?.hours ? (had.hours.days ?? []) : [1, 2, 3, 4, 5]);
   const [typed, setTyped] = createSignal<Record<string, string>>({
     most: String(had?.messages_per_day ?? ''),
+    pace: String(was?.requests_per_minute ?? ''),
     to: had?.only_to?.map((x) => x.replace('@s.whatsapp.net', '')).join('\n') ?? '',
     ends: was?.expires_at ? dateOf(was.expires_at) : '',
   });
@@ -44,6 +45,7 @@ export const keyForm = (was?: Key, first: { name?: string; permissions?: Scope[]
     [
       asks() && 'asks first',
       typed().most && `${typed().most} messages a day`,
+      typed().pace && `${typed().pace} requests a minute`,
       typed().to && 'only to some',
       hours() && 'at certain hours',
       typed().ends && 'ends by itself',
@@ -72,6 +74,7 @@ export const keyForm = (was?: Key, first: { name?: string; permissions?: Scope[]
       devices: all() ? [] : only(),
       // 0 takes an end away that was there.
       expires_at: value('ends') ? Math.floor(new Date(`${value('ends')}T23:59`).getTime() / 1000) : was?.expires_at ? 0 : undefined,
+      requests_per_minute: Number(value('pace')) || undefined,
       limits: was || Object.values(limits).some((x) => x !== undefined) ? limits : undefined,
     };
   };
@@ -137,10 +140,13 @@ export const keyForm = (was?: Key, first: { name?: string; permissions?: Scope[]
               <Field label="Messages each day" hint="Empty means no limit.">
                 <input class="in num" name="most" type="number" min="1" value={typed().most} onInput={type} />
               </Field>
-              <Field label="Ends on" hint="Empty means never.">
-                <input class="in num" name="ends" type="date" value={typed().ends} onInput={type} />
+              <Field label="Requests each minute" hint="The next one is told how long to wait. Empty means no limit.">
+                <input class="in num" name="pace" type="number" min="1" value={typed().pace} onInput={type} />
               </Field>
             </div>
+            <Field label="Ends on" hint="Empty means never.">
+              <input class="in num" name="ends" type="date" value={typed().ends} onInput={type} />
+            </Field>
             <Field label="Only to" hint="Numbers or groups, one on each line. Empty means anyone.">
               <textarea class="in num" name="to" rows="2" value={typed().to} onInput={type} />
             </Field>
@@ -239,6 +245,7 @@ const All = () => {
     [
       k.limits?.approval && 'asks first',
       k.limits?.messages_per_day && `${count(k.limits.messages_per_day)} messages a day`,
+      k.requests_per_minute && `${count(k.requests_per_minute)} requests a minute`,
       k.limits?.only_to?.length &&
         `only to ${k.limits.only_to.length === 1 ? phone(k.limits.only_to[0]) : `${k.limits.only_to.length} chats`}`,
       k.limits?.hours && `${k.limits.hours.from} to ${k.limits.hours.until}`,

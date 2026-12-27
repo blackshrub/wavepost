@@ -98,7 +98,7 @@ struct Due {
 }
 
 fn read(c: &Connection, device: &str) -> rusqlite::Result<Option<(BucketWish, i64)>> {
-    let sql = "SELECT config, since FROM device_buckets WHERE device_id = ?1";
+    let sql = "SELECT unseal(config) AS config, since FROM device_buckets WHERE device_id = ?1";
     let found: Option<(String, i64)> =
         c.prepare_cached(sql)?.query_row([device], |r| Ok((r.get(0)?, r.get(1)?))).optional()?;
     Ok(found.and_then(|(text, since)| Some((serde_json::from_str(&text).ok()?, since))))
@@ -145,7 +145,7 @@ impl Core {
         self.store
             .write(move |c| {
                 c.execute(
-                    "INSERT INTO device_buckets (device_id, config, since) VALUES (?1, ?2, ?3)
+                    "INSERT INTO device_buckets (device_id, config, since) VALUES (?1, seal(?2), ?3)
                      ON CONFLICT DO UPDATE SET config = ?2",
                     params![row, text, now()],
                 )

@@ -407,6 +407,14 @@ async fn prepare_dm_stanza_inner(
         }
     };
     drop(shared_content);
+    let (phone_plaintext, own_phone_plaintext) = match for_phone(message).filter(|_| !used_override) {
+        Some(shown) => {
+            let context = reporting_result.as_ref().map(reporting_context_info);
+            let forms = MessageUtils::encode_dm_plaintexts(&shown, context.as_ref(), to_jid);
+            (Some(forms.recipient), Some(forms.own_devices))
+        }
+        None => (None, None),
+    };
 
     let mut participant_nodes = Vec::with_capacity(total_devices);
     let mut includes_prekey_message = false;
@@ -426,12 +434,13 @@ async fn prepare_dm_stanza_inner(
     // Both fan-outs append into the vector already sized for the whole
     // participant set, so neither stages a node list of its own.
     if !recipient_devices.is_empty() {
-        let summary = encrypt_for_devices_into(
+        let summary = encrypt_each_form(
             runtime,
             stores,
             resolver,
             recipient_devices,
             &recipient_plaintext,
+            phone_plaintext.as_deref(),
             hide_decrypt_fail,
             mediatype,
             &mut participant_nodes,
@@ -465,12 +474,13 @@ async fn prepare_dm_stanza_inner(
     }
 
     if !own_other_devices.is_empty() {
-        let summary = encrypt_for_devices_into(
+        let summary = encrypt_each_form(
             runtime,
             stores,
             resolver,
             own_other_devices,
             &own_devices_plaintext,
+            own_phone_plaintext.as_deref(),
             hide_decrypt_fail,
             mediatype,
             &mut participant_nodes,
@@ -601,6 +611,53 @@ where
             .map_err(SessionPreflightError::Restore)?;
     }
     Ok(needs_pkmsg)
+}
+
+/// Encrypts for a set of devices, and gives the phones among them their own form when there is one.
+#[allow(clippy::too_many_arguments)]
+async fn encrypt_each_form(
+    runtime: &dyn Runtime,
+    stores: &mut SignalStores<'_>,
+    resolver: &dyn SendContextResolver,
+    devices: &[Jid],
+    plaintext: &[u8],
+    for_phones: Option<&[u8]>,
+    hide_decrypt_fail: bool,
+    mediatype: Option<&str>,
+    nodes: &mut Vec<Node>,
+    addresses: Option<&[Jid]>,
+    pq_fanout: bool,
+) -> Result<EncryptFanoutSummary, SessionSetupError> {
+    let Some(for_phones) = for_phones else {
+        return encrypt_for_devices_into(
+            runtime, stores, resolver, devices, plaintext, hide_decrypt_fail, mediatype, nodes, addresses, pq_fanout,
+        )
+        .await;
+    };
+    let (phones, others): (Vec<Jid>, Vec<Jid>) = devices.iter().cloned().partition(|d| d.device == 0);
+    let mut whole: Option<EncryptFanoutSummary> = None;
+    for (devices, plaintext) in [(phones, for_phones), (others, plaintext)] {
+        if devices.is_empty() {
+            continue;
+        }
+        let part = encrypt_for_devices_into(
+            runtime, stores, resolver, &devices, plaintext, hide_decrypt_fail, mediatype, nodes, None, pq_fanout,
+        )
+        .await?;
+        whole = Some(match whole {
+            None => part,
+            Some(mut first) => {
+                first.includes_prekey_message |= part.includes_prekey_message;
+                first.had_unregistered_device |= part.had_unregistered_device;
+                first.skipped_primary |= part.skipped_primary;
+                first.encrypted_devices += part.encrypted_devices;
+                first.dropped_devices.extend(part.dropped_devices);
+                first.first_error = first.first_error.or(part.first_error);
+                first
+            }
+        });
+    }
+    Ok(whole.expect("somebody to encrypt for"))
 }
 
 /// Structural destination for the canonical pairwise retry encoder.
@@ -807,7 +864,14 @@ where
     }
     validate_pairwise_retry_route(&destination, &encryption_jid)?;
 
+    let shown = (encryption_jid.device == 0).then(|| for_phone(message)).flatten();
+    // What was encoded for the own phone is wrapped, so the form is made from that.
+    let shown = shown.and_then(|shown| match pre_encoded {
+        Some(content) => for_phone(&waproto::codec::message_decode(content).ok()?),
+        None => Some(shown),
+    });
     let plaintext = match pre_encoded {
+        _ if let Some(shown) = &shown => MessageUtils::encode_and_pad(shown),
         Some(content) => MessageUtils::pad_with_context_from_encoded(content, None),
         None => MessageUtils::encode_and_pad(message),
     };

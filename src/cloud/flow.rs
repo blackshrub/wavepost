@@ -155,7 +155,7 @@ pub async fn ask(
 
 impl Core {
     fn flow_endpoint_of(&self, device: &str) -> Result<Option<Stored>, ApiError> {
-        let sql = "SELECT key, public_key, forward_url, secret FROM cloud_flows WHERE device_id = ?1";
+        let sql = "SELECT unseal(key) AS key, public_key, forward_url, unseal(secret) AS secret FROM cloud_flows WHERE device_id = ?1";
         let row = |r: &rusqlite::Row| {
             let key = BASE64_STANDARD.decode(r.get::<_, String>(0)?).unwrap_or_default();
             Ok(Stored { key, public_key: r.get(1)?, forward_url: r.get(2)?, secret: r.get(3)? })
@@ -214,7 +214,7 @@ impl Core {
         self.store
             .write(move |c| {
                 c.execute(
-                    "INSERT INTO cloud_flows (device_id, key, public_key, forward_url, secret) VALUES (?1, ?2, ?3, ?4, ?5)
+                    "INSERT INTO cloud_flows (device_id, key, public_key, forward_url, secret) VALUES (?1, seal(?2), ?3, ?4, seal(?5))
                      ON CONFLICT DO UPDATE SET key = ?2, public_key = ?3, forward_url = ?4",
                     params![row, key, public, forward, secret],
                 )

@@ -24,6 +24,8 @@ const Bots = lazy(() => import('./screens/bots').then((m) => ({ default: m.Bots 
 const Calls = lazy(() => import('./screens/calls').then((m) => ({ default: m.Calls })));
 const CallBar = lazy(() => import('./screens/calls').then((m) => ({ default: m.CallBar })));
 const Webhooks = lazy(() => import('./screens/webhooks').then((m) => ({ default: m.Webhooks })));
+const IncomingWebhooks = lazy(() => import('./screens/incoming').then((m) => ({ default: m.IncomingWebhooks })));
+const Plugins = lazy(() => import('./screens/plugins').then((m) => ({ default: m.Plugins })));
 const Allow = lazy(() => import('./screens/allow').then((m) => ({ default: m.Allow })));
 const Keys = lazy(() => import('./screens/keys').then((m) => ({ default: m.Keys })));
 const Server = lazy(() => import('./screens/server').then((m) => ({ default: m.Server })));
@@ -82,6 +84,12 @@ const App = () => {
                 </Match>
                 <Match when={parts()[0] === 'webhooks'}>
                   <Webhooks />
+                </Match>
+                <Match when={parts()[0] === 'incoming' && devices.length}>
+                  <IncomingWebhooks />
+                </Match>
+                <Match when={parts()[0] === 'plugins'}>
+                  <Plugins />
                 </Match>
                 <Match when={parts()[0] === 'keys'}>
                   <Keys />

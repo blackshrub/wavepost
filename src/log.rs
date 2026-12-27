@@ -1,10 +1,11 @@
 //! The last warnings and errors, kept in memory so that they can be read without a terminal.
 
 use std::borrow::Cow;
-use std::collections::VecDeque;
+use std::collections::{HashMap, VecDeque};
 use std::fmt::{Debug, Write};
 use std::io;
 use std::sync::LazyLock;
+use std::time::{Duration, Instant};
 
 use parking_lot::Mutex;
 use regex::Regex;
@@ -76,6 +77,56 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Kept {
             }
         }
         keep(level, &(words.message + &words.fields));
+    }
+}
+
+/// One place in the code writes at most this many lines in a minute, or one fault would fill the disk with the same line.
+const PER_MINUTE: u32 = 60;
+
+/// Leaves out what one place in the code says too often. Whoever asks for `debug` gets everything of that level.
+#[derive(Default)]
+pub struct Calm(Mutex<HashMap<(String, u64), (Instant, u32)>>);
+
+/// Where a line of the WhatsApp library comes from: all of them reach us through one place, which names the real one.
+#[derive(Default)]
+struct Place(String, u64);
+
+impl Visit for Place {
+    fn record_debug(&mut self, _: &Field, _: &dyn Debug) {}
+
+    fn record_str(&mut self, field: &Field, value: &str) {
+        if field.name() == "log.file" {
+            value.clone_into(&mut self.0);
+        }
+    }
+
+    fn record_u64(&mut self, field: &Field, value: u64) {
+        if field.name() == "log.line" {
+            self.1 = value;
+        }
+    }
+}
+
+impl<S: Subscriber> Layer<S> for Calm {
+    fn event_enabled(&self, event: &Event<'_>, _: Context<'_, S>) -> bool {
+        let about = event.metadata();
+        if *about.level() > Level::INFO {
+            return true;
+        }
+        let mut place = Place(about.file().unwrap_or_default().to_owned(), about.line().unwrap_or_default().into());
+        event.record(&mut place);
+        let mut places = self.0.lock();
+        let (since, lines) = places.entry((place.0, place.1)).or_insert((Instant::now(), 0));
+        if since.elapsed() >= Duration::from_secs(60) {
+            (*since, *lines) = (Instant::now(), 0);
+        }
+        *lines += 1;
+        if *lines == PER_MINUTE {
+            let now = jiff::Timestamp::now();
+            let left_out = "The next line came 60 times in a minute. More of it is left out until the minute is over.";
+            let _ = io::Write::write_all(&mut Out, format!("{now:.6}  WARN wigwag::log: {left_out}\n").as_bytes());
+        }
+        *lines <= PER_MINUTE
     }
 }
 
@@ -155,5 +206,45 @@ mod hiding {
         ] {
             assert_eq!(super::hidden(line), shown);
         }
+    }
+}
+
+#[cfg(test)]
+mod calm {
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+
+    struct Count(Arc<AtomicU32>);
+
+    impl<S: Subscriber> Layer<S> for Count {
+        fn on_event(&self, _: &Event<'_>, _: Context<'_, S>) {
+            self.0.fetch_add(1, Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    fn one_fault_does_not_fill_the_log() {
+        use tracing_subscriber::layer::SubscriberExt;
+
+        let written = Arc::new(AtomicU32::new(0));
+        let all = tracing_subscriber::registry().with(Calm::default()).with(Count(written.clone()));
+        tracing::subscriber::with_default(all, || {
+            let took = || written.swap(0, Ordering::Relaxed);
+            for person in 0..5000 {
+                tracing::warn!("no session for person {person}");
+            }
+            assert_eq!(took(), PER_MINUTE);
+            tracing::warn!("another fault is still told");
+            assert_eq!(took(), 1);
+            // Two places of the WhatsApp library, which reach the log through the same line of code.
+            for line in [7u64, 8] {
+                for _ in 0..5000 {
+                    tracing::warn!(log.file = "retry.rs", log.line = line, "asked again");
+                }
+            }
+            assert_eq!(took(), 2 * PER_MINUTE);
+        });
     }
 }

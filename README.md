@@ -54,7 +54,7 @@ Every value, and how to measure it yourself, is in [the comparison](docs/compari
 
 **Try it now.** [wigwag.tesarg.com](https://wigwag.tesarg.com) gives you a gateway of your own for an hour, with the whole API and [the dashboard](https://wigwag.tesarg.com/dashboard/). No account, no phone.
 
-**Plug it into what you run.** [Thirteen kinds of bot](#bots), [n8n](#n8n) for workflows, [Chatwoot](#chatwoot) for a team that answers together, [PostgreSQL](#a-copy-in-postgresql) for reports, an S3 bucket for files, and [AI agents](#ai-agents) over MCP.
+**Plug it into what you run.** [Thirteen kinds of bot](#bots), [n8n](#n8n) for workflows, [Chatwoot](#chatwoot) for a team that answers together, [PostgreSQL or MySQL](#a-copy-in-postgresql-or-mysql) for reports, an S3 bucket for files, and [AI agents](#ai-agents) over MCP.
 
 <p align="center">
 <picture>
@@ -107,6 +107,13 @@ are the ones that hurt most. The links are to people who ran into them.
 docker run -d --name wigwag -p 127.0.0.1:3000:3000 -v wigwag:/data ghcr.io/blackshrub/wigwag --demo
 docker logs wigwag            # shows a link that opens the dashboard
 ```
+
+<p align="center">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/first-message-dark.webp">
+  <img src="docs/images/first-message.webp" width="100%" alt="A short film: the start command, the link from the log, the dashboard, a practice number that links itself, and a first message that is delivered and read">
+</picture>
+</p>
 
 <details>
 <summary>Without Docker</summary>
@@ -176,7 +183,8 @@ The answer above is shortened. Ask for the message again and `state` has moved o
 refused message looks. The full description of the API is on your own server at `/v1/openapi.json`.
 
 [First steps](docs/first-steps.md) goes on from here: a picture, a PDF, a receiver for your messages, a second number. In
-[TypeScript](clients/typescript/README.md) and [Python](clients/python/README.md) every operation is a method with typed answers.
+[TypeScript](clients/typescript/README.md), [Python](clients/python/README.md), [Go](clients/go/README.md) and [PHP](clients/php/README.md) every
+operation is a method with typed answers.
 
 **With a real number**, leave out `--demo`, press "Link a number" in the dashboard and scan the code with WhatsApp under Linked devices. A
 code to type and passkeys are there as well. For a program it is `GET /v1/devices/shop/qr`.
@@ -287,7 +295,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-413 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 389 of them are tools for AI agents too. Send an
+425 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 401 of them are tools for AI agents too. Send an
 `Idempotency-Key` with anything that writes, and a request that comes twice is done once.
 
 | Area | What is in it |
@@ -295,6 +303,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 | **Messages** (55) | Text, files, albums, voice notes, stickers, polls, quizzes, events, buttons, lists, carousels, live location, products. Edit, react, forward, star, pin, take back, count votes, search. Send to a phone number or to an `@username`. A location with your own picture. Typing shown before a message, for as long as you ask. Approve or refuse what a key wants to send |
 | **Blasts and schedules** (14) | A CSV with `{{name}}` in the text, a preview before sending, a result for each person, a list of people who opted out. Repeats by day, week or month in your time zone. Sending hours for a number: first messages wait for the morning, answers go out at any time |
 | **Bots** (13) | [Thirteen services](#bots) answer the people who write, and step aside when a person does. Try one without WhatsApp, start one by the clock, take a chat over |
+| **Plugins** (7) | [One JavaScript file](docs/plugins.md) that runs inside Wigwag, hears the events it names and uses only the operations and devices you allow. Three come with it: away calendar, order status and forward to a group |
 | **Rules and templates** (11) | Automatic replies by words, by kind of message (a voice note gets its own answer), hours and person. They stop when another robot answers them. Try a text on them and see which one answers, and why the others do not |
 | **Groups, communities, channels** (58) | Create, invite, approve, roles, settings. Channels with statistics and live updates |
 | **Shop** (11) | Products with pictures, a price, a sale price and your own code. Hide one, sort them into collections, switch the cart on or off, read what somebody ordered |
@@ -302,7 +311,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 | **Contacts, chats, labels** (43) | Notes and your own fields on people, which come with every event. Who is blocked, who is online. One person under all their ids. Everything about one person in one answer or erased, as many days of old messages as you want when a number is linked, older ones on request, disappearing messages, unread, archive |
 | **The official API** (42) | [Numbers on Meta's Cloud API](docs/official-api.md) beside your linked phones, with the same routes and events. Templates, flows, QR codes, statistics, and any other path of Meta's API |
 | **Your own way to people** (5) | [A program of yours carries the messages of a device](docs/relay.md) in place of WhatsApp: the chat of a web page, SMS, anything. Bots, webhooks, blasts and Chatwoot work on it unchanged |
-| **Webhooks and events** (10) | Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](#into-a-queue) |
+| **Webhooks and events** (15) | [Addresses that turn an order or a form into a message](#incoming-webhooks). Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](#into-a-queue) |
 | **Devices and keys** (33) | QR, code or passkey. A proxy per device. Health in words and a test message to the number itself. API keys limited to devices, to kinds of work, in time, to some chats, to a number of messages a day, to hours and to addresses |
 
 **Why did this message not arrive?** `GET /v1/devices/{device}/messages/{id}/story` answers with every step and its time, what your webhooks
@@ -319,7 +328,8 @@ only the starred messages or those with a link when you ask for them.
 
 **A customer links their own number.** `POST /v1/devices/{device}/link-page` gives you a link to send them. The page shows a QR code on a
 computer and a code to type on a phone, and says so the moment the number is linked. It needs no key and shows nothing of your gateway. The
-link works once, for a day and up to five codes, or for as long and as many as you choose.
+link works once, for a day and up to five codes, or for as long and as many as you choose. When WhatsApp asks for a passkey, the page leads
+through that step with [a small helper for the browser](docs/passkey.md).
 
 **A customer asks for their data, or to be forgotten.** `contacts.export` hands over everything stored about one person. `contacts.erase`
 removes it from the messages, the search index, the event log and the files.
@@ -374,8 +384,12 @@ Each webhook takes what it needs:
 | `kinds` | Only these kinds of message, such as `["text", "image"]` |
 | `skip_own` | Leaves out what the number writes itself |
 | `embed_files_mb` | Puts the file of a message into the event as base64, up to this size, so the receiver needs no second request |
+| `embed_raw` | Puts the message as WhatsApp sent it into the event, in `payload.raw`, the same JSON that `messages.raw` gives |
 | `collect_seconds` | Waits this long after a message for more of the same chat and gives them in one event, in `payload.messages`. For people who write one thought in five messages |
 | `headers` | Extra headers, for a receiver that wants a login |
+| `retries` | How many times an event is sent again when the receiver does not take it, from 0 to 100. Ten times when you leave it out |
+| `retry_wait_seconds`, `retry_same_wait` | Seconds before the second try, from 1 to 28800. Each later wait is twice as long, up to eight hours, or always the same |
+| `pause_after_failures` | Pause by itself after this many events in a row that failed. New ones wait for up to a week, one is tried again at least every five minutes, and all go on in their order once it is taken |
 | `once`, `until` | Takes one event and goes away, or ends at a time. For a program that asks something and waits for the answer |
 
 `message.sent` tells you about every message a program or a Chatwoot agent sent, and `message` about the ones written on the phone. `source` says
@@ -403,6 +417,18 @@ order, with the same log and the same button to send them again. One counts as d
 wrong password, a missing virtual host or an exchange that no queue listens to comes back in words from `POST /v1/webhooks/{id}/test`. Every
 event carries its own id, the same after a repeat, so your program can tell a second one. `scripts/try-queues.sh` starts the real servers in
 Docker and sends 200 events through each: 0.7 seconds with NATS, 1.3 with RabbitMQ, 2.3 with Kafka and 3.3 with SQS, one after the other.
+
+## Incoming webhooks
+
+Your shop, form or monitor calls an address, and Wigwag sends a WhatsApp message with what stood in the call.
+
+```sh
+curl -X POST localhost:3000/v1/devices/shop/incoming -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+  -d '{"to": "{{customer.phone}}", "content": {"type": "text", "text": "Thank you for order {{id}}."}, "once_by": "{{id}}"}'
+```
+
+The answer has the `path` of the address, only this once. It takes JSON or a form. `only_when` sends for some calls only.
+For Shopify or WooCommerce, add your `secret` and the `signature_header`: `X-Shopify-Hmac-Sha256` or `X-WC-Webhook-Signature`.
 
 ## Chatwoot
 
@@ -550,6 +576,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_WEBHOOK` | none | Where events go: a web address or [a queue server](#into-a-queue), more than one with commas between them |
 | `WIGWAG_WEBHOOK_EVENTS` | all | Only these events. A name that is no event is reported in the log with the right one |
 | `WIGWAG_WEBHOOK_SECRET` | made at first start | Signs every webhook |
+| `WIGWAG_SEAL_KEY` | none | Seals the secrets in the database, such as the keys of webhooks, the tokens of Chatwoot and Meta, and the passwords of proxies. 12 characters or more. [What to know before you set it](docs/install.md#seal-the-secrets) |
 | `WIGWAG_BASIC_AUTH` | none | `name:password` logins, for programs that cannot send a key. Several with commas between them: `ana:secret,budi:other` |
 | `WIGWAG_NEW_CHATS_PER_MINUTE` | `6` | How fast a number may start new chats. 0 means no limit |
 | `WIGWAG_NEW_CHATS_PER_DAY` | by age of the link | A fixed limit instead. 0 means no limit |
@@ -603,7 +630,7 @@ Stop it on the old one first, because WhatsApp lets only one of them in.
 messages, webhooks, memory and disk, and for each route how many requests came, how they ended and how long they took. No phone number
 stands in it. Each answer to a caller with a key names the version in `X-Wigwag-Version`.
 
-`GET /v1/server/health` says in words how the server is doing: disk, memory, faults, the bucket, PostgreSQL and its version, each with what to do.
+`GET /v1/server/health` says in words how the server is doing: disk, memory, faults, the bucket, the live copy and its version, each with what to do.
 `GET /v1/server` says which version runs and, under `update`, whether a newer one is out. The log, `wigwag doctor` and the dashboard say it too.
 The button **Update now** installs it, on Linux and in Docker: a signed release, tried on a copy of your data first. If the new version does not start,
 the one before goes on. [How that works](docs/install.md#update).
@@ -658,14 +685,15 @@ Kokoro-FastAPI, LocalAI or openedai-speech on your own machine:
 happens on WhatsApp. **Send and Wait for the Answer** holds a workflow until the person writes back or picks one of your choices. In n8n, open **Settings**, then **Community nodes**, and install
 [`n8n-nodes-wigwag`](https://www.npmjs.com/package/n8n-nodes-wigwag).
 
-### A copy in PostgreSQL
+### A copy in PostgreSQL or MySQL
 
-Wigwag keeps its data in its own folder. For reports you can have a live copy in PostgreSQL 12 or later, a second behind the gateway:
+Wigwag keeps its data in its own folder. For reports you can have a live copy in PostgreSQL 12 or later, MySQL 8 or later, or MariaDB 10.6 or later, a second behind the gateway:
 
 | Setting | What it is |
 | --- | --- |
 | `WIGWAG_POSTGRES` | The database, as `postgres://user:password@host:5432/database`. Add `?sslmode=verify-full` to insist on a trusted certificate |
 | `WIGWAG_POSTGRES_SCHEMA` | `wigwag` when left out. Each gateway needs a schema of its own |
+| `WIGWAG_MYSQL` | The same copy in MySQL or MariaDB, as `mysql://user:password@host:3306/database`. The database has to be there, and each gateway needs one of its own. Add `?ssl-mode=VERIFY_IDENTITY` to insist on a trusted certificate |
 
 The tables are `messages`, `chats`, `contacts`, `calls`, `reactions`, `votes` and `devices`, with the names the API uses:
 
@@ -675,19 +703,22 @@ FROM wigwag.messages WHERE from_me AND created_at > now() - interval '30 days'
 GROUP BY day, state ORDER BY day;
 ```
 
-Everything you have goes there at the first start. If PostgreSQL stops, messages go on and the changes wait. Read from these tables as much
-as you like, but write to Wigwag: a change you make in PostgreSQL is lost when that row changes here. What you delete here is deleted there.
-`wigwag.wigwag_copy` says when the last change arrived, and `wigwag doctor` says what is wrong when nothing does.
+Set one of the two, not both. In MySQL the tables stand in the database itself, so it is `FROM messages` there. Times are in UTC, a chat that is
+muted for good has the year 9999, and texts are compared to the letter, so `LIKE '%hello%'` does not find `Hello`.
+
+Everything you have goes there at the first start. If that server stops, messages go on and the changes wait. Read from these tables as much
+as you like, but write to Wigwag: a change you make there is lost when that row changes here. What you delete here is deleted there.
+The table `wigwag_copy` says when the last change arrived, and `wigwag doctor` says what is wrong when nothing does.
 
 ## What is not there yet
 
 We would rather tell you here than let you find out later.
 
 - **No program for Windows or macOS.** Docker runs it there.
-- **PostgreSQL holds a copy only.** The data itself stays in the folder of the gateway, so two servers cannot share it.
+- **PostgreSQL and MySQL hold a copy only.** The data itself stays in the folder of the gateway, so two servers cannot share it.
 - **Meta's Cloud API and the relay met pretend servers only.** Our tests use a stand-in for Meta and programs of our own. Nobody has tried
   them with Meta itself yet.
-- **The clients for TypeScript and Python are not on npm or PyPI.** You build them from [the repository](clients).
+- **The clients for TypeScript, Python, Go and PHP are on no package site.** You take them from [the repository](clients).
 
 Every line of the comparison with the other gateways is in [docs/comparison.md](docs/comparison.md), also the ones where another one is ahead.
 

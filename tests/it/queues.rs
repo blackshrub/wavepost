@@ -443,8 +443,9 @@ async fn sqs_and_pusher_take_events_with_a_signature() {
 
 /// Addresses of real servers with blanks between them. Each takes a test and then events, and this says how fast.
 #[tokio::test]
+#[ignore = "needs servers, see scripts/try-queues.sh"]
 async fn real_queue_servers_take_the_events() {
-    let Ok(all) = std::env::var("WIGWAG_TEST_QUEUES") else { return };
+    let all = std::env::var("WIGWAG_TEST_QUEUES").expect("WIGWAG_TEST_QUEUES names servers");
     for url in all.split_whitespace() {
         let mut api = Api::linked().await;
         let hook = api.call("webhooks.create", json!({ "url": url, "events": ["message"] })).await;

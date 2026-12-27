@@ -298,7 +298,7 @@ impl Link for Program {
 impl Core {
     /// The program of a device and since when it has it.
     pub(crate) fn relay_of(&self, device: &str) -> Result<Option<(RelayWish, i64)>, ApiError> {
-        let sql = "SELECT config, since FROM relays WHERE device_id = ?1";
+        let sql = "SELECT unseal(config) AS config, since FROM relays WHERE device_id = ?1";
         let row = |r: &rusqlite::Row| Ok((r.get::<_, String>(0)?, r.get(1)?));
         let found = self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device], row).optional())?;
         Ok(found.and_then(|(config, since)| Some((serde_json::from_str(&config).ok()?, since))))
@@ -346,7 +346,7 @@ impl Core {
             .write(move |c| {
                 // With its number the device opens again after a restart, like one that is linked.
                 c.execute("UPDATE devices SET jid = ?2 WHERE id = ?1", [&row, &jid])?;
-                let sql = "INSERT INTO relays (device_id, config, since) VALUES (?1, ?2, ?3)
+                let sql = "INSERT INTO relays (device_id, config, since) VALUES (?1, seal(?2), ?3)
                     ON CONFLICT DO UPDATE SET config = ?2";
                 c.execute(sql, params![row, config, now()])
             })

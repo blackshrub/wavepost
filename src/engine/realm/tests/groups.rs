@@ -76,7 +76,7 @@ async fn people_in_a_group_change_one_by_one() {
     town.call("ana", "groups.demote", who(&[BUDI])).await;
     town.roles("citra", &group, &[(DEWI, ""), (BUDI, "member")]).await;
     for device in ["ana", "budi", "citra"] {
-        assert_eq!(town.call(device, "devices.get", json!({ "id": device })).await["state"], "logged_in");
+        assert_eq!(town.call(device, "devices.get", json!({})).await["state"], "logged_in");
     }
     town.send("citra", &group, "All still here").await;
     tokio::join!(town.shows(ANA, "All still here"), town.shows(BUDI, "All still here"));

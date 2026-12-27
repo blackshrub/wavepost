@@ -12,6 +12,7 @@ use crate::blast::{Blast, NewBlast, OptOut, Recipient};
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, NewMessage};
 use crate::events::Filter;
+use crate::incoming;
 use crate::rules::{self, DeviceSettings};
 use crate::schedule::{Plan, Schedule};
 use crate::template::{self, Variables};
@@ -343,6 +344,54 @@ fn settings_and_rules() -> Vec<Op> {
             cx.core.remove_rule(&cx.device, &i.id).await?;
             Ok(DONE)
         }),
+        op(
+            "incoming.list",
+            Get,
+            "/devices/{device}/incoming",
+            Read,
+            "List the addresses that turn a call into a message.",
+            |cx, _: Nothing| async move { cx.core.all_incoming(&cx.device) },
+        ),
+        op(
+            "incoming.get",
+            Get,
+            "/devices/{device}/incoming/{id}",
+            Read,
+            "Read one incoming webhook, and how its newest call went.",
+            |cx, i: One| async move { cx.core.incoming(&cx.device, &i.id) },
+        ),
+        op(
+            "incoming.create",
+            Post,
+            "/devices/{device}/incoming",
+            Manage,
+            "Get an address that a shop, a form or a monitor calls. What it sends, as JSON or a form, becomes a message.",
+            |cx, i: incoming::Wish| async move { cx.core.add_incoming(&cx.device, i).await },
+        )
+        .status(201),
+        op(
+            "incoming.update",
+            Change,
+            "/devices/{device}/incoming/{id}",
+            Manage,
+            "Change an incoming webhook. Its address stays, and only the fields you send change.",
+            |cx, i: Patch<incoming::Wish, Id>| async move {
+                let id = i.beside.clone().unwrap_or_default();
+                let wish = i.apply(&cx.core.incoming_with_secret(&cx.device, &id)?.wish)?;
+                cx.core.change_incoming(&cx.device, &id, wish).await
+            },
+        ),
+        op(
+            "incoming.delete",
+            Delete,
+            "/devices/{device}/incoming/{id}",
+            Manage,
+            "Remove an incoming webhook. Its address stops working.",
+            |cx, i: One| async move {
+                cx.core.remove_incoming(&cx.device, &i.id).await?;
+                Ok(DONE)
+            },
+        ),
         op("templates.list", Get, "/templates", Read, "List the templates.", |cx, _: Nothing| async move {
             cx.core.templates().await
         }),

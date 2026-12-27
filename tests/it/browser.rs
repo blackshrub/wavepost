@@ -122,6 +122,11 @@ async fn a_number_at_meta_is_connected_in_the_browser_and_sends_a_template() {
 }
 
 #[tokio::test]
+async fn the_code_on_the_api_page_runs_as_it_stands_there() {
+    look(&gateway().await, "flows", "code").await;
+}
+
+#[tokio::test]
 async fn a_message_is_edited_and_forwarded_in_the_browser() {
     look(&gateway().await, "flows", "again").await;
 }
@@ -176,6 +181,16 @@ async fn the_dashboard_works_from_another_server() {
 #[tokio::test]
 async fn a_program_is_let_in_from_the_browser() {
     look(&gateway().await, "flows", "allow").await;
+}
+
+#[tokio::test]
+async fn an_incoming_webhook_is_made_and_called_in_the_browser() {
+    look(&gateway().await, "flows", "incoming").await;
+}
+
+#[tokio::test]
+async fn a_plugin_is_installed_changed_and_deleted_in_the_browser() {
+    look(&gateway().await, "flows", "plugins").await;
 }
 
 #[tokio::test]

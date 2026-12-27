@@ -86,3 +86,16 @@ address gets plain JSON and answers with the next screen.
 
 On an official number Wigwag sends no polls, status posts or messages in channels, takes no part in groups, makes no calls, and cannot edit a
 message or take one back. Such a request gets status 422 with `NOT_ON_CLOUD_API` at once, and nothing waits in the queue.
+
+## The WhatsApp Business app and the official API on one number
+
+Meta calls this coexistence: the shop goes on writing in the app on its phone while programs use the official API. Two things follow for Wigwag.
+
+- **Connected as an official number**, what somebody writes in the app comes in as a message of your own and stands in the same chat. Tick
+  `smb_message_echoes` in the webhook settings of your Meta app for that
+- **Linked by QR code**, the number may be on both. When a number joins the official API, Meta
+  [ends all its linked devices once](https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users#linked-devices),
+  and they can be linked again afterwards. Wigwag tells you with `device.logged_out` that this happened. Scan a new code and it goes on with the
+  same chats
+
+We read this in Meta's documents and tried the messages from the app against a pretend Meta. We have no number of our own that is on both.

@@ -6,6 +6,7 @@ use async_trait::async_trait;
 use whatsapp_rust::futures::FutureExt as _;
 use whatsapp_rust::wacore::libsignal::protocol::error::Result;
 use whatsapp_rust::wacore::libsignal::protocol::*;
+use whatsapp_rust::wacore::proto_helpers::MessageExt as _;
 use whatsapp_rust::wacore::types::jid::{JidExt as _, make_sender_key_name_for_jid};
 
 use super::*;
@@ -276,6 +277,22 @@ impl Phone {
         let node = NodeBuilder::new("enc").attr("v", "2").attr("type", "skmsg").bytes(sealed.serialized().to_vec());
         (greeting, node.build())
     }
+}
+
+/// What an iPhone takes in and does not show, without a word to anybody. Seen on one in December 2026.
+fn hides(message: &wa::Message, node: &Node) -> bool {
+    use wa::message::interactive_message::InteractiveMessage::NativeFlowMessage;
+    let biz = |tag: &str| node.get_optional_child("biz").and_then(|b| b.get_optional_child(tag));
+    // A file with its words may stand around the buttons, and then the plain copy button shows.
+    if message.get_base_message().list_message.is_set() {
+        return biz("list").is_none_or(|l| attr(l, "type") != "product_list");
+    }
+    let Some(asked) = message.get_base_message().interactive_message.as_option() else { return false };
+    let Some(NativeFlowMessage(flow)) = &asked.interactive_message else { return biz("interactive").is_none() };
+    let named = |name: &str| flow.buttons.iter().any(|b| b.name.as_deref() == Some(name));
+    let payment = named("payment_info") || named("review_and_pay") || named("review_order");
+    let bare = message.document_with_caption_message.is_unset();
+    named("single_select") || (named("cta_copy") && bare) || (biz("interactive").is_none() && !payment)
 }
 
 struct Lent<'a>(&'a mut HashMap<String, SessionRecord>);
@@ -550,6 +567,10 @@ impl Realm {
                         message: copy.map_or(message.clone(), |c| c.message.as_option().cloned().unwrap_or_default()),
                         sealed: attr(sealed, "type"),
                     };
+                    if hides(&shown.message, node) {
+                        phone.closed.push(format!("{id}: hidden, as on an iPhone"));
+                        continue;
+                    }
                     phone.shows.push(shown);
                 }
                 Err(e) => {

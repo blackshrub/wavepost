@@ -20,6 +20,23 @@ async fn every_operation_answers() {
     assert!(api.call("devices.make_link_page", json!({})).await["path"].as_str().unwrap().starts_with("/link#"));
     assert_eq!(api.call("devices.link_page", json!({})).await["tries_left"], 5);
     api.call("devices.end_link_page", json!({})).await;
+    let hook = json!({ "to": "{{phone}}", "content": { "type": "text", "text": "Hi {{name}}" } });
+    let hook = api.call("incoming.create", hook).await;
+    assert!(hook["path"].as_str().unwrap().starts_with("/in/"));
+    assert_eq!(api.call("incoming.list", json!({})).await[0]["id"], hook["id"]);
+    api.call("incoming.update", json!({ "id": hook["id"], "name": "Orders" })).await;
+    assert_eq!(api.call("incoming.get", json!({ "id": hook["id"] })).await["name"], "Orders");
+    api.call("incoming.delete", json!({ "id": hook["id"] })).await;
+
+    assert_eq!(api.call("plugins.catalog", json!({})).await[0]["id"], "away-calendar");
+    let plugin = json!({ "from": "forward-to-group", "settings": { "words": "refund" }, "device": "*" });
+    assert_eq!(api.call("plugins.install", plugin).await["waits_for"], json!(["group"]));
+    let plugin = json!({ "id": "forward-to-group" });
+    assert_eq!(api.call("plugins.list", json!({})).await[0]["id"], plugin["id"]);
+    assert_eq!(api.call("plugins.get", plugin.clone()).await["settings"]["words"], "refund");
+    api.call("plugins.update", json!({ "id": plugin["id"], "paused": true })).await;
+    assert_eq!(api.call("plugins.log", plugin.clone()).await["dropped"], 0);
+    api.call("plugins.delete", plugin).await;
     // Nobody scans before both ways were asked for.
     api.whatsapp.no_hands.store(true, std::sync::atomic::Ordering::Relaxed);
     assert_eq!(api.call("devices.qr", json!({})).await["linked"], false);

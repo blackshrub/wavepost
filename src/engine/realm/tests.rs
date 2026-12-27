@@ -59,7 +59,7 @@ impl Town {
         self.call(device, "devices.create", json!({ "id": device })).await;
         let code = self.until(device, "devices.qr", json!({}), |a| a["code"].is_string()).await;
         self.realm.scan(code["code"].as_str().unwrap(), phone);
-        self.until(device, "devices.get", json!({ "id": device }), |a| a["state"] == "logged_in").await;
+        self.until(device, "devices.get", json!({}), |a| a["state"] == "logged_in").await;
     }
 
     async fn until(&self, device: &str, name: &str, input: Value, fits: impl Fn(&Value) -> bool) -> Value {
@@ -200,6 +200,27 @@ async fn a_number_that_was_away_gets_what_it_missed() {
     town.realm.cut(BUDI);
     town.send("ana", BUDI, "five").await;
     town.reads("budi", ANA, "five").await;
+}
+
+/// A proxy that changes its address, or a bad line, ends the connection again and again.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_line_that_breaks_all_the_time_loses_nothing() {
+    let town = two().await;
+    let wanted: Vec<String> = (1..=8).map(|n| format!("message {n}")).collect();
+    for text in &wanted {
+        // Once while the other side is away, once while the sender is.
+        town.realm.cut(BUDI);
+        town.realm.cut(ANA);
+        town.send("ana", BUDI, text).await;
+        town.reads("budi", ANA, text).await;
+    }
+    let all = town.call("budi", "messages.list", json!({ "chat": ANA })).await;
+    let mut got: Vec<&str> = all["messages"].as_array().unwrap().iter().filter_map(|m| m["text"].as_str()).collect();
+    got.sort_unstable();
+    assert_eq!(got, wanted, "each message once: {all:#}");
+    for device in ["ana", "budi"] {
+        town.until(device, "devices.get", json!({}), |a| a["state"] == "logged_in").await;
+    }
 }
 
 /// Everybody in a group reads what is written there, also somebody who links again and has new keys.

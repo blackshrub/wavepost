@@ -1,0 +1,273 @@
+# evolution: version 2.4.0, commit 43079e4, 2026-12-18
+# evo-go: version 0.7.3, commit 80d7c72, 2026-11-12
+# openwa: version 0.42.0, commit e16fa52, 2026-12-25
+# waha: version 2026.11.1, commit 985aa2d, 2026-12-02
+# waxum: version 0.19.0, commit cc08112, 2026-12-24
+# wppconnect: version 2.10.117, commit 00a0e57, 2026-12-25
+# wuzapi: commit a44a408, 2026-12-22
+# gowa: commit 88ccf69, 2026-12-25
+area	feature	gateways	kind	wigwag	test	note
+Devices	Many numbers on one server	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	devices.create,devices.list	away::many_numbers_connect_one_after_another_when_the_program_starts,ops::every_operation_answers	
+Devices	QR pairing	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	devices.qr	away::a_number_can_be_linked_again_after_every_kind_of_goodbye	
+Devices	QR code as an SVG	waxum	op	devices.qr	ops::a_path_goes_in_front_of_every_address	
+Devices	Pairing code by phone number	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	devices.pair_code	away::a_linked_number_is_left_alone_when_somebody_asks_for_a_code,ops::every_operation_answers	
+Devices	Passkey pairing	waxum,waha,gowa,wuzapi,evo-go	op	devices.passkey,devices.answer_passkey,devices.confirm_passkey	away::a_passkey_step_that_ends_says_so,ops::every_operation_answers	
+Devices	Status	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	devices.get,devices.health	condition::a_number_says_how_it_is_doing,ops::every_operation_answers	
+Devices	Stop and start without logging out	waxum,openwa,waha,wppconnect,wuzapi,evo-go	op	devices.stop,devices.start	away::a_stopped_device_stays_stopped_after_a_restart_and_keeps_its_link	
+Devices	Reconnect or restart	waxum,waha,evolution,gowa,evo-go	op	devices.reconnect	away::a_goodbye_that_comes_late_does_not_end_the_next_link	
+Devices	Kill or force a stuck session	openwa,evo-go	op	devices.stop,devices.reconnect	condition::a_dead_connection_is_found_and_replaced,ops::every_operation_answers	A dead connection is also found and replaced without a request
+Devices	Logout, delete	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	devices.logout,devices.delete	condition::logging_out_says_when_the_phone_did_not_hear_it,fleet::a_device_can_be_deleted_without_a_word_to_whatsapp	
+Devices	Actions on all devices at once	waxum,wppconnect	op	devices.start_many,devices.stop_many	ops::every_operation_answers	
+Devices	Purge old sessions, with dry run	waxum	op	devices.purge	fleet::numbers_nobody_uses_are_listed_before_they_are_deleted	
+Devices	Move a session to another server	waxum,wppconnect	op	devices.export,devices.import	fleet::one_number_moves_to_another_gateway_in_one_file	
+Devices	Tags or free metadata on a device	waxum,waha	op	devices.tags	fleet::devices_are_found_by_their_tags	
+Devices	Proxy per device	openwa,waha,evolution,gowa,wuzapi,evo-go	op	devices.set_proxy	fleet::proxies_are_shared_through_the_api	
+Devices	Proxy check: connect, exit IP, WebSocket	waha,gowa	op	devices.check_proxy	ops::every_operation_answers	Reaches WhatsApp through the proxy and tells the address and country it leaves from
+Devices	Settings per device: read, presence, calls, ignore groups	openwa,evolution,evo-go	op	devices.change_settings	people::calls_are_kept_and_declined_when_asked,ops::every_operation_answers	The fields mark_read, show_online, reject_calls and ignore_groups
+Devices	Own name in the linked devices list	waha,gowa,wuzapi,evo-go	way	WIGWAG_DEVICE_NAME	condition::phones_list_the_name_that_was_chosen	Per device: name_on_phone in devices.change_settings
+Devices	History at pairing, with days	gowa,openwa,waha,evolution	op	devices.change_settings	history::only_as_many_days_as_you_want_come_from_the_phone	The field history_days, up to 1095
+Devices	Older history on request	gowa,wuzapi,evo-go	op	chats.load_history	people::what_the_phone_remembers_is_older_than_what_came_since	
+Devices	Restriction on new chats, as state or event	openwa,waha,gowa,wuzapi	op	devices.new_chat_limit	condition::a_number_says_how_it_is_doing	
+Devices	Own limit on new chats	waxum,openwa,gowa	op	devices.change_settings	flow::new_chats_go_out_slowly_unless_the_limit_is_zero,ops::every_operation_answers	The fields new_chats_per_day and new_chats_per_minute
+Devices	New chat quota used and left	waxum,waha	op	devices.new_chat_limit	condition::a_number_says_how_it_is_doing	
+Devices	Privacy tokens for first contact	waxum	inner			Asks for them by hand, a step of the protocol library
+Devices	Proxy pool	wuzapi,waha	op	proxies.add	fleet::proxies_are_shared_through_the_api	
+Devices	Limit per entry of the proxy pool	wuzapi	op	proxies.add	fleet::a_proxy_takes_only_as_many_numbers_as_it_may	
+Devices	Size limit of the history at pairing	gowa	op	devices.change_settings	history::only_as_many_days_as_you_want_come_from_the_phone	
+Devices	Resync or reset app state	waxum,wuzapi	op	devices.resync	ops::every_operation_answers	
+Devices	Connection log per device	evo-go	op	devices.log	fleet::a_device_that_may_not_try_again_stays_stopped	
+Devices	Slow start for many devices	waha,wuzapi	way	always	away::many_numbers_connect_one_after_another_when_the_program_starts	
+Devices	Daily online pulse	gowa	way	always	away::a_number_shows_once_a_day_that_it_is_in_use	
+Devices	Screenshot of the browser engine	waha,wppconnect	inner			Shows the browser that gateway runs WhatsApp in. Wigwag runs none
+Devices	Choice of engine	waha,openwa	inner			Chooses between the WhatsApp libraries that gateway is built on
+Devices	Wait in one request until connected	waxum	op	devices.get	devices::one_request_waits_until_the_number_is_connected	The parameter wait_seconds
+Devices	Hosted passkey page behind a one-time token	evo-go	way	/link/passkey,docs/passkey.md	link_page::a_link_goes_through_the_passkey_step_and_a_used_one_does_not,link_page::the_helper_signs_on_whatsapp_web_and_ends_with_a_linked_number	The page that a customer gets, with a small extension for the browser. No account was asked for a passkey here, so a real one was not tried
+Devices	Program for Windows without Docker	gowa,waxum	missing			is being built on the branch windows
+Devices	Program for macOS without Docker	gowa	missing			not begun
+Sending	Text, reply, mention	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_text	content::every_other_kind_arrives,ops::every_operation_answers	
+Sending	Mention everyone without showing it	waxum,openwa,waha,evolution,gowa,wuzapi,evo-go	op	messages.send_text	content::every_other_kind_arrives,groups::an_edit_keeps_and_changes_who_is_mentioned,ops::every_operation_answers	The field mention_all
+Sending	View once	waxum,gowa	op	messages.send_image	gowa::every_path_answers_as_in_the_contract,ops::every_operation_answers	The field view_once
+Sending	Typing shown before each send	waxum,openwa,evolution	op	messages.send_text	reach::typing_shows_before_a_message_and_as_long_as_you_ask,ops::every_operation_answers	The field typing_seconds
+Sending	Fix national number formats (BR, MX, AR)	waha,wuzapi	way	always	numbers::tests::a_mobile_number_has_two_forms_and_a_landline_one,chatwoot::a_number_with_two_forms_is_one_person	
+Sending	Link preview	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_link	ops::every_operation_answers,content::a_link_shows_what_its_page_says	
+Sending	Own title and image in the preview	waha	op	messages.send_link	ops::every_operation_answers,content::a_link_shows_what_its_page_says	The fields title, description and picture
+Sending	Image, video, audio, document	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_image,messages.send_video,messages.send_audio,messages.send_document	ops::every_operation_answers,kinds::every_kind_of_message_says_the_same_on_the_other_side	
+Sending	Voice note	openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_voice	corners::a_voice_note_in_stereo_becomes_one_a_phone_plays	
+Sending	Round video note	evolution,waha,gowa	op	messages.send_video_note	ops::every_operation_answers,kinds::every_kind_of_message_says_the_same_on_the_other_side	
+Sending	Video as GIF	evolution,waha,gowa	op	messages.send_gif	ops::every_operation_answers,kinds::every_kind_of_message_says_the_same_on_the_other_side	
+Sending	Convert audio to voice note, video to MP4	waha,openwa	op	media.convert	speech::a_file_is_made_fit_without_being_sent_and_can_be_deleted	
+Sending	Album	openwa	op	messages.send_album	ops::every_operation_answers	
+Sending	Sticker	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_sticker	content::a_sticker_that_moves_becomes_square_and_small_enough	
+Sending	Animated sticker from a GIF	gowa,wppconnect	op	messages.send_sticker	content::a_sticker_that_moves_becomes_square_and_small_enough	
+Sending	Location, contact card	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_location,messages.send_contacts	reach::a_contact_card_needs_no_phone_number,ops::every_operation_answers	
+Sending	Ask for a location	gowa	op	messages.request_location	ops::every_operation_answers	
+Sending	Poll	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_poll	orders::a_poll_in_a_group_still_counts_after_a_restart	
+Sending	Event, and cancel it	waha	op	messages.send_event,messages.call_off	doings::a_plan_can_be_called_off_once	
+Sending	Scheduled call card	waxum	op	messages.plan_call	doings::a_plan_can_be_called_off_once	
+Sending	List	waxum,waha,evolution,wppconnect,wuzapi,evo-go	op	messages.send_list	ops::every_operation_answers,kinds::every_kind_of_message_says_the_same_on_the_other_side	
+Sending	Reply buttons	waxum,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_buttons	ops::every_operation_answers,kinds::every_kind_of_message_says_the_same_on_the_other_side	
+Sending	Carousel	evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_carousel	ops::every_operation_answers,kinds::every_kind_of_message_says_the_same_on_the_other_side	
+Sending	Answer a button or list as the user	waxum,openwa,waha	op	messages.press	doings::a_button_that_came_in_can_be_pressed	
+Sending	Invoice, order, order status	waxum,wppconnect	op	messages.send_invoice,messages.send_order,messages.send_order_status	ops::every_operation_answers	
+Sending	Product or catalog message	waxum,openwa,evolution,wppconnect	op	messages.send_product,messages.send_catalog	ops::every_operation_answers,kinds::every_kind_of_message_says_the_same_on_the_other_side	
+Sending	Invite card	evolution,waxum	op	messages.send_group_invite,messages.send_channel_invite,messages.send_channel_admin_invite	ops::every_operation_answers,kinds::every_kind_of_message_says_the_same_on_the_other_side	
+Sending	Comment on a message	waxum	op	messages.comment	ops::every_operation_answers	
+Sending	Safe retry with an idempotency key	gowa	op	messages.new_id	doings::an_own_id_is_used_once_and_kept	The id of the message is the key
+Sending	Message ID chosen before sending	waha,evolution	op	messages.new_id	doings::an_own_id_is_used_once_and_kept	
+Sending	Raw message or raw protocol node	wuzapi,evolution	op	messages.send_raw,whatsapp.node	doings::the_whole_message_can_be_read_and_sent,ops::every_operation_answers	
+Sending	WhatsApp GraphQL passthrough	waxum	op	whatsapp.query	ops::every_operation_answers	
+Sending	HD image, compression before sending	gowa	op	messages.send_image	content::a_large_picture_stays_sharp_or_becomes_small_when_asked	The field compress. Without it a picture goes out as it is
+Sending	URL button	waxum,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.send_buttons	proof::buttons_of_every_kind_and_a_bill_with_pix_go_out,kinds::every_kind_of_message_says_the_same_on_the_other_side	Seen on an iPhone on 27 December 2026
+Sending	Copy code button	waha,evolution,gowa,wuzapi,evo-go	op	messages.send_buttons	proof::buttons_of_every_kind_and_a_bill_with_pix_go_out,kinds::every_kind_of_message_says_the_same_on_the_other_side	Seen on an iPhone on 27 December 2026 as a card with the code
+Sending	PIX or payment request	waxum,evolution,wppconnect,evo-go	op	messages.send_buttons,messages.send_bill	proof::buttons_of_every_kind_and_a_bill_with_pix_go_out	WhatsApp accepts it. It did not show on an iPhone with an Indonesian number, and no number in Brazil was at hand
+Sending	Fake reply: quote words that nobody wrote	waxum	left out			Left out on purpose. It shows words as if somebody else had written them
+Message actions	Edit, delete for everyone, react	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.edit,messages.revoke,messages.react,messages.unreact	people::search_follows_edits_and_deletions,content::answers_changes_and_votes_belong_to_their_message,ops::every_operation_answers	
+Message actions	Delete for me	waxum,openwa,gowa,wuzapi	op	messages.delete_for_me	ops::every_operation_answers,proof::a_chat_is_marked_cleared_and_deleted	detail not shown by a test
+Message actions	Forward	waxum,openwa,waha,wppconnect,gowa	op	messages.forward	content::a_received_file_can_be_opened_marked_and_passed_on	
+Message actions	Star a message and list the starred ones	waxum,openwa,waha,wppconnect,gowa,wuzapi	op	messages.star,messages.unstar,messages.list	counting::messages_are_found_by_writer_kind_link_and_star,lists::every_filter_of_the_messages_leaves_out_the_rest	
+Message actions	Pin a message	waxum,openwa,waha,gowa	op	messages.pin,messages.unpin	ops::every_operation_answers,proof::a_message_is_pinned_for_a_time_and_deleted_only_here	detail not shown by a test
+Message actions	Mark read	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.read	content::a_received_file_can_be_opened_marked_and_passed_on,orders::a_message_of_a_member_is_read_and_deleted_under_the_name_of_the_writer	
+Message actions	Mark voice note played	evolution,gowa,wuzapi,evo-go	op	messages.played	content::a_received_file_can_be_opened_marked_and_passed_on	
+Message actions	Vote in a poll, answer an event	waxum,openwa,waha,evolution,gowa,wuzapi	op	messages.vote,messages.answer_event	ops::every_operation_answers,content::answers_changes_and_votes_belong_to_their_message	
+Message actions	Poll results	waxum,evolution,wppconnect,evo-go	op	messages.votes	content::answers_changes_and_votes_belong_to_their_message,choices::a_poll_in_a_channel_is_counted	
+Message actions	Receipts for one message	waxum,openwa,evolution,evo-go	op	messages.receipts	receipts::every_member_of_a_group_has_an_own_receipt	
+Message actions	Reactions for one message	waxum,openwa,wppconnect	op	messages.reactions	content::answers_changes_and_votes_belong_to_their_message	
+Message actions	Download media	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	messages.file	files::a_received_file_stays_with_whatsapp_until_somebody_opens_it	
+Message actions	Ask the phone for a missing message	wuzapi	op	messages.ask_again	doings::an_empty_message_can_be_asked_for_again	
+Message actions	Full text search in one or all sessions	waxum,openwa	op	messages.search,messages.everywhere	people::search_follows_edits_and_deletions,counting::messages_of_all_devices_come_as_one_list	
+Message actions	Report spam	waxum	op	messages.report,contacts.report	doings::a_report_says_what_it_is_about,reach::a_person_can_be_reported_with_their_message	
+Chats	List chats, read messages	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi	op	chats.list,messages.list	labels::labels_stand_next_to_the_chats,counting::messages_are_found_by_writer_kind_link_and_star	
+Chats	Overview with name, picture, last message	waha	op	chats.list	lists::the_list_says_who_wrote_last,labels::pictures_come_with_the_list_when_asked_for,orders::a_name_in_the_list_is_the_one_you_saved	
+Chats	Archive	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	chats.archive,chats.unarchive	choices::a_chat_is_archived_the_way_the_phone_has_it,people::chats_follow_the_phone_and_our_own_changes	
+Chats	Pin, mute	waxum,openwa,wppconnect,gowa,wuzapi,evo-go	op	chats.pin,chats.unpin,chats.mute,chats.unmute	people::chats_follow_the_phone_and_our_own_changes,choices::a_chat_is_archived_the_way_the_phone_has_it,ops::every_operation_answers	
+Chats	Clear	waxum,openwa,waha,wppconnect	op	chats.clear	ops::every_operation_answers,proof::a_chat_is_marked_cleared_and_deleted	detail not shown by a test
+Chats	Delete	waxum,openwa,waha,wppconnect,gowa,wuzapi	op	chats.delete	ops::every_operation_answers	detail not shown by a test
+Chats	Mark unread	openwa,waha,evolution,wppconnect,wuzapi	op	chats.unread	ops::every_operation_answers,proof::a_chat_is_marked_cleared_and_deleted	detail not shown by a test
+Chats	List all unread chats and messages	wppconnect	op	chats.list	lists::every_filter_of_the_chats_leaves_out_the_rest	
+Chats	Archive, clear or delete all chats in one call	wppconnect	op	chats.change_all	counting::all_chats_are_changed_in_one_call	
+Chats	Disappearing timer	waxum,evolution,wppconnect,gowa,wuzapi	op	chats.disappearing	people::chats_follow_the_phone_and_our_own_changes	
+Chats	Typing and recording	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	chats.typing	reach::typing_shows_before_a_message_and_as_long_as_you_ask	
+Chats	Links and media kinds in a chat	waxum	op	messages.list	counting::messages_are_found_by_writer_kind_link_and_star	
+Contacts	List, check a number, picture	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	contacts.list,contacts.check,contacts.picture	reach::who_is_blocked_or_saved_is_known_and_told,labels::a_device_shows_its_own_about_and_picture,ops::every_operation_answers	
+Contacts	Many pictures at once	openwa	op	chats.list	labels::pictures_come_with_the_list_when_asked_for	For people with a chat. The list of contacts has no pictures
+Contacts	Tell "no picture" from "hidden picture"	gowa	op	contacts.picture	labels::pictures_come_with_the_list_when_asked_for,engine::actions::tests::a_picture_that_is_missing_says_why	
+Contacts	Business profile of a contact	evolution,gowa,wuzapi	op	business.get	ops::every_operation_answers,proof::another_business_shows_its_profile_and_catalog	The test reads the profile of the own number. For a contact: detail not shown by a test
+Contacts	Save a contact	waxum,openwa,waha	op	contacts.save,contacts.remove	reach::who_is_blocked_or_saved_is_known_and_told,ops::every_operation_answers	
+Contacts	Block, unblock	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	contacts.block,contacts.unblock	reach::who_is_blocked_or_saved_is_known_and_told	
+Contacts	Blocklist	waxum,openwa,wppconnect,gowa,wuzapi,evo-go	op	contacts.blocked	reach::who_is_blocked_or_saved_is_known_and_told	
+Contacts	Phone number from LID and back	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi	op	contacts.get	reach::one_person_is_found_by_every_id	For a number nobody wrote to yet contacts.check and contacts.info ask WhatsApp
+Contacts	Subscribe to presence	waxum,openwa,waha,wppconnect,gowa,wuzapi	op	contacts.watch,contacts.unwatch	people::presence_typing_and_groups_are_told,ops::every_operation_answers	
+Contacts	Last seen	wppconnect	op	contacts.presence	reach::whether_somebody_is_online_can_be_asked	
+Contacts	Groups shared with a contact	wppconnect	op	groups.list	groups::a_long_list_of_groups_comes_in_pages	The field `member`
+Contacts	List of WhatsApp bots	waxum	op	whatsapp.bots	ops::every_operation_answers	
+Profile and privacy	Name, about, picture	waxum,openwa,waha,evolution,wppconnect,gowa,evo-go	op	profile.set_name,profile.set_about,profile.set_picture	labels::a_device_shows_its_own_about_and_picture,ops::every_operation_answers	Name and new picture: detail not shown by a test
+Profile and privacy	Remove picture	waxum,openwa,waha,evolution,gowa	op	profile.remove_picture	labels::a_device_shows_its_own_about_and_picture	
+Profile and privacy	Privacy settings	waxum,evolution,gowa,wuzapi,evo-go	op	privacy.get,privacy.change	ops::every_operation_answers,engine::actions::tests::a_wish_for_privacy_that_nobody_knows_is_an_error_and_never_everybody	
+Profile and privacy	Default timer for new chats	waxum	op	privacy.new_chats_disappear	ops::every_operation_answers,proof::the_own_profile_and_the_timer_of_new_chats_change	detail not shown by a test
+Profile and privacy	Online or offline	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi	op	profile.presence	away::a_number_shows_once_a_day_that_it_is_in_use,ops::every_operation_answers	
+Groups and communities	Create, list, info, join by link, leave	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	groups.create,groups.list,groups.get,groups.join,groups.leave	groups::a_new_group_says_who_is_missing_and_takes_its_settings,groups::a_long_list_of_groups_comes_in_pages,ops::every_operation_answers	Join and leave: detail not shown by a test
+Groups and communities	Preview an invite	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi	op	groups.preview	groups::an_invite_link_shows_the_picture_before_joining	
+Groups and communities	Add, remove, promote, demote	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	groups.add,groups.remove,groups.promote,groups.demote	ops::every_operation_answers,proof::a_group_is_joined_run_and_left	Remove and demote: detail not shown by a test
+Groups and communities	Name, description, picture	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	groups.rename,groups.describe,groups.set_picture,groups.remove_picture	groups::equal_questions_about_a_group_reach_whatsapp_once,ops::every_operation_answers	New picture: detail not shown by a test
+Groups and communities	Only admins send or edit	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	groups.settings	ops::every_operation_answers,proof::a_group_is_joined_run_and_left	Only admins edit: detail not shown by a test
+Groups and communities	Who may add members	waha,evolution,gowa,wuzapi	op	groups.settings	groups::a_new_group_says_who_is_missing_and_takes_its_settings,ops::every_operation_answers	
+Groups and communities	Who may share history	waha	op	groups.settings	ops::every_operation_answers,proof::a_group_is_joined_run_and_left	The field `share_history`, detail not shown by a test
+Groups and communities	Join approval, approve and reject requests	openwa,waha,gowa,wuzapi	op	groups.settings,groups.requests,groups.approve,groups.reject	ops::every_operation_answers,proof::a_group_is_joined_run_and_left	detail not shown by a test
+Groups and communities	Revoke the invite link	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi	op	groups.reset_invite	ops::every_operation_answers,proof::a_group_is_joined_run_and_left	
+Groups and communities	Member label	waha,openwa	op	groups.member_label	groups::a_group_says_what_this_number_may_do_in_it	
+Groups and communities	Export members	gowa,wuzapi	op	groups.members_file	ops::every_operation_answers	
+Groups and communities	Group statistics: messages by member, day and kind	wuzapi	op	devices.stats	counting::messages_are_counted_by_day_kind_and_writer	The field `chat`. Only the members who write most are listed
+Groups and communities	Group statistics: silent members, last message of each member	wuzapi	op	groups.stats	counting::a_group_says_who_writes_and_who_is_silent	
+Groups and communities	Create a community	waxum,wppconnect,evo-go	op	communities.create	receipts::a_community_has_no_chat_and_names_its_announcement_group	
+Groups and communities	Link and unlink a group	wppconnect,wuzapi,evo-go	op	communities.link,communities.unlink	ops::every_operation_answers,proof::a_community_has_groups_members_and_an_end	Unlink: detail not shown by a test
+Groups and communities	List groups in a community	waxum,wuzapi	op	communities.groups	receipts::a_community_has_no_chat_and_names_its_announcement_group	
+Groups and communities	Community members and admins	wppconnect,wuzapi	op	communities.participants,communities.add,communities.remove,communities.promote,communities.demote	ops::every_operation_answers,proof::a_community_has_groups_members_and_an_end	Promote, demote and remove: detail not shown by a test
+Groups and communities	Close a community	wppconnect	op	communities.close	ops::every_operation_answers,proof::a_community_has_groups_members_and_an_end	detail not shown by a test
+Groups and communities	List broadcast lists	wppconnect	op	chats.list	history::the_broadcast_lists_of_the_phone_come_with_its_history	
+Newsletters	Create	waxum,openwa,waha,wppconnect,gowa,wuzapi,evo-go	op	channels.create	choices::somebody_becomes_an_admin_of_a_channel_by_invitation,ops::every_operation_answers	
+Newsletters	List, info, followers	waxum,openwa,waha,evolution,gowa,wuzapi,evo-go	op	channels.list,channels.get,channels.preview,channels.followers	ops::every_operation_answers	Followers: detail not shown by a test
+Newsletters	Follow	waxum,openwa,waha,gowa,wuzapi,evo-go	op	channels.follow,channels.unfollow	ops::every_operation_answers,proof::a_channel_is_followed_muted_read_and_handed_over	detail not shown by a test
+Newsletters	Mute	waxum,openwa,waha,wppconnect,gowa,wuzapi	op	channels.mute,channels.unmute	ops::every_operation_answers,proof::a_channel_is_followed_muted_read_and_handed_over	detail not shown by a test
+Newsletters	Read messages and their files	waxum,openwa,waha,gowa,wuzapi,evo-go	op	channels.messages,channels.file	ops::every_operation_answers,proof::a_channel_is_followed_muted_read_and_handed_over	The list of messages: detail not shown by a test
+Newsletters	React, mark viewed	wuzapi,waxum	op	channels.react,channels.seen	ops::every_operation_answers	detail not shown by a test
+Newsletters	Edit	wppconnect	op	channels.update,channels.set_picture	ops::every_operation_answers	
+Newsletters	Delete	waxum,openwa,waha,wppconnect	op	channels.delete	ops::every_operation_answers	detail not shown by a test
+Newsletters	Remove an admin, transfer the owner	waxum,openwa	op	channels.demote,channels.transfer	ops::every_operation_answers,proof::a_channel_is_followed_muted_read_and_handed_over	detail not shown by a test
+Newsletters	Live counters	gowa,wuzapi	op	channels.live,channels.live_stop,channels.counts	ops::every_operation_answers	The counts are shown. Live updates: detail not shown by a test
+Newsletters	Search the directory	waha,gowa	op	channels.directory	ops::every_operation_answers	
+Labels and notes	Create, edit, delete labels, label a chat	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	labels.save,labels.delete,labels.add,labels.take	labels::labels_stand_next_to_the_chats,engine::labels::tests::every_label_is_there_and_a_new_name_keeps_the_rest,ops::every_operation_answers	Delete: detail not shown by a test
+Labels and notes	Label a message	waxum,wuzapi,evo-go	op	labels.add_message,labels.take_message	ops::every_operation_answers,proof::labels_go_and_messages_and_quick_replies_have_them	detail not shown by a test
+Labels and notes	Chats with a label	openwa,waha	op	chats.list	labels::labels_stand_next_to_the_chats	
+Labels and notes	Quick replies	waxum	op	quick_replies.save,quick_replies.delete	ops::every_operation_answers,proof::labels_go_and_messages_and_quick_replies_have_them	detail not shown by a test
+Status	Text	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	status.post_text	people::a_status_goes_to_its_audience	
+Status	Image	waxum,openwa,waha,evolution,wppconnect,gowa,evo-go	op	status.post_image	people::a_status_can_go_to_a_group	
+Status	Video	openwa,waha,evolution,wppconnect,gowa,evo-go	op	status.post_video	files::a_status_can_be_a_video_a_voice_or_a_picture_from_the_web,ops::every_operation_answers	
+Status	Voice	openwa,waha,evolution,gowa	op	status.post_voice	files::a_status_can_be_a_video_a_voice_or_a_picture_from_the_web,ops::every_operation_answers	
+Status	Delete	waxum,openwa,waha,gowa	op	status.delete	ops::every_operation_answers	
+Status	Read the statuses of contacts	openwa	op	status.list	people::a_status_goes_to_its_audience	The test lists own statuses. One of a contact: detail not shown by a test
+Status	React	waxum	op	messages.react	orders::a_status_takes_a_reaction	
+Status	Send to chosen people	evolution,waha	op	status.post_text	people::a_status_goes_to_its_audience	The field `audience`
+Status	Allow resharing	gowa	op	status.post_text	people::a_status_goes_to_its_audience,gowa::every_path_answers_as_in_the_contract	The field `reshare`. The second test shows it
+Calls	Reject	waxum,openwa,waha,wppconnect,gowa,wuzapi,evo-go	op	calls.reject	people::calls_are_kept_and_declined_when_asked	
+Calls	Reject every call	openwa,waha,evolution,gowa,evo-go	op	devices.change_settings	people::calls_are_kept_and_declined_when_asked	The setting `reject_calls`
+Calls	Reject and answer with a text	evolution,evo-go	op	devices.change_settings	people::calls_are_kept_and_declined_when_asked	The setting `reject_call_reply`
+Calls	Ring without audio	evolution,waxum	op	calls.start,calls.hang_up	calls::one_call_at_a_time_and_the_other_side_can_end_it	
+Calls	Voice call, start and answer	waxum,gowa	op	calls.start,calls.answer	calls::one_call_at_a_time_and_the_other_side_can_end_it	
+Calls	Video call	waxum,gowa	op	calls.start,/call/video	calls::a_client_carries_sound_and_pictures	
+Calls	Audio over WebSocket	waxum,gowa	op	calls.start,/call/audio	calls::a_client_carries_sound_and_pictures	
+Calls	Play a file, speak a text	waxum	op	calls.play,calls.start	calls::a_call_plays_a_file_records_it_and_hangs_up,speech::a_call_speaks_and_each_side_is_written_down,ops::every_operation_answers	
+Calls	Recording	waxum,gowa	op	calls.record,calls.recording	calls::a_call_plays_a_file_records_it_and_hangs_up,calls::one_call_at_a_time_and_the_other_side_can_end_it,ops::every_operation_answers	
+Calls	Transcript	waxum	op	calls.words	speech::a_call_speaks_and_each_side_is_written_down	
+Calls	Call log	gowa	op	calls.list	people::calls_made_on_the_phone_are_listed	
+Calls	Call link	openwa	op	calls.link	ops::every_operation_answers	
+Business and catalog	Read the catalog	waxum,openwa,evolution,wppconnect	op	business.products	shop::a_shop_keeps_its_catalog_through_the_api	Catalog of another business: detail not shown by a test
+Business and catalog	Read collections	waxum,evolution,wppconnect	op	business.collections	shop::a_shop_keeps_its_catalog_through_the_api	
+Business and catalog	Create, edit, delete products and collections, images, visibility, cart	wppconnect	op	business.add_product,business.change_product,business.delete_product,business.add_collection,business.change_collection,business.delete_collection,business.change	shop::a_shop_keeps_its_catalog_through_the_api,ops::every_operation_answers	
+Business and catalog	Read an order	waxum,wppconnect	op	messages.order	ops::every_operation_answers,shop::a_shop_keeps_its_catalog_through_the_api	
+Business and catalog	Edit own business profile	waxum,wppconnect	op	business.change,business.remove_cover	shop::a_shop_keeps_its_catalog_through_the_api,ops::every_operation_answers	Remove the cover photo: detail not shown by a test
+Scheduling and automation	Send once at a set time, list, cancel	waxum,gowa	op	schedules.create,schedules.list,schedules.cancel,messages.send_text	automation::blasts_and_schedules_send_each_message_once,ops::every_operation_answers	
+Scheduling and automation	Repeat daily, weekly, monthly	gowa	op	schedules.create	schedule::tests::repeats_keep_the_local_time_and_know_short_months,automation::blasts_and_schedules_send_each_message_once	
+Scheduling and automation	Pause and resume a schedule or a blast	gowa	op	schedules.pause,schedules.resume,blasts.pause,blasts.resume	ops::every_operation_answers,automation::a_blast_waits_while_whatsapp_limits_the_number	
+Scheduling and automation	Bulk send, and cancel it	waxum,openwa,gowa	op	blasts.create,blasts.cancel	automation::blasts_and_schedules_send_each_message_once,ops::every_operation_answers	
+Scheduling and automation	CSV with a column per variable, and preview	gowa	op	blasts.create,blasts.preview	automation::blasts_and_schedules_send_each_message_once,ops::every_operation_answers	
+Scheduling and automation	Result per recipient	waxum,gowa	op	blasts.recipients	ops::every_operation_answers	The test reads the list of a cancelled blast. The status and the error of a person are not shown by a test
+Scheduling and automation	Retry failed recipients	waxum	op	blasts.retry	automation::a_blast_goes_once_more_to_those_it_failed_for	
+Scheduling and automation	Daily limits that grow with the age of the pairing	openwa,gowa	way	always	rules::tests::the_daily_limit_grows_with_age_until_it_ends,flow::new_chats_go_out_slowly_unless_the_limit_is_zero	Counts new chats, not every message. devices.change_settings changes the number
+Scheduling and automation	Stop sending after repeated failures	openwa	op	blasts.create	automation::a_blast_stops_after_five_failures_in_a_row	a blast pauses after five failures in a row. Single messages go on
+Scheduling and automation	Saved text templates	openwa	op	templates.save,templates.list,templates.get,templates.send,templates.delete	ops::every_operation_answers,template::tests::places_are_filled_once_and_a_missing_value_is_named	
+Scheduling and automation	Keyword rules with conditions and a cooldown	openwa	op	rules.create,rules.update,rules.test	automation::rules_answer_once_and_opting_out_is_remembered,reach::a_rule_can_answer_one_kind_of_message,reach::two_automatic_replies_do_not_answer_each_other_for_ever,automation::a_text_is_tried_on_the_automatic_answers_without_sending	The cooldown is shown with its default of 60 seconds
+Scheduling and automation	One automatic reply for all	gowa	op	rules.create	reach::two_automatic_replies_do_not_answer_each_other_for_ever	A rule without words answers everybody
+Scheduling and automation	Bots: Typebot, OpenAI, Dify, Flowise, n8n, EvoAI	evolution,openwa	op	bots.create	bots::a_flow_of_typebot_runs_as_on_its_own_page,bots::a_model_knows_the_conversation_uses_tools_and_calls_a_person,bots::dify_flowise_langflow_and_n8n_are_asked_in_their_own_way,bots::agents_that_speak_a2a_are_asked_in_the_old_and_the_new_form	EvoAI speaks A2A. openwa has Typebot only, as a plugin
+Scheduling and automation	Pause a bot for one chat, ignore list	evolution	op	bots.pause,bots.resume,bots.create	bots::a_pause_counts_also_in_the_moment_the_bot_answers,bots::a_bot_talks_only_with_those_it_is_meant_for,ops::every_operation_answers	
+Scheduling and automation	Transcribe incoming voice notes	evolution	op	messages.words	speech::words_become_sound_and_sound_becomes_words,bots::voice_and_pictures_reach_the_bot	
+Webhooks and events	Webhook per device	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go	op	webhooks.create,webhooks.list,webhooks.update,webhooks.delete	automation::webhooks_filter_and_can_be_sent_again,automation::nothing_goes_to_an_address_that_was_removed,hooks::a_webhook_for_one_answer_takes_it_and_goes_away	
+Webhooks and events	Several webhooks per device	waxum,openwa,waha,gowa	op	webhooks.create	hooks::a_webhook_takes_only_the_chats_and_kinds_it_wants	
+Webhooks and events	Choose events	waxum,openwa,waha,evolution,gowa,wuzapi,evo-go	op	webhooks.create	automation::webhooks_filter_and_can_be_sent_again,webhook::tests::filters_choose_by_name_chat_and_sender	
+Webhooks and events	Filter by chat or content	openwa,gowa	op	webhooks.create	hooks::a_webhook_takes_only_the_chats_and_kinds_it_wants,webhook::tests::filters_choose_by_name_chat_and_sender	By chat, writer and kind of message, not by words in the text
+Webhooks and events	Own headers	openwa,waha,evolution,gowa	op	webhooks.create	automation::webhooks_filter_and_can_be_sent_again	
+Webhooks and events	HMAC signature	waxum,openwa,waha,gowa,wuzapi	way	always	flow::webhooks_are_signed_ordered_and_repeated_with_the_same_id	
+Webhooks and events	Retries	waxum,openwa,waha,wppconnect,gowa	way	always	flow::webhooks_are_signed_ordered_and_repeated_with_the_same_id	
+Webhooks and events	Choose how often and how long it retries	openwa,waha,wppconnect	op	webhooks.create	hooks::a_webhook_is_tried_as_often_as_it_says	The fields retries, retry_wait_seconds and retry_same_wait
+Webhooks and events	Pause a failing URL (circuit breaker)	waxum	op	webhooks.create	hooks::a_webhook_that_keeps_failing_pauses_and_goes_on_by_itself	
+Webhooks and events	List failed deliveries and send again	waxum,openwa	op	webhooks.deliveries,webhooks.resend_failed,webhooks.resend	automation::webhooks_filter_and_can_be_sent_again,ops::every_operation_answers	
+Webhooks and events	Send a test event	openwa,gowa	op	webhooks.test	hooks::a_webhook_for_one_answer_takes_it_and_goes_away,queues::a_queue_server_that_refuses_says_why	
+Webhooks and events	Original WhatsApp message in the payload	gowa,waha	op	webhooks.create	hooks::a_webhook_holds_the_original_message_when_asked	The field embed_raw
+Webhooks and events	Media inside the payload	openwa,evolution,wppconnect,wuzapi	op	webhooks.create	hooks::a_webhook_holds_the_file_when_asked	
+Webhooks and events	WebSocket	openwa,waha,evolution,wppconnect,gowa,evo-go	way	/v1/events	automation::the_event_stream_continues_where_it_stopped,calls::every_operation_works_over_the_socket_of_the_events	
+Webhooks and events	Server-sent events	waxum	way	/v1/events	automation::the_event_stream_continues_where_it_stopped	
+Webhooks and events	Stored events	waxum	op	events.list	mcp::an_agent_waits_for_an_answer,condition::a_link_that_fails_says_why	
+Webhooks and events	RabbitMQ	evolution,wuzapi,evo-go	op	webhooks.create	queues::rabbitmq_gets_every_event_once_and_in_order	With an amqp:// address
+Webhooks and events	NATS	waxum,evolution,evo-go	op	webhooks.create	queues::nats_keeps_every_event_in_a_stream	
+Webhooks and events	Kafka, Amazon SQS, Pusher	evolution	op	webhooks.create	queues::kafka_gets_the_events_of_a_chat_in_one_partition,queues::sqs_and_pusher_take_events_with_a_signature	
+Integrations	Chatwoot	openwa,waha,evolution,wppconnect,gowa	op	chatwoot.connect	chatwoot::a_person_becomes_a_conversation_with_all_they_write,chatwoot::an_agent_answers_and_sees_what_became_of_it	
+Integrations	Import history into Chatwoot	evolution,gowa	op	chatwoot.bring_history	chatwoot::the_messages_from_before_come_along_once	
+Integrations	MCP server	openwa,waha,gowa	way	/mcp,wigwag mcp	mcp::an_agent_is_told_which_devices_there_are,mcp::a_program_that_starts_others_gets_the_tools	
+Integrations	MCP with OAuth, scopes and a device list	gowa	way	/oauth/register,/oauth/token,/v1/oauth/allow	oauth::an_agent_finds_the_way_in_and_gets_the_key_that_was_chosen,browser::a_program_is_let_in_from_the_browser	
+Integrations	n8n nodes	openwa,gowa	way	integrations/n8n	docs::the_site_and_the_readme_know_every_operation	Unproven: no test runs the nodes. integrations/n8n/try.mjs is called by no script in scripts/
+Integrations	SDKs	openwa,gowa	way	clients/typescript,clients/python	docs::a_release_is_tried_before_it_goes_out	tried by clients/try.sh. openwa also has Go, Java and PHP
+Integrations	Command line	gowa,wppconnect	way	wigwag call	start::every_operation_can_be_run_from_the_command_line	
+Integrations	Plugins with a catalog and own config page	openwa	op	plugins.install,plugins.catalog,plugins.update	plugins::one_from_the_catalog_copies_messages_to_a_group,plugins::settings_have_a_kind,browser::a_plugin_is_installed_changed_and_deleted_in_the_browser	
+Integrations	Incoming webhooks from other systems	openwa	op	incoming.create	incoming::an_order_and_a_form_become_messages,incoming::only_signed_calls_pass	
+Integrations	JSON-RPC over stdio	wuzapi	way	wigwag mcp	mcp::a_program_that_starts_others_gets_the_tools	every operation is a tool there
+Storage and media	PostgreSQL	waxum,openwa,waha,evolution,gowa,wuzapi,evo-go	way	WIGWAG_POSTGRES	mirror::tests::a_real_server_holds_the_same_rows_whatever_happens_to_it	A live copy for reports. The data itself stays in the folder of the gateway on purpose, so no database server is needed. Runs with scripts/try-servers.sh: PostgreSQL 18 and 12
+Storage and media	SQLite	waxum,openwa,waha,gowa,wuzapi	way	always	start::it_listens_where_the_settings_say_and_ends_in_order	
+Storage and media	MySQL	waxum,evolution	way	WIGWAG_MYSQL	mirror::tests::a_real_mysql_holds_the_same_rows_whatever_happens_to_it	A live copy for reports, as with PostgreSQL. Runs with scripts/try-servers.sh: MySQL 8.4 and MariaDB 11
+Storage and media	S3 media	openwa,waha,evolution,wppconnect,gowa,wuzapi,evo-go,waxum	way	WIGWAG_S3_BUCKET	bucket::a_file_moves_to_the_bucket_and_comes_back,bucket::tests::a_real_server_takes_a_file_and_gives_it_back	
+Storage and media	S3 per device, with a test	wuzapi	op	devices.set_bucket,devices.test_bucket	bucket::a_number_has_a_bucket_of_its_own	
+Storage and media	Delete old messages or files	openwa,waha	way	WIGWAG_KEEP_MESSAGES_DAYS,WIGWAG_KEEP_FILES_DAYS	keep::old_things_go_and_what_is_planned_stays	
+Storage and media	Export and import all data	openwa	way	wigwag backup,wigwag restore,wigwag export	backup::a_backup_brings_everything_back_and_repeats_nothing,backup::an_export_holds_every_table_and_no_key	
+Storage and media	Download only some media types	waha	op	devices.change_settings	choices::a_kind_of_file_can_be_refused	refused_files leaves types out, fetch_files_mb sets a size
+Security and keys	Token per device	evolution,wppconnect,wuzapi,evo-go	op	keys.create	counting::a_key_gets_other_settings_and_keeps_its_secret	
+Security and keys	Several keys, revoke one	waxum,openwa,waha	op	keys.create,keys.revoke	ops::every_operation_answers,calls::a_removed_key_no_longer_hears_the_call	
+Security and keys	Key limited to some devices	openwa,waha	op	keys.create	fleet::a_key_can_be_for_every_device_whose_id_begins_so	
+Security and keys	Key limited to some chats	openwa	op	keys.create	limits::a_key_writes_only_to_whom_when_and_as_much_as_it_may	Limits to whom a key writes. No test shows a limit on reading a chat
+Security and keys	Read-only role, IP allowlist	openwa	op	keys.create	counting::a_key_gets_other_settings_and_keeps_its_secret	
+Security and keys	Audit log	openwa	op	server.audit	counting::the_log_says_which_key_did_what	
+Security and keys	Rate limits	openwa	op	keys.create	limits::a_key_sends_only_so_many_requests_a_minute	
+Security and keys	Block webhooks to private networks	waxum,openwa,gowa	way	WIGWAG_CALL_INSIDE	hooks::nothing_calls_an_address_in_the_own_network_when_told_so	
+Security and keys	Do not store contacts	wuzapi	way	WIGWAG_KEEP_CONTACTS	choices::names_are_told_and_not_kept_when_asked	
+Security and keys	Secrets encrypted in the database	wuzapi	way	WIGWAG_SEAL_KEY	seal::the_first_start_with_a_key_seals_every_secret_of_an_older_folder,seal::a_gateway_with_a_key_works_and_writes_no_secret_readable	
+Operations and monitoring	Health	waxum,openwa,waha,wppconnect,gowa,wuzapi	op	server.health	hooks::the_server_does_not_call_itself_well_while_calls_and_messages_fail	
+Operations and monitoring	Prometheus	waxum,openwa,waha,evolution,wppconnect,gowa	way	/metrics	faults::requests_are_counted_by_route_and_no_number_is_in_the_text	
+Operations and monitoring	Message and session statistics	openwa,waxum	op	server.stats,devices.stats	counting::messages_are_counted_by_day_kind_and_writer	
+Operations and monitoring	CPU profile and heap snapshot	waha	inner			for finding faults in its own Node.js process
+Operations and monitoring	Check for an update	openwa	op	server.info	update::a_newer_version_is_told_and_an_older_one_is_not	
+Operations and monitoring	Another server takes over a session	openwa	way	WIGWAG_STANDBY	takeover::after_a_crash_the_other_one_goes_on_with_the_same_numbers	a second server waits and takes over all numbers of the first
+Operations and monitoring	Sessions assigned to named workers	waha	way	docs/several-machines.md	fleet::one_number_moves_to_another_gateway_in_one_file	each gateway holds its own numbers, and a number moves by export and import. No shared database, so no worker has to be named
+Operations and monitoring	Path prefix behind a proxy	gowa	way	WIGWAG_BASE_PATH	dashboard::the_dashboard_is_there_also_behind_a_path,ops::a_path_goes_in_front_of_every_address	
+Dashboard	Web dashboard	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi	way	/dashboard	browser::every_screen_reads_well_on_a_desktop_in_light,browser::every_screen_reads_well_on_a_phone_in_the_dark	
+Dashboard	Try requests per session	waxum	way	/dashboard	browser::every_screen_reads_well_on_a_desktop_in_light	Unproven: no test in tests/it/browser.rs presses Run
+Dashboard	OpenAPI or Swagger page	waxum,openwa,waha,wppconnect,gowa,wuzapi,evo-go	way	/v1/openapi.json	docs::the_site_and_the_readme_know_every_operation	
+Dashboard	Calls and blast in the dashboard	gowa	way	/dashboard	browser::every_screen_reads_well_on_a_desktop_in_light	Unproven: no test in tests/it/browser.rs makes a call or a blast. The named one only looks at the screens
+Dashboard	Change database, storage and queue settings	openwa	op	server.change_settings	browser::a_setting_changed_in_the_browser_counts_after_the_restart_there,ops::every_operation_answers	
+Dashboard	Several languages, light and dark	openwa,waxum	way	/dashboard	browser::a_language_and_a_look_follow_somebody_into_another_browser	
+Official Cloud API	Cloud API number beside unofficial ones	waxum,evolution	op	cloud.connect	cloud::a_phone_and_the_official_api_share_one_number	a pretend Meta server
+Official Cloud API	Templates: send, create, edit, delete	waxum,evolution	op	cloud.create_template,cloud.change_template,cloud.delete_template,messages.send_template	browser::a_number_at_meta_is_connected_in_the_browser_and_sends_a_template,ops::every_operation_answers	a pretend Meta server
+Official Cloud API	Receive the Meta webhook	waxum,evolution	way	/cloud/webhook	cloud::one_knock_with_many_people_keeps_each_apart	
+Official Cloud API	Embedded Signup	waxum	op	cloud.sign_up	ops::every_operation_answers	a pretend Meta server
+Official Cloud API	Flows: build, publish, send, data endpoint	waxum	op	cloud.create_flow,cloud.publish_flow,messages.send_flow,cloud.set_flow_endpoint	ops::every_operation_answers,cloud::flow::tests::a_question_of_a_phone_is_opened_and_the_answer_sealed	A pretend Meta server
+Official Cloud API	Register a number, verify it, set the PIN	waxum	op	cloud.request_code,cloud.verify_code,cloud.deregister	ops::every_operation_answers	
+Official Cloud API	Chat link QR codes	waxum	op	cloud.create_qr_code	ops::every_operation_answers	
+Official Cloud API	Analytics and conversation cost	waxum	op	cloud.analytics	ops::every_operation_answers	
+Official Cloud API	Commerce settings, order payment	waxum	op	cloud.shop,cloud.change_shop,messages.send_bill	ops::every_operation_answers	
+Official Cloud API	System users and credit lines for resellers	waxum	op	cloud.graph	ops::every_operation_answers	by the free call to Meta

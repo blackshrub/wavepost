@@ -564,6 +564,15 @@ impl Core {
         Ok(raw.flatten())
     }
 
+    /// The message in WhatsApp's own form, as JSON.
+    pub fn whole_message(&self, device: &str, id: &str) -> Result<Option<serde_json::Value>, ApiError> {
+        let raw = self.raw_message(device, id)?;
+        // A number on the official API has Meta's form, which is JSON already.
+        Ok(raw.as_deref().and_then(|raw| {
+            serde_json::from_slice(raw).ok().filter(serde_json::Value::is_object).or_else(|| crate::form::read(raw))
+        }))
+    }
+
     /// Newest first. `before` is the cursor returned with the previous page.
     pub async fn messages(&self, device: &str, which: Which) -> Result<Found, ApiError> {
         let limit = which.limit.unwrap_or(50).clamp(1, 200);
@@ -1246,7 +1255,9 @@ impl Core {
             let sql = "UPDATE messages SET updated_at = ?2 WHERE seq = ?1 AND state = 1";
             self.store.write(move |c| c.execute(sql, [seq, at])).await?;
         }
-        if due.out.raw.is_none() && !due.out.content.files().is_empty() {
+        // A channel wants the number of the upload beside the message. After a restart only a new upload has one.
+        let in_channel = due.out.chat.ends_with("@newsletter");
+        if (due.out.raw.is_none() || in_channel) && !due.out.content.files().is_empty() {
             for file in due.out.content.files() {
                 let Some(id) = file.id.as_deref() else { continue };
                 file.file = match self.media.here(id).await {
@@ -1254,6 +1265,8 @@ impl Core {
                     Err(e) => return Ok(Err(SendFailure::Retry(e.message))),
                 };
             }
+        }
+        if due.out.raw.is_none() && !due.out.content.files().is_empty() {
             let raw = match link.prepare(&due.out).await {
                 Ok(raw) => raw,
                 Err(e) => return Ok(Err(e)),

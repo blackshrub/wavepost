@@ -259,14 +259,7 @@ pub fn ops() -> Vec<Op> {
             "Read a message in WhatsApp's own form, with everything in it that no other field shows.",
             |cx, i: One| async move {
                 let m = cx.core.message(&cx.device, &i.id).await?;
-                let raw = cx.core.raw_message(&cx.device, &m.id)?;
-                // A number on the official API has Meta's form, which is JSON already.
-                let message = raw.as_deref().and_then(|raw| {
-                    serde_json::from_slice(raw)
-                        .ok()
-                        .filter(serde_json::Value::is_object)
-                        .or_else(|| crate::form::read(raw))
-                });
+                let message = cx.core.whole_message(&cx.device, &m.id)?;
                 let text =
                     "WhatsApp's own form of this message is not stored. It is there once a message came or went out.";
                 let message = message.ok_or_else(|| ApiError::new(404, "RAW_NOT_FOUND", text))?;

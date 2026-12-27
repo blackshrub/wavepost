@@ -183,6 +183,40 @@ export const Inbox = () => {
               onKeyDown={(e) => e.key === 'Escape' && ((e.currentTarget.value = ''), setQuery(''), e.currentTarget.blur())}
             />
           </label>
+          <Menu
+            label={filter() ? `Filter: ${filter()}` : 'Filter'}
+            class={filter() ? 'icon only on' : 'icon only'}
+            button={() => (
+              <>
+                <Icon name="filter" />
+                {filter()}
+              </>
+            )}
+          >
+            <For each={ONLY}>
+              {([name, word, icon]) => (
+                <button type="button" aria-current={only() === name ? 'true' : undefined} onClick={() => (setPages(1), setOnly(name))}>
+                  <Icon name={icon} />
+                  {word}
+                </button>
+              )}
+            </For>
+            <button
+              type="button"
+              aria-current={archive() ? 'true' : undefined}
+              onClick={() => (setPages(1), setOnly(), setView('archived'))}
+            >
+              <Icon name="archive" />
+              Archived
+            </button>
+            <Show when={filter()}>
+              <hr />
+              <button type="button" onClick={() => (setOnly(), archive() && setView('all'))}>
+                <Icon name="x" />
+                No filter
+              </button>
+            </Show>
+          </Menu>
           <div class="views" role="group" aria-label="Which chats">
             <For each={VIEWS}>
               {([name, word]) => (
@@ -195,40 +229,6 @@ export const Inbox = () => {
                 </button>
               )}
             </For>
-            <Menu
-              label={filter() ? `Filter: ${filter()}` : 'Filter'}
-              class={filter() ? 'only on' : 'only'}
-              button={() => (
-                <>
-                  <Icon name="filter" size={16} />
-                  {filter() ?? 'Filter'}
-                </>
-              )}
-            >
-              <For each={ONLY}>
-                {([name, word, icon]) => (
-                  <button type="button" aria-current={only() === name ? 'true' : undefined} onClick={() => (setPages(1), setOnly(name))}>
-                    <Icon name={icon} />
-                    {word}
-                  </button>
-                )}
-              </For>
-              <button
-                type="button"
-                aria-current={archive() ? 'true' : undefined}
-                onClick={() => (setPages(1), setOnly(), setView('archived'))}
-              >
-                <Icon name="archive" />
-                Archived
-              </button>
-              <Show when={filter()}>
-                <hr />
-                <button type="button" onClick={() => (setOnly(), archive() && setView('all'))}>
-                  <Icon name="x" />
-                  No filter
-                </button>
-              </Show>
-            </Menu>
           </div>
         </header>
         <Show when={me()?.name === 'guest' && !query()}>

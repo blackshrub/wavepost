@@ -128,7 +128,7 @@ impl Address {
     }
 }
 
-trait Link: Read + Write {}
+pub(crate) trait Link: Read + Write {}
 impl<T: Read + Write> Link for T {}
 
 /// One open connection.
@@ -340,24 +340,15 @@ fn answer(password: &str, first: &str, challenge: &str) -> Result<(String, Strin
 }
 
 fn open(address: &Address) -> Result<Box<dyn Link>> {
-    let (long, short) = (Some(Duration::from_secs(120)), Duration::from_secs(10));
     #[cfg(unix)]
     if address.host.starts_with('/') {
         let socket = format!("{}/.s.PGSQL.{}", address.host, address.port);
         let link = std::os::unix::net::UnixStream::connect(socket)?;
-        link.set_read_timeout(long)?;
-        link.set_write_timeout(long)?;
+        link.set_read_timeout(Some(PATIENCE))?;
+        link.set_write_timeout(Some(PATIENCE))?;
         return Ok(Box::new(link));
     }
-    let places: Vec<_> = (address.host.as_str(), address.port).to_socket_addrs()?.collect();
-    let mut tried = places.iter().map(|place| TcpStream::connect_timeout(place, short));
-    let mut link = match tried.find_map(Result::ok) {
-        Some(link) => link,
-        None => TcpStream::connect(&places[..])?,
-    };
-    link.set_read_timeout(long)?;
-    link.set_write_timeout(long)?;
-    link.set_nodelay(true)?;
+    let mut link = dial(&address.host, address.port)?;
     if address.tls == Tls::Disable {
         return Ok(Box::new(link));
     }
@@ -368,15 +359,36 @@ fn open(address: &Address) -> Result<Box<dyn Link>> {
         ensure!(address.tls == Tls::Prefer, "it has no TLS, and the address asks for it");
         return Ok(Box::new(link));
     }
-    let config = match (address.tls, &address.roots) {
-        (Tls::Verify, None) => tls::trusting(),
-        (Tls::Verify, Some(file)) => {
+    wrapped(link, &address.host, address.tls == Tls::Verify, address.roots.as_deref())
+}
+
+/// How long an answer may take.
+const PATIENCE: Duration = Duration::from_secs(120);
+
+pub(crate) fn dial(host: &str, port: u16) -> Result<TcpStream> {
+    let places: Vec<_> = (host, port).to_socket_addrs()?.collect();
+    let mut tried = places.iter().map(|place| TcpStream::connect_timeout(place, Duration::from_secs(10)));
+    let link = match tried.find_map(Result::ok) {
+        Some(link) => link,
+        None => TcpStream::connect(&places[..])?,
+    };
+    link.set_read_timeout(Some(PATIENCE))?;
+    link.set_write_timeout(Some(PATIENCE))?;
+    link.set_nodelay(true)?;
+    Ok(link)
+}
+
+/// Goes on with TLS. `roots` is a file with the certificates to trust, in place of the ones of the system.
+pub(crate) fn wrapped(link: TcpStream, host: &str, verify: bool, roots: Option<&str>) -> Result<Box<dyn Link>> {
+    let config = match (verify, roots) {
+        (true, None) => tls::trusting(),
+        (true, Some(file)) => {
             let read = CertificateDer::pem_file_iter(file).and_then(Iterator::collect::<Result<Vec<_>, _>>);
             tls::trusting_only(read.with_context(|| format!("read {file}"))?)
         }
         _ => tls::accepting_anything(),
     };
-    let name = ServerName::try_from(address.host.clone()).context("no name for a certificate")?;
+    let name = ServerName::try_from(host.to_owned()).context("no name for a certificate")?;
     let mut link = StreamOwned::new(ClientConnection::new(Arc::new(config), name)?, link);
     // Now, so that a certificate nobody trusts is the error a person sees.
     link.flush()?;

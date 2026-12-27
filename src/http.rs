@@ -19,7 +19,7 @@ use base64::prelude::BASE64_STANDARD;
 use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::{Value, json};
-use tower_http::cors::{AllowHeaders, AllowMethods, CorsLayer};
+use tower_http::cors::{AllowHeaders, AllowMethods, AllowOrigin, CorsLayer};
 use tracing::Instrument;
 
 use crate::core::{ApiError, Core};
@@ -87,10 +87,19 @@ async fn careful(core: &Core, prefix: &str, request: Request, next: Next) -> Res
     answer
 }
 
+/// A browser signs with the passkey of a number only here, so integrations/passkey-helper calls from this page.
+const SIGNER: &str = "https://web.whatsapp.com";
+const FOR_SIGNER: [&str; 3] = ["/link/now", "/link/passkey", "/link/passkey/confirm"];
+
 /// Pages of other hosts call with a key of their own. The cookie of the dashboard is never taken from them.
 fn others(allowed: &[HeaderValue]) -> CorsLayer {
+    let allowed = allowed.to_vec();
+    let fits = move |origin: &HeaderValue, asked: &axum::http::request::Parts| {
+        let signs = || origin == SIGNER && FOR_SIGNER.iter().any(|to| asked.uri.path().ends_with(to));
+        allowed.contains(origin) || signs()
+    };
     CorsLayer::new()
-        .allow_origin(allowed.to_vec())
+        .allow_origin(AllowOrigin::predicate(fits))
         .allow_methods(AllowMethods::mirror_request())
         .allow_headers(AllowHeaders::mirror_request())
         .expose_headers([HeaderName::from_static("x-wigwag-version"), REQUEST, header::RETRY_AFTER])
@@ -160,7 +169,13 @@ fn routes(core: Arc<Core>) -> Router {
                 ([(header::WWW_AUTHENTICATE, "Basic realm=\"Wigwag\"")], refusal).into_response()
             }
         }));
+    let signer = Router::new()
+        .route(FOR_SIGNER[0], post(crate::link_page::look))
+        .route(FOR_SIGNER[1], post(crate::link_page::answer_passkey))
+        .route(FOR_SIGNER[2], post(crate::link_page::confirm_passkey))
+        .layer(others(&core.settings.cors));
     Router::new()
+        .merge(signer)
         .route("/health", get(async || "OK"))
         .route("/statics/qrcode/{file}", get(qr_picture))
         .route("/files/{until}/{sign}/{id}/{name}", get(crate::links::open))
@@ -174,8 +189,8 @@ fn routes(core: Arc<Core>) -> Router {
         )
         .route("/cloud/flow/{device}", post(crate::cloud::flow::ask))
         .route("/v1/session", post(crate::session::enter))
-        .route("/link/now", post(crate::link_page::look))
         .route("/link/begin", post(crate::link_page::begin))
+        .route("/in/{code}", post(crate::incoming::knock).layer(DefaultBodyLimit::max(crate::incoming::MOST)))
         .merge(crate::oauth::open())
         .route("/v1/devices/{device}/calls/{call}/audio", get(call_sound))
         .route("/v1/devices/{device}/calls/{call}/video", get(call_pictures))

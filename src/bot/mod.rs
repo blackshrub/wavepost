@@ -659,7 +659,7 @@ fn name_of(c: &Connection, device: &str, chat: &str) -> rusqlite::Result<Option<
 }
 
 fn bot_name(c: &Connection, id: &str) -> rusqlite::Result<Option<String>> {
-    let sql = "SELECT coalesce(nullif(config ->> 'name', ''), config ->> '$.service.type') FROM bots WHERE id = ?1";
+    let sql = "SELECT coalesce(nullif(unseal(config) ->> 'name', ''), unseal(config) ->> '$.service.type') FROM bots WHERE id = ?1";
     c.prepare_cached(sql)?.query_row([id], |r| r.get(0)).optional()
 }
 
@@ -772,7 +772,8 @@ pub(crate) const SAME_PERSON: [&str; 2] = [
 
 impl Core {
     fn all_bots(&self, device: &str) -> Result<Vec<Bot>, ApiError> {
-        let sql = "SELECT id, config, answers, last_at, last_error, last_error_at, created_at FROM bots
+        let sql =
+            "SELECT id, unseal(config) AS config, answers, last_at, last_error, last_error_at, created_at FROM bots
             WHERE device_id = ?1 ORDER BY created_at, rowid";
         Ok(self.store.read_now(|c| c.prepare_cached(sql)?.query_map([device], bot)?.collect())?)
     }
@@ -813,7 +814,7 @@ impl Core {
         self.store
             .write(move |c| {
                 c.execute(
-                    "INSERT INTO bots (id, device_id, config, created_at) VALUES (?1, ?2, ?3, ?4)
+                    "INSERT INTO bots (id, device_id, config, created_at) VALUES (?1, ?2, seal(?3), ?4)
                      ON CONFLICT DO UPDATE SET config = ?3",
                     params![row, owner, text, now()],
                 )

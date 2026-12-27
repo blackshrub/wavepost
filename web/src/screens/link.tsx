@@ -6,7 +6,7 @@ import { go, href, parts } from '../route';
 import { devices, readDevices } from '../state';
 import { Icon, type IconName } from '../ui/icons';
 import { Act, copy, Field, Head, Note, Sheet, tell, wrong } from '../ui/parts';
-import { PairSteps, ScanSteps } from '../ui/steps';
+import { atWhatsApp, PairSteps, PasskeySteps, ScanSteps } from '../ui/steps';
 import { inText, many } from '../words';
 import { connectMeta, connectProgram, keepSecret, MetaFields, ProgramFields, reader } from './way';
 
@@ -119,6 +119,8 @@ export const Link = () => {
   const [way, setWay] = createSignal<'scan' | 'type'>('scan');
   const [error, setError] = createSignal('');
   const [failed, setFailed] = createSignal<{ message: string; todo: string }>();
+  const [passkey, setPasskey] = createSignal<Out<'GET /devices/{device}/passkey'>>();
+  const waits = () => !!passkey() && passkey()!.status !== 'none';
   let name!: HTMLInputElement;
   let number!: HTMLInputElement;
   let next: ReturnType<typeof setTimeout> | undefined;
@@ -131,7 +133,8 @@ export const Link = () => {
   };
   const scan = async () => {
     clearTimeout(next);
-    if (!device() || way() !== 'scan') return;
+    // A new code would end the connection that waits for the passkey.
+    if (!device() || way() !== 'scan' || waits()) return;
     try {
       const qr = await ask('GET /devices/{device}/qr', { device: device() }, { quiet: true });
       if (qr.linked) return done();
@@ -141,6 +144,27 @@ export const Link = () => {
     } catch (e) {
       wrong(e);
       next = setTimeout(scan, 5000);
+    }
+  };
+  const readPasskey = async () => {
+    const before = waits();
+    setPasskey(await ask('GET /devices/{device}/passkey', { device: device() }, { quiet: true }));
+    if (waits()) clearTimeout(next);
+    else if (before) await scan();
+  };
+  /** The helper works with the link of a link page, so this makes one for a short time. */
+  const openWeb = async () => {
+    // Opened with the press, since a browser stops a window that comes later.
+    const tab = window.open('', '_blank');
+    try {
+      const made = await ask('POST /devices/{device}/link-page', { device: device(), hours: 1, tries: 1 });
+      const to = atWhatsApp(new URL(made.path!, location.origin).href);
+      if (!tab) return location.assign(to);
+      tab.opener = null;
+      tab.location.href = to;
+    } catch (e) {
+      tab?.close();
+      throw e;
     }
   };
   /** A code is gone once it was scanned, and the news of that can come before this page listens. */
@@ -154,10 +178,11 @@ export const Link = () => {
       if (e.device !== device()) return;
       if (e.event === 'device.qr') scan();
       if (e.event === 'device.link_failed') setFailed(e.data as { message: string; todo: string });
+      if (e.event === 'device.passkey') readPasskey().catch(wrong);
       if (e.event === 'device.connected') done().catch(wrong);
     }),
   );
-  onMount(() => (device() ? scan() : name.focus()));
+  onMount(() => (device() ? readPasskey().then(scan, scan) : name.focus()));
 
   const make = async () => {
     const id = name.value
@@ -245,44 +270,59 @@ export const Link = () => {
             </Note>
           )}
         </Show>
+        <Show when={passkey()?.error}>
+          <Note kind="bad">The passkey step did not work. Try again with a new code.</Note>
+        </Show>
         <Show
-          when={way() === 'scan'}
+          when={!waits()}
           fallback={
-            <div class="form">
-              <Field label="The number of the phone" hint="With its country code." wrong={error()}>
-                <input class="in" ref={number} type="tel" inputmode="tel" autocomplete="tel" onInput={() => setError('')} />
-              </Field>
-              <div class="row">
-                <Act class="go" run={type}>
-                  {code() ? 'New code' : 'Show the code'}
-                </Act>
-                <button type="button" class="btn plain" onClick={() => (setWay('scan'), scan())}>
-                  Scan a code instead
-                </button>
-              </div>
-              <Show when={code()}>
-                <button type="button" class="pair mono" onClick={() => copy(code())} aria-label={`Copy the code ${code()}`}>
-                  {code()}
-                </button>
-                <PairSteps />
-              </Show>
-            </div>
+            <PasskeySteps
+              compare={passkey()?.status === 'awaiting_confirmation'}
+              code={passkey()?.skip_code ? null : passkey()?.code}
+              open={openWeb}
+              confirm={() => ask('POST /devices/{device}/passkey/confirm', { device: device() })}
+            />
           }
         >
-          <div class="scan">
-            <div class="qr">
-              <Show when={picture()} fallback={<span class="busy" role="status" aria-label="Asking WhatsApp for a code" />}>
-                <img src={picture()} alt="Code to scan with WhatsApp" width="264" height="264" onError={gone} />
-              </Show>
+          <Show
+            when={way() === 'scan'}
+            fallback={
+              <div class="form">
+                <Field label="The number of the phone" hint="With its country code." wrong={error()}>
+                  <input class="in" ref={number} type="tel" inputmode="tel" autocomplete="tel" onInput={() => setError('')} />
+                </Field>
+                <div class="row">
+                  <Act class="go" run={type}>
+                    {code() ? 'New code' : 'Show the code'}
+                  </Act>
+                  <button type="button" class="btn plain" onClick={() => (setWay('scan'), scan())}>
+                    Scan a code instead
+                  </button>
+                </div>
+                <Show when={code()}>
+                  <button type="button" class="pair mono" onClick={() => copy(code())} aria-label={`Copy the code ${code()}`}>
+                    {code()}
+                  </button>
+                  <PairSteps />
+                </Show>
+              </div>
+            }
+          >
+            <div class="scan">
+              <div class="qr">
+                <Show when={picture()} fallback={<span class="busy" role="status" aria-label="Asking WhatsApp for a code" />}>
+                  <img src={picture()} alt="Code to scan with WhatsApp" width="264" height="264" onError={gone} />
+                </Show>
+              </div>
+              <div class="form">
+                <ScanSteps />
+                <p class="quiet small">A new code appears here by itself when this one ends.</p>
+                <button type="button" class="btn" onClick={() => (clearTimeout(next), setWay('type'))}>
+                  Type a code instead
+                </button>
+              </div>
             </div>
-            <div class="form">
-              <ScanSteps />
-              <p class="quiet small">A new code appears here by itself when this one ends.</p>
-              <button type="button" class="btn" onClick={() => (clearTimeout(next), setWay('type'))}>
-                Type a code instead
-              </button>
-            </div>
-          </div>
+          </Show>
         </Show>
         <Elsewhere device={device()} />
         <Note kind="ask">Begin with a number you can spare. WhatsApp may restrict numbers that use unofficial programs.</Note>

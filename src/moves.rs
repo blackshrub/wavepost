@@ -286,8 +286,8 @@ pub fn counted(n: usize, what: &str) -> String {
 
 /// The databases of tests/moves/postgres on the server that WIGWAG_TEST_POSTGRES names, by the name of their file.
 #[cfg(test)]
-pub fn on_a_server() -> Option<impl Fn(&str) -> String> {
-    let server = std::env::var("WIGWAG_TEST_POSTGRES").ok()?;
+pub fn on_a_server() -> impl Fn(&str) -> String {
+    let server = std::env::var("WIGWAG_TEST_POSTGRES").expect("WIGWAG_TEST_POSTGRES names a server");
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/moves/postgres");
     let named = |name: &str| format!("{server}/wigwag_test_{}", name.replace('-', "_"));
     let run = |database: &str, sql: &str| {
@@ -299,12 +299,12 @@ pub fn on_a_server() -> Option<impl Fn(&str) -> String> {
         let name = file.file_stem().unwrap().to_str().unwrap();
         let database = named(name);
         let short = database.rsplit('/').next().unwrap();
-        run(&format!("{server}/postgres"), &format!("DROP DATABASE IF EXISTS {short} WITH (FORCE)"));
+        run(&format!("{server}/postgres"), &format!("DROP DATABASE IF EXISTS {short}"));
         run(&format!("{server}/postgres"), &format!("CREATE DATABASE {short}"));
         run(&database, &std::fs::read_to_string(&file).unwrap());
     }
     let server = server.clone();
-    Some(move |name: &str| format!("{server}/wigwag_test_{}", name.replace('-', "_")))
+    move |name: &str| format!("{server}/wigwag_test_{}", name.replace('-', "_"))
 }
 
 /// A database of the old gateway, opened from a copy so that nothing of it changes.
@@ -564,7 +564,7 @@ impl Core {
             .write(move |c| {
                 c.execute(
                     "INSERT INTO devices (id, session, jid, name, proxy, business, linked_at, created_at)
-                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                     VALUES (?1, ?2, ?3, ?4, seal(?5), ?6, ?7, ?8)",
                     params![row.0, session, row.1, row.2, row.3, business, linked_at, now()],
                 )
             })
