@@ -889,7 +889,8 @@ mod tests {
     #[test]
     fn a_later_piece_of_meta_ai_changes_the_first() {
         use whatsapp_rust::types::message::MsgBotInfo;
-        let words = wa::Message { conversation: Some("Tea is a drink".into()), ..Default::default() };
+        let mut words = wa::Message::default();
+        words.conversation = Some("Tea is a drink".into());
         let told = |edit_type: Option<BotEditType>, target: Option<&str>| {
             let bot = MsgBotInfo { edit_type, edit_target_id: target.map(Into::into), edit_sender_timestamp_ms: None };
             let info = MessageInfo { id: "P2".into(), bot_info: Some(Box::new(bot)), ..Default::default() };
