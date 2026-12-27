@@ -132,6 +132,9 @@ async function onMain(job) {
 
 /** Puts what is staged in this copy into main, when every test passes and it connects. */
 function merge(tree, message, log) {
+  // A fresh copy has no packages yet, and the tests of the dashboard need them.
+  const packages = run('npx', ['--yes', 'pnpm@12.23.0', 'install', '--frozen-lockfile', '--silent'], { cwd: path.join(tree, 'web'), env: buildEnv });
+  if (packages.status !== 0) throw new Error(`the packages of the dashboard could not be installed: ${packages.stderr}`);
   const test = cargo(tree, 'test');
   fs.appendFileSync(log, `${test.stdout}\n${test.stderr}\n`);
   const answer = test.status === 0 ? connect(path.join(scratch, 'target/debug/wavepost')) : { ok: false, problem: 'the tests fail' };

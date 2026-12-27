@@ -256,5 +256,12 @@ async fn the_helper_signs_on_whatsapp_web_and_ends_with_a_linked_number() {
     api.whatsapp.tell("shop", asked()).await;
     let address = format!("{}{}", api.base, page["path"].as_str().unwrap());
     crate::browser::look_at(&api.base, &address, "passkey", "").await;
-    assert!(api.call("devices.link_page", json!({})).await["linked_at"].is_i64());
+    // The page knows it from the gateway a moment before it is written down.
+    for _ in 0..500 {
+        if api.call("devices.link_page", json!({})).await["linked_at"].is_i64() {
+            return;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    panic!("the page has no time at which the number was linked");
 }
