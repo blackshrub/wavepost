@@ -59,7 +59,13 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
     const at = before();
     if (!at) return;
     setBefore(null);
-    const page = await ask('GET /devices/{device}/messages', { device, chat: p.chat, limit: PAGE, before: at }, { quiet: true });
+    const page = await ask('GET /devices/{device}/messages', { device, chat: p.chat, limit: PAGE, before: at }, { quiet: true }).catch(
+      (error) => {
+        // The next scroll asks again.
+        setBefore(at);
+        throw error;
+      },
+    );
     setMessages(reconcile([...page.messages.toReversed(), ...messages], { key: 'id' }));
     setBefore(page.next_before ?? null);
     setNames((all) => ({ ...all, ...page.names }));
@@ -90,7 +96,7 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
     });
     grows.observe(lines);
     onCleanup(() => grows.disconnect());
-    const watch = new IntersectionObserver(([e]) => e.isIntersecting && older().catch(wrong), { root: box, rootMargin: '600px' });
+    const watch = new IntersectionObserver((all) => all.at(-1)?.isIntersecting && older().catch(wrong), { root: box, rootMargin: '600px' });
     watch.observe(top);
     onCleanup(() => watch.disconnect());
   });

@@ -97,14 +97,21 @@ const sleep = () => {
   stop();
   asleep = true;
 };
+const wake = () => {
+  if (!asleep) return;
+  asleep = false;
+  // Without an event to go on from, everything is read again as soon as the stream is there.
+  if (!last) setConnected(false);
+  follow();
+};
 document.addEventListener('visibilitychange', () => {
   clearTimeout(hidden);
   if (document.hidden) hidden = setTimeout(sleep, awake() ? 2 ** 31 - 1 : 60_000);
-  else if (asleep) {
-    asleep = false;
-    follow();
-  }
+  else wake();
 });
+// The browser keeps a page that was left, for its Back button, and the stream of that page would hold one of the six.
+addEventListener('pagehide', sleep);
+addEventListener('pageshow', (e) => e.persisted && wake());
 
 export const listen = (f: Listener) => {
   listeners.add(f);

@@ -56,9 +56,15 @@ export const Inbox = () => {
   let search!: HTMLInputElement;
   const open = createMemo(() => parts()[3]);
   let turn = 0;
+  /** So many were asked for the last time that all of it came. */
+  let held = 0;
+  /** A look at everything is still under way. */
+  let owed = false;
 
-  const read = async () => {
+  /** All that is in view, or with `more` only the part that comes after it. */
+  const read = async (more = false) => {
     const mine = ++turn;
+    owed ||= !more;
     const device = id();
     if (!device) return;
     const wanted = {
@@ -72,12 +78,9 @@ export const Inbox = () => {
     };
     // The gateway gives at most 500 in one answer, so a long list is asked for in parts.
     const size = PAGE * pages();
-    const asked = Array.from({ length: Math.ceil(size / MOST) }, (_, n) =>
-      ask(
-        'GET /devices/{device}/chats',
-        { ...wanted, limit: Math.min(MOST, size - n * MOST), offset: n * MOST },
-        { quiet: turn > 1 && !query() },
-      ),
+    const from = more ? held : 0;
+    const asked = Array.from({ length: Math.ceil((size - from) / MOST) }, (_, n) => from + n * MOST).map((offset) =>
+      ask('GET /devices/{device}/chats', { ...wanted, limit: Math.min(MOST, size - offset), offset }, { quiet: turn > 1 && !query() }),
     );
     const [found, inside] = await Promise.all([
       Promise.all(asked),
@@ -88,14 +91,31 @@ export const Inbox = () => {
     // A slower answer to an older question must not replace a newer one.
     if (mine !== turn) return;
     // A message that comes between two parts moves a chat, and it may then stand in both.
-    const all = new Map(found.flatMap((part) => part.chats).map((c) => [c.id, c]));
+    const all = new Map([...(more ? chats : []), ...found.flatMap((part) => part.chats)].map((c) => [c.id, c]));
     setChats(reconcile([...all.values()], { key: 'id' }));
+    held = size;
+    owed = false;
     setWords(inside.messages);
     setNames(inside.names);
     setTotal(found[0].total);
+    // The end of the list may still be in view, and the browser only tells when that changes.
+    if (end) {
+      watch.unobserve(end);
+      watch.observe(end);
+    }
   };
   createEffect(on(id, () => (setChats([]), setTotal(undefined), setPages(1)), { defer: true }));
-  createEffect(on([id, view, only, pages], () => void read().catch(wrong)));
+  createEffect(on([id, view, only], () => void read().catch(wrong)));
+  createEffect(
+    on(pages, (now, before = 1) => {
+      if (now <= before) return;
+      read(!owed && held === PAGE * before).catch((error) => {
+        // The next touch of the list asks again.
+        if (pages() === now) setPages(before);
+        wrong(error);
+      });
+    }),
+  );
   let typed: ReturnType<typeof setTimeout> | undefined;
   createEffect(on(query, () => (clearTimeout(typed), (typed = setTimeout(() => read().catch(wrong), 160))), { defer: true }));
   const refresh = soon(read);
@@ -117,11 +137,12 @@ export const Inbox = () => {
   onCleanup(() => document.removeEventListener('keydown', keys));
 
   let end!: HTMLDivElement;
+  // By what was asked for, and not by how many chats that gave: one that moved between two parts counts once.
+  // A busy browser hands over several looks at once, and the last one is how it stands.
   const watch = new IntersectionObserver(
-    ([e]) => e.isIntersecting && chats.length < (total() ?? 0) && chats.length >= PAGE * pages() && setPages(pages() + 1),
+    (all) => all.at(-1)?.isIntersecting && held === PAGE * pages() && held < (total() ?? 0) && setPages(pages() + 1),
     { rootMargin: '400px' },
   );
-  createEffect(() => (total(), end && (watch.unobserve(end), watch.observe(end))));
   onCleanup(() => watch.disconnect());
 
   const chosen = () => chats.find((c) => c.id === open());

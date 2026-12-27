@@ -608,7 +608,7 @@ The complete list with its order is in [docs/roadmap.md](docs/roadmap.md), and t
 
 ## Help build it
 
-Most gateways are hard to work on because every change needs a phone. Here the tests bring their own WhatsApp, so more than 160 tests cover
+Most gateways are hard to work on because every change needs a phone. Here the tests bring their own WhatsApp, so 500 tests cover
 links, messages, calls and crashes on a laptop with no number at all. [CONTRIBUTING.md](CONTRIBUTING.md) has a list of good places to
 start.
 

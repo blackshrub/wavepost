@@ -13,6 +13,18 @@ cargo fmt && cargo clippy --all-targets -- -D warnings
 
 `ffmpeg` has to be installed for the tests that convert sound and video.
 
+Ten of the tests open the dashboard in a real browser: every screen and every sheet, on a desktop and a phone, light and dark. They need Node
+22 or later, a Chrome or Chromium, and a program that was built after `pnpm build` in `web/`. Without these they say so and pass. To look at a running
+gateway by hand:
+
+```sh
+node web/scripts/screens.mjs http://127.0.0.1:3000 $KEY "phone dark" pictures/    # errors, pale or tiny words, things that stick out
+node web/scripts/flows.mjs http://127.0.0.1:3000 $KEY                             # a group, new messages, the list of numbers
+```
+
+A test that fails now and then is a fault like any other. Before a release the whole set runs three times in a row. On 27 December 2026 that was
+310 tests of flows and 177 of single parts, on a machine that was busy with other work, and none failed in any round.
+
 ## Where things are
 
 | Folder | What is in it |

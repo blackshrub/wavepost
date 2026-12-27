@@ -49,6 +49,8 @@ pub const PEOPLE: [(&str, Habit, &str); 6] = [
     ("6281200000463", Habit::IsRefused, "Never wrote to you, and WhatsApp refuses new chats"),
 ];
 
+const ECHO: &str = "I read: ";
+
 fn habit(chat: &str) -> Habit {
     let phone = chat.split('@').next().unwrap_or_default();
     let known = PEOPLE.iter().find(|(number, ..)| phone.ends_with(&number[number.len() - 3..]));
@@ -341,13 +343,15 @@ impl Engine for Fake {
     }
 }
 
-/// What someone who answers writes back.
-fn reply(to: &Outgoing) -> Inbound {
+/// What someone who answers writes back. To a bot that repeats the words of this person there is no answer, or the two would
+/// never stop.
+fn reply(to: &Outgoing) -> Option<Inbound> {
     let text = match &to.content {
-        Content::Text { text, .. } => format!("I read: {text}"),
+        Content::Text { text, .. } if text.contains(ECHO) => return None,
+        Content::Text { text, .. } => format!("{ECHO}{text}"),
         other => format!("Thank you for the {}!", other.kind().replace('_', " ")),
     };
-    Inbound {
+    Some(Inbound {
         id: format!("3EB0{}", &uuid::Uuid::new_v4().simple().to_string()[..18]).to_uppercase(),
         sender: to.chat.clone(),
         chat: to.chat.clone(),
@@ -362,7 +366,7 @@ fn reply(to: &Outgoing) -> Inbound {
         origin: None,
         raw: None,
         at: 0,
-    }
+    })
 }
 
 impl FakeLink {
@@ -447,7 +451,7 @@ impl Link for FakeLink {
             let (sink, device, id, chat) =
                 (self.sink.clone(), self.device.clone(), message.id.clone(), message.chat.clone());
             let steps = if self.lively && habit == Habit::LeavesUnread { 1 } else { 2 };
-            let answer = (self.lively && habit == Habit::Answers).then(|| reply(message));
+            let answer = (self.lively && habit == Habit::Answers).then(|| reply(message)).flatten();
             let pauses = if self.lively { [700, 1100] } else { [20, 20] };
             tokio::spawn(async move {
                 for (mark, pause) in [Mark::Delivered, Mark::Read].into_iter().zip(pauses).take(steps) {

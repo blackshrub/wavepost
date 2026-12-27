@@ -142,7 +142,14 @@ code,
 pre,
 .mono {
   font-family: var(--mono);
-  font-size: 0.86em;
+  font-size: max(0.75rem, 0.86em);
+}
+/* A line that can be pressed is as high as a finger needs, and takes no more room than its words. */
+button.mono,
+.names > a,
+.bubble summary {
+  padding-block: 4px;
+  margin-block: -4px;
 }
 svg {
   display: block;

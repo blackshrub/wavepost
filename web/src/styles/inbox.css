@@ -307,17 +307,18 @@ kbd {
   padding-bottom: 8px;
 }
 .bubble > footer button {
+  position: relative;
   padding: 2px;
   margin: -2px;
   border-radius: 4px;
 }
+.bubble > footer button::after {
+  content: "";
+  position: absolute;
+  inset: -3px -5px;
+}
 @media (pointer: coarse) {
-  .bubble > footer button {
-    position: relative;
-  }
   .bubble > footer button::after {
-    content: "";
-    position: absolute;
     inset: -10px -13px;
   }
 }

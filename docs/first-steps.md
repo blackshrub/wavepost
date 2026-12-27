@@ -111,6 +111,7 @@ curl "$B/devices/shop/messages?chat=6281200000001&limit=20" -H "Authorization: B
 ## Next
 
 - [Buttons and lists](buttons.md)
+- [Events](events.md): what your webhook receives, field by field
 - [What the words mean](words.md): the states of a message, error 463, addresses
 - [Keep your number](keep-your-number.md): what gets a number restricted, and what to do then
 - Every other request stands at `/v1/openapi.json` on your server and on the API page of the dashboard

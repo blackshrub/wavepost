@@ -64,6 +64,29 @@ async fn the_people_of_the_playground_have_habits() {
     );
 }
 
+/// A bot that repeats what it hears, and somebody who repeats it too, would talk for ever.
+#[tokio::test]
+async fn nobody_answers_a_bot_that_repeats_their_words() {
+    let api = Api::with(Arc::new(Fake::lively()), 1).await;
+    let (device, key) = enter(&api).await;
+    let path = format!("/v1/devices/{device}/messages");
+    for text in ["You wrote: I read: hello", "Something else"] {
+        let body = json!({ "to": "6281200000001", "text": text });
+        let (status, said) = api.ask(&key, "POST", &format!("{path}/text"), body).await;
+        assert!(status < 300, "{said}");
+    }
+    for _ in 0..500 {
+        let talk = api.ask(&key, "GET", &format!("{path}?chat=6281200000001"), Value::Null).await.1.to_string();
+        if talk.contains("I read: Something else") {
+            // The first one was read before it, so its answer would be here.
+            assert!(!talk.contains("I read: You wrote"), "{talk}");
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("no answer came");
+}
+
 #[tokio::test]
 async fn a_delivery_is_told_at_once() {
     let api = Api::with(Arc::new(Fake::lively()), 1).await;
