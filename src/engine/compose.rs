@@ -288,7 +288,7 @@ impl Composer<'_> {
         text: &str,
         footer: Option<&String>,
         file: Option<&Media>,
-        flow: Vec<(&str, serde_json::Value)>,
+        flow: Vec<(String, serde_json::Value)>,
     ) -> Result<part::InteractiveMessage, SendFailure> {
         use part::interactive_message as inner;
         let mut out = part::InteractiveMessage::default();
@@ -303,7 +303,7 @@ impl Composer<'_> {
             .into_iter()
             .map(|(name, params)| {
                 let mut button = inner::native_flow_message::NativeFlowButton::default();
-                button.name = Some(name.into());
+                button.name = Some(name);
                 button.button_params_json = Some(params.to_string());
                 button
             })
@@ -313,13 +313,67 @@ impl Composer<'_> {
     }
 }
 
-fn flow(button: &Button) -> (&'static str, serde_json::Value) {
-    match button {
+fn flow(button: &Button) -> (String, serde_json::Value) {
+    let (name, params) = match button {
         Button::Reply { id, text } => ("quick_reply", json!({ "display_text": text, "id": id })),
         Button::Url { text, url } => ("cta_url", json!({ "display_text": text, "url": url, "merchant_url": url })),
         Button::Call { text, phone } => ("cta_call", json!({ "display_text": text, "phone_number": phone })),
         Button::Copy { text, code } => ("cta_copy", json!({ "display_text": text, "copy_code": code })),
+        Button::Pix(key) => ("payment_info", key.button()),
+        Button::Other { name, params } => (name.as_str(), params.clone()),
+    };
+    (name.to_owned(), params)
+}
+
+/// The answer to buttons or a list, in the form that fits the message it answers. A phone ignores one in another form.
+fn pressed(id: &str, text: &str, description: Option<&String>, question: Option<&[u8]>) -> wa::Message {
+    use part::buttons_response_message::{Response, Type};
+    use part::interactive_response_message as inner;
+    use part::list_response_message::{ListType, SingleSelectReply};
+    let asked = question.and_then(|raw| wa::Message::decode_from_slice(raw).ok()).unwrap_or_default();
+    let asked = asked.get_base_message();
+    let mut out = wa::Message::default();
+    if asked.list_message.is_set() {
+        let mut reply = SingleSelectReply::default();
+        reply.selected_row_id = Some(id.into());
+        let mut chosen = part::ListResponseMessage::default();
+        (chosen.title, chosen.description) = (Some(text.into()), description.cloned());
+        chosen.list_type = Some(ListType::SINGLE_SELECT);
+        chosen.single_select_reply = MessageField::some(reply);
+        out.list_response_message = MessageField::some(chosen);
+    } else if asked.buttons_message.is_set() {
+        let mut chosen = part::ButtonsResponseMessage::default();
+        chosen.selected_button_id = Some(id.into());
+        chosen.r#type = Some(Type::DISPLAY_TEXT);
+        chosen.response = Some(Response::SelectedDisplayText(text.into()));
+        out.buttons_response_message = MessageField::some(chosen);
+    } else if asked.template_message.is_set() || asked.highly_structured_message.is_set() {
+        let mut chosen = part::TemplateButtonReplyMessage::default();
+        (chosen.selected_id, chosen.selected_display_text) = (Some(id.into()), Some(text.into()));
+        chosen.selected_index = super::read::place_of_button(asked, id);
+        out.template_button_reply_message = MessageField::some(chosen);
+    } else {
+        let mut flow = inner::NativeFlowResponseMessage::default();
+        flow.name = Some(super::read::flow_of_button(asked).into());
+        flow.params_json = Some(json!({ "id": id, "title": text, "description": description }).to_string());
+        flow.version = Some(3);
+        let mut chosen = part::InteractiveResponseMessage::default();
+        let mut body = inner::Body::default();
+        body.text = Some(text.into());
+        chosen.body = MessageField::some(body);
+        chosen.interactive_response_message =
+            Some(inner::InteractiveResponseMessage::NativeFlowResponseMessage(Box::new(flow)));
+        out.interactive_response_message = MessageField::some(chosen);
     }
+    out
+}
+
+/// WhatsApp counts money in thousandths here.
+fn money(amount: f64, currency: &str) -> wa::Money {
+    let mut out = wa::Money::default();
+    (out.value, out.offset) = (Some((amount * 1000.0).round() as i64), Some(1000));
+    out.currency_code = Some(currency.to_uppercase());
+    out
 }
 
 fn poll(question: &str, options: &[String], choices: u32, correct: Option<&String>) -> part::PollCreationMessage {
@@ -362,6 +416,14 @@ fn context(message: &Outgoing) -> wa::ContextInfo {
     }
     if message.extras.forwarded {
         (out.is_forwarded, out.forwarding_score) = (Some(true), Some(1));
+        if let Some(from) = &message.extras.from_channel {
+            use wa::context_info::forwarded_newsletter_message_info::ContentType;
+            let mut post = wa::context_info::ForwardedNewsletterMessageInfo::default();
+            post.newsletter_jid = Some(from.channel.clone());
+            post.server_message_id = i32::try_from(from.server_id).ok();
+            (post.newsletter_name, post.content_type) = (Some(from.name.clone()), Some(ContentType::UPDATE));
+            out.forwarded_newsletter_message_info = MessageField::some(post);
+        }
     }
     if message.extras.group_status {
         out.is_group_status = Some(true);
@@ -585,12 +647,13 @@ pub(super) async fn compose(
             poll.context_info = with.context();
             out.poll_creation_message_v3 = MessageField::some(poll);
         }
-        Content::Event { name, starts_at, ends_at, description, place, join_link, extra_guests } => {
+        Content::Event { name, starts_at, ends_at, description, place, join_link, extra_guests, canceled } => {
             let mut event = part::EventMessage::default();
             (event.name, event.description, event.join_link) =
                 (Some(name.clone()), description.clone(), join_link.clone());
             (event.start_time, event.end_time) = (Some(*starts_at), *ends_at);
             event.extra_guests_allowed = Some(*extra_guests);
+            event.is_canceled = canceled.then_some(true);
             // With this mark a phone offers to join the call instead of a plain link.
             event.is_schedule_call = join_link.as_ref().map(|link| link.contains("://call.whatsapp.com/"));
             if let Some(place) = place {
@@ -612,8 +675,9 @@ pub(super) async fn compose(
                 json!({ "title": s.title, "rows": rows })
             };
             let list = json!({ "title": button, "sections": sections.iter().map(rows).collect::<Vec<_>>() });
-            let mut inner =
-                with.interactive(title.as_ref(), text, footer.as_ref(), None, vec![("single_select", list)]).await?;
+            let mut inner = with
+                .interactive(title.as_ref(), text, footer.as_ref(), None, vec![("single_select".into(), list)])
+                .await?;
             inner.context_info = with.context();
             out.interactive_message = MessageField::some(inner);
         }
@@ -674,6 +738,135 @@ pub(super) async fn compose(
             around.context_info = with.context();
             out.product_message = MessageField::some(around);
         }
+        Content::Products { owner, text, button, sections, title, footer } => {
+            use part::list_message as inner;
+            let group = |s: &crate::content::ProductGroup| {
+                let one = |id: &String| {
+                    let mut product = inner::Product::default();
+                    product.product_id = Some(id.clone());
+                    product
+                };
+                let mut group = inner::ProductSection::default();
+                (group.title, group.products) = (Some(s.title.clone()), s.products.iter().map(one).collect());
+                group
+            };
+            let mut info = inner::ProductListInfo::default();
+            info.product_sections = sections.iter().map(group).collect();
+            info.business_owner_jid = Some(owner.0.clone());
+            let mut first = inner::ProductListHeaderImage::default();
+            first.product_id = sections.iter().find_map(|s| s.products.first()).cloned();
+            info.header_image = MessageField::some(first);
+            let mut list = part::ListMessage::default();
+            (list.title, list.description) = (title.clone(), Some(text.clone()));
+            (list.button_text, list.footer_text) = (Some(button.clone()), footer.clone());
+            list.list_type = Some(inner::ListType::PRODUCT_LIST);
+            list.product_list_info = MessageField::some(info);
+            list.context_info = with.context();
+            out.list_message = MessageField::some(list);
+        }
+        Content::Catalog { owner, title, description, file, text, footer } => {
+            let mut catalog = part::product_message::CatalogSnapshot::default();
+            (catalog.title, catalog.description) = (Some(title.clone()), description.clone());
+            if let Some(file) = file {
+                catalog.catalog_image = MessageField::some(with.image(file, None).await?);
+            }
+            let mut around = part::ProductMessage::default();
+            around.catalog = MessageField::some(catalog);
+            around.business_owner_jid = Some(owner.0.clone());
+            (around.body, around.footer) = (text.clone(), footer.clone());
+            around.context_info = with.context();
+            out.product_message = MessageField::some(around);
+        }
+        Content::Order { order, token, title, text, items, total_1000, currency, seller } => {
+            let mut inner = part::OrderMessage::default();
+            (inner.order_id, inner.token) = (Some(order.clone()), Some(token.clone()));
+            (inner.order_title, inner.message) = (title.clone(), text.clone());
+            (inner.item_count, inner.total_amount1000) = (*items, *total_1000);
+            inner.total_currency_code = currency.as_ref().map(|c| c.to_uppercase());
+            inner.seller_jid = seller.clone();
+            inner.status = Some(part::order_message::OrderStatus::INQUIRY);
+            inner.surface = Some(part::order_message::OrderSurface::CATALOG);
+            inner.context_info = with.context();
+            out.order_message = MessageField::some(inner);
+        }
+        Content::Bill { text, bill, footer, file } => {
+            let flow = vec![("review_and_pay".into(), bill.form())];
+            let mut inner = with.interactive(None, text, footer.as_ref(), file.as_ref(), flow).await?;
+            inner.context_info = with.context();
+            out.interactive_message = MessageField::some(inner);
+        }
+        Content::OrderStatus { text, reference, status, note, footer } => {
+            let flow = vec![("review_order".into(), crate::bill::status(reference, *status, note.as_ref()))];
+            let mut inner = with.interactive(None, text, footer.as_ref(), None, flow).await?;
+            inner.context_info = with.context();
+            out.interactive_message = MessageField::some(inner);
+        }
+        Content::Invoice { file, note, token } => {
+            use part::invoice_message::AttachmentType;
+            let image = file.mime.as_deref().is_some_and(|m| m.starts_with("image/"));
+            let kind = if image { MediaType::Image } else { MediaType::Document };
+            let up = upload(client, uploaded, file, kind, open).await?;
+            let mut invoice = part::InvoiceMessage::default();
+            (invoice.note, invoice.token) = (note.clone(), token.clone());
+            invoice.attachment_type = Some(if image { AttachmentType::IMAGE } else { AttachmentType::PDF });
+            invoice.attachment_mimetype = file.mime.clone();
+            invoice.attachment_media_key = Some(up.media_key);
+            invoice.attachment_media_key_timestamp = Some(up.media_key_timestamp);
+            invoice.attachment_file_sha256 = Some(up.file_sha256);
+            invoice.attachment_file_enc_sha256 = Some(up.file_enc_sha256);
+            invoice.attachment_direct_path = Some(up.direct_path);
+            invoice.attachment_jpeg_thumbnail = decoded(facts(file).thumbnail);
+            out.invoice_message = MessageField::some(invoice);
+        }
+        Content::PaymentRequest { amount, currency, note, expires_at } => {
+            let mut words = wa::Message::default();
+            let mut body = part::ExtendedTextMessage::default();
+            body.text = Some(note.clone().unwrap_or_default());
+            body.context_info = with.context();
+            words.extended_text_message = MessageField::some(body);
+            let mut request = part::RequestPaymentMessage::default();
+            request.note_message = MessageField::some(words);
+            request.currency_code_iso4217 = Some(currency.to_uppercase());
+            request.amount1000 = Some((amount * 1000.0).round() as u64);
+            request.amount = MessageField::some(money(*amount, currency));
+            request.request_from = Some(message.chat.clone());
+            request.expiry_timestamp = *expires_at;
+            out.request_payment_message = MessageField::some(request);
+        }
+        Content::ScheduledCall { title, starts_at, video, .. } => {
+            use part::scheduled_call_creation_message::CallType;
+            let mut call = part::ScheduledCallCreationMessage::default();
+            call.scheduled_timestamp_ms = Some(starts_at * 1000);
+            call.call_type = Some(if *video { CallType::VIDEO } else { CallType::VOICE });
+            call.title = Some(title.clone());
+            out.scheduled_call_creation_message = MessageField::some(call);
+        }
+        Content::ChannelInvite { channel, name, caption, picture } => {
+            let mut invite = part::NewsletterFollowerInviteMessage::default();
+            (invite.newsletter_jid, invite.newsletter_name) = (Some(channel.0.clone()), Some(name.clone()));
+            invite.caption = caption.clone();
+            invite.jpeg_thumbnail = picture.as_ref().and_then(|p| decoded(facts(p).thumbnail));
+            invite.context_info = with.context();
+            out.newsletter_follower_invite_message_v2 = MessageField::some(invite);
+        }
+        Content::Raw { message } => {
+            let bytes = crate::form::write(message).map_err(|e| permanent("INVALID_MESSAGE", e))?;
+            out = wa::Message::decode_from_slice(&bytes).map_err(|e| permanent("INVALID_MESSAGE", e.to_string()))?;
+        }
+        Content::Choice { id, text, description, .. } => {
+            out = pressed(id, text, description.as_ref(), message.reply.as_ref().and_then(|q| q.raw.as_deref()));
+            for place in [
+                out.list_response_message.as_option_mut().map(|m| &mut m.context_info),
+                out.buttons_response_message.as_option_mut().map(|m| &mut m.context_info),
+                out.template_button_reply_message.as_option_mut().map(|m| &mut m.context_info),
+                out.interactive_response_message.as_option_mut().map(|m| &mut m.context_info),
+            ]
+            .into_iter()
+            .flatten()
+            {
+                *place = with.context();
+            }
+        }
         Content::GroupInvite { group, code, name, expires_at, caption } => {
             let mut invite = part::GroupInviteMessage::default();
             (invite.group_jid, invite.invite_code) = (Some(group.0.clone()), Some(code.clone()));
@@ -704,16 +897,10 @@ pub(super) async fn compose(
             out.request_phone_number_message = MessageField::some(ask);
         }
         Content::LocationRequest { text, footer } => {
-            let flow = vec![("send_location", json!({}))];
+            let flow = vec![("send_location".into(), json!({}))];
             let mut inner = with.interactive(None, text, footer.as_ref(), None, flow).await?;
             inner.context_info = with.context();
             out.interactive_message = MessageField::some(inner);
-        }
-        Content::Choice { .. } => {
-            return Err(permanent("NOT_SENDABLE", "Only people can answer with a button or a list row."));
-        }
-        Content::Order { .. } => {
-            return Err(permanent("NOT_SENDABLE", "Only customers can order from a catalog."));
         }
         Content::Unreadable { .. } => {
             return Err(permanent("NOT_SENDABLE", "Nobody here knows what this message says."));
@@ -722,7 +909,7 @@ pub(super) async fn compose(
             return Err(permanent("NOT_SENDABLE", format!("Messages of the kind \"{kind}\" cannot be sent again.")));
         }
     }
-    let mut about = wa::MessageContextInfo::default();
+    let mut about = out.message_context_info.take().unwrap_or_default();
     if let Some(secret) = message.extras.secret.as_ref().and_then(|s| hex::decode(s).ok()) {
         about.message_secret = Some(secret);
     }

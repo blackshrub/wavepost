@@ -214,3 +214,55 @@ async fn files_from_before_the_bucket_go_there_and_old_copies_leave_the_disk() {
     until("the old copy left the disk", async || !path.is_file()).await;
     assert!(core.media.here(&id).await.unwrap().is_some());
 }
+
+fn wish(place: &Place) -> serde_json::Value {
+    json!({ "bucket": place.bucket, "endpoint": place.endpoint, "region": place.region, "prefix": place.prefix,
+        "key_id": place.key_id, "secret": place.secret })
+}
+
+#[tokio::test]
+async fn a_number_has_a_bucket_of_its_own() {
+    let (server, place) = start().await;
+    let mut api = Api::linked().await;
+    let wrong = Place { secret: "wrong".into(), ..place.clone() };
+    let (status, no) = api.ask("owner", "PUT", "/v1/devices/shop/bucket", wish(&wrong)).await;
+    assert_eq!((status, &no["error"]["code"]), (422, &json!("BUCKET_REFUSED")), "{no}");
+    assert_eq!(api.call("devices.bucket", json!({})).await["bucket"], serde_json::Value::Null);
+
+    let set = api.call("devices.set_bucket", wish(&place)).await;
+    assert_eq!((&set["bucket"], &set["files"]), (&json!("files"), &json!(0)));
+    assert!(!set.to_string().contains(SECRET), "nothing shows the secret again");
+    api.call("devices.test_bucket", json!({})).await;
+    let picture = json!({ "to": "6281234567890", "file": { "base64": crate::ops::PNG }, "wait_seconds": 5 });
+    let sent = api.call("messages.send_image", picture).await["id"].as_str().unwrap().to_owned();
+    let there = || server.files.lock().keys().cloned().collect::<Vec<_>>();
+    until("a copy is in the bucket", async || !there().is_empty()).await;
+    let names = there();
+    assert!(names[0].ends_with(&format!("/6281234567890/{sent}.png")), "{names:?}");
+    until("it is counted", async || {
+        api.ask("owner", "GET", "/v1/devices/shop/bucket", json!(null)).await.1["files"] == 1
+    })
+    .await;
+
+    // Whoever is erased here is erased there as well.
+    api.core.erase("shop", "6281234567890@s.whatsapp.net").await.unwrap();
+    until("the copy is gone", async || there().is_empty()).await;
+
+    server.down.store(true, Ordering::Relaxed);
+    let other = json!({ "to": "6281234567891", "file": { "base64": crate::ops::PNG }, "wait_seconds": 5 });
+    api.call("messages.send_image", other).await;
+    until("the device tells why", async || {
+        api.ask("owner", "GET", "/v1/devices/shop/bucket", json!(null)).await.1["error"].is_string()
+    })
+    .await;
+    api.call("devices.remove_bucket", json!({})).await;
+    assert_eq!(api.ask("owner", "POST", "/v1/devices/shop/bucket/test", json!({})).await.0, 404);
+}
+
+pub async fn every_operation(api: &mut Api) {
+    let (_server, place) = start().await;
+    api.call("devices.set_bucket", wish(&place)).await;
+    api.call("devices.test_bucket", json!({})).await;
+    assert_eq!(api.call("devices.bucket", json!({})).await["prefix"], "wa");
+    api.call("devices.remove_bucket", json!({})).await;
+}

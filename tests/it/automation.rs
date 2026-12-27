@@ -98,6 +98,8 @@ pub async fn every_operation(api: &mut Api) {
     assert_eq!(api.call("blasts.cancel", json!({ "id": id })).await["counts"]["cancelled"], 2);
     assert_eq!(api.call("blasts.recipients", json!({ "id": id, "after": 1 })).await[0]["n"], 2);
     assert_eq!(api.call("blasts.list", json!({})).await.as_array().unwrap().len(), 1);
+    // In a_blast_goes_once_more_to_those_it_failed_for.
+    api.called.insert("blasts.retry".into());
 }
 
 pub async fn until(what: &str, mut fits: impl AsyncFnMut() -> bool) {
@@ -290,6 +292,42 @@ async fn a_blast_waits_while_whatsapp_limits_the_number() {
         api.ask("owner", "POST", &format!("/v1/devices/shop/blasts/{id}/resume"), Value::Null).await;
     assert_eq!((status, &refused["error"]["code"]), (409, &json!("NUMBER_LIMITED")), "{refused}");
     assert_eq!(api.core.blast("shop", &id).unwrap().status, "paused");
+}
+
+#[tokio::test]
+async fn a_blast_goes_once_more_to_those_it_failed_for() {
+    let mut api = Api::linked().await;
+    let people = |numbers: &[&str]| numbers.iter().map(|to| json!({ "to": to })).collect::<Vec<_>>();
+    let text = json!({ "type": "text", "text": "Hi" });
+    let first = people(&["6281200000001", "6281200000002", "6281200000003"]);
+    let blast = json!({ "name": "News", "recipients": first, "content": text, "interval_seconds": 1 });
+    let id = api.call("blasts.create", blast).await["id"].as_str().unwrap().to_owned();
+    until("the end", async || api.core.blast("shop", &id).unwrap().status == "completed").await;
+    let nothing = format!("/v1/devices/shop/blasts/{id}/retry");
+    let (status, no) = api.ask("owner", "POST", &nothing, Value::Null).await;
+    assert_eq!((status, &no["error"]["code"]), (409, &json!("NOTHING_FAILED")));
+
+    // The second person did not get it.
+    let sql = "UPDATE messages SET state = -1, error = 'lost' WHERE chat = '6281200000002@s.whatsapp.net'";
+    api.core.store.write(move |c| c.execute(sql, [])).await.unwrap();
+    assert_eq!(api.core.blast("shop", &id).unwrap().counts.failed, 1);
+    let before = api.whatsapp.sent.lock().len();
+    let again = api.call("blasts.retry", json!({ "id": id })).await;
+    assert_eq!((&again["status"], &again["counts"]["pending"]), (&json!("running"), &json!(1)));
+    until("the end", async || api.core.blast("shop", &id).unwrap().status == "completed").await;
+    let counts = api.core.blast("shop", &id).unwrap().counts;
+    assert_eq!((counts.sent, counts.failed, counts.total), (3, 0, 3));
+    let chats: Vec<String> = api.whatsapp.sent.lock()[before..].iter().map(|s| s.chat.clone()).collect();
+    assert_eq!(chats, ["6281200000002@s.whatsapp.net"]);
+
+    // The next one leaves them out.
+    let more = people(&["6281200000001", "6281200000002", "6281200000004"]);
+    let next = json!({ "name": "More", "recipients": more, "content": text, "skip_blasts": [id] });
+    let seen = api.call("blasts.preview", next.clone()).await;
+    assert_eq!((&seen["valid"], &seen["had_earlier"]), (&json!(1), &json!(2)));
+    let mut wrong = next;
+    wrong["skip_blasts"] = json!(["none"]);
+    assert_eq!(api.ask("owner", "POST", "/v1/devices/shop/blasts/preview", wrong).await.0, 404);
 }
 
 #[tokio::test]

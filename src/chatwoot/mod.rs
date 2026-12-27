@@ -4,7 +4,10 @@ mod client;
 mod from;
 mod history;
 mod to;
+mod tongue;
 pub(crate) mod words;
+
+pub use tongue::Language;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, OnceLock};
@@ -104,6 +107,8 @@ pub struct Wish {
     /// When the number is no longer linked, tell the agent who answers a link that links it again. Whoever reads that
     /// conversation in Chatwoot can use it, once. The browser of an agent has to reach `gateway` for it.
     pub link_page: bool,
+    /// The language of what the gateway itself writes to the agents: `en`, `id`, `pt` or `es`.
+    pub language: Language,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -358,6 +363,20 @@ impl Core {
         wish.take_over = false;
         self.keep_chatwoot(device, wish, known.map_or_else(now, |k| k.created_at)).await?;
         self.chatwoot(device).await
+    }
+
+    /// A connection that is in the database and not in memory yet.
+    pub(crate) async fn know_chatwoot(&self, device: &str) -> Result<(), ApiError> {
+        let (own, sql) =
+            (device.to_owned(), "SELECT config, created_at, updated_at FROM chatwoot WHERE device_id = ?1");
+        let read = |r: &rusqlite::Row| {
+            let wish = serde_json::from_str(&r.get::<_, String>(0)?).unwrap_or_default();
+            Ok(Kept { wish, created_at: r.get(1)?, updated_at: r.get(2)? })
+        };
+        if let Some(kept) = self.store.read(move |c| c.query_row(sql, [own], read).optional()).await? {
+            self.bridges().all.write().insert(device.into(), kept);
+        }
+        Ok(())
     }
 
     /// Stores a connection as it is, without a word to Chatwoot.

@@ -9,7 +9,7 @@ use super::types::{Address, Destination, Going, Key as MessageKey, Media, Questi
 use super::whatsapp::{AnswerEvent, BusinessOrder, DeleteForMe, Edit, MarkRead, PinMessage, React, Revoke, Star, Vote};
 use super::{Context, DONE, Done, Nothing, Op, Scope, Verb, op};
 use crate::access::{Key, NewKey};
-use crate::content::{self, Content, Extras, SendAny};
+use crate::content::{self, Content, Extras, FromChannel, SendAny};
 use crate::core::{ApiError, Device, Login, Message, NewDevice, NewMessage, STATUS, now};
 use crate::engine::Change;
 use crate::limits::Limits;
@@ -91,7 +91,7 @@ struct FileLink {
 }
 
 #[derive(Debug, Serialize, JsonSchema)]
-struct FileInfo {
+pub struct FileInfo {
     id: String,
     name: Option<String>,
     mime: String,
@@ -145,6 +145,8 @@ struct VoteFor {
 struct AnswerInvitation {
     id: String,
     answer: Going,
+    /// How many people come along, when the event allows that.
+    guests: Option<u32>,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -257,14 +259,14 @@ struct KeyId {
 }
 
 /// The device's own view of a stored message, as WhatsApp needs it to act on it.
-async fn target(cx: &Context, id: &str) -> Result<(MessageKey, Message), ApiError> {
+pub(super) async fn target(cx: &Context, id: &str) -> Result<(MessageKey, Message), ApiError> {
     let m = cx.core.message(&cx.device, id).await?;
     let key = MessageKey { chat: m.chat.clone(), id: m.id.clone(), sender: m.sender.clone(), from_me: m.from_me };
     Ok((key, m))
 }
 
 /// A poll or an event with what is needed to answer it.
-async fn question(cx: &Context, id: &str) -> Result<(Question, Option<Content>), ApiError> {
+pub(super) async fn question(cx: &Context, id: &str) -> Result<(Question, Option<Content>), ApiError> {
     let (key, m) = target(cx, id).await?;
     let secret = cx.core.secret_of(&cx.device, id)?;
     Ok((Question { key, secret, raw: cx.core.raw_message(&cx.device, id)? }, m.content))
@@ -292,15 +294,19 @@ async fn vote(cx: &Context, i: VoteFor) -> Result<Sent, ApiError> {
 
 async fn answer_event(cx: &Context, i: AnswerInvitation) -> Result<Sent, ApiError> {
     let (question, content) = question(cx, &i.id).await?;
-    if !matches!(content, Some(Content::Event { .. })) {
+    let Some(Content::Event { extra_guests, .. }) = content else {
         return Err(ApiError::new(400, "NOT_AN_EVENT", "This message is not an event."));
+    };
+    if i.guests.is_some_and(|n| n > 0) && !(extra_guests && i.answer == Going::Going) {
+        let text = "guests: only somebody who goes can bring people, and only to an event that allows it.";
+        return Err(ApiError::new(400, "VALIDATION_ERROR", text));
     }
     let word = match i.answer {
         Going::Going => "going",
         Going::NotGoing => "not_going",
         Going::Maybe => "maybe",
     };
-    let sent = cx.core.act(&cx.device, AnswerEvent { question, answer: i.answer }).await?;
+    let sent = cx.core.act(&cx.device, AnswerEvent { question, answer: i.answer, guests: i.guests }).await?;
     cx.core.note_answer(&cx.device, &i.id, &[word.into()]).await?;
     Ok(sent)
 }
@@ -319,7 +325,7 @@ async fn mark(cx: Context, id: String, played: bool) -> Result<Done, ApiError> {
 }
 
 /// WhatsApp does not send our own changes back to us, so they are written down here.
-async fn note(cx: &Context, sent: &Sent, m: &Message, change: Change) -> Result<(), ApiError> {
+pub(super) async fn note(cx: &Context, sent: &Sent, m: &Message, change: Change) -> Result<(), ApiError> {
     cx.core.note_change(&cx.device, sent.id.clone(), &m.chat, change).await
 }
 
@@ -340,8 +346,17 @@ async fn forward(cx: &Context, i: Forward) -> Result<Message, ApiError> {
             return Err(refuse("A view once message cannot be forwarded."));
         }
         Content::Unreadable { .. } => return Err(refuse("Nobody here knows what this message says.")),
-        Content::Other { .. } | Content::Choice { .. } | Content::Order { .. } | Content::Album { .. } => {
-            return Err(refuse("This kind of message cannot be forwarded. The pictures of an album can, one by one."));
+        Content::Album { .. } => {
+            return Err(refuse("An album cannot be forwarded. Its pictures can, one by one."));
+        }
+        Content::Other { .. }
+        | Content::Choice { .. }
+        | Content::Order { .. }
+        | Content::Bill { .. }
+        | Content::OrderStatus { .. }
+        | Content::PaymentRequest { .. }
+        | Content::ChannelInvite { .. } => {
+            return Err(refuse("This kind of message is meant for one person and cannot be forwarded."));
         }
         _ => {}
     }
@@ -354,11 +369,19 @@ async fn forward(cx: &Context, i: Forward) -> Result<Message, ApiError> {
             *file = media;
         }
     }
+    // As in the app: a post of a channel names its channel wherever it goes.
+    let post = m.origin.as_ref().and_then(|o| o.server_id).filter(|_| m.chat.ends_with("@newsletter"));
+    let from_channel = post.map(|server_id| FromChannel {
+        name: cx.core.shown(&cx.device, &m.chat),
+        channel: m.chat.clone(),
+        server_id,
+    });
     let new = NewMessage {
+        id: None,
         device: cx.device.clone(),
         chat: i.to.0,
         content,
-        extras: Extras { forwarded: true, any_hour: i.any_hour, ..Extras::default() },
+        extras: Extras { forwarded: true, from_channel, any_hour: i.any_hour, ..Extras::default() },
         reply_to: None,
         idempotency_key: cx.idempotency_key.clone(),
         send_at: None,
@@ -367,7 +390,7 @@ async fn forward(cx: &Context, i: Forward) -> Result<Message, ApiError> {
     deliver(cx, new, i.wait_seconds).await
 }
 
-async fn described(cx: &Context, media: Media) -> Result<FileInfo, ApiError> {
+pub(super) async fn described(cx: &Context, media: Media) -> Result<FileInfo, ApiError> {
     let none = || ApiError::new(404, "MEDIA_NOT_FOUND", "There is no such file.");
     let id = media.id.ok_or_else(none)?;
     let path = cx.core.media.here(&id).await?.ok_or_else(none)?;
@@ -395,7 +418,8 @@ fn devices() -> Vec<Op> {
                     let all = [Some(&d.id), d.name.as_ref(), d.jid.as_ref()];
                     all.into_iter().flatten().any(|text| text.to_lowercase().contains(&word))
                 };
-                let fits = |d: &Device| cx.caller.may_use(&d.id).is_ok() && named(d);
+                let tagged = |d: &Device| i.tag.as_ref().is_none_or(|t| d.tags.contains(t));
+                let fits = |d: &Device| cx.caller.may_use(&d.id).is_ok() && named(d) && tagged(d);
                 let all = cx.core.devices().await?.into_iter();
                 Ok(all.filter(|d| fits(d) && i.state.as_ref().is_none_or(|s| s == d.state)).collect::<Vec<Device>>())
             },
@@ -456,7 +480,9 @@ fn devices() -> Vec<Op> {
             "/devices/{device}",
             Session,
             "Log a device out and delete it with its messages.",
-            |cx, _: Nothing| async move { cx.core.remove_device(&cx.device).await.map(unlinked) },
+            |cx, i: DeleteDevice| async move {
+                cx.core.remove_device(&cx.device, i.keep_link).await.map(unlinked)
+            },
         ),
         op(
             "devices.qr",
@@ -554,7 +580,18 @@ async fn several(cx: &Context, i: Several) -> Result<Vec<String>, ApiError> {
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+struct DeleteDevice {
+    /// Delete it here and say nothing to WhatsApp, so that the phone goes on listing it. For a number whose session runs
+    /// somewhere else now.
+    #[serde(default)]
+    keep_link: bool,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
 struct FindDevices {
+    /// Only devices with this tag.
+    tag: Option<String>,
     /// A part of the id, the name or the number.
     search: Option<String>,
     /// Such as `logged_in` or `disconnected`.
@@ -575,7 +612,7 @@ fn unlinked(still_on_phone: bool) -> Unlinked {
     Unlinked { ok: true, still_on_phone, todo: still_on_phone.then_some(todo) }
 }
 
-async fn deliver(cx: &Context, new: NewMessage, wait: u64) -> Result<Message, ApiError> {
+pub(super) async fn deliver(cx: &Context, new: NewMessage, wait: u64) -> Result<Message, ApiError> {
     let sent = cx.core.send_by(cx.caller.bound.clone(), new).await?;
     if wait == 0 {
         return Ok(sent);
@@ -959,7 +996,7 @@ fn files_and_keys() -> Vec<Op> {
         .keeps_limits()
         .status(201),
         op("media.get", Get, "/media/{id}", Read, "Download a stored file.", |cx, i: OneFile| async move {
-            if !cx.core.may_open(&cx.caller.devices, &i.id).await? {
+            if !cx.core.may_open(&cx.core.limits_of(&cx.caller), &i.id).await? {
                 return Err(ApiError::new(404, "MEDIA_NOT_FOUND", "There is no such file."));
             }
             let media = Media { id: Some(i.id), ..Media::default() };

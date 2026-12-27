@@ -5,11 +5,10 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
-use wigwag::core::{Core, Settings};
+use wigwag::core::Core;
 use wigwag::engine::{Engine, fake::Fake, linked::Linked};
 use wigwag::http::router;
 use wigwag::https::Visitor;
-use wigwag::keep::Keep;
 use wigwag::settings::env;
 use wigwag::store::Store;
 
@@ -36,9 +35,6 @@ fn kept_secret(path: &Path, prefix: &str) -> Result<(String, bool)> {
     std::io::Write::write_all(&mut options.open(path)?, made.as_bytes())?;
     Ok((made, true))
 }
-
-/// More threads than this made nothing faster on a 64 core machine, and the slowest first requests 80 times slower.
-const THREADS: usize = 8;
 
 const HELP: &str = "Wigwag, a self-hosted WhatsApp gateway
 
@@ -94,11 +90,30 @@ fn main() -> Result<()> {
     }
     wigwag::health::more_open_files();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
-    let threads = env(&["WIGWAG_THREADS"]).map_or(Ok(cores.min(THREADS)), |v| v.parse())?;
-    tokio::runtime::Builder::new_multi_thread().worker_threads(threads.max(1)).enable_all().build()?.block_on(run())
+    let threads = wigwag::settings::threads(cores)?;
+    let runtime = tokio::runtime::Builder::new_multi_thread().worker_threads(threads).enable_all().build()?;
+    let again = runtime.block_on(run())?;
+    drop(runtime);
+    if again { start_again() } else { Ok(()) }
 }
 
-async fn run() -> Result<()> {
+/// The same command once more, with the settings as they are now. On Unix it takes the place of this program, so Docker
+/// and systemd see one that never ended.
+fn start_again() -> Result<()> {
+    let program = std::env::current_exe()?;
+    // Linux says so when a newer file has taken its place, and that one is meant.
+    let program = program.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map_or(program.clone(), Into::into);
+    let mut next = std::process::Command::new(&program);
+    next.args(std::env::args_os().skip(1));
+    #[cfg(unix)]
+    let started = Err(std::os::unix::process::CommandExt::exec(&mut next));
+    #[cfg(not(unix))]
+    let started = next.spawn().map(drop);
+    started.with_context(|| format!("start {} again", program.display()))
+}
+
+/// True when it should start once more.
+async fn run() -> Result<bool> {
     let command = std::env::args().nth(1);
     let moving = command.as_deref() == Some("move");
     // Somebody reads what `move` prints, and it says itself what went wrong.
@@ -119,7 +134,7 @@ async fn run() -> Result<()> {
     }
     if let (true, Some(command)) = (filing, &command) {
         let args: Vec<String> = std::env::args().skip(2).collect();
-        return wigwag::backup::run(command, &args, &wigwag::cli::data()).await;
+        return wigwag::backup::run(command, &args, &wigwag::cli::data()).await.map(|()| false);
     }
     if command.as_deref() == Some("check") {
         let folder = std::env::temp_dir().join(format!("check-{}", uuid::Uuid::new_v4().simple()));
@@ -134,15 +149,13 @@ async fn run() -> Result<()> {
     let data = wigwag::cli::data();
     wigwag::doctor::take_folder(&data)?;
 
-    let days = |name: &'static str| {
-        env(&[name]).map(|v| v.parse::<i64>()).transpose().with_context(|| format!("{name} is a number of days"))
+    let webhook_secret = match env(&["WIGWAG_WEBHOOK_SECRET", "WHATSAPP_WEBHOOK_SECRET"]) {
+        Some(secret) => secret,
+        None => kept_secret(&data.join("webhook-secret"), "")?.0,
     };
-    let keep = Keep::days(
-        days("WIGWAG_KEEP_EVENTS_DAYS")?.unwrap_or(30),
-        days("WIGWAG_KEEP_MESSAGES_DAYS")?.unwrap_or(0),
-        days("WIGWAG_KEEP_FILES_DAYS")?,
-        wigwag::settings::turned_off("WIGWAG_KEEP_CONTENT"),
-    );
+    let key_file = data.join("api-key");
+    let (key, first) = kept_secret(&key_file, "wigwag_")?;
+    let settings = wigwag::settings::server(demo, &key, &webhook_secret)?;
     // Side by side, because making both files one after the other is most of the first start.
     let file = data.join("wigwag.db");
     let opened = (!moving).then(|| tokio::task::spawn_blocking(move || Store::open(&file)));
@@ -150,52 +163,11 @@ async fn run() -> Result<()> {
         Arc::new(Fake::lively())
     } else {
         let proxy = env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]);
-        Arc::new(Linked::open(&data.join("sessions.db")).await?.keeping(keep).through(proxy.as_deref())?)
-    };
-    let webhook_secret = match env(&["WIGWAG_WEBHOOK_SECRET", "WHATSAPP_WEBHOOK_SECRET"]) {
-        Some(secret) => secret,
-        None => kept_secret(&data.join("webhook-secret"), "")?.0,
-    };
-    let key_file = data.join("api-key");
-    let (key, first) = kept_secret(&key_file, "wigwag_")?;
-    let logins = env(&["WIGWAG_BASIC_AUTH", "APP_BASIC_AUTH"]);
-    let logins = logins.map(|text| wigwag::settings::logins(&text)).unwrap_or_default();
-    if logins.iter().any(|l| l.ends_with(':')) {
-        anyhow::bail!("WIGWAG_BASIC_AUTH has a user without a password. Write user:password.");
-    }
-    let guests: usize = env(&["WIGWAG_GUESTS"]).map_or(Ok(0), |v| v.parse()).context("WIGWAG_GUESTS is a number")?;
-    if guests > 0 && !demo {
-        anyhow::bail!("WIGWAG_GUESTS gives keys to anyone who asks, so it works only together with --demo.");
-    }
-    let settings = Settings {
-        link_wait: None,
-        guests,
-        demo,
-        keep,
-        base_path: wigwag::settings::base_path(&env(&["WIGWAG_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?,
-        owner_secrets: logins.into_iter().chain([key.clone()]).collect(),
-        webhook_url: env(&["WIGWAG_WEBHOOK", "WHATSAPP_WEBHOOK"]),
-        webhook_secret,
-        webhook_events: env(&["WIGWAG_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]),
-        chatwoot: wigwag::settings::chatwoot()?,
-        new_chats_per_minute: env(&["WIGWAG_NEW_CHATS_PER_MINUTE"]).map_or(Ok(6), |v| v.parse())?,
-        new_chats_per_day: env(&["WIGWAG_NEW_CHATS_PER_DAY"]).map(|v| v.parse()).transpose()?,
-        answer_within: 30,
-        media_hosts: env(&["WIGWAG_MEDIA_HOSTS"])
-            .map(|hosts| hosts.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect())
-            .unwrap_or_default(),
-        bucket: wigwag::settings::bucket(),
-        postgres: wigwag::settings::postgres()?,
-        cors: wigwag::settings::cors()?,
-        proxy: env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]),
-        name_on_phone: env(&["WIGWAG_DEVICE_NAME", "APP_OS"]),
-        closed_reference: wigwag::settings::turned_off("WIGWAG_OPEN_REFERENCE"),
-        no_names: wigwag::settings::turned_off("WIGWAG_KEEP_CONTACTS"),
-        releases: wigwag::settings::releases()?.filter(|_| !demo),
+        Arc::new(Linked::open(&data.join("sessions.db")).await?.keeping(settings.keep).through(proxy.as_deref())?)
     };
     let Some(opened) = opened else {
         let args: Vec<String> = std::env::args().skip(2).filter(|a| a != "--demo").collect();
-        return wigwag::cli::moving(&args, &data, engine, settings).await;
+        return wigwag::cli::moving(&args, &data, engine, settings).await.map(|()| false);
     };
     let _alone = wigwag::store::alone(&data)?;
     // It goes when this run ends in order. One that is still here tells of a run that did not.
@@ -246,8 +218,13 @@ async fn run() -> Result<()> {
     // Built once here. Given as a plain router, axum copies and rebuilds every route for each new connection.
     let told = Arc::new(tokio::sync::Notify::new());
     let stop = told.clone();
+    let (again, asked) = (core.again.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)));
+    let once_more = asked.clone();
     let ending = async move {
-        asked_to_stop().await;
+        tokio::select! {
+            () = asked_to_stop() => {}
+            () = again.notified() => once_more.store(true, std::sync::atomic::Ordering::Relaxed),
+        }
         stop.notify_one();
     };
     let app = router(core).with_state(());
@@ -272,7 +249,7 @@ async fn run() -> Result<()> {
         () = patience => {}
     }
     let _ = std::fs::remove_file(mark);
-    Ok(())
+    Ok(asked.load(std::sync::atomic::Ordering::Relaxed))
 }
 
 /// Ctrl+C, or what `docker stop` and systemd send. As the first program of a container, nothing else would end it.

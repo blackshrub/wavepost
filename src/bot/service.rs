@@ -247,7 +247,7 @@ pub struct Turn {
 pub type Answer = Result<Vec<Say>, String>;
 
 /// What a service said that is not an answer.
-async fn refused(answer: reqwest::Response) -> String {
+pub async fn refused(answer: reqwest::Response) -> String {
     let status = answer.status();
     let text = answer.text().await.unwrap_or_default();
     let found = serde_json::from_str::<Value>(&text).ok().and_then(|v| {
@@ -266,7 +266,7 @@ pub fn plainly(why: String) -> String {
     why
 }
 
-fn unreachable(e: &reqwest::Error) -> String {
+pub fn unreachable(e: &reqwest::Error) -> String {
     let place = e.url().and_then(|u| Some((u.host_str()?.to_owned(), u.port())));
     let place = place.map_or("there".into(), |(host, port)| match port {
         Some(port) => format!("at {host}:{port}"),

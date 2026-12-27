@@ -237,6 +237,15 @@ actions! {
         "communities.remove" Post "/communities/{community}/participants/remove" Manage CommunityRemove {
             community: Address, participants: Vec<Address>,
         } -> Vec<Change>;
+        /// Make people admins of a community.
+        "communities.promote" Post "/communities/{community}/admins" Manage CommunityPromote {
+            community: Address, participants: Vec<Address>,
+        } -> Vec<Change>;
+        /// Take the admin rights of a community from people.
+        "communities.demote" Post "/communities/{community}/admins/demote" Manage CommunityDemote {
+            community: Address, participants: Vec<Address>,
+        } -> Vec<Change>;
+
 
         // Contacts
         /// Check which numbers are on WhatsApp.
@@ -304,6 +313,12 @@ actions! {
 
         /// Ask WhatsApp how many new chats this number may still start, and whether and until when it refuses them.
         "devices.new_chat_limit" Get "/new-chat-limit" Read DeviceNewChatLimit {} -> NewChatLimit;
+        /// Fetch the chats, contacts, labels and settings of the phone again, when they went out of step.
+        "devices.resync" Post "/resync" Manage DeviceResync {
+            /// Only the changes since the last time, instead of everything.
+            #[serde(default)]
+            only_new: bool,
+        } -> Resynced;
 
         // Privacy
         /// List the phone and the programs that are linked to this number. WhatsApp tells their numbers, not their names.
@@ -314,6 +329,13 @@ actions! {
         "privacy.change" Put "/privacy/{setting}" Privacy PrivacyChange {
             setting: PrivacySetting, value: PrivacyValue,
         } -> Done;
+        /// Set the timer that new chats begin with. 0 lets messages stay.
+        "privacy.new_chats_disappear" Put "/privacy/new-chats-disappear" Privacy PrivacyNewChats {
+            /// 0, 86400, 604800 or 7776000.
+            seconds: u32,
+        } -> Done;
+        /// Choose whether the phone and all linked devices of this number make previews of links.
+        "privacy.link_previews" Put "/privacy/link-previews" Privacy PrivacyLinkPreviews { on: bool } -> Done;
 
         // Business
         /// Read the business profile of a contact or of this number.
@@ -326,6 +348,16 @@ actions! {
             websites: Option<Vec<String>>,
             /// Whether people can put products in a cart and order them.
             cart: Option<bool>,
+            /// The ids of what kind of business this is, as in `business.get`.
+            categories: Option<Vec<String>>,
+            /// When the business is open. An empty list takes the hours away.
+            hours: Option<Vec<NewOpening>>,
+            /// The time zone of the hours, such as `Asia/Jakarta`.
+            timezone: Option<String>,
+            /// A line below the hours, such as "Closed on holidays".
+            hours_note: Option<String>,
+            latitude: Option<f64>,
+            longitude: Option<f64>,
         } -> Done;
         /// Add a product to the catalog of this number. The first one makes the catalog too.
         "business.add_product" Post "/business/products" Privacy BusinessAddProduct {
@@ -409,6 +441,8 @@ actions! {
         "business.order" Get "/business/{business}/orders/{order}" Read BusinessOrder {
             business: Address, order: String, token: String,
         } -> Order;
+        /// Remove the cover photo of the business profile, named by the id that WhatsApp gave it.
+        "business.remove_cover" Delete "/business/cover/{photo}" Privacy BusinessRemoveCover { photo: String } -> Done;
 
         // Calls
         /// Make a link that starts a call for whoever opens it.
@@ -511,6 +545,14 @@ actions! {
         "channels.become_admin" Post "/channels/{channel}/admins/accept" Manage ChannelBecomeAdmin {
             channel: Address,
         } -> Done;
+        /// Read how many admins a channel has, and how this number shows itself as one of them.
+        "channels.admins" Get "/channels/{channel}/admins" Read ChannelAdmins { channel: Address } -> ChannelTeam;
+        /// Count posts of a channel as seen by this number.
+        "channels.seen" Post "/channels/{channel}/seen" Manage ChannelSeen {
+            channel: Address,
+            /// The `server_id` of each post.
+            posts: Vec<u64>,
+        } -> Done;
 
         // Labels and quick replies
         /// List the labels and the chats that carry them.
@@ -577,10 +619,28 @@ actions! {
         "chats.disappearing" Put "/chats/{chat}/disappearing" Manage ChatDisappearing {
             chat: Address, seconds: u32,
         } -> Done;
+        // What no other operation covers
+        /// List the AI bots that WhatsApp itself offers.
+        "whatsapp.bots" Get "/whatsapp/bots" Read WhatsAppBots {} -> Vec<WhatsAppBot>;
+        /// Send a piece of WhatsApp's own protocol. For an `iq` the answer comes back.
+        "whatsapp.node" Post "/whatsapp/node" Admin WhatsAppNode { node: Node } -> NodeAnswer;
+        /// Ask WhatsApp a question by the number of its document, or change something with it.
+        "whatsapp.query" Post "/whatsapp/query" Admin WhatsAppQuery {
+            /// The number of the document, such as `9926858900719341`.
+            document: String,
+            /// What the document is called.
+            #[serde(default)]
+            name: Option<String>,
+            #[serde(default)]
+            variables: Value,
+        } -> Value;
     }
     parts {
         /// Report a person to WhatsApp with a message of theirs.
-        ReportSpam { contact: String, id: String, at: i64, raw: Option<Vec<u8>> } -> Done;
+        ReportSpam {
+            contact: String, id: String, at: i64, raw: Option<Vec<u8>>, group: Option<String>, group_name: Option<String>,
+            what: Reported,
+        } -> Done;
         /// Change the text of a message this number sent.
         Edit { key: Key, text: String, raw: Option<Vec<u8>>, mentions: Vec<Address>, mention_all: bool } -> Sent;
         /// Delete a message for everyone.
@@ -596,7 +656,19 @@ actions! {
         /// Vote in a poll. The options replace an earlier vote, and none takes it back.
         Vote { question: Question, options: Vec<String> } -> Sent;
         /// Answer an invitation to an event.
-        AnswerEvent { question: Question, answer: Going } -> Sent;
+        AnswerEvent { question: Question, answer: Going, guests: Option<u32> } -> Sent;
+        /// Call off an event that this number sent.
+        CallOffEvent { question: Question } -> Sent;
+        /// Call off a planned call that this number sent.
+        CallOffCall { key: Key } -> Sent;
+        /// Say no to a request for money, or take back the own one.
+        AnswerPayment { key: Key, answer: PaymentAnswer } -> Sent;
+        /// Comment on a post in an announcement group.
+        Comment { key: Key, text: String } -> Sent;
+        /// Ask the phone for a message that could not be read here.
+        AskAgain { key: Key, at: i64 } -> Done;
+        /// Put a label on one message, or take it off.
+        LabelMessage { label: String, chat: String, id: String, on: bool } -> Done;
         /// Star or unstar a message.
         Star { key: Key, on: bool } -> Done;
         /// Pin a message in its chat for a number of seconds, or unpin it.

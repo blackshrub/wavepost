@@ -10,7 +10,8 @@ use whatsapp_rust::wacore::proto_helpers::MessageExt;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::waproto::whatsapp::message as part;
 
-use crate::content::{Button, Card, ContactCard, Content, ListRow, ListSection, Place};
+use crate::bill::{Bill, OrderStep, PixKey};
+use crate::content::{Button, Card, ContactCard, Content, ListRow, ListSection, Place, ProductGroup};
 use crate::ops::types::{Address, AlbumSize, Facts, Media, Origin};
 
 use super::{Change, Sealed};
@@ -109,6 +110,13 @@ fn interactive(m: &part::InteractiveMessage) -> Content {
         InteractiveMessage::{CarouselMessage, NativeFlowMessage},
         header::Media as Inside,
     };
+    let above = |h: &part::interactive_message::Header| match &h.media {
+        Some(Inside::ImageMessage(i)) => Some(image(i)),
+        Some(Inside::VideoMessage(v)) => Some(video(v)),
+        Some(Inside::DocumentMessage(d)) => Some(document(d)),
+        _ => None,
+    };
+    let step = |word: &Value| serde_json::from_value::<OrderStep>(word.clone()).ok();
     let body = || m.body.as_option().and_then(|b| b.text.clone()).unwrap_or_default();
     let text = body();
     let footer = m.footer.as_option().and_then(|f| f.text.clone());
@@ -155,15 +163,20 @@ fn interactive(m: &part::InteractiveMessage) -> Content {
             Some("cta_url") => Button::Url { text, url: get("url") },
             Some("cta_call") => Button::Call { text, phone: get("phone_number") },
             Some("cta_copy") => Button::Copy { text, code: get("copy_code") },
-            _ => Button::Reply { id: get("id"), text },
+            Some("quick_reply") | None => Button::Reply { id: get("id"), text },
+            Some("review_and_pay") if let Some(bill) = Bill::read(&params) => {
+                let file = m.header.as_option().and_then(above);
+                return Content::Bill { text: body(), bill, footer, file };
+            }
+            Some("review_order") if let Some(status) = step(&params["order"]["status"]) => {
+                let note = params["order"]["description"].as_str().map(str::to_owned);
+                return Content::OrderStatus { text: body(), reference: get("reference_id"), status, note, footer };
+            }
+            Some("payment_info") if let Some(key) = PixKey::of_button(&params) => Button::Pix(key),
+            Some(name) => Button::Other { name: name.into(), params },
         });
     }
-    let file = m.header.as_option().and_then(|h| match &h.media {
-        Some(Inside::ImageMessage(i)) => Some(image(i)),
-        Some(Inside::VideoMessage(v)) => Some(video(v)),
-        Some(Inside::DocumentMessage(d)) => Some(document(d)),
-        _ => None,
-    });
+    let file = m.header.as_option().and_then(above);
     Content::Buttons { text, buttons, title, footer, file }
 }
 
@@ -228,6 +241,20 @@ fn older(m: &wa::Message) -> Option<Content> {
         });
     }
     let l = m.list_message.as_option()?;
+    if let Some(info) = l.product_list_info.as_option() {
+        let group = |s: &part::list_message::ProductSection| ProductGroup {
+            title: s.title.clone().unwrap_or_default(),
+            products: s.products.iter().filter_map(|p| p.product_id.clone()).collect(),
+        };
+        return Some(Content::Products {
+            owner: address(info.business_owner_jid.as_ref()),
+            text: part(&l.description).unwrap_or_default(),
+            button: l.button_text.clone().unwrap_or_default(),
+            sections: info.product_sections.iter().map(group).collect(),
+            title: part(&l.title),
+            footer: part(&l.footer_text),
+        });
+    }
     let rows = |rows: &[part::list_message::Row]| {
         let row = |r: &part::list_message::Row| ListRow {
             id: r.row_id.clone().unwrap_or_default(),
@@ -342,6 +369,7 @@ pub(super) fn content(whole: &wa::Message) -> Content {
             place,
             join_link: e.join_link.clone(),
             extra_guests: e.extra_guests_allowed.unwrap_or(false),
+            canceled: e.is_canceled.unwrap_or(false),
         };
     }
     if let Some(i) = m.interactive_message.as_option() {
@@ -364,6 +392,41 @@ pub(super) fn content(whole: &wa::Message) -> Content {
             caption: n.caption.clone(),
         };
     }
+    let followed = m.newsletter_follower_invite_message_v2.as_option();
+    if let Some(n) = followed {
+        return Content::ChannelInvite {
+            channel: address(n.newsletter_jid.as_ref()),
+            name: n.newsletter_name.clone().unwrap_or_default(),
+            caption: n.caption.clone(),
+            picture: cover(n.jpeg_thumbnail.as_ref()),
+        };
+    }
+    if let Some(i) = m.invoice_message.as_option() {
+        let facts = Facts {
+            sha256: encoded(i.attachment_file_sha256.as_ref()),
+            thumbnail: encoded(i.attachment_jpeg_thumbnail.as_ref()),
+            ..Facts::default()
+        };
+        let file = Media { mime: i.attachment_mimetype.clone(), facts: Some(facts), ..Media::default() };
+        return Content::Invoice { file, note: i.note.clone(), token: i.token.clone() };
+    }
+    if let Some(r) = m.request_payment_message.as_option() {
+        let note = r.note_message.as_option().and_then(|n| n.text_content().map(str::to_owned));
+        return Content::PaymentRequest {
+            amount: r.amount1000.unwrap_or_default() as f64 / 1000.0,
+            currency: r.currency_code_iso4217.clone().unwrap_or_default(),
+            note: note.filter(|n| !n.is_empty()),
+            expires_at: r.expiry_timestamp.filter(|t| *t > 0),
+        };
+    }
+    if let Some(c) = m.scheduled_call_creation_message.as_option() {
+        return Content::ScheduledCall {
+            title: c.title.clone().unwrap_or_default(),
+            starts_at: c.scheduled_timestamp_ms.unwrap_or_default() / 1000,
+            video: c.call_type == Some(part::scheduled_call_creation_message::CallType::VIDEO),
+            canceled: false,
+        };
+    }
     if m.request_phone_number_message.as_option().is_some() {
         return Content::PhoneRequest {};
     }
@@ -377,6 +440,18 @@ pub(super) fn content(whole: &wa::Message) -> Content {
             total_1000: o.total_amount1000,
             currency: o.total_currency_code.clone(),
             seller: o.seller_jid.clone(),
+        };
+    }
+    if let Some(p) = m.product_message.as_option()
+        && let Some(catalog) = p.catalog.as_option().filter(|_| p.product.is_unset())
+    {
+        return Content::Catalog {
+            owner: address(p.business_owner_jid.as_ref()),
+            title: catalog.title.clone().unwrap_or_default(),
+            description: catalog.description.clone(),
+            file: catalog.catalog_image.as_option().map(image),
+            text: p.body.clone(),
+            footer: p.footer.clone(),
         };
     }
     if let Some(p) = m.product_message.as_option() {
@@ -477,6 +552,9 @@ pub(super) fn change(whole: &wa::Message) -> Option<Change> {
         let target = edit.target_id()?.to_owned();
         return Some(Change::SealedEdit { target, sealed: edit.enc_payload.to_vec(), nonce: edit.enc_iv.to_vec() });
     }
+    if let Some(e) = m.scheduled_call_edit_message.as_option() {
+        return Some(Change::CalledOff { target: e.key.as_option()?.id.clone()? });
+    }
     if let Some(p) = m.pin_in_chat_message.as_option() {
         let on = p.r#type == Some(part::pin_in_chat_message::Type::PIN_FOR_ALL);
         return Some(Change::Pin { target: p.key.as_option()?.id.clone()?, on });
@@ -523,6 +601,19 @@ pub(super) fn change(whole: &wa::Message) -> Option<Change> {
 fn choice(from: &str, id: Option<String>, text: String, description: Option<String>) -> Content {
     let (id, description) = (id.unwrap_or_default(), description.filter(|d| !d.is_empty()));
     Content::Choice { id, text, description, from: from.into() }
+}
+
+/// Which button of a template this is, counted from zero.
+pub(super) fn place_of_button(asked: &wa::Message, id: &str) -> Option<u32> {
+    let Some(Content::Buttons { buttons, .. }) = older(asked) else { return None };
+    let this = |b: &Button| matches!(b, Button::Reply { id: own, .. } if own == id);
+    buttons.iter().position(this).and_then(|n| u32::try_from(n).ok())
+}
+
+/// What WhatsApp calls the kind of button that was pressed in an interactive message.
+pub(super) fn flow_of_button(asked: &wa::Message) -> &'static str {
+    let list = asked.interactive_message.as_option().is_some_and(|i| matches!(interactive(i), Content::List { .. }));
+    if list { "menu_options" } else { "quick_reply" }
 }
 
 /// The ad, the album and the forwarding around a message. Nothing when there is none of it.

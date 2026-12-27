@@ -3,12 +3,12 @@
 use std::collections::BTreeMap;
 
 use serde::Serialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::core::{ApiError, now};
 use crate::ops::types::Presence;
 use crate::ops::types::*;
-use crate::ops::whatsapp::{Action, ChannelLiveFor, RawMessage};
+use crate::ops::whatsapp::{Action, ChannelLiveFor, RawMessage, ReportSpam};
 use crate::ops::{DONE, Done};
 
 #[derive(Default)]
@@ -16,7 +16,9 @@ pub struct World {
     /// What other people saw this number type, and in which chat.
     pub typing: Vec<(String, Typing)>,
     /// The people this number reported, each with the message that was the proof.
-    pub reported: Vec<(String, String)>,
+    pub reported: Vec<ReportSpam>,
+    /// Each turn of a camera in a call, as the other phone heard of it.
+    pub turned: Vec<u8>,
     /// Every time a number showed itself as online or offline.
     pub presence: Vec<(String, bool)>,
     /// A new group is not there afterwards.
@@ -225,6 +227,8 @@ impl World {
                     g.participants.len() < before
                 });
             }
+            A::CommunityPromote(a) => return self.role(&a.community, &a.participants, "admin"),
+            A::CommunityDemote(a) => return self.role(&a.community, &a.participants, "member"),
             A::GroupPromote(a) => return self.role(&a.group, &a.participants, "admin"),
             A::GroupDemote(a) => return self.role(&a.group, &a.participants, "member"),
             A::GroupRequests(a) => {
@@ -602,6 +606,11 @@ impl World {
                 b.email = a.email.or(b.email.take());
                 b.address = a.address.or(b.address.take());
                 b.websites = a.websites.unwrap_or_else(|| std::mem::take(&mut b.websites));
+                if let Some(hours) = a.hours {
+                    let open = |h: NewOpening| Opening { day: h.day, mode: h.mode, opens: h.opens, closes: h.closes };
+                    b.hours = hours.into_iter().map(open).collect();
+                }
+                b.timezone = a.timezone.or(b.timezone.take());
                 self.cart = a.cart.or(self.cart);
                 Ok(DONE)
             }
@@ -714,8 +723,33 @@ impl World {
                 self.typing.push((a.chat.0, a.state));
                 Ok(DONE)
             }
+            A::CallOffEvent(a) => return answer(Sent { id: format!("C{}", a.question.key.id) }),
+            A::CallOffCall(a) => return answer(Sent { id: format!("C{}", a.key.id) }),
+            A::AnswerPayment(a) => return answer(Sent { id: format!("M{}", a.key.id) }),
+            A::Comment(a) => return answer(Sent { id: format!("K{}", a.key.id) }),
+            A::ChannelAdmins(a) => {
+                self.channel(&a.channel)?;
+                return answer(ChannelTeam { admins: Some(2), names_shown: Some(true), own_name: Some("Rina".into()) });
+            }
+            A::DeviceResync(_) => return answer(Resynced { done: vec!["regular".into()], failed: Vec::new() }),
+            A::WhatsAppBots(_) => {
+                return answer([WhatsAppBot {
+                    id: "867051314767696@bot".into(),
+                    name: Some("Meta AI".into()),
+                    section: Some("Featured".into()),
+                    persona: "1".into(),
+                }]);
+            }
+            A::WhatsAppNode(a) => {
+                let is_question = a.node.tag == "iq";
+                let id = a.node.attrs.get("id").cloned();
+                let attrs = [("type".to_owned(), "result".to_owned())].into();
+                let back = Node { tag: "iq".into(), attrs, ..Node::default() };
+                return answer(NodeAnswer { id, answer: is_question.then_some(back) });
+            }
+            A::WhatsAppQuery(a) => return Ok(json!({ "data": { "asked": a.document }, "errors": null })),
             A::ReportSpam(a) => {
-                self.reported.push((a.contact, a.id));
+                self.reported.push(a);
                 Ok(DONE)
             }
             _ => Ok(DONE),

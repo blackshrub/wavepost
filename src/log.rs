@@ -121,6 +121,18 @@ fn keep(level: &'static str, text: &str) {
     lines.push_back(Line { at, level, text, times: 1 });
 }
 
+/// What was said about one device, the newest first.
+pub fn about(device: &str) -> Vec<Line> {
+    let names = [format!(" device={device}"), format!(" device=\"{device}\"")];
+    // The name ends there, or `shop` would also find `shop-2`.
+    let named = |l: &&Line| {
+        names.iter().any(|name| {
+            l.text.match_indices(name).any(|(at, _)| l.text[at + name.len()..].chars().next().is_none_or(|c| c == ' '))
+        })
+    };
+    LINES.lock().iter().rev().filter(named).cloned().collect()
+}
+
 /// The newest first.
 pub fn last() -> Vec<Line> {
     LINES.lock().iter().rev().cloned().collect()

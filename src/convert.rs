@@ -628,7 +628,7 @@ pub async fn prepare(store: &MediaStore, content: &mut Content) -> Result<(), Ap
         Content::VideoNote { .. } => Want::Note,
         Content::Voice { .. } => Want::Voice,
         Content::Audio { .. } => Want::Audio,
-        Content::Document { .. } => Want::Document,
+        Content::Document { .. } | Content::Invoice { .. } => Want::Document,
         Content::Sticker { .. } => Want::Sticker,
         Content::Link { .. } => Want::Preview,
         Content::Location { picture, .. } | Content::LiveLocation { picture, .. } => {
@@ -647,6 +647,59 @@ pub async fn prepare(store: &MediaStore, content: &mut Content) -> Result<(), Ap
         ready(store, file, want).await?;
     }
     Ok(())
+}
+
+/// What a file is made fit for.
+#[derive(Debug, Clone, Copy, Deserialize, schemars::JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Fit {
+    Image,
+    Video,
+    /// A video without sound that plays again and again.
+    Gif,
+    /// A round video.
+    VideoNote,
+    /// A voice message, with its waveform.
+    Voice,
+    Audio,
+    Sticker,
+}
+
+/// Fetches one file and makes it fit, without a message.
+pub async fn fit(store: &MediaStore, media: &mut Media, to: Fit) -> Result<(), ApiError> {
+    let want = match to {
+        Fit::Image => Want::Image,
+        Fit::Video => Want::Video,
+        Fit::Gif => Want::Loop,
+        Fit::VideoNote => Want::Note,
+        Fit::Voice => Want::Voice,
+        Fit::Audio => Want::Audio,
+        Fit::Sticker => Want::Sticker,
+    };
+    ready(store, media, want).await
+}
+
+/// Whether sound and video can be converted here. Looked up once.
+pub async fn can_convert() -> bool {
+    static FOUND: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new();
+    *FOUND.get_or_init(async || run("ffmpeg", vec!["-version".into()], "file").await.is_ok()).await
+}
+
+/// One side of a call.
+#[derive(Debug, Clone, Copy)]
+pub enum Side {
+    Left,
+    Right,
+}
+
+/// One side of a recording as OGG, small enough for a server that writes it down: an hour takes 11 MB.
+pub async fn side(store: &MediaStore, path: &Path, side: Side) -> Result<Vec<u8>, ApiError> {
+    let from = match side {
+        Side::Left => "c0",
+        Side::Right => "c1",
+    };
+    let options = format!("-vn -af pan=mono|c0={from} -c:a libopus -b:a 24k -f ogg");
+    ffmpeg(store, path, "audio/wav", "sound", &options, Some("ogg")).await
 }
 
 /// The picture has until `end` to arrive. Making it small is our own work and has its own time.

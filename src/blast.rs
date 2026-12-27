@@ -45,6 +45,9 @@ pub struct NewBlast {
     /// Leave out numbers that are not on WhatsApp instead of trying them.
     #[serde(default)]
     pub check_numbers: bool,
+    /// Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one.
+    #[serde(default)]
+    pub skip_blasts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -68,6 +71,8 @@ pub struct Preview {
     pub valid: usize,
     pub invalid: usize,
     pub opted_out: usize,
+    /// Left out because of `skip_blasts`.
+    pub had_earlier: usize,
     pub estimated_seconds: i64,
     pub variables: Vec<String>,
     /// The first three messages as the people would get them.
@@ -254,8 +259,9 @@ impl Core {
         }
         let total = rows.len();
         let out: HashSet<String> = self.opt_outs(device).await?.into_iter().map(|o| o.chat).collect();
+        let had = self.had_blasts(device, &new.skip_blasts).await?;
         let (mut people, mut errors, mut samples, mut seen) = (Vec::new(), Vec::new(), Vec::new(), HashSet::new());
-        let (mut invalid, mut opted_out) = (0, 0);
+        let (mut invalid, mut opted_out, mut had_earlier) = (0, 0, 0);
         for (row, phone, mut variables) in rows {
             let ready = address(&phone).and_then(|to| {
                 variables.entry("phone".into()).or_insert_with(|| to.split('@').next().unwrap_or_default().to_owned());
@@ -268,6 +274,7 @@ impl Core {
             });
             match ready {
                 Ok((to, _)) if out.contains(&to) => opted_out += 1,
+                Ok((to, _)) if had.contains(&to) => had_earlier += 1,
                 Ok((to, content)) => {
                     if samples.len() < 3 {
                         samples.push(Sample { to: to.clone(), content });
@@ -288,12 +295,36 @@ impl Core {
             valid: people.len(),
             invalid,
             opted_out,
+            had_earlier,
             estimated_seconds: pause * (people.len() as i64 - 1).max(0),
             variables: template::names(&new.content),
             samples,
             errors,
         };
         Ok(Sorted { preview, people })
+    }
+
+    /// Everyone who got one of these blasts, or still will.
+    async fn had_blasts(&self, device: &str, ids: &[String]) -> Result<HashSet<String>, ApiError> {
+        for id in ids {
+            self.blast(device, id)?;
+        }
+        if ids.is_empty() {
+            return Ok(HashSet::new());
+        }
+        let ids = ids.to_vec();
+        let found = self.store.read(move |c| {
+            let sql = format!("SELECT chat FROM ({PEOPLE}) WHERE status NOT IN ('failed', 'skipped', 'cancelled')");
+            let mut find = c.prepare_cached(&sql)?;
+            let mut all = HashSet::new();
+            for id in &ids {
+                for chat in find.query_map([id], |r| r.get(0))? {
+                    all.insert(chat?);
+                }
+            }
+            Ok(all)
+        });
+        Ok(found.await?)
     }
 
     pub async fn preview_blast(&self, device: &str, new: NewBlast) -> Result<Preview, ApiError> {
@@ -327,7 +358,11 @@ impl Core {
             return Err(ApiError::new(422, "INVALID_RECIPIENTS", text));
         }
         if sorted.people.is_empty() {
-            return Err(ApiError::new(422, "NO_RECIPIENTS", "Everyone in this list has opted out."));
+            return Err(ApiError::new(
+                422,
+                "NO_RECIPIENTS",
+                "Everyone in this list has opted out, or got an earlier blast.",
+            ));
         }
         self.keep_files(&mut new.content).await?;
         let content = serde_json::to_string(&new.content).map_err(anyhow::Error::from)?;
@@ -438,6 +473,32 @@ impl Core {
         self.blast(device, id)
     }
 
+    /// Puts everyone it failed for back into the line. Who got the message stays out of it.
+    pub async fn retry_blast(&self, device: &str, id: &str) -> Result<Blast, ApiError> {
+        self.blast(device, id)?;
+        if let Some(until) = self.device(device).await?.restricted_until {
+            return Err(ApiError::new(409, "NUMBER_LIMITED", limited(until)));
+        }
+        let row = id.to_owned();
+        let again = self
+            .store
+            .write(move |c| {
+                // The id of the message that failed stays, so the next one is not taken for the same request.
+                let sql = format!(
+                    "UPDATE blast_people SET status = 'pending', error = NULL WHERE blast_id = ?1
+                     AND n IN (SELECT n FROM ({PEOPLE}) WHERE status = 'failed')"
+                );
+                c.execute(&sql, [row])
+            })
+            .await?;
+        if again == 0 {
+            return Err(ApiError::new(409, "NOTHING_FAILED", "This blast has not failed for anybody."));
+        }
+        self.mark_blast(id, "running", None).await?;
+        self.clock.notify_one();
+        self.blast(device, id)
+    }
+
     async fn mark_blast(&self, id: &str, to: &'static str, why: Option<String>) -> anyhow::Result<()> {
         let id = id.to_owned();
         self.store
@@ -492,18 +553,21 @@ impl Core {
             later(opens - now()).await?;
             return Ok(());
         }
-        type Next = (i64, String, String, String, i64, bool);
+        type Next = (i64, String, String, String, i64, bool, Option<String>);
         let (row, key) = (id.to_owned(), device.to_owned());
         let (next, failures): (Option<Next>, i64) = self
             .store
             .read(move |c| {
                 let next = c
                     .prepare_cached(
-                        "SELECT p.n, p.chat, p.variables, b.content, b.interval_seconds, b.check_numbers
+                        "SELECT p.n, p.chat, p.variables, b.content, b.interval_seconds, b.check_numbers,
+                            p.message_id
                          FROM blast_people p JOIN blasts b ON b.id = p.blast_id
                          WHERE p.blast_id = ?1 AND p.status = 'pending' ORDER BY p.n LIMIT 1",
                     )?
-                    .query_row([&row], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))
+                    .query_row([&row], |r| {
+                        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
+                    })
                     .optional()?;
                 let failures = c
                     .prepare_cached(
@@ -515,7 +579,7 @@ impl Core {
                 Ok((next, failures))
             })
             .await?;
-        let Some((n, chat, variables, content, pause, check)) = next else {
+        let Some((n, chat, variables, content, pause, check, failed)) = next else {
             self.mark_blast(id, "completed", None).await?;
             return self.device_event(device, "blast.completed", json!({ "id": id })).await;
         };
@@ -523,7 +587,8 @@ impl Core {
             let why = format!("The last {FAILURES_IN_A_ROW} messages failed. Look at their errors before it goes on.");
             return self.stop_blast(device, id, why).await;
         }
-        let result = self.send_one(device, id, n, &chat, &variables, &content, check).await;
+        let key = failed.map_or_else(|| format!("blast:{id}:{n}"), |old| format!("blast:{id}:{n}:{old}"));
+        let result = self.send_one(device, (id, key), &chat, &variables, &content, check).await;
         let (status, message, error) = match result {
             Ok(Some(message)) => ("handed", Some(message), None),
             Ok(None) => ("skipped", None, Some("This number is not on WhatsApp, or opted out.".to_owned())),
@@ -557,12 +622,10 @@ impl Core {
         self.device_event(device, "blast.paused", json!({ "id": id, "reason": why })).await
     }
 
-    #[allow(clippy::too_many_arguments)]
     async fn send_one(
         &self,
         device: &str,
-        id: &str,
-        n: i64,
+        (id, key): (&str, String),
         chat: &str,
         variables: &str,
         content: &str,
@@ -582,12 +645,13 @@ impl Core {
         let content: Content = serde_json::from_str(content).map_err(anyhow::Error::from)?;
         let variables: Variables = serde_json::from_str(variables).unwrap_or_default();
         let message = NewMessage {
+            id: None,
             device: device.into(),
             chat: chat.into(),
             content: template::fill(&content, &variables)?,
             extras: Extras::default(),
             reply_to: None,
-            idempotency_key: Some(format!("blast:{id}:{n}")),
+            idempotency_key: Some(key),
             send_at: None,
             metadata: Some(json!({ "blast": id })),
         };

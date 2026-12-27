@@ -22,6 +22,7 @@ use crate::guard;
 use crate::health::Counts;
 use crate::inbox::{self, Reaction};
 use crate::limits::{self, Bound, WAITS};
+use crate::ops::numbers::{Incident, NewChatDay, NewChats};
 use crate::ops::types::{Address, Key, Media, Origin};
 use crate::ops::whatsapp::{ChannelRaw, CommunityGroups, GroupGet};
 use crate::{convert, people, preview, rules, webhook};
@@ -67,6 +68,9 @@ pub struct Message {
     pub chat_lid: Option<String>,
     pub sender: Option<String>,
     pub from_me: bool,
+    /// What it was written on, as far as its id tells: `android`, `iphone`, `web` or `desktop`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub written_on: Option<&'static str>,
     /// The type of `content`, such as `text`, `image` or `poll`.
     pub kind: String,
     /// The text, the caption or the question.
@@ -115,10 +119,26 @@ fn from_json<T: serde::de::DeserializeOwned>(text: Option<String>) -> Option<T> 
     text.and_then(|t| serde_json::from_str(&t).ok())
 }
 
+/// Each of WhatsApp's programs makes its ids in its own way.
+fn written_on(id: &str) -> Option<&'static str> {
+    if !id.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return None;
+    }
+    match (id.get(..2)?, id.len()) {
+        ("3A", 20) => Some("iphone"),
+        ("3E", 22) => Some("web"),
+        ("3F", _) | (_, 18) => Some("desktop"),
+        (_, 21 | 32) => Some("android"),
+        _ => None,
+    }
+}
+
 pub fn message(r: &Row) -> rusqlite::Result<Message> {
     let extras = from_json::<Extras>(r.get(19)?).unwrap_or_default();
+    let id: String = r.get(0)?;
     Ok(Message {
-        id: r.get(0)?,
+        written_on: written_on(&id),
+        id,
         device_id: r.get(1)?,
         chat: r.get(2)?,
         chat_lid: None,
@@ -148,6 +168,8 @@ pub fn message(r: &Row) -> rusqlite::Result<Message> {
 
 #[derive(Debug)]
 pub struct NewMessage {
+    /// The caller's own id for it.
+    pub id: Option<String>,
     pub device: String,
     pub chat: String,
     pub content: Content,
@@ -382,6 +404,11 @@ impl Core {
         if group {
             self.no_community(&new.device, &chat).await?;
         }
+        if let Content::Text { link_preview, .. } = &mut new.content
+            && !*link_preview
+        {
+            *link_preview = self.device_settings(&new.device)?.link_previews;
+        }
         convert::prepare(&self.media, &mut new.content).await?;
         preview::fill(&self.media, &mut new.content).await?;
         if new.extras.group_status
@@ -391,7 +418,10 @@ impl Core {
             new.extras.secret = Some(random.map(|r| r.simple().to_string()).concat());
         }
         let by_person = new.extras.by_person;
-        let first = new_message_id();
+        let first = match new.id.take() {
+            Some(id) => self.unused(&new, id)?,
+            None => new_message_id(),
+        };
         let mut rows = vec![Fresh::of(first.clone(), &new.content, &new.extras)?];
         if let Content::Album { items } = &new.content {
             for (index, item) in items.iter().enumerate() {
@@ -510,6 +540,23 @@ impl Core {
     }
 
     /// WhatsApp's own form of a message, when it is kept.
+    /// An id the caller brought along. It has to look like the ones WhatsApp's own web program makes.
+    fn unused(&self, new: &NewMessage, id: String) -> Result<String, ApiError> {
+        let hex = |rest: &str| rest.len() == 18 && rest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F'));
+        if !id.strip_prefix("3EB0").is_some_and(hex) {
+            let text = "id: use one that messages.new_id made: 3EB0 and 18 more characters from 0 to 9 and A to F.";
+            return Err(ApiError::new(400, "VALIDATION_ERROR", text));
+        }
+        let sql = "SELECT idempotency_key FROM messages WHERE device_id = ?1 AND id = ?2";
+        let taken: Option<Option<String>> =
+            self.store.read_now(|c| c.prepare_cached(sql)?.query_row([&new.device, &id], |r| r.get(0)).optional())?;
+        // The same request once more gets the message it made the first time.
+        if taken.is_some_and(|key| key.is_none() || key != new.idempotency_key) {
+            return Err(ApiError::new(409, "ID_TAKEN", "id: there is a message with this id already."));
+        }
+        Ok(id)
+    }
+
     pub fn raw_message(&self, device: &str, id: &str) -> Result<Option<Vec<u8>>, ApiError> {
         let sql = "SELECT raw FROM messages WHERE device_id = ?1 AND id = ?2";
         let raw = self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device, id], |r| r.get(0)).optional())?;
@@ -896,6 +943,57 @@ pub(crate) fn open_hours(c: &Connection, device: &str, chat: Option<&str>) -> ru
             AND (?2 IS NULL OR chat = ?2)",
     )?
     .execute(params![device, chat, CLOSED])
+}
+
+impl Core {
+    /// Whom a number wrote to first, day by day.
+    pub(crate) async fn new_chats(&self, device: &str, days: u32) -> Result<NewChats, ApiError> {
+        let own = self.device_settings(device)?;
+        let minute = Some(own.new_chats_per_minute.unwrap_or(self.settings.new_chats_per_minute)).filter(|n| *n > 0);
+        let (row, per_day) = (device.to_owned(), own.new_chats_per_day.or(self.settings.new_chats_per_day));
+        let read = move |c: &Connection| {
+            let at = now();
+            let linked: Option<i64> =
+                c.query_row("SELECT linked_at FROM devices WHERE id = ?1", [&row], |r| r.get(0))?;
+            let people = "FROM chats WHERE device_id = ?1 AND first_out_at > ?2
+                AND chat NOT LIKE '%@g.us' AND chat NOT LIKE '%@newsletter' AND chat NOT LIKE '%@broadcast'";
+            let unanswered = c.query_row(
+                &format!("SELECT count(*) {people} AND coalesce(last_in_at, 0) = 0"),
+                params![row, at - 86_400],
+                |r| r.get(0),
+            )?;
+            // Somebody who wrote first is no new chat of ours.
+            let sql = format!(
+                "SELECT date(first_out_at, 'unixepoch') AS day, count(*), count(*) FILTER (WHERE last_in_at >= first_out_at)
+                 {people} AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.device_id = ?1 AND m.chat = chats.chat
+                    AND m.from_me = 0 AND m.created_at <= first_out_at) GROUP BY day ORDER BY day DESC"
+            );
+            let days = c
+                .prepare(&sql)?
+                .query_map(params![row, at - i64::from(days) * 86_400], |r| {
+                    Ok(NewChatDay { day: r.get(0)?, started: r.get(1)?, answered: r.get(2)? })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let incidents = c
+                .prepare(
+                    "SELECT at, coalesce(data ->> 'is_active', 0), data ->> 'ends_at', data ->> 'reason' FROM events
+                     WHERE device_id = ?1 AND event GLOB 'device.*' AND event = 'device.reachout_timelock'
+                     ORDER BY seq DESC LIMIT 100",
+                )?
+                .query_map([&row], |r| {
+                    Ok(Incident { at: r.get(0)?, held_back: r.get(1)?, ends_at: r.get(2)?, reason: r.get(3)? })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            Ok(NewChats {
+                unanswered_today: unanswered,
+                allowed_per_day: rules::daily_limit(per_day, linked, at),
+                allowed_per_minute: minute,
+                days,
+                incidents,
+            })
+        };
+        Ok(self.store.read(read).await?)
+    }
 }
 
 /// A short answer into the queue, inside a transaction that is already open.

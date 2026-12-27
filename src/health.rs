@@ -95,6 +95,9 @@ pub struct RequestMetrics {
     routes: Vec<(&'static str, String, usize, u64)>,
 }
 
+/// When they were measured, the bytes in each folder, and how many files are kept.
+type Folders = (Instant, BTreeMap<String, u64>, u64);
+
 #[derive(Debug)]
 pub(crate) struct Health {
     started: Instant,
@@ -103,7 +106,7 @@ pub(crate) struct Health {
     pub webhooks_delivered: AtomicU64,
     pub webhooks_refused: AtomicU64,
     /// Walking a folder with many files is slow, so its size is kept for a minute.
-    folders: Mutex<Option<(Instant, BTreeMap<String, u64>)>>,
+    folders: Mutex<Option<Folders>>,
 }
 
 impl Default for Health {
@@ -178,6 +181,8 @@ pub struct SystemMetrics {
     pub disk_free_bytes: u64,
     /// The size of `database`, `sessions` and `media`, at most a minute old.
     pub folders: BTreeMap<String, u64>,
+    /// How many files of messages are on this disk.
+    pub files: u64,
 }
 
 fn number(path: &str) -> Option<u64> {
@@ -215,6 +220,20 @@ fn size_of(path: &Path) -> u64 {
     }
     let entries = std::fs::read_dir(path).into_iter().flatten().flatten();
     entries.map(|e| size_of(&e.path())).sum()
+}
+
+/// How many whole files of messages there are. Their notes and unfinished ones do not count.
+fn files(folder: &Path) -> u64 {
+    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+    entries
+        .map(|e| {
+            if e.file_type().is_ok_and(|t| t.is_dir()) {
+                files(&e.path())
+            } else {
+                u64::from(e.file_name().to_str().is_some_and(crate::media::is_id))
+            }
+        })
+        .sum()
 }
 
 fn folders(data: &Path) -> BTreeMap<String, u64> {
@@ -339,8 +358,8 @@ impl Core {
     fn system(&self) -> SystemMetrics {
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
         let mut kept = self.health.folders.lock();
-        if kept.as_ref().is_none_or(|(at, _)| at.elapsed() > Duration::from_secs(60)) {
-            *kept = Some((Instant::now(), folders(&self.store.folder)));
+        if kept.as_ref().is_none_or(|(at, ..)| at.elapsed() > Duration::from_secs(60)) {
+            *kept = Some((Instant::now(), folders(&self.store.folder), files(&self.store.folder.join("media"))));
         }
         let disk = rustix::fs::statvfs(&self.store.folder).ok();
         let blocks = |n: fn(&rustix::fs::StatVfs) -> u64| disk.as_ref().map_or(0, |d| n(d) * d.f_frsize);
@@ -352,7 +371,8 @@ impl Core {
             container_memory_limit_bytes: number("/sys/fs/cgroup/memory.max"),
             disk_total_bytes: blocks(|d| d.f_blocks),
             disk_free_bytes: blocks(|d| d.f_bavail),
-            folders: kept.as_ref().map(|(_, sizes)| sizes.clone()).unwrap_or_default(),
+            files: kept.as_ref().map_or(0, |(_, _, files)| *files),
+            folders: kept.as_ref().map(|(_, sizes, _)| sizes.clone()).unwrap_or_default(),
         }
     }
 

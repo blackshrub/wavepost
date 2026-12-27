@@ -5,6 +5,7 @@ mod actions;
 mod careful;
 mod channel;
 mod compose;
+mod direct;
 pub mod fake;
 mod fetch;
 mod groups;
@@ -20,7 +21,7 @@ mod shop;
 mod voice;
 mod world;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -35,7 +36,7 @@ use crate::ops::types::{Address, Key, Origin};
 use crate::ops::whatsapp::Action;
 use crate::rules::Icon;
 
-pub use proxy::{Proxy, Reach};
+pub use proxy::{Exit, Proxy, Reach};
 
 #[derive(Debug, Clone)]
 pub enum LinkEvent {
@@ -330,6 +331,10 @@ pub enum Change {
         target: String,
         content: Box<Content>,
     },
+    /// The planned call in this message is called off.
+    CalledOff {
+        target: String,
+    },
     /// Somebody pinned a message for everybody in the chat, or took the pin off.
     Pin {
         target: String,
@@ -464,6 +469,8 @@ pub trait Talk: Send + Sync {
     async fn mute(&self, on: bool) -> Result<()>;
     /// Asks the other side for a complete picture.
     fn ask_keyframe(&self);
+    /// Tells the other side that the camera was turned, in quarter turns.
+    fn turned(&self, turns: u8);
 }
 
 #[async_trait]
@@ -497,6 +504,14 @@ pub trait Engine: Send + Sync {
     async fn create(&self) -> Result<i32>;
     /// Makes a session from the keys of another gateway.
     async fn adopt(&self, keys: &moved::Keys) -> Result<moved::Adopted>;
+    /// Writes the keys of one session into a new file of its own.
+    async fn hand_out(&self, _session: i32, _to: &Path) -> Result<()> {
+        Ok(())
+    }
+    /// Makes a session from such a file, or an empty one without any.
+    async fn take_in(&self, _from: Option<&Path>) -> Result<i32> {
+        self.create().await
+    }
     async fn open(
         &self,
         device: &str,
@@ -509,6 +524,11 @@ pub trait Engine: Send + Sync {
     /// Whether WhatsApp answers, through this proxy or directly.
     async fn reach(&self, proxy: Option<&Proxy>) -> Reach {
         proxy::reach(proxy).await
+    }
+
+    /// The address that others see when this proxy is used.
+    async fn exit(&self, proxy: Option<&Proxy>) -> Option<Exit> {
+        proxy::exit(proxy).await
     }
 
     /// Asks WhatsApp which version it serves now. True when links opened from here on use a newer one than before.

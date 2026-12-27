@@ -376,7 +376,7 @@ pub struct Desk {
 }
 
 impl Desk {
-    fn http(&self) -> &reqwest::Client {
+    pub(crate) fn http(&self) -> &reqwest::Client {
         self.http.get_or_init(|| {
             crate::tls::client(crate::tls::trusting())
                 .connect_timeout(Duration::from_secs(10))
@@ -1385,6 +1385,7 @@ impl Core {
         }
         let typing_seconds = Some(bot.wish.typing_seconds).filter(|s| *s > 0);
         self.send(NewMessage {
+            id: None,
             device: device.into(),
             chat: chat.into(),
             content,
@@ -1424,11 +1425,8 @@ impl Core {
             match self.transcript(bot, listen, &path, &name, &mime).await {
                 Ok(text) => {
                     turn.text = format!("{}\n{text}", turn.text).trim().to_owned();
-                    let (row, id, chat) = (device.to_owned(), h.id.clone(), h.chat.clone());
                     // Next to the message, so that people and later turns can read it too.
-                    let sql = "UPDATE messages SET metadata = json_set(coalesce(metadata, '{}'), '$.transcript', ?4)
-                        WHERE device_id = ?1 AND id = ?2 AND chat = ?3";
-                    let _ = self.store.write(move |c| c.execute(sql, params![row, id, chat, text])).await;
+                    let _ = self.keep_words(device, &h.id, Some(&h.chat), &text).await;
                     return;
                 }
                 Err(why) => {
@@ -1455,19 +1453,13 @@ impl Core {
         mime: &str,
     ) -> Result<String, String> {
         let bytes = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
-        // The server goes by the ending, and WhatsApp's own is not known to all of them.
-        let name = if mime.starts_with("audio/ogg") { "voice.ogg" } else { name };
-        let kind = mime.split(';').next().unwrap_or("audio/ogg");
-        let mut fields = vec![("model", listen.model.as_deref().unwrap_or("whisper-1")), ("response_format", "json")];
-        fields.extend(listen.language.as_deref().map(|language| ("language", language)));
         let url = service::base(listen.url(), &["/audio/transcriptions"]);
         let same = matches!(&bot.wish.service, Service::Openai { .. }) && bot.wish.service.url().starts_with(url);
         let key = listen.key.clone().or_else(|| bot.wish.service.clone().key().cloned().flatten().filter(|_| same));
-        let request = self.bots.http().post(format!("{url}/audio/transcriptions"));
-        let request = service::with_form(request, &fields, (name, kind, &bytes));
-        let v = service::ask_json(service::with_key(request, key.as_ref())).await?;
-        let text = v["text"].as_str().map(str::trim).filter(|t| !t.is_empty());
-        text.map(str::to_owned).ok_or_else(|| "no words in it".into())
+        let model = listen.model.as_deref().unwrap_or("whisper-1");
+        let ear = crate::speech::Listen { url, key: key.as_ref(), model, language: listen.language.as_deref() };
+        let text = ear.hear(self.bots.http(), &bytes, name, mime).await?;
+        if text.is_empty() { Err("no words in it".into()) } else { Ok(text) }
     }
 
     /// What a bot may want to know, with your own values over it.

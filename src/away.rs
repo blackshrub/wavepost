@@ -192,8 +192,13 @@ impl Core {
             return Ok(());
         }
         line.away.lock().lost(reason.clone());
-        let data = json!({ "reason": reason, "auto_reconnect": true });
-        let patience = self.device_settings(device).map_or(0, |s| s.tell_offline_after);
+        let settings = self.device_settings(device).unwrap_or_default();
+        let stays_away = settings.reconnect_tries == Some(0);
+        if stays_away {
+            self.leave(device);
+        }
+        let data = json!({ "reason": reason, "auto_reconnect": !stays_away });
+        let patience = settings.tell_offline_after;
         if patience == 0 {
             return self.device_event(device, "device.disconnected", data).await;
         }
@@ -209,6 +214,17 @@ impl Core {
             }
         });
         Ok(())
+    }
+
+    /// Leaves a device stopped, because its settings allow no more tries.
+    fn leave(&self, device: &str) {
+        let (core, device) = (self.arc(), device.to_owned());
+        tokio::spawn(async move {
+            tracing::warn!(device, "the connection is lost, and the settings of this device allow no more tries");
+            if let Err(e) = core.stop_device(&device).await {
+                tracing::warn!(device, error = e.message, "could not stop the device");
+            }
+        });
     }
 
     /// Another connection with the same login took over: a copy of this folder, or an old server that still runs.
@@ -289,6 +305,12 @@ impl Core {
                 }
                 // Looked at again soon when WhatsApp cannot be reached now.
                 away.next = now() + 20;
+            }
+            let most = self.device_settings(&id).ok().and_then(|own| own.reconnect_tries);
+            // The first opening of a connection counts as a try too.
+            if most.is_some_and(|most| line.away.lock().tries > most) {
+                self.leave(&id);
+                continue;
             }
             let core = self.clone();
             tokio::spawn(async move {

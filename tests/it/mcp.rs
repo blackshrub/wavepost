@@ -239,7 +239,7 @@ fn a_program_that_starts_others_gets_the_tools() {
 
     let whole = format!("http://127.0.0.1:{port}/mcp?areas=devices");
     let (few, _) = speak(&[], &[&whole], &[ask(1, "tools/list", json!({}))]);
-    assert!(few[0]["result"]["tools"].as_array().unwrap().len() < 30);
+    assert!(few[0]["result"]["tools"].as_array().unwrap().len() < 60);
     let (wrong, _) = speak(&[("WIGWAG_KEY", "wigwag_wrong")], &[], &[ask(1, "tools/list", json!({})), json!("x")]);
     assert!(wrong.iter().any(|a| a["error"]["message"].as_str().is_some_and(|m| m.contains("key"))), "{wrong:?}");
     let nobody = format!("http://127.0.0.1:{}", free_port());

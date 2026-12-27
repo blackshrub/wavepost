@@ -567,6 +567,20 @@ pub struct Opening {
     pub closes: Option<u32>,
 }
 
+/// One time a business is open, as it is asked for.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct NewOpening {
+    /// `mon` to `sun`.
+    pub day: String,
+    /// `specific_hours`, `open_24h` or `appointment_only`.
+    pub mode: String,
+    /// Minutes after midnight. Only for `specific_hours`.
+    pub opens: Option<u32>,
+    /// Minutes after midnight. Only for `specific_hours`.
+    pub closes: Option<u32>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Price {
     /// In thousandths: 12500 is 12.5.
@@ -664,4 +678,78 @@ pub struct Directory {
     pub channels: Vec<Channel>,
     /// Pass it as `after` to read on. Nothing on the last page.
     pub next: Option<String>,
+}
+
+/// What a report to WhatsApp is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Reported {
+    Person,
+    Message,
+    Group,
+    Status,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum PaymentAnswer {
+    /// Say no to a request of somebody else.
+    Decline,
+    /// Take back a request of this number.
+    Cancel,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct ChannelTeam {
+    /// Only admins are told.
+    pub admins: Option<u32>,
+    /// Whether posts can show which admin wrote them.
+    pub names_shown: Option<bool>,
+    /// The name this number shows as an admin.
+    pub own_name: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct Resynced {
+    /// The lists that are up to date now.
+    pub done: Vec<String>,
+    /// The lists that could not be fetched. Try again later.
+    pub failed: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct WhatsAppBot {
+    /// Its address, to write to it.
+    pub id: String,
+    pub name: Option<String>,
+    /// The heading it stands under in the app.
+    pub section: Option<String>,
+    pub persona: String,
+}
+
+/// A piece of WhatsApp's own protocol.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Node {
+    /// Such as `iq` or `presence`.
+    pub tag: String,
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub attrs: std::collections::BTreeMap<String, String>,
+    /// The pieces inside.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub children: Vec<Node>,
+    /// A text inside, in place of pieces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    /// Bytes inside as base64, in place of pieces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub base64: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
+pub struct NodeAnswer {
+    /// The id it was sent with.
+    pub id: Option<String>,
+    /// What WhatsApp answered, for an `iq`.
+    pub answer: Option<Node>,
 }

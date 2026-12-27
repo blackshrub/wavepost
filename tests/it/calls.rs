@@ -188,10 +188,14 @@ async fn a_client_carries_sound_and_pictures() {
         seen = next(&mut film).await;
     }
     assert_eq!(seen, Some(Message::binary(vec![1, 0, 0, 0, 1, 0x65])));
+    // The other phone hears of a turned camera once, and not with every picture.
+    film.send(Message::binary(vec![1, 0, 0, 0, 1, 0x41])).await.unwrap();
+    assert_eq!(next(&mut film).await, Some(Message::binary(vec![1, 0, 0, 0, 1, 0x41])));
+    assert_eq!(api.whatsapp.world.lock().turned, [1]);
 
     sound.close(None).await.unwrap();
     let over = until(&mut api, &id, "ended").await;
-    assert_eq!((&over["reason"], &over["received_pictures"]), (&json!("socket_closed"), &json!(1)));
+    assert_eq!((&over["reason"], &over["received_pictures"]), (&json!("socket_closed"), &json!(2)));
     assert!(matches!(next(&mut film).await, Some(Message::Close(_))), "the other socket closes with the call");
 }
 

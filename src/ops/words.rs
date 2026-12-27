@@ -162,6 +162,16 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("templates", "variables", "What stands in its open places, each by its name."),
     ("contacts", "username", "The WhatsApp username, with or without `@`."),
     ("contacts", "key", "The key some people ask for before a stranger may write to them."),
+    ("messages", "bill", "What is bought, what it costs and how it can be paid."),
+    ("messages.send_catalog", "description", "The line under the name of the catalog."),
+    ("messages.send_channel_invite", "name", "The name of the channel, as the invitation shows it."),
+    ("messages", "note", "A line that goes with it."),
+    ("messages", "currency", "Three letters, such as `IDR` or `EUR`."),
+    ("messages", "amount", "How much, in the currency, such as `125000` or `9.95`."),
+    ("messages.plan_call", "video", "A call with pictures."),
+    ("business.remove_cover", "photo", "The id that WhatsApp gave the photo."),
+    ("whatsapp.query", "variables", "What the document asks for, as JSON."),
+    ("privacy.link_previews", "on", "`true` makes previews, `false` stops them."),
 ];
 
 /// The sentence for a field of an operation.

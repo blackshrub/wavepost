@@ -254,7 +254,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-302 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 298 of them are tools for AI agents too.
+361 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 352 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
@@ -395,6 +395,8 @@ network unless its own setting `SAFE_FETCH_ALLOW_PRIVATE_NETWORK` is `true`.
 - You choose whether answers carry the name of the agent, links get a preview, and messages from the phone come in as private notes.
 - In a group, agents read names instead of numbers, and `@Ana` in an answer mentions Ana on WhatsApp.
 - An answer from the phone marks the conversation as read in Chatwoot.
+- `language` chooses what the agents read from the gateway itself, such as "This message was deleted on WhatsApp": English, Indonesian,
+  Portuguese or Spanish.
 - Every message webhook has `chatwoot.conversation_id`, so your bot knows which conversation it is in.
 
 The `CHATWOOT_` settings of GOWA work here too, so an `.env` that you already have can stay as it is.
@@ -538,6 +540,16 @@ streams at once.
 The dashboard trades the key for a cookie that scripts cannot read and other sites cannot use. The API key is made at the first start and kept in a file that only you can read. Logs hold no phone
 numbers and no message text.
 
+Most settings can also be changed over the API: `PATCH /v1/server/settings` writes them into `settings.env` in the data folder, after it has
+tried whether the server would start with them. `POST /v1/server/restart` puts them to work. The process stays the same one, so Docker and
+systemd see no end. What stands in the environment is stronger and is changed there.
+
+### Moving a number
+
+`POST /v1/devices/shop/export` packs one number into a file that is locked with your password: the link with WhatsApp, chats, messages,
+rules, webhooks and files. `POST /v1/devices/import` on another gateway unpacks it, and the number goes on there without a new QR code.
+Stop it on the old one first, because WhatsApp lets only one of them in.
+
 ### Watching it
 
 `GET /health` answers without a key, and the image asks it by itself. `GET /metrics` speaks Prometheus to a key that may do everything: the state of every number, its
@@ -570,6 +582,25 @@ you delete here is deleted there. `wigwag doctor` tries the bucket and says what
 WhatsApp when it is first opened. When WhatsApp no longer has it, Wigwag asks the phone to send it again. Set `fetch_files_mb` on a
 number, such as 20, and each file up to that size comes at once. A backup holds the files on the disk. Those in the bucket stay where
 they are.
+
+One number can have a bucket of its own, with `PUT /v1/devices/shop/bucket`. Its files go there and nowhere else. The answer to the first
+try comes at once, so a wrong key is found before a file is lost.
+
+### Speech
+
+Wigwag speaks and listens through a server you name. OpenAI works, and so does every server with the same addresses, such as Speaches,
+Kokoro-FastAPI, LocalAI or openedai-speech on your own machine:
+
+| Setting | What it is |
+| --- | --- |
+| `WIGWAG_SPEECH_URL` | The address of the server, such as `http://speaches:8000/v1`. OpenAI when left out |
+| `WIGWAG_SPEECH_KEY` | Its key |
+| `WIGWAG_SPEECH_MODEL` | The model that speaks. `tts-1` when left out |
+| `WIGWAG_SPEECH_VOICE` | The voice. `alloy` when left out |
+| `WIGWAG_TRANSCRIPT_MODEL` | The model that listens. `whisper-1` when left out |
+
+`POST /v1/speech` turns words into a file that you send as a voice note. `say` on a call speaks the words as soon as the other side answers.
+`POST /v1/devices/shop/messages/{id}/words` writes down a voice note, and the same on a recorded call gives the words of each side alone.
 
 ### n8n
 

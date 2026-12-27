@@ -168,7 +168,7 @@ pub struct Key {
     pub id: String,
     pub name: String,
     pub permissions: Vec<Scope>,
-    /// The only devices this key may use. Empty means all.
+    /// The only devices this key may use. `shop-*` stands for all whose id begins so. Empty means all.
     pub devices: Vec<String>,
     pub created_at: i64,
     pub expires_at: Option<i64>,

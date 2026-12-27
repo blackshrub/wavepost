@@ -310,6 +310,7 @@ impl Core {
             self.start_bot(&device, &id, &chat, text, variables, talk).await.map(|_| None)
         } else if let Some(content) = plan.content.clone() {
             self.send(NewMessage {
+                id: None,
                 device: device.clone(),
                 chat,
                 content,

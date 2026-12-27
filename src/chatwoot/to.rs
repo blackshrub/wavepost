@@ -4,7 +4,7 @@ use rusqlite::{OptionalExtension, params};
 use serde_json::{Value, json};
 
 use super::client::{Chatwoot, File, LARGEST_FILE, Trouble};
-use super::{SOURCE, Wish, words};
+use super::{Language, SOURCE, Wish, words};
 use crate::content::Content;
 use crate::core::{ApiError, Core, STATUS};
 use crate::ops::types::{Address, Media, Origin};
@@ -78,9 +78,14 @@ impl Core {
         let payload = &body["payload"];
         let text = |name: &str| payload[name].as_str().unwrap_or_default();
         let chat = text("chat_id");
+        let language = there.wish.language;
         let who = || {
             let name = payload["sender_display_name"].as_str().or(payload["from_name"].as_str());
-            if payload["is_from_me"] == true { "You".to_owned() } else { name.unwrap_or("Somebody").to_owned() }
+            match name {
+                _ if payload["is_from_me"] == true => language.say("You", &[]),
+                Some(name) => name.to_owned(),
+                None => language.say("Somebody", &[]),
+            }
         };
         match body["event"].as_str().unwrap_or_default() {
             "message" => {
@@ -124,7 +129,7 @@ impl Core {
             // Written before this number was linked, or an edit that nobody here can open.
             "message.edited" if payload["known"] == false || payload["body"].is_null() => Ok(()),
             "message.edited" => {
-                let words = format!("**Edited:** {}", words::to_markdown(text("body")));
+                let words = language.say("**Edited:** {0}", &[&words::to_markdown(text("body"))]);
                 self.remark(there, device, chat, text("original_message_id"), words, payload, false).await
             }
             "message.revoked" => {
@@ -134,12 +139,12 @@ impl Core {
                 if by_agent.is_some() {
                     return Ok(());
                 }
-                let words = "This message was deleted on WhatsApp.".to_owned();
+                let words = language.say("This message was deleted on WhatsApp.", &[]);
                 self.remark(there, device, chat, text("revoked_message_id"), words, payload, true).await
             }
             "message.reaction" if text("reaction").is_empty() => Ok(()),
             "message.reaction" => {
-                let words = format!("{} reacted with {}", words::plain(&who()), text("reaction"));
+                let words = language.say("{0} reacted with {1}", &[&words::plain(&who()), text("reaction")]);
                 self.remark(there, device, chat, text("reacted_message_id"), words, payload, false).await
             }
             "message.poll_vote" => {
@@ -147,19 +152,25 @@ impl Core {
                 self.remark(there, device, chat, text("poll_message_id"), words, payload, false).await
             }
             "message.pinned" => {
-                let did = if payload["pinned"] == true { "pinned" } else { "unpinned" };
-                let words = format!("{} {did} this message.", words::plain(&who()));
+                let pinned = payload["pinned"] == true;
+                let line = if pinned { "{0} pinned this message." } else { "{0} unpinned this message." };
+                let words = language.say(line, &[&words::plain(&who())]);
                 self.remark(there, device, chat, text("pinned_message_id"), words, payload, true).await
             }
             "call.offer" | "call.terminate" => {
-                let video = if payload["video"] == true { "video " } else { "" };
-                let words = match text("state") {
-                    "declined" if payload["auto_rejected"] == true => {
-                        format!("A {video}call came in. It was declined, because this number takes no calls.")
+                let line = match (text("state"), payload["video"] == true) {
+                    ("declined", video) if payload["auto_rejected"] == true => {
+                        if video {
+                            "A video call came in. It was declined, because this number takes no calls."
+                        } else {
+                            "A call came in. It was declined, because this number takes no calls."
+                        }
                     }
-                    "missed" => format!("A {video}call was missed."),
+                    ("missed", true) => "A video call was missed.",
+                    ("missed", false) => "A call was missed.",
                     _ => return Ok(()),
                 };
+                let words = language.say(line, &[]);
                 let id = format!("call:{}", text("call_id"));
                 if !payload["group_jid"].is_null() || self.there(device, &id).await?.is_some() {
                     return Ok(());
@@ -183,7 +194,7 @@ impl Core {
                 }
             }
             "group.participants" | "group.joined" if self.in_chatwoot(device, chat).await? => {
-                let mut line = json!({ "content": self.who_moved(device, payload).await?, "message_type": "outgoing", "private": true });
+                let mut line = json!({ "content": self.who_moved(device, payload, language).await?, "message_type": "outgoing", "private": true });
                 line["source_id"] = format!("{SOURCE}{chat}:{}:{}", body["timestamp"], payload["jids"]).into();
                 self.deposit(there, device, chat, &|_| line.clone(), None, attempts > 0).await.map(drop)
             }
@@ -231,9 +242,11 @@ impl Core {
             Err(e) if matches!(e.status, None | Some(401 | 429 | 500..)) => Err(e),
             // An older Chatwoot cannot show it at the message. A failure is worth a note, a tick is not.
             Err(_) if status == "failed" => {
-                let why = why.unwrap_or("WhatsApp did not say why.");
+                let language = there.wish.language;
+                let unknown = language.say("WhatsApp did not say why.", &[]);
+                let why = why.unwrap_or(&unknown);
                 let note = json!({
-                    "content": format!("This message was not sent to WhatsApp. {why}"), "message_type": "outgoing",
+                    "content": language.say("This message was not sent to WhatsApp. {0}", &[why]), "message_type": "outgoing",
                     "private": true, "content_attributes": { "in_reply_to": message },
                 });
                 match there.post(conversation, &note, None).await {
@@ -341,7 +354,8 @@ impl Core {
         if self.there(device, &told.id).await?.is_some() || matches!(told.content, Content::Album { .. }) {
             return Ok(false);
         }
-        let mut words = words::about(&told.content);
+        let language = there.wish.language;
+        let mut words = words::about_in(&told.content, language);
         if !told.mentions.is_empty() {
             words = words::named(&words, &self.names(device, &told.mentions).await?);
         }
@@ -349,14 +363,14 @@ impl Core {
         if let Some(media) = told.content.file() {
             let size = media.facts.as_ref().map_or(0, |f| f.size);
             let fetched = if !told.with_file {
-                Err("not brought along".to_owned())
+                Err(language.say("not brought along", &[]))
             } else if size > LARGEST_FILE {
-                Err(format!("too large for Chatwoot, {} MB", size >> 20))
+                Err(language.say("too large for Chatwoot, {0} MB", &[&(size >> 20).to_string()]))
             } else {
                 match self.message_file(device, &told.id).await {
                     Ok(media) => Ok(media),
                     Err(e) if attempts + 1 < FILE_TRIES && told.at.is_none() => return Err(e.into()),
-                    Err(_) => Err("this file could not be fetched from WhatsApp".to_owned()),
+                    Err(_) => Err(language.say("this file could not be fetched from WhatsApp", &[])),
                 }
             };
             match fetched {
@@ -373,16 +387,16 @@ impl Core {
         };
         let mut above = Vec::new();
         above.extend(told.writer.as_ref().map(|w| format!("**{}**", words::plain(w))));
-        above.extend(told.origin.as_ref().filter(|o| o.forwarded).map(|_| "_Forwarded_".to_owned()));
-        above.extend(told.origin.as_ref().and_then(words::ad));
+        above.extend(told.origin.as_ref().filter(|o| o.forwarded).map(|_| language.say("_Forwarded_", &[])));
+        above.extend(told.origin.as_ref().and_then(|o| words::ad(o, language)));
         // Chatwoot shows an answer under the message it quotes, but only when that is in the same conversation.
         let mut quote = None;
         if let Some(id) = &told.reply_to {
             let old = self.message(device, id).await.ok();
             let status = old.as_ref().is_some_and(|m| m.chat == STATUS);
-            let old = old.and_then(|m| m.content).map(|c| words::brief(&c));
+            let old = old.and_then(|m| m.content).map(|c| words::brief(&c, language));
             let old = old.or_else(|| told.origin.as_ref()?.quoted_body.as_deref().map(words::to_markdown));
-            quote = old.map(|text| words::quote(&text, status));
+            quote = old.map(|text| words::quote(&text, status, language));
         }
         let note = told.by_hand && there.wish.phone_as_note;
         let compose = |conversation: i64| {
@@ -546,7 +560,7 @@ impl Core {
     }
 
     /// One line for the agents about who came into a group, left it, or got another role.
-    async fn who_moved(&self, device: &str, payload: &Value) -> Result<String, ApiError> {
+    async fn who_moved(&self, device: &str, payload: &Value, language: Language) -> Result<String, ApiError> {
         let own = self.store.read_now(|c| crate::person::own_ids(c, device))?;
         let ids: Vec<Address> = payload["jids"]
             .as_array()
@@ -560,34 +574,33 @@ impl Core {
         let called = |id: &Address| {
             let number = crate::people::number(&id.0);
             let name = names.iter().find(|(n, _)| *n == number).map_or(number.as_str(), |(_, name)| name);
-            if own.contains(&id.0) { "This number".to_owned() } else { words::plain(name) }
+            if own.contains(&id.0) { language.say("This number", &[]) } else { words::plain(name) }
         };
         let all: Vec<String> = ids.iter().map(called).collect();
         let who = match all.split_last() {
             Some((last, [])) => last.clone(),
-            Some((last, rest)) => format!("{} and {last}", rest.join(", ")),
-            None => "Somebody".into(),
+            Some((last, rest)) => language.say("{0} and {1}", &[&rest.join(", "), last]),
+            None => language.say("Somebody", &[]),
         };
         // Whoever comes or goes alone is named as the one who did it.
         let other = by.filter(|by| !ids.contains(by)).as_ref().map(called);
         if payload["jids"].is_null() {
-            return Ok(other.map_or("This number is in the group now.".into(), |by| {
-                format!("{by} added this number to the group.")
-            }));
+            return Ok(match other {
+                Some(by) => language.say("{0} added {1} to the group.", &[&by, &language.say("This number", &[])]),
+                None => language.say("This number is in the group now.", &[]),
+            });
         }
-        Ok(match (payload["type"].as_str().unwrap_or_default(), other) {
-            ("join", Some(by)) => format!("{by} added {who} to the group."),
-            ("join", None) => format!("{who} joined the group."),
-            ("leave", Some(by)) => format!("{by} removed {who} from the group."),
-            ("leave", None) => format!("{who} left the group."),
-            ("promote", by) => {
-                format!("{who}: now an admin of the group{}.", by.map(|b| format!(", by {b}")).unwrap_or_default())
-            }
-            ("demote", by) => {
-                format!("{who}: no admin of the group any more{}.", by.map(|b| format!(", by {b}")).unwrap_or_default())
-            }
-            ("request", _) => format!("Asks to join the group: {who}."),
-            _ => format!("No longer asks to join the group: {who}."),
+        Ok(match (payload["type"].as_str().unwrap_or_default(), &other) {
+            ("join", Some(by)) => language.say("{0} added {1} to the group.", &[by, &who]),
+            ("join", None) => language.say("{0} joined the group.", &[&who]),
+            ("leave", Some(by)) => language.say("{0} removed {1} from the group.", &[by, &who]),
+            ("leave", None) => language.say("{0} left the group.", &[&who]),
+            ("promote", Some(by)) => language.say("{0}: now an admin of the group, by {1}.", &[&who, by]),
+            ("promote", None) => language.say("{0}: now an admin of the group.", &[&who]),
+            ("demote", Some(by)) => language.say("{0}: no admin of the group any more, by {1}.", &[&who, by]),
+            ("demote", None) => language.say("{0}: no admin of the group any more.", &[&who]),
+            ("request", _) => language.say("Asks to join the group: {0}.", &[&who]),
+            _ => language.say("No longer asks to join the group: {0}.", &[&who]),
         })
     }
 

@@ -1,12 +1,28 @@
 //! Settings come from the environment, and from `settings.env` in the data folder, which `setup` and `move` write.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::OnceLock;
 
 use anyhow::{Context, Result};
 
+use crate::core::{ApiError, Settings};
+
 static KEPT: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+
+thread_local! {
+    /// Settings that are only tried. They count instead of the file while `with` runs.
+    static TRIED: RefCell<Option<BTreeMap<String, String>>> = const { RefCell::new(None) };
+}
+
+/// Runs something as if the file held these settings.
+fn with<T>(settings: BTreeMap<String, String>, work: impl FnOnce() -> T) -> T {
+    TRIED.set(Some(settings));
+    let done = work();
+    TRIED.set(None);
+    done
+}
 
 const FILE: &str = "settings.env";
 
@@ -85,9 +101,14 @@ const KNOWN: &[&str] = &[
     "WIGWAG_S3_PREFIX",
     "WIGWAG_S3_REGION",
     "WIGWAG_S3_SECRET",
+    "WIGWAG_SPEECH_KEY",
+    "WIGWAG_SPEECH_MODEL",
+    "WIGWAG_SPEECH_URL",
+    "WIGWAG_SPEECH_VOICE",
     "WIGWAG_THREADS",
     "WIGWAG_TLS_CERT",
     "WIGWAG_TLS_KEY",
+    "WIGWAG_TRANSCRIPT_MODEL",
     "WIGWAG_UPDATE_CHECK",
     "WIGWAG_WEBHOOK",
     "WIGWAG_WEBHOOK_EVENTS",
@@ -107,7 +128,8 @@ pub struct Active {
 /// Every setting that is not left at its default. A password in an address is hidden, and so is the user before it.
 pub fn active() -> Vec<Active> {
     let hidden = |name: &str| {
-        name == "WIGWAG_KEY" || ["PASSWORD", "SECRET", "AUTH", "KEY_ID"].iter().any(|part| name.ends_with(part))
+        ["WIGWAG_KEY", "WIGWAG_SPEECH_KEY"].contains(&name)
+            || ["PASSWORD", "SECRET", "AUTH", "KEY_ID"].iter().any(|part| name.ends_with(part))
     };
     let shown = |value: String| match reqwest::Url::parse(&value) {
         Ok(mut url) if url.password().is_some() || url.query().is_some() => {
@@ -202,7 +224,9 @@ pub fn https() -> Result<Option<crate::https::Files>> {
 
 /// The first of these names that has a value. The environment wins over the file.
 pub fn env(names: &[&str]) -> Option<String> {
-    let kept = |name: &&str| KEPT.get().and_then(|k| k.get(*name).cloned());
+    let kept = |name: &&str| {
+        TRIED.with_borrow(|tried| tried.as_ref().or_else(|| KEPT.get()).and_then(|k| k.get(*name).cloned()))
+    };
     let found = names.iter().find_map(|n| std::env::var(n).ok()).filter(|v| !v.trim().is_empty());
     found.or_else(|| names.iter().find_map(kept)).filter(|v| !v.trim().is_empty())
 }
@@ -229,6 +253,133 @@ pub fn base_path(text: &str) -> Result<String> {
     Ok(if path.is_empty() { String::new() } else { format!("/{path}") })
 }
 
+/// Changes the file for the next start, once it is certain that the server starts with it. Nothing takes a setting away.
+/// Returns every setting as it will be.
+pub fn change(data: &Path, changes: BTreeMap<String, Option<String>>) -> Result<Vec<Active>, ApiError> {
+    let mut all = read(data)?;
+    for (name, value) in changes {
+        if !KNOWN.contains(&name.as_str()) && !CHATWOOT.contains(&name.as_str()) {
+            let text = format!("There is no setting {name}. The README lists all of them.");
+            return Err(ApiError::new(422, "SETTING_UNKNOWN", text));
+        }
+        if name == "WIGWAG_DATA" {
+            let text =
+                "WIGWAG_DATA says where this file is, so it cannot stand in it. Set it where the server is started.";
+            return Err(ApiError::new(422, "SETTING_NOT_HERE", text));
+        }
+        if [name.clone(), format!("{name}_FILE")].iter().any(|n| std::env::var(n).is_ok_and(|v| !v.trim().is_empty())) {
+            let text = format!(
+                "{name} is set where the server is started, such as its compose file, and counts more than what is set here. Change it there."
+            );
+            return Err(ApiError::new(409, "SETTING_FROM_ENVIRONMENT", text));
+        }
+        match value.filter(|v| !v.trim().is_empty()) {
+            // A line break would start another setting.
+            Some(value) => all.insert(name, value.replace(['\r', '\n'], "")),
+            None => all.remove(&name),
+        };
+    }
+    let kept = KEPT.get().cloned().unwrap_or_default();
+    // What came from a file of its own is not in this one, and still counts at the next start.
+    let from_files = kept.into_iter().filter(|(name, _)| std::env::var(format!("{name}_FILE")).is_ok());
+    let next: BTreeMap<String, String> = all.clone().into_iter().chain(from_files).collect();
+    let tried = with(next, || {
+        let settings = server(false, "", "")?;
+        let proxies = crate::engine::Proxy::several(settings.proxy.as_deref().unwrap_or_default());
+        proxies.map_err(|e| anyhow::anyhow!(e.message)).context("WIGWAG_PROXY")?;
+        settings.bucket.as_ref().map(crate::bucket::Remote::open).transpose()?;
+        let port = listen()?.rsplit_once(':').is_some_and(|(_, port)| port.parse::<u16>().is_ok());
+        anyhow::ensure!(port, "WIGWAG_LISTEN is an address and a port, such as 0.0.0.0:3000");
+        for file in https()?.into_iter().flat_map(|f| [f.certificate, f.key]) {
+            std::fs::read(&file).with_context(|| format!("cannot read {}", file.display()))?;
+        }
+        if let Some(file) = env(&["WIGWAG_CA_FILE"]) {
+            std::fs::read(&file).with_context(|| format!("cannot read {file}"))?;
+        }
+        threads(1)?;
+        anyhow::Ok(active())
+    });
+    let after = tried.map_err(|e| ApiError::new(422, "SETTING_INVALID", format!("Nothing was changed. {e:#}")))?;
+    write(data, &all)?;
+    Ok(after)
+}
+
+/// More threads than this made nothing faster on a 64 core machine, and the slowest first requests 80 times slower.
+const THREADS: usize = 8;
+
+/// How many threads answer.
+pub fn threads(cores: usize) -> Result<usize> {
+    let threads = env(&["WIGWAG_THREADS"]).map_or(Ok(cores.min(THREADS)), |v| v.trim().parse());
+    Ok(threads.context("WIGWAG_THREADS is a number")?.max(1))
+}
+
+/// Everything the server starts with. The two secrets come from files of their own.
+pub fn server(demo: bool, key: &str, webhook_secret: &str) -> Result<Settings> {
+    let number = |name: &'static str, what: &str| {
+        let parsed = env(&[name]).map(|v| v.trim().parse::<i64>()).transpose();
+        parsed.with_context(|| format!("{name} is a number{what}"))
+    };
+    let keep = crate::keep::Keep::days(
+        number("WIGWAG_KEEP_EVENTS_DAYS", " of days")?.unwrap_or(30),
+        number("WIGWAG_KEEP_MESSAGES_DAYS", " of days")?.unwrap_or(0),
+        number("WIGWAG_KEEP_FILES_DAYS", " of days")?,
+        turned_off("WIGWAG_KEEP_CONTENT"),
+    );
+    let own = env(&["WIGWAG_BASIC_AUTH", "APP_BASIC_AUTH"]).map(|text| logins(&text)).unwrap_or_default();
+    if own.iter().any(|l| l.ends_with(':')) {
+        anyhow::bail!("WIGWAG_BASIC_AUTH has a user without a password. Write user:password.");
+    }
+    let guests: usize = env(&["WIGWAG_GUESTS"]).map_or(Ok(0), |v| v.parse()).context("WIGWAG_GUESTS is a number")?;
+    if guests > 0 && !demo {
+        anyhow::bail!("WIGWAG_GUESTS gives keys to anyone who asks, so it works only together with --demo.");
+    }
+    Ok(Settings {
+        link_wait: None,
+        guests,
+        demo,
+        keep,
+        base_path: base_path(&env(&["WIGWAG_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?,
+        owner_secrets: own.into_iter().chain([key.to_owned()]).collect(),
+        webhook_url: env(&["WIGWAG_WEBHOOK", "WHATSAPP_WEBHOOK"]),
+        webhook_secret: webhook_secret.to_owned(),
+        webhook_events: env(&["WIGWAG_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]),
+        chatwoot: chatwoot()?,
+        new_chats_per_minute: number("WIGWAG_NEW_CHATS_PER_MINUTE", "")?.unwrap_or(6),
+        new_chats_per_day: number("WIGWAG_NEW_CHATS_PER_DAY", "")?,
+        answer_within: 30,
+        media_hosts: env(&["WIGWAG_MEDIA_HOSTS"])
+            .map(|hosts| hosts.split(',').map(|h| h.trim().to_owned()).filter(|h| !h.is_empty()).collect())
+            .unwrap_or_default(),
+        bucket: bucket(),
+        postgres: postgres()?,
+        cors: cors()?,
+        proxy: env(&["WIGWAG_PROXY", "WHATSAPP_PROXY"]),
+        name_on_phone: env(&["WIGWAG_DEVICE_NAME", "APP_OS"]),
+        closed_reference: turned_off("WIGWAG_OPEN_REFERENCE"),
+        no_names: turned_off("WIGWAG_KEEP_CONTACTS"),
+        releases: releases()?.filter(|_| !demo),
+        speech: speech()?,
+    })
+}
+
+/// The server that speaks and listens. A key alone means OpenAI itself.
+pub fn speech() -> Result<Option<crate::speech::Place>> {
+    let (url, key) = (env(&["WIGWAG_SPEECH_URL"]), env(&["WIGWAG_SPEECH_KEY"]));
+    if url.is_none() && key.is_none() {
+        return Ok(None);
+    }
+    let url = url.unwrap_or_else(|| "https://api.openai.com/v1".into());
+    let whole = reqwest::Url::parse(url.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host());
+    anyhow::ensure!(whole, "WIGWAG_SPEECH_URL is an address such as http://localhost:5050/v1");
+    Ok(Some(crate::speech::Place {
+        url: url.trim().trim_end_matches('/').to_owned(),
+        key,
+        model: env(&["WIGWAG_SPEECH_MODEL"]).unwrap_or_else(|| "tts-1".into()),
+        voice: env(&["WIGWAG_SPEECH_VOICE"]).unwrap_or_else(|| "alloy".into()),
+        listens_with: env(&["WIGWAG_TRANSCRIPT_MODEL"]).unwrap_or_else(|| "whisper-1".into()),
+    }))
+}
+
 /// Adds settings to the file. One that is there already stays as it is.
 pub fn keep(data: &Path, new: &[(&str, String)]) -> Result<()> {
     let mut all = read(data)?;
@@ -240,6 +391,10 @@ pub fn keep(data: &Path, new: &[(&str, String)]) -> Result<()> {
     if all.len() == before {
         return Ok(());
     }
+    write(data, &all)
+}
+
+fn write(data: &Path, all: &BTreeMap<String, String>) -> Result<()> {
     // Reading takes one pair of quotes away.
     let line = |(name, value): (&String, &String)| {
         if is_quoted(value) { format!("{name}=\"{value}\"\n") } else { format!("{name}={value}\n") }
@@ -343,17 +498,52 @@ mod tests {
 
     #[test]
     fn every_setting_in_the_program_and_the_readme_is_known() {
-        let texts =
-            [include_str!("main.rs"), include_str!("../README.md"), include_str!("cli.rs"), include_str!("backup.rs")];
+        let texts = [
+            include_str!("main.rs"),
+            include_str!("../README.md"),
+            include_str!("cli.rs"),
+            include_str!("backup.rs"),
+            include_str!("settings.rs").split("#[cfg(test)]").next().unwrap(),
+        ];
         let letter = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
         for text in texts {
-            for name in text.split(|c| !letter(c)).filter(|w| w.starts_with("WIGWAG_")) {
-                assert!(KNOWN.contains(&name), "{name} is missing");
+            for name in text.split(|c| !letter(c)).filter(|w| w.starts_with("WIGWAG_") && w.len() > 7) {
+                let in_a_file = name.strip_suffix("_FILE").is_some_and(|name| KNOWN.contains(&name));
+                assert!(in_a_file || KNOWN.contains(&name), "{name} is missing");
             }
         }
         for name in KNOWN {
             assert!(texts[1].contains(name), "{name} is not in the README");
         }
+    }
+
+    #[test]
+    fn a_change_is_written_only_when_the_server_starts_with_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let try_it = |changes: &[(&str, Option<&str>)]| {
+            let changes = changes.iter().map(|(n, v)| ((*n).to_owned(), v.map(str::to_owned))).collect();
+            change(dir.path(), changes).map_err(|e| (e.code, e.message))
+        };
+        let good = try_it(&[("WIGWAG_KEEP_FILES_DAYS", Some("30")), ("WIGWAG_S3_SECRET", Some("quiet"))]).unwrap();
+        let shown: Vec<_> = good.iter().map(|a| (a.name, a.value.as_deref(), a.from)).collect();
+        assert_eq!(shown, [("WIGWAG_KEEP_FILES_DAYS", Some("30"), "file"), ("WIGWAG_S3_SECRET", None, "file")]);
+        for (name, value, code) in [
+            ("WIGWAG_KEEP_FILES_DAYS", "soon", "SETTING_INVALID"),
+            ("WIGWAG_LISTEN", "everywhere", "SETTING_INVALID"),
+            ("WIGWAG_TLS_CERT", "/no/such/file", "SETTING_INVALID"),
+            ("WIGWAG_CA_FILE", "/no/such/file", "SETTING_INVALID"),
+            ("WIGWAG_THREADS", "many", "SETTING_INVALID"),
+            ("WIGWAG_SPEECH_URL", "my server", "SETTING_INVALID"),
+            ("WIGWAG_GUESTS", "5", "SETTING_INVALID"),
+            ("WIGWAG_DATA", "/elsewhere", "SETTING_NOT_HERE"),
+            ("WIGWAG_KEEP_FILE_DAYS", "3", "SETTING_UNKNOWN"),
+        ] {
+            assert_eq!(try_it(&[(name, Some(value))]).unwrap_err().0, code, "{name}");
+        }
+        assert_eq!(read(dir.path()).unwrap().len(), 2, "nothing of what was refused is there");
+        try_it(&[("WIGWAG_KEEP_FILES_DAYS", None), ("WIGWAG_BASE_PATH", Some("wa\r\nWIGWAG_GUESTS=5"))]).unwrap_err();
+        assert!(try_it(&[("WIGWAG_KEEP_FILES_DAYS", None)]).unwrap().iter().all(|a| a.name == "WIGWAG_S3_SECRET"));
+        assert_eq!(env(&["WIGWAG_S3_SECRET"]), None, "it counts from the next start on");
     }
 
     #[test]

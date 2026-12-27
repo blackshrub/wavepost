@@ -306,7 +306,9 @@ async fn a_person_can_be_reported_with_their_message() {
     let spam = Inbound { raw: Some(b"raw".to_vec()), ..received("S1", words("You won a prize"), None) };
     api.whatsapp.deliver("shop", spam).await.unwrap();
     api.call("contacts.report", json!({ "contact": FRIEND })).await;
-    assert_eq!(api.whatsapp.world.lock().reported[..], [(FRIEND_JID.into(), "S1".into())]);
+    let world = api.whatsapp.world.lock();
+    let proof: Vec<_> = world.reported.iter().map(|r| (r.contact.as_str(), r.id.as_str())).collect();
+    assert_eq!(proof, [(FRIEND_JID, "S1")]);
 }
 
 #[tokio::test]

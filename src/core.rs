@@ -110,6 +110,8 @@ pub struct Settings {
     pub link_wait: Option<Duration>,
     /// The address that leads to the newest release. None means that nobody is asked.
     pub releases: Option<String>,
+    /// The server that speaks texts and writes speech down.
+    pub speech: Option<crate::speech::Place>,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -133,6 +135,9 @@ pub struct Device {
     /// The address of its picture. It works for some days.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub picture_url: Option<String>,
+    /// Your own tags for it, from `devices.change_settings`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
 }
 
 #[derive(Debug, Default)]
@@ -179,6 +184,15 @@ pub(crate) const NO_PASSKEY: PasskeyStep =
     PasskeyStep { status: "none", challenge: None, code: None, skip_code: false, error: None };
 
 const NEW_CODE: &str = "Ask for a new code and link again.";
+
+/// A star at the end stands for many devices in the list of a key, so no device has one in its name.
+pub(crate) fn check_device_id(id: &str) -> Result<(), ApiError> {
+    if id.is_empty() || id.len() > 128 || id.chars().any(|c| c.is_control() || c == '/' || c == '*') {
+        let text = "device_id: at most 128 characters, without a slash or a star.";
+        return Err(ApiError::new(400, "VALIDATION_ERROR", text));
+    }
+    Ok(())
+}
 
 fn no_step() -> ApiError {
     ApiError::new(409, "NO_PASSKEY_STEP", "Linking does not wait for this step now.")
@@ -295,7 +309,10 @@ pub struct Core {
     pub media: MediaStore,
     pub mirror: Option<Arc<crate::mirror::Mirror>>,
     pub access: Access,
-    proxies: Vec<Proxy>,
+    pub(crate) proxies: RwLock<Vec<crate::pool::Shared>>,
+    pub(crate) bucket_troubles: crate::own_bucket::Troubles,
+    /// Tells the program to end in order and start once more.
+    pub again: Arc<Notify>,
     pub(crate) name_on_phone: String,
     engine: Arc<dyn Engine>,
     lines: RwLock<HashMap<String, Arc<Line>>>,
@@ -358,6 +375,7 @@ impl Core {
         let media = MediaStore::open(files, settings.media_hosts.clone(), bucket)?;
         let mirror = crate::mirror::Mirror::open(settings.postgres.clone(), &store).await?;
         let proxies = Proxy::several(settings.proxy.as_deref().unwrap_or_default())?;
+        let proxies = RwLock::new(store.read(move |c| crate::pool::open(c, proxies)).await?);
         let name_on_phone = settings.name_on_phone.clone().unwrap_or_else(|| "Wigwag".into());
         let wanted = settings.clone();
         let webhooks = Arc::new(store.read(move |c| Webhooks::open(c, &wanted)).await?);
@@ -380,6 +398,8 @@ impl Core {
             audit_waits: Arc::default(),
             bots: crate::bot::Desk::default(),
             proxies,
+            bucket_troubles: Default::default(),
+            again: Arc::default(),
             name_on_phone,
             engine,
             lines: RwLock::default(),
@@ -417,6 +437,7 @@ impl Core {
         core.mirror.as_ref().map_or(Ok(()), crate::mirror::run)?;
         guard::lasting(core.me.clone(), crate::schedule::run_clock);
         guard::lasting(core.me.clone(), crate::bot::run);
+        guard::lasting(core.me.clone(), crate::own_bucket::run);
         guard::lasting(core.me.clone(), crate::live::run);
         guard::lasting(core.me.clone(), crate::keep::run);
         guard::lasting(core.me.clone(), crate::access::run);
@@ -510,11 +531,20 @@ impl Core {
     /// The same for one caller. A key that may use a single device means that one.
     pub fn device_for(&self, caller: &crate::ops::Caller, named: Option<&str>) -> Result<String, ApiError> {
         let only = || match caller.devices.as_slice() {
-            [only] => Some(only.as_str()),
+            [only] if !only.ends_with('*') => Some(only.as_str()),
             _ => None,
         };
         let device = self.pick_device(named.or_else(only))?;
         caller.may_use(&device).map(|()| device)
+    }
+
+    /// The devices a caller is limited to, by name. Nothing for a caller without such a limit.
+    pub fn limits_of(&self, caller: &crate::ops::Caller) -> Vec<String> {
+        if !caller.devices.iter().any(|d| d.ends_with('*')) {
+            return caller.devices.clone();
+        }
+        // The pattern stays in the list, so that a key without any device yet is not taken for one without a limit.
+        [caller.devices.clone(), self.devices_of(caller)].concat()
     }
 
     /// Every device this caller may use.
@@ -707,16 +737,23 @@ impl Core {
         Ok(())
     }
 
+    fn set_way(&self, id: &str) -> Result<Option<String>, ApiError> {
+        let sql = "SELECT proxy FROM devices WHERE id = ?1";
+        Ok(self.store.read_now(|c| c.prepare_cached(sql)?.query_row([id], |r| r.get(0)))?)
+    }
+
     /// The proxy set for this device alone.
     pub(crate) fn own_proxy(&self, id: &str) -> Result<Option<Proxy>, ApiError> {
-        let sql = "SELECT proxy FROM devices WHERE id = ?1";
-        let own: Option<String> = self.store.read_now(|c| c.query_row(sql, [id], |r| r.get(0)))?;
-        own.as_deref().map(Proxy::parse).transpose()
+        self.set_way(id)?.filter(|way| way != crate::pool::DIRECT).as_deref().map(Proxy::parse).transpose()
     }
 
     /// The proxy a device goes through.
     pub(crate) fn proxy(&self, id: &str) -> Result<Option<Proxy>, ApiError> {
-        Ok(self.own_proxy(id)?.or_else(|| Proxy::of(&self.proxies, id).cloned()))
+        match self.set_way(id)?.as_deref() {
+            Some(crate::pool::DIRECT) => Ok(None),
+            Some(own) => Proxy::parse(own).map(Some),
+            None => Ok(self.shared_proxy(id)),
+        }
     }
 
     pub(crate) async fn reach(&self, proxy: Option<&Proxy>) -> Reach {
@@ -725,8 +762,12 @@ impl Core {
 
     pub(crate) async fn set_proxy(&self, id: &str, proxy: Option<&str>) -> Result<bool, ApiError> {
         let line = self.line(id)?;
-        let proxy = proxy.filter(|p| !p.trim().is_empty()).map(Proxy::parse).transpose()?;
-        let (row, address) = (id.to_owned(), proxy.map(|p| p.whole().to_owned()));
+        let address = match proxy.map(str::trim).filter(|p| !p.is_empty()) {
+            Some(crate::pool::DIRECT) => Some(crate::pool::DIRECT.to_owned()),
+            Some(given) => Some(Proxy::parse(given)?.whole().to_owned()),
+            None => None,
+        };
+        let row = id.to_owned();
         let sql = "UPDATE devices SET proxy = ?2 WHERE id = ?1 AND proxy IS NOT ?2";
         let changed = self.store.write(move |c| c.execute(sql, params![row, address])).await? > 0;
         let open = line.link.lock().await.is_some();
@@ -816,9 +857,7 @@ impl Core {
     pub async fn add_device(&self, new: NewDevice) -> Result<Device, ApiError> {
         let id = new.id.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
         let id = id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
-        if id.len() > 128 || id.chars().any(|c| c.is_control() || c == '/') {
-            return Err(ApiError::new(400, "VALIDATION_ERROR", "device_id: at most 128 characters, without a slash."));
-        }
+        check_device_id(&id)?;
         if self.line(&id).is_ok() {
             return Err(ApiError::new(409, "DEVICE_ALREADY_EXISTS", format!("device {id} already exists")));
         }
@@ -853,7 +892,8 @@ impl Core {
                             WHERE m.device_id = d.id AND m.from_me = 1 AND m.state IN (0, 1)),
                         business, (SELECT lid FROM people p WHERE p.device_id = d.id AND p.id = d.jid),
                         (SELECT nullif(about, '') FROM abouts a WHERE a.device_id = d.id),
-                        (SELECT url FROM pictures p WHERE p.device_id = d.id AND p.id = d.jid AND p.until > unixepoch())
+                        (SELECT url FROM pictures p WHERE p.device_id = d.id AND p.id = d.jid AND p.until > unixepoch()),
+                        d.settings ->> 'tags'
                      FROM devices d ORDER BY created_at, id",
             )?
             .query_map([], |r| {
@@ -870,6 +910,10 @@ impl Core {
                     lid: r.get(8)?,
                     about: r.get(9)?,
                     picture_url: r.get(10)?,
+                    tags: r
+                        .get::<_, Option<String>>(11)?
+                        .and_then(|list| serde_json::from_str(&list).ok())
+                        .unwrap_or_default(),
                 })
             })?
             .collect()
@@ -1039,9 +1083,15 @@ impl Core {
     }
 
     /// Like `logout`, it tells whether the phone still lists the device.
-    pub async fn remove_device(&self, id: &str) -> Result<bool, ApiError> {
+    /// `keep_link` says nothing to WhatsApp, so the phone goes on listing this device.
+    pub async fn remove_device(&self, id: &str, keep_link: bool) -> Result<bool, ApiError> {
         let line = self.line(id)?;
-        let (_, listed) = self.unlink(id, &line).await?;
+        let listed = if keep_link {
+            self.close(id, &line, "removed", false).await?;
+            self.is_linked(id)?
+        } else {
+            self.unlink(id, &line).await?.1
+        };
         self.lines.write().remove(id);
         let row = id.to_owned();
         let files = self.store.write(move |c| {

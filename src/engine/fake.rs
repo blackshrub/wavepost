@@ -21,7 +21,7 @@ use crate::ops::whatsapp::Action;
 use super::moved::{Adopted, Keys};
 use super::world::World;
 use super::{
-    CallNews, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Passkey, Past, PastChat, Proxy, Reach, Sealed,
+    CallNews, Engine, Exit, Inbound, Link, LinkEvent, Mark, Outgoing, Passkey, Past, PastChat, Proxy, Reach, Sealed,
     SendFailure, Shown, Sink, Talk, TalkNews, Wires,
 };
 
@@ -190,6 +190,7 @@ struct Echo {
     id: String,
     news: async_channel::Receiver<TalkNews>,
     over: async_channel::Sender<()>,
+    world: Arc<Mutex<World>>,
 }
 
 #[async_trait]
@@ -211,6 +212,10 @@ impl Talk for Echo {
     }
 
     fn ask_keyframe(&self) {}
+
+    fn turned(&self, turns: u8) {
+        self.world.lock().turned.push(turns);
+    }
 }
 
 impl FakeLink {
@@ -239,7 +244,7 @@ impl FakeLink {
             };
             tokio::select! { () = pictures => {}, () = sound => {}, _ = ended.recv() => {} }
         });
-        Arc::new(Echo { id, news, over })
+        Arc::new(Echo { id, news, over, world: self.world.clone() })
     }
 }
 
@@ -254,6 +259,11 @@ impl Engine for Fake {
         let phone = keys.jid.split([':', '@']).next().unwrap_or_default();
         self.moved.lock().insert(session, (format!("{phone}@s.whatsapp.net"), keys.name.clone()));
         Ok(Adopted { session, conversations: keys.sessions.len(), unreadable: 0 })
+    }
+
+    async fn exit(&self, proxy: Option<&Proxy>) -> Option<Exit> {
+        let reachable = self.reach(proxy).await.reachable;
+        reachable.then(|| Exit { address: "203.0.113.7".into(), country: Some("ID".into()) })
     }
 
     async fn reach(&self, proxy: Option<&Proxy>) -> Reach {
@@ -539,7 +549,7 @@ impl Link for FakeLink {
                 let _ = ended.recv().await;
                 drop((tell, wires));
             });
-            return Ok(Arc::new(Echo { id, news, over }));
+            return Ok(Arc::new(Echo { id, news, over, world: self.world.clone() }));
         }
         let answered = CallNews {
             id: id.clone(),

@@ -132,9 +132,10 @@ pub async fn every_operation(api: &mut Api) {
     // One with a message is in tests/reach.rs.
     api.called.insert("contacts.report".into());
     let chats = api.call("chats.list", json!({ "unread": true })).await;
-    assert_eq!(chats["chats"][0]["last_text"], "the blue bicycle", "{chats}");
-    assert_eq!(chats["chats"][0]["last_state"], Value::Null, "only an own message is on its way");
-    let chat = chats["chats"][0]["id"].clone();
+    let friend = chats["chats"].as_array().unwrap().iter().find(|c| c["id"] == FRIEND_JID).unwrap();
+    assert_eq!(friend["last_text"], "the blue bicycle", "{chats}");
+    assert_eq!(friend["last_state"], Value::Null, "only an own message is on its way");
+    let chat = friend["id"].clone();
     assert_eq!(api.call("chats.get", json!({ "chat": chat })).await["unread"], 1);
     assert_eq!(api.call("messages.search", json!({ "query": "bicy" })).await["messages"][0]["id"], "P1");
     api.call("chats.load_history", json!({ "chat": chat })).await;

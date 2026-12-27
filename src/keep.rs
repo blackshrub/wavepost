@@ -10,6 +10,7 @@ use serde::Serialize;
 
 use crate::calls::Call;
 use crate::core::{ApiError, Core, Message, now};
+use crate::ops::numbers::Unused;
 use crate::outbox::{MESSAGE, message};
 use crate::people::Contact;
 
@@ -195,6 +196,7 @@ impl Core {
                 self.store.write(move |c| c.execute(sql, [])).await?;
             }
         }
+        swept.messages += self.keep_newest().await?;
         if keep.no_content {
             let sql = "UPDATE messages SET body = NULL, content = NULL, raw = NULL, extras = NULL WHERE seq IN (
                 SELECT seq FROM messages WHERE (body IS NOT NULL OR content IS NOT NULL OR raw IS NOT NULL OR extras IS NOT NULL)
@@ -219,6 +221,49 @@ impl Core {
             self.store.settle().await?;
         }
         Ok(swept)
+    }
+
+    /// The devices that keep only so many messages of each chat.
+    async fn keep_newest(&self) -> anyhow::Result<usize> {
+        let sql = "SELECT id, settings ->> 'keep_per_chat' FROM devices WHERE settings ->> 'keep_per_chat' > 0";
+        let limited: Vec<(String, i64)> = self
+            .store
+            .read(|c| c.prepare_cached(sql)?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
+            .await?;
+        let mut gone = 0;
+        for (device, most) in limited {
+            let sql = "SELECT chat FROM messages WHERE device_id = ?1 GROUP BY chat HAVING count(*) > ?2";
+            let row = device.clone();
+            let full: Vec<String> = self
+                .store
+                .read(move |c| c.prepare_cached(sql)?.query_map(params![row, most], |r| r.get(0))?.collect())
+                .await?;
+            for chat in full {
+                let row = (device.clone(), chat);
+                gone += self
+                    .store
+                    .write(move |c| {
+                        c.prepare_cached(
+                            "DELETE FROM messages WHERE device_id = ?1 AND chat = ?2 AND NOT (from_me = 1 AND state IN (0, 1))
+                                AND seq NOT IN (SELECT seq FROM messages WHERE device_id = ?1 AND chat = ?2
+                                    ORDER BY created_at DESC, seq DESC LIMIT ?3)",
+                        )?
+                        .execute(params![row.0, row.1, most])
+                    })
+                    .await?;
+            }
+        }
+        Ok(gone)
+    }
+
+    /// The numbers that are not connected and whose last message is older than this.
+    pub(crate) async fn unused_since(&self, before: i64) -> Result<Vec<Unused>, ApiError> {
+        let sql = "SELECT id, jid, max(created_at, coalesce((SELECT max(created_at) FROM messages WHERE device_id = d.id), 0))
+            AS used FROM devices d WHERE used < ?1 ORDER BY used, id";
+        let read = |r: &rusqlite::Row| Ok(Unused { id: r.get(0)?, jid: r.get(1)?, last_used_at: r.get(2)? });
+        let found: Vec<Unused> =
+            self.store.read(move |c| c.prepare_cached(sql)?.query_map([before], read)?.collect()).await?;
+        Ok(found.into_iter().filter(|d| !self.is_online(&d.id)).collect())
     }
 
     /// The person under every id this device knows them by.
@@ -307,6 +352,10 @@ impl Core {
             ))
         };
         let (messages, events, deliveries) = self.store.read(find).await?;
+        // The copies in a bucket of the device go as well.
+        let copies = who.clone();
+        let sql = "UPDATE device_bucket_files SET gone = 1 WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)";
+        self.store.write(move |c| c.execute(sql, params_from_iter(&copies))).await?;
         let mut erased =
             Erased { messages: messages.len(), events: events.len() + deliveries.len(), ..Erased::default() };
         let mut files = HashSet::new();
@@ -413,6 +462,25 @@ impl Core {
             c.query_row(anybody, [&file], |r| r.get(0))
         };
         Ok(self.store.read(search).await?)
+    }
+}
+
+impl Core {
+    /// Deletes one file for good. A key for some devices leaves files alone that others use too.
+    pub async fn delete_file(&self, devices: &[String], file: &str) -> Result<(), ApiError> {
+        let none = || ApiError::new(404, "MEDIA_NOT_FOUND", "There is no such file.");
+        self.media.here(file).await?.ok_or_else(none)?;
+        if !devices.is_empty() {
+            let own = serde_json::to_string(devices).map_err(anyhow::Error::from)?;
+            let named = format!("\"{file}\"");
+            let sql = "SELECT coalesce(sum(own), 0) > 0 AND coalesce(sum(NOT own), 0) = 0 FROM (
+                SELECT device_id IN (SELECT value FROM json_each(?1)) AS own FROM messages WHERE instr(content, ?2))";
+            if !self.store.read(move |c| c.query_row(sql, [own, named], |r| r.get::<_, bool>(0))).await? {
+                return Err(none());
+            }
+        }
+        self.media.remove(file).await?;
+        Ok(())
     }
 }
 

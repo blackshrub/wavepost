@@ -285,6 +285,7 @@ async fn post(
         return Err(ApiError::new(400, "VALIDATION_ERROR", text));
     }
     let new = NewMessage {
+        id: None,
         device: cx.device.clone(),
         chat: group.map_or_else(|| STATUS.into(), |g| g.0),
         content,

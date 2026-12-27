@@ -1,7 +1,7 @@
 // What is inside a message, the way people know it from WhatsApp.
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { address, ask } from '../api';
-import type { ContentAnswer, Message } from '../types';
+import type { Button, ContentAnswer, Message } from '../types';
 import { count, kind, moment, phone } from '../words';
 import { Icon } from './icons';
 import { Act } from './parts';
@@ -45,6 +45,9 @@ export const Text = (p: { text: string }) => (
 
 /** The same on one line, inside something that is a link or a button itself. */
 export const Line = (p: { text: string }) => <>{read(p.text, false)}</>;
+
+/** The words on a button. WhatsApp writes those of a Pix key itself. */
+export const labelOf = (b: Button) => ('text' in b ? b.text : b.type === 'pix' ? 'Copy Pix key' : b.name);
 
 const fileOf = (m: Message) => address(`devices/${encodeURIComponent(m.device_id)}/messages/${encodeURIComponent(m.id)}/file`);
 
@@ -264,7 +267,7 @@ export const Inside = (p: { message: Message }) => {
               <p class="quiet small">{x().footer}</p>
             </Show>
             <div class="taps">
-              <For each={x().buttons}>{(b) => <span>{b.text}</span>}</For>
+              <For each={x().buttons}>{(b) => <span>{labelOf(b)}</span>}</For>
             </div>
           </>
         )}

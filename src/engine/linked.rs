@@ -101,6 +101,7 @@ type Version = (u32, u32, u32);
 
 pub struct Linked {
     pub(super) db: SqliteDatabase,
+    file: PathBuf,
     http: Arc<dyn HttpClient>,
     /// Set once WhatsApp refused a version. Until then the library reads the current one each day by itself.
     version: Mutex<Option<Version>>,
@@ -117,10 +118,12 @@ const RESEND_FOR: i64 = 14 * 86_400;
 
 impl Linked {
     pub async fn open(path: &Path) -> Result<Self> {
+        let file = path.to_owned();
         let path = path.to_str().context("the data folder needs a UTF-8 path")?;
         let db = SqliteDatabase::open(path, SqliteDatabaseConfig::default()).await?;
         Ok(Self {
             db,
+            file,
             http: Arc::new(UreqHttpClient::new()),
             version: Mutex::default(),
             resend_for: RESEND_FOR as u64,
@@ -467,6 +470,30 @@ impl Engine for Linked {
                 Err(e)
             }
         }
+    }
+
+    async fn hand_out(&self, session: i32, to: &Path) -> Result<()> {
+        // Opening it makes the tables.
+        drop(Self::open(to).await?);
+        let (from, new) = (self.file.clone(), to.to_owned());
+        tokio::task::spawn_blocking(move || crate::carry::session(&from, &new, session, session)).await??;
+        crate::backup::closed(to).await
+    }
+
+    async fn take_in(&self, from: Option<&Path>) -> Result<i32> {
+        let session = self.create().await?;
+        let Some(from) = from else { return Ok(session) };
+        let (from, to) = (from.to_owned(), self.file.clone());
+        let put = tokio::task::spawn_blocking(move || {
+            let sql = "SELECT id FROM device LIMIT 1";
+            let old = rusqlite::Connection::open(&from)?.query_row(sql, [], |r| r.get(0))?;
+            crate::carry::session(&from, &to, old, session)
+        });
+        if let Err(e) = put.await? {
+            self.db.remove_device(session).await?;
+            return Err(e);
+        }
+        Ok(session)
     }
 
     async fn open(

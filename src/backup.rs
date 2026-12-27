@@ -40,17 +40,17 @@ The password comes from WIGWAG_BACKUP_PASSWORD, or Wigwag asks for it. Nobody ca
 without it. The file has the format of age (https://age-encryption.org), so `age --decrypt` opens
 it as well.";
 
-const DATABASE: &str = "wigwag.db";
-const SESSIONS: &str = "sessions.db";
+pub(crate) const DATABASE: &str = "wigwag.db";
+pub(crate) const SESSIONS: &str = "sessions.db";
 const ABOUT: &str = "wigwag.json";
 /// Shorter ones can be guessed by a program that tries them all.
 const SHORTEST: usize = 12;
 
 /// Holds the unsealed copies while a file is made. Only this user can look inside, and it goes when the work ends.
-struct Scratch(PathBuf);
+pub(crate) struct Scratch(pub PathBuf);
 
 impl Scratch {
-    fn new(within: &Path) -> Result<Self> {
+    pub fn new(within: &Path) -> Result<Self> {
         let folder = within.join(format!(".wigwag-{}", Uuid::new_v4().simple()));
         let mut new = std::fs::DirBuilder::new();
         #[cfg(unix)]
@@ -135,6 +135,59 @@ fn add_others(to: &mut Archive<impl Write>, data: &Path, media: bool, only_media
     Ok(count)
 }
 
+/// Seals databases that lie ready in a folder, with these files beside them.
+pub(crate) fn pack(
+    folder: &Path,
+    to: impl Write,
+    password: &str,
+    work: u8,
+    media: bool,
+    files: &[(String, PathBuf)],
+) -> Result<()> {
+    let mut to = archive(Sealer::new(to, password, work)?);
+    let about = json!({ "made_by": concat!("wigwag ", env!("CARGO_PKG_VERSION")), "made_at": now(), "files": media });
+    let about = about.to_string();
+    add(&mut to, ABOUT, about.len() as u64, about.as_bytes())?;
+    for name in [SESSIONS, DATABASE] {
+        if folder.join(name).is_file() {
+            add_file(&mut to, name, &folder.join(name))?;
+        }
+    }
+    for (name, path) in files {
+        add_file(&mut to, name, path)?;
+    }
+    to.into_inner()?.finish()?.finish()?.flush()?;
+    Ok(())
+}
+
+/// Opens a backup into a folder.
+pub(crate) fn unpack(folder: &Path, from: impl BufRead, password: &str) -> Result<()> {
+    let mut files = tar::Archive::new(GzDecoder::new(Opened::new(from, password)?));
+    for file in files.entries()? {
+        let mut file = file?;
+        ensure!(file.header().entry_type().is_file(), "This is not a backup of Wigwag.");
+        ensure!(file.unpack_in(folder)?, "This is not a backup of Wigwag.");
+    }
+    // The last part proves that nothing is missing.
+    std::io::copy(&mut files.into_inner(), &mut std::io::sink())?;
+    Ok(())
+}
+
+/// The files of messages in an opened backup.
+pub(crate) fn media(folder: &Path) -> Result<Vec<PathBuf>> {
+    let mut found = Vec::new();
+    others(folder, "", &mut found)?;
+    Ok(found.into_iter().filter(|(name, _)| name.starts_with("media/")).map(|(_, path)| path).collect())
+}
+
+pub(crate) fn strong(password: &str) -> Result<(), crate::core::ApiError> {
+    if password.chars().count() < SHORTEST {
+        let text = format!("password: {SHORTEST} characters or more.");
+        return Err(crate::core::ApiError::new(400, "VALIDATION_ERROR", text));
+    }
+    Ok(())
+}
+
 /// Writes a backup and says how many files of messages are in it.
 pub fn make<W: Write>(data: &Path, to: W, password: &str, work: u8, media: bool) -> Result<(W, usize)> {
     let scratch = Scratch::new(data)?;
@@ -209,7 +262,7 @@ fn whole(file: &Path) -> Result<Connection> {
 }
 
 /// Waits until nothing has the database open any more and brings it into one file, so moving it cannot lose a part.
-async fn closed(file: &Path) -> Result<()> {
+pub(crate) async fn closed(file: &Path) -> Result<()> {
     let c = Connection::open(file)?;
     c.busy_timeout(Duration::ZERO)?;
     for _ in 0..400 {
@@ -225,15 +278,31 @@ async fn closed(file: &Path) -> Result<()> {
 /// Opens a backup, checks all of it and makes it ready. With `look`, nothing of it stays.
 pub async fn restore(data: &Path, from: impl BufRead, password: &str, look: bool) -> Result<Restored> {
     let scratch = Scratch::new(data)?;
-    let at = |name: &str| scratch.0.join(name);
-    let mut files = tar::Archive::new(GzDecoder::new(Opened::new(from, password)?));
-    for file in files.entries()? {
-        let mut file = file?;
-        ensure!(file.header().entry_type().is_file(), "This is not a backup of Wigwag.");
-        ensure!(file.unpack_in(&scratch.0)?, "This is not a backup of Wigwag.");
+    unpack(&scratch.0, from, password)?;
+    let report = ready(&scratch.0, look).await?;
+    if look {
+        return Ok(report);
     }
-    // The last part proves that nothing is missing.
-    std::io::copy(&mut files.into_inner(), &mut std::io::sink())?;
+    let at = |name: &str| scratch.0.join(name);
+    std::fs::remove_file(at(ABOUT))?;
+    let mut names: Vec<_> =
+        std::fs::read_dir(&scratch.0)?.map(|f| Ok(f?.file_name())).collect::<std::io::Result<_>>()?;
+    for name in &names {
+        ensure!(!data.join(name).exists(), "{} is there already. Choose an empty folder.", data.join(name).display());
+    }
+    #[cfg(unix)]
+    rustix::fs::sync();
+    // The database last: with it the folder counts as filled, and until then this can start again.
+    names.sort_by_key(|name| name == DATABASE);
+    for name in names {
+        std::fs::rename(at(&name.to_string_lossy()), data.join(&name))?;
+    }
+    Ok(report)
+}
+
+/// Checks an opened backup and makes its numbers ready to go on in another place.
+pub(crate) async fn ready(folder: &Path, look: bool) -> Result<Restored> {
+    let at = |name: &str| folder.join(name);
     let about = std::fs::read(at(ABOUT)).ok().and_then(|text| serde_json::from_slice::<Value>(&text).ok());
     let about = about.filter(|_| at(DATABASE).is_file()).context("This is not a backup of Wigwag.")?;
     let mut report = Restored {
@@ -272,19 +341,6 @@ pub async fn restore(data: &Path, from: impl BufRead, password: &str, look: bool
         closed(&at(SESSIONS)).await?;
     }
     closed(&at(DATABASE)).await?;
-    std::fs::remove_file(at(ABOUT))?;
-    let mut names: Vec<_> =
-        std::fs::read_dir(&scratch.0)?.map(|f| Ok(f?.file_name())).collect::<std::io::Result<_>>()?;
-    for name in &names {
-        ensure!(!data.join(name).exists(), "{} is there already. Choose an empty folder.", data.join(name).display());
-    }
-    #[cfg(unix)]
-    rustix::fs::sync();
-    // The database last: with it the folder counts as filled, and until then this can start again.
-    names.sort_by_key(|name| name == DATABASE);
-    for name in names {
-        std::fs::rename(scratch.0.join(&name), data.join(&name))?;
-    }
     Ok(report)
 }
 

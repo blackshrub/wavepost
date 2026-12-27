@@ -71,7 +71,7 @@ impl Core {
         for key in &gone {
             for device in &key.devices {
                 if self.line(device).is_ok() {
-                    self.remove_device(device).await?;
+                    self.remove_device(device, false).await?;
                 }
                 let row = device.clone();
                 self.store.write(move |c| c.execute("DELETE FROM events WHERE device_id = ?1", [row])).await?;

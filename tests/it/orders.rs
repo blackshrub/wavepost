@@ -64,6 +64,19 @@ async fn a_message_of_a_member_is_read_and_deleted_under_the_name_of_the_writer(
     assert!(api.call("messages.get", json!({ "id": "G1" })).await["deleted_at"].is_i64());
 }
 
+/// A reaction to a status goes to whoever posted it, so WhatsApp has to be told who that was.
+#[tokio::test]
+async fn a_status_takes_a_reaction() {
+    let mut api = Api::linked().await;
+    let status = Inbound { chat: "status@broadcast".into(), ..received("S1", words("My day"), None) };
+    api.whatsapp.deliver("shop", status).await.unwrap();
+    api.call("messages.react", json!({ "id": "S1", "emoji": "💚" })).await;
+    let asked = api.whatsapp.asked.lock().clone();
+    let one = asked.iter().find_map(|a| if let Action::React(one) = a { Some(one) } else { None }).expect("asked");
+    assert_eq!((one.key.chat.as_str(), one.key.sender.as_deref()), ("status@broadcast", Some(FRIEND)));
+    assert_eq!((one.key.id.as_str(), one.emoji.as_str(), one.key.from_me), ("S1", "💚", false));
+}
+
 #[tokio::test]
 async fn a_message_is_marked_as_read_only_when_the_number_is_set_to_it() {
     let mut api = Api::linked().await;

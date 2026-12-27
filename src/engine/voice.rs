@@ -206,4 +206,14 @@ impl Talk for Live {
     fn ask_keyframe(&self) {
         self.handle.request_peer_keyframe(KeyframeUrgency::Coalesced);
     }
+
+    fn turned(&self, turns: u8) {
+        let handle = self.handle.clone();
+        tokio::spawn(async move {
+            // Every picture carries its turn too, so a call goes on without this.
+            if let Err(e) = handle.set_video_orientation(turns).await {
+                tracing::debug!("the turn of the camera was not told: {e}");
+            }
+        });
+    }
 }

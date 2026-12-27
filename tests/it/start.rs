@@ -160,6 +160,41 @@ fn a_secret_can_stand_in_a_file() {
     assert!(!refused.status.success() && told(&refused).contains("WIGWAG_BASIC_AUTH_FILE names /not/there"));
 }
 
+/// A setting that is changed over the API counts after a restart that is asked for the same way.
+#[tokio::test]
+async fn it_starts_again_with_the_settings_it_was_given() {
+    use serde_json::{Value, json};
+    let dir = tempfile::tempdir().unwrap();
+    let port = free_port();
+    let settings = [("PORT", port.as_str())];
+    let (child, _) = started(dir.path(), &settings);
+    let id = child.0.id();
+    let key = std::fs::read_to_string(dir.path().join("api-key")).unwrap();
+    let http = reqwest::Client::new();
+    let ask = async |method: reqwest::Method, path: &str, body: Value| {
+        let to = format!("http://127.0.0.1:{port}/v1{path}");
+        let answer = http.request(method, to).bearer_auth(key.trim()).json(&body).send().await.ok()?;
+        Some((answer.status().as_u16(), answer.json::<Value>().await.unwrap_or_default()))
+    };
+    let change = json!({ "settings": { "WIGWAG_NEW_CHATS_PER_MINUTE": "3" } });
+    let (status, after) = ask(reqwest::Method::PATCH, "/server/settings", change).await.unwrap();
+    let changed = after.as_array().unwrap().iter().find(|s| s["name"] == "WIGWAG_NEW_CHATS_PER_MINUTE").unwrap();
+    assert_eq!((status, &changed["from"]), (200, &json!("file")), "{changed}");
+    let data = json!({ "settings": { "WIGWAG_DATA": "/elsewhere" } });
+    assert_eq!(ask(reqwest::Method::PATCH, "/server/settings", data).await.unwrap().0, 422);
+    let limit =
+        async || Some(ask(reqwest::Method::GET, "/server", Value::Null).await?.1["new_chats_per_minute"].clone());
+    assert_eq!(limit().await, Some(json!(6)));
+    assert_eq!(ask(reqwest::Method::POST, "/server/restart", json!({})).await.unwrap().0, 200);
+    let from = Instant::now();
+    while limit().await != Some(json!(3)) {
+        assert!(from.elapsed() < Duration::from_secs(20), "it did not come back");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    assert_eq!(child.0.id(), id, "the same process, so Docker and systemd see no end");
+    stop(child);
+}
+
 /// Whoever writes `never` wants no question to go out. It has to work, or be refused.
 #[test]
 fn the_look_for_updates_is_yes_or_no() {

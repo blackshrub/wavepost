@@ -150,8 +150,9 @@ async fn the_log_says_which_key_did_what() {
     let keys = api.call("server.audit", json!({ "operation": "keys", "key": "owner" })).await;
     assert_eq!(keys["entries"][0]["operation"], "keys.create");
     assert_eq!(api.ask(&key, "GET", "/v1/server/audit", Value::Null).await.0, 403);
-    let first = api.call("server.audit", json!({ "limit": 1 })).await;
-    let next = api.call("server.audit", json!({ "limit": 1, "before": first["next_before"] })).await;
+    let first = api.call("server.audit", json!({ "limit": 1, "key": made["id"] })).await;
+    let more = json!({ "limit": 1, "key": made["id"], "before": first["next_before"] });
+    let next = api.call("server.audit", more).await;
     assert_ne!(first["entries"], next["entries"]);
 }
 

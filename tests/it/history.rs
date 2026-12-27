@@ -51,6 +51,21 @@ async fn only_as_many_days_as_you_want_come_from_the_phone() {
 
 /// A number was away for a while, or was linked again. The phone hands over what happened in between.
 #[tokio::test]
+async fn the_broadcast_lists_of_the_phone_come_with_its_history() {
+    let mut api = Api::linked().await;
+    let list = PastChat { name: Some("Regulars".into()), last_at: None, ..chat("1700000000@broadcast", 3) };
+    let chats = vec![chat(ANA, 1), list, chat("status@broadcast", 1)];
+    api.whatsapp.tell("shop", LinkEvent::Past(Past { chats, ..Past::default() })).await;
+    let ids = |found: &Value| -> Vec<String> {
+        found["chats"].as_array().unwrap().iter().map(|c| c["id"].as_str().unwrap().to_owned()).collect()
+    };
+    let lists = api.call("chats.list", json!({ "kind": "list" })).await;
+    assert_eq!(ids(&lists), ["1700000000@broadcast"]);
+    assert_eq!((&lists["chats"][0]["name"], &lists["chats"][0]["kind"]), (&json!("Regulars"), &json!("list")));
+    assert_eq!(ids(&api.call("chats.list", json!({})).await), [ANA], "nobody answers in a list");
+}
+
+#[tokio::test]
 async fn messages_from_days_without_a_link_stand_where_they_belong() {
     let mut api = Api::linked().await;
     for (id, chat, days) in [("A1", ANA, 10), ("B1", BUDI, 9), ("A4", ANA, 1)] {

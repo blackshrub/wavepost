@@ -5,6 +5,7 @@ use std::sync::Arc;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
+use super::speech::sound;
 use super::types::{Address, Media};
 use super::{Context, DONE, Done, Op, Scope, Verb, op};
 use crate::core::ApiError;
@@ -34,6 +35,10 @@ struct Start {
     sound: Sound,
     /// A sound file that plays once the call is answered, at most 10 minutes.
     play: Option<Media>,
+    /// Words to speak once the call is answered, instead of a file. They need a speech server in the settings.
+    say: Option<String>,
+    /// The voice for `say`, one of `speech.voices`.
+    voice: Option<String>,
     /// Hang up when the file is over.
     #[serde(default)]
     hang_up_after: bool,
@@ -53,6 +58,10 @@ struct Answer {
     sound: Sound,
     /// A sound file to play, at most 10 minutes.
     play: Option<Media>,
+    /// Words to speak instead of a file. They need a speech server in the settings.
+    say: Option<String>,
+    /// The voice for `say`, one of `speech.voices`.
+    voice: Option<String>,
     /// Hang up when the file is over.
     #[serde(default)]
     hang_up_after: bool,
@@ -78,8 +87,12 @@ struct Mute {
 #[serde(deny_unknown_fields)]
 struct Play {
     call: String,
-    /// At most 10 minutes. It plays instead of the microphone.
-    file: Media,
+    /// At most 10 minutes. It plays instead of the microphone. Give this or `say`.
+    file: Option<Media>,
+    /// Words to speak instead of a file. They need a speech server in the settings.
+    say: Option<String>,
+    /// The voice for `say`, one of `speech.voices`.
+    voice: Option<String>,
     /// Hang up when the file is over.
     #[serde(default)]
     hang_up_after: bool,
@@ -133,9 +146,10 @@ pub fn ops() -> Vec<Op> {
             Post,
             "/devices/{device}/calls",
             Send,
-            "Call someone. It can play a file and hang up, or carry the voice of a connected client.",
+            "Call someone. It can play a file or speak words and hang up, or carry the voice of a connected client.",
             |cx, i: Start| async move {
-                let plan = plan(i.video, i.sound, i.play, i.hang_up_after, i.record_with_consent)?;
+                let play = sound(&cx, "play", i.play, i.say, i.voice).await?;
+                let plan = plan(i.video, i.sound, play, i.hang_up_after, i.record_with_consent)?;
                 Ok(cx.core.start_call(&cx.device, i.to.0, plan).await?.opened())
             },
         )
@@ -157,7 +171,8 @@ pub fn ops() -> Vec<Op> {
             Send,
             "Answer a call that is ringing.",
             |cx, i: Answer| async move {
-                let plan = plan(i.video, i.sound, i.play, i.hang_up_after, i.record_with_consent)?;
+                let play = sound(&cx, "play", i.play, i.say, i.voice).await?;
+                let plan = plan(i.video, i.sound, play, i.hang_up_after, i.record_with_consent)?;
                 Ok(cx.core.answer_call(&cx.device, &i.call, plan).await?.opened())
             },
         ),
@@ -185,8 +200,13 @@ pub fn ops() -> Vec<Op> {
             Post,
             "/devices/{device}/calls/{call}/play",
             Send,
-            "Play a sound file into a call.",
-            |cx, i: Play| async move { cx.core.play(&*live(&cx, &i.call)?, i.file, i.hang_up_after).await },
+            "Play a sound file into a call, or speak words into it.",
+            |cx, i: Play| async move {
+                let live = live(&cx, &i.call)?;
+                let none = || ApiError::new(400, "VALIDATION_ERROR", "file: choose a file, or words in `say`.");
+                let file = sound(&cx, "file", i.file, i.say, i.voice).await?.ok_or_else(none)?;
+                cx.core.play(&live, file, i.hang_up_after).await
+            },
         ),
         op(
             "calls.stop_playing",

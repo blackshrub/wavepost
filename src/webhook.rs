@@ -152,6 +152,26 @@ pub struct Webhooks {
     queues: Queues,
 }
 
+/// The webhooks of one device, or all of them.
+fn stored(c: &Connection, device: Option<&str>) -> rusqlite::Result<Vec<Webhook>> {
+    let sql = "SELECT id, device_id, config, created_at FROM webhooks WHERE ?1 IS NULL OR device_id = ?1
+        ORDER BY created_at, id";
+    c.prepare(sql)?
+        .query_map([device], |r| {
+            let wish: Wish = serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default();
+            Ok(Webhook {
+                id: r.get(0)?,
+                device: r.get(1)?,
+                has_secret: wish.secret.is_some(),
+                from_environment: false,
+                created_at: r.get(3)?,
+                last: None,
+                wish,
+            })
+        })?
+        .collect()
+}
+
 /// Names that GOWA documents and that WhatsApp's library does not report. Taken, so that a list from there still works.
 const FOREIGN: &[&str] = &["newsletter.joined", "newsletter.left", "newsletter.mute"];
 
@@ -220,21 +240,7 @@ impl Webhooks {
             events: events.filter(|e| !e.is_empty()).collect(),
             ..Wish::default()
         };
-        let all = c
-            .prepare("SELECT id, device_id, config, created_at FROM webhooks ORDER BY created_at, id")?
-            .query_map([], |r| {
-                let wish: Wish = serde_json::from_str(&r.get::<_, String>(2)?).unwrap_or_default();
-                Ok(Webhook {
-                    id: r.get(0)?,
-                    device: r.get(1)?,
-                    has_secret: wish.secret.is_some(),
-                    from_environment: false,
-                    wish,
-                    created_at: r.get(3)?,
-                    last: None,
-                })
-            })?
-            .collect::<rusqlite::Result<_>>()?;
+        let all = stored(c, None)?;
         Ok(Self {
             server,
             secret: settings.webhook_secret.clone(),
@@ -884,6 +890,14 @@ impl Core {
             }
         }
         self.webhook(&id)
+    }
+
+    /// After a number came in with webhooks and a connection with Chatwoot of its own.
+    pub(crate) async fn know_webhooks(&self, device: &str) -> Result<(), ApiError> {
+        let own = device.to_owned();
+        let new = self.store.read(move |c| stored(c, Some(&own))).await?;
+        self.webhooks.all.write().extend(new);
+        self.know_chatwoot(device).await
     }
 
     pub async fn remove_webhook(&self, id: &str) -> Result<(), ApiError> {

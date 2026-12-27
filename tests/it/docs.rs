@@ -424,7 +424,9 @@ fn the_links_in_the_docs_lead_somewhere() {
             let fits = |op: &Vec<&str>| {
                 op.len() == parts.len() && op.iter().zip(&parts).all(|(a, b)| a == b || a.starts_with('{'))
             };
-            let other = ["openapi.json", "events", "guests"].contains(&parts[0]) || path.contains("/messages/..");
+            let other = ["openapi.json", "events", "guests"].contains(&parts[0])
+                || path.ends_with("/bridge")
+                || path.contains("/messages/..");
             if !other && !known.iter().any(fits) {
                 wrong.insert(format!("{name}: {path}"));
             }

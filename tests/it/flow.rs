@@ -47,6 +47,7 @@ async fn until<F: Future<Output = bool>>(check: impl Fn() -> F) {
 
 fn to(chat: &str, text: &str) -> NewMessage {
     NewMessage {
+        id: None,
         device: "shop".into(),
         chat: chat.into(),
         content: Content::Text { text: text.into(), link_preview: false },

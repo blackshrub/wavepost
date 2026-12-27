@@ -1,5 +1,6 @@
 //! The same words on both sides: WhatsApp's marks and Markdown, and a text for what Chatwoot has no picture of.
 
+use super::tongue::Language;
 use crate::content::Content;
 use crate::ops::types::Origin;
 
@@ -167,7 +168,7 @@ pub fn from_markdown(text: &str) -> String {
 }
 
 /// The ad that brought a person here.
-pub fn ad(origin: &Origin) -> Option<String> {
+pub fn ad(origin: &Origin, language: Language) -> Option<String> {
     let field =
         |name: &str| origin.referral.get(name).and_then(serde_json::Value::as_str).filter(|t| !t.trim().is_empty());
     let title = field("ad_title").or(field("ad_body")).map(to_markdown);
@@ -176,12 +177,12 @@ pub fn ad(origin: &Origin) -> Option<String> {
         return None;
     }
     let parts = [title.as_deref(), link].into_iter().flatten().collect::<Vec<_>>();
-    Some(format!("**Came through an ad:** {}", parts.join("\n")))
+    Some(language.say("**Came through an ad:** {0}", &[&parts.join("\n")]))
 }
 
 /// A message in a few words, for whoever cannot see it.
-pub fn brief(content: &Content) -> String {
-    let words = about(content);
+pub fn brief(content: &Content, language: Language) -> String {
+    let words = about_in(content, language);
     let words = if words.trim().is_empty() { format!("({})", content.kind()) } else { words };
     match words.char_indices().nth(200) {
         Some((end, _)) => format!("{}…", &words[..end]),
@@ -190,14 +191,19 @@ pub fn brief(content: &Content) -> String {
 }
 
 /// An earlier message above the answer to it.
-pub fn quote(text: &str, status: bool) -> String {
+pub fn quote(text: &str, status: bool, language: Language) -> String {
     let lines: Vec<String> = text.lines().map(|line| format!("> {line}")).collect();
-    let head = if status { "> **Status**\n" } else { "" };
+    let head = if status { format!("> **{}**\n", language.say("Status", &[])) } else { String::new() };
     format!("{head}{}\n", lines.join("\n"))
 }
 
-/// What an agent reads. A file comes with it, so only its caption is here.
+/// A message as text, in English.
 pub fn about(content: &Content) -> String {
+    about_in(content, Language::En)
+}
+
+/// What an agent reads. A file comes with it, so only its caption is here.
+pub fn about_in(content: &Content, language: Language) -> String {
     let list = |options: &[String]| options.iter().map(|o| format!("\n- {}", to_markdown(o))).collect::<String>();
     let place = |lat: f64, long: f64| format!("https://maps.google.com/?q={lat},{long}");
     let lines = |parts: &[Option<&str>]| {
@@ -205,34 +211,36 @@ pub fn about(content: &Content) -> String {
     };
     match content {
         Content::Location { latitude, longitude, name, address, .. } => {
-            let words = lines(&[Some("Location"), name.as_deref(), address.as_deref()]);
+            let words = lines(&[Some(&language.say("Location", &[])), name.as_deref(), address.as_deref()]);
             format!("{words}\n{}", place(*latitude, *longitude))
         }
         Content::LiveLocation { latitude, longitude, caption, .. } => {
-            let words = lines(&[Some("Live location"), caption.as_deref()]);
+            let words = lines(&[Some(&language.say("Live location", &[])), caption.as_deref()]);
             format!("{words}\n{}", place(*latitude, *longitude))
         }
         Content::Contacts { contacts } => {
             let card = |c: &crate::content::ContactCard| {
                 let phone = c.phone.as_deref().map(|p| format!(" +{}", p.trim_start_matches('+')));
-                format!("Contact: {}{}", to_markdown(&c.name), phone.unwrap_or_default())
+                language.say("Contact: {0}", &[&(to_markdown(&c.name) + &phone.unwrap_or_default())])
             };
             contacts.iter().map(card).collect::<Vec<_>>().join("\n")
         }
         Content::Poll { question, options, .. } | Content::Quiz { question, options, .. } => {
-            format!("Poll: {}{}", to_markdown(question), list(options))
+            language.say("Poll: {0}", &[&(to_markdown(question) + &list(options))])
         }
         Content::Order { title, text, items, .. } => {
-            let count = items.map(|n| format!("{n} items"));
-            lines(&[Some("Order"), title.as_deref(), text.as_deref(), count.as_deref()])
+            let count = items.map(|n| language.say("{0} items", &[&n.to_string()]));
+            lines(&[Some(&language.say("Order", &[])), title.as_deref(), text.as_deref(), count.as_deref()])
         }
-        Content::Unreadable { reason } => match reason.as_str() {
-            "view_once" => "(A message that can be opened once. Only the phone shows it.)",
-            _ => "(A message came that cannot be read here. Open WhatsApp on the phone to see it.)",
+        Content::Unreadable { reason } => {
+            let line = match reason.as_str() {
+                "view_once" => "(A message that can be opened once. Only the phone shows it.)",
+                _ => "(A message came that cannot be read here. Open WhatsApp on the phone to see it.)",
+            };
+            language.say(line, &[])
         }
-        .into(),
         Content::Product { title, description, url, .. } => {
-            lines(&[Some("Product"), Some(title.as_str()), description.as_deref(), url.as_deref()])
+            lines(&[Some(&language.say("Product", &[])), Some(title.as_str()), description.as_deref(), url.as_deref()])
         }
         Content::Sticker { .. } | Content::Voice { .. } | Content::Audio { .. } | Content::VideoNote { .. } => {
             String::new()
@@ -240,7 +248,7 @@ pub fn about(content: &Content) -> String {
         other => match other.text().filter(|t| !t.trim().is_empty()) {
             Some(text) => to_markdown(text),
             None if other.file().is_some() => String::new(),
-            None => format!("(This can only be seen on the phone: {})", other.kind()),
+            None => language.say("(This can only be seen on the phone: {0})", &[other.kind()]),
         },
     }
 }

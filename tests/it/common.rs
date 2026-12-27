@@ -111,6 +111,17 @@ impl Api {
         self.called.insert(name.into());
         answer
     }
+
+    /// Asks for a file, and gives its name and what is in it.
+    pub async fn file(&mut self, name: &str, path: &str, body: Value) -> (String, Vec<u8>) {
+        let url = format!("{}/v1/devices/shop{path}", self.base);
+        let ask = if body.is_null() { self.http.get(url) } else { self.http.post(url).json(&body) };
+        let answer = ask.bearer_auth("owner").send().await.unwrap();
+        assert_eq!(answer.status(), 200, "{name}");
+        let named = answer.headers()["content-disposition"].to_str().unwrap().to_owned();
+        self.called.insert(name.into());
+        (named, answer.bytes().await.unwrap().to_vec())
+    }
 }
 
 /// Every answer in these tests is compared with what the published description promises for it.

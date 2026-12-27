@@ -453,6 +453,42 @@ mod tests {
         }
     }
 
+    /// One number goes out of a store that holds three, and into another store that holds others already.
+    #[tokio::test]
+    async fn one_number_alone_goes_on_in_another_store() {
+        use crate::engine::Engine;
+        let dir = tempfile::tempdir().unwrap();
+        let old = crate::moves::read(&*folder(dir.path()), dir.path()).unwrap();
+        let from = Linked::open(&dir.path().join("sessions.db")).await.unwrap();
+        let mut sessions = Vec::new();
+        for number in &old.numbers {
+            sessions.push(from.adopt(&number.keys).await.unwrap().session);
+        }
+        let to = Linked::open(&dir.path().join("other.db")).await.unwrap();
+        to.create().await.unwrap();
+        let file = dir.path().join("one.db");
+        from.hand_out(sessions[0], &file).await.unwrap();
+        renew(&file).await.unwrap();
+        let session = to.take_in(Some(&file)).await.unwrap();
+        assert_ne!(session, sessions[0], "the other store has numbers of its own");
+        let (before, after) = (from.db.store(sessions[0]), to.db.store(session));
+        let (before, after): (&dyn Backend, &dyn Backend) = (&before, &after);
+        let (before, after) = (before.load().await.unwrap().unwrap(), after.load().await.unwrap().unwrap());
+        assert_eq!(before.pn, after.pn);
+        assert_eq!(before.registration_id, after.registration_id);
+        // What others sealed for the old place opens in the new one.
+        let mut shop = hands(to.db.store(session)).await;
+        open_all(&mut shop, |hidden| hidden.into()).await;
+        let mut others = 0;
+        for table in ["sessions", "identities"] {
+            let one = rusqlite::Connection::open(&file).unwrap();
+            let sql = format!("SELECT count(DISTINCT device_id) FROM {table}");
+            others += one.query_row(&sql, [], |r| r.get::<_, i64>(0)).unwrap();
+        }
+        assert_eq!(others, 2, "the file holds this number and no other");
+        assert!(from.hand_out(999, &dir.path().join("none.db")).await.is_err());
+    }
+
     /// The danger of a backup that is older than the last message, and what `renew` does about it.
     #[tokio::test]
     async fn a_restored_number_does_not_send_under_a_used_key() {

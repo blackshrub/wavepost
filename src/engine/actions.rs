@@ -13,14 +13,17 @@ use whatsapp_rust::mex_operation;
 use whatsapp_rust::prelude::*;
 use whatsapp_rust::request::IqError;
 use whatsapp_rust::types::presence::{ChatActivity, PresenceStatus};
+use whatsapp_rust::wacore::iq::business::{BusinessHourMode, BusinessHoursConfig, BusinessHoursUpdate, DayOfWeek};
 use whatsapp_rust::wacore::iq::groups as wire;
 use whatsapp_rust::wacore::iq::privacy::{PrivacyCategory, PrivacyValue};
+use whatsapp_rust::wacore::proto_helpers::MessageExt;
 use whatsapp_rust::wacore::stanza::business::{VerifiedLevel, VerifiedName};
 use whatsapp_rust::wacore::types::group_call::CallLinkMedia;
-use whatsapp_rust::wacore::types::message::AddressingMode;
+use whatsapp_rust::wacore::types::message::{AddressingMode, MessageInfo};
 use whatsapp_rust::wacore::types::message_ref::MessageRef;
 use whatsapp_rust::wacore::types::spam_report::{SpamFlow, SpamReportRequest};
 use whatsapp_rust::wacore_binary::JidExt;
+use whatsapp_rust::wacore_binary::builder::NodeBuilder;
 use whatsapp_rust::waproto::codec::message_to_vec;
 use whatsapp_rust::waproto::whatsapp as wa;
 
@@ -400,6 +403,14 @@ fn sent(result: SendResult) -> Answer {
     answer(t::Sent { id: text(result.message_id.as_str()) })
 }
 
+/// The name of a message inside another one.
+fn wire_key(key: &Key) -> wa::MessageKey {
+    let mut out = wa::MessageKey::default();
+    (out.remote_jid, out.from_me, out.id) = (Some(key.chat.clone()), Some(key.from_me), Some(key.id.clone()));
+    out.participant = key.sender.clone().filter(|_| key.chat.ends_with("@g.us") && !key.from_me);
+    out
+}
+
 /// The secret of a poll or an event, and who made it.
 fn opened(client: &Client, question: t::Question) -> Result<(Key, Vec<u8>, Jid), ApiError> {
     let none =
@@ -413,7 +424,13 @@ fn opened(client: &Client, question: t::Question) -> Result<(Key, Vec<u8>, Jid),
     Ok((question.key, secret, author))
 }
 
-async fn answer_event(client: &Arc<Client>, key: Key, secret: &[u8], author: &Jid, going: t::Going) -> Answer {
+async fn answer_event(
+    client: &Arc<Client>,
+    key: Key,
+    secret: &[u8],
+    author: &Jid,
+    (going, guests): (t::Going, Option<u32>),
+) -> Answer {
     use wa::message::event_response_message::EventResponseType as Kind;
     use whatsapp_rust::wacore::event::encrypt_event_response_with_secret;
     let none = || ApiError::new(409, "NOT_LINKED", "This device is not linked to a number.");
@@ -427,6 +444,7 @@ async fn answer_event(client: &Arc<Client>, key: Key, secret: &[u8], author: &Ji
         t::Going::Maybe => Kind::MAYBE,
     });
     response.timestamp_ms = Some(crate::core::now() * 1000);
+    response.extra_guest_count = guests.and_then(|n| i32::try_from(n).ok());
     let (payload, nonce) =
         encrypt_event_response_with_secret(&response, secret, &key.id, &author.to_string(), &own.to_string())
             .map_err(failed)?;
@@ -696,6 +714,13 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             changes(communities.remove_participants(jid(&a.community.0)?, &people).await.map_err(failed)?)
         }),
 
+        A::CommunityPromote(a) => Box::pin(async move {
+            changes(groups.promote_participants(jid(&a.community.0)?, &jids(&a.participants)?).await.map_err(failed)?)
+        }),
+        A::CommunityDemote(a) => Box::pin(async move {
+            changes(groups.demote_participants(jid(&a.community.0)?, &jids(&a.participants)?).await.map_err(failed)?)
+        }),
+
         A::ContactCheck(a) => Box::pin(async move {
             if a.phones.len() > 500 {
                 return Err(ApiError::new(400, "VALIDATION_ERROR", "phones: at most 500 numbers at a time."));
@@ -775,7 +800,15 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
                 message_id: a.id,
                 message_timestamp: u64::try_from(a.at).unwrap_or_default(),
                 from_jid: Some(jid(&a.contact)?),
-                spam_flow: SpamFlow::ContactInfo,
+                participant_jid: a.group.as_ref().map(|_| jid(&a.contact)).transpose()?,
+                group_jid: a.group.as_deref().map(jid).transpose()?,
+                group_subject: a.group_name,
+                spam_flow: match a.what {
+                    t::Reported::Person => SpamFlow::ContactInfo,
+                    t::Reported::Message => SpamFlow::MessageMenu,
+                    t::Reported::Group => SpamFlow::GroupInfoReport,
+                    t::Reported::Status => SpamFlow::StatusReport,
+                },
                 raw_message: a.raw,
                 ..SpamReportRequest::default()
             };
@@ -943,6 +976,27 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             field(client.mex().execute(ask).await.map_err(failed)?, "xwa2_newsletter_admin_invite_accept")?;
             answer(DONE)
         }),
+        A::ChannelAdmins(a) => Box::pin(async move {
+            let found = channels.get_admin_info(&jid(&a.channel.0)?).await.map_err(failed)?;
+            answer(t::ChannelTeam {
+                admins: found.admin_count,
+                names_shown: found.admin_profiles_enabled,
+                own_name: found.admin_profile.map(|p| p.name),
+            })
+        }),
+        A::ChannelSeen(a) => Box::pin(async move {
+            if a.posts.is_empty() || a.posts.len() > 100 {
+                return Err(ApiError::new(400, "VALIDATION_ERROR", "posts: name 1 to 100 posts by their server_id."));
+            }
+            let one = |id: &u64| NodeBuilder::new("item").attr("server_id", id.to_string()).build();
+            let list = NodeBuilder::new("list").children(a.posts.iter().map(one)).build();
+            let receipt = NodeBuilder::new("receipt")
+                .attr("to", jid(&a.channel.0)?)
+                .attr("type", "view")
+                .attr("id", client.generate_message_id().as_str())
+                .children([list]);
+            client.send_node(receipt.build()).await.map_err(failed).and_then(done)
+        }),
         A::ProfileDevices(_) => Box::pin(async move {
             let own = client.pn().ok_or_else(|| ApiError::new(409, "DEVICE_OFFLINE", "This device is not linked."))?;
             let all = client.signal().get_user_devices(&[own.to_non_ad()]).await.map_err(failed)?;
@@ -1083,8 +1137,106 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
         }),
         A::AnswerEvent(a) => Box::pin(async move {
             let (key, secret, author) = opened(client, a.question)?;
-            answer_event(client, key, &secret, &author, a.answer).await
+            answer_event(client, key, &secret, &author, (a.answer, a.guests)).await
         }),
+        A::CallOffEvent(a) => Box::pin(async move {
+            let gone = || ApiError::new(409, "MESSAGE_GONE", "The event is not stored here any more.");
+            let event = a.question.raw.as_deref().and_then(|raw| wa::Message::decode_from_slice(raw).ok());
+            let mut event =
+                event.and_then(|m| m.get_base_message().event_message.as_option().cloned()).ok_or_else(gone)?;
+            event.is_canceled = Some(true);
+            let (key, secret, _) = opened(client, a.question)?;
+            let mut body = wa::Message::default();
+            body.event_message = MessageField::some(event);
+            sent(client.edit_message_encrypted_raw(jid(&key.chat)?, key.id, &secret, body).await.map_err(failed)?)
+        }),
+        A::CallOffCall(a) => Box::pin(async move {
+            let mut edit = wa::message::ScheduledCallEditMessage::default();
+            edit.key = MessageField::some(wire_key(&a.key));
+            edit.edit_type = Some(wa::message::scheduled_call_edit_message::EditType::CANCEL);
+            let mut body = wa::Message::default();
+            body.scheduled_call_edit_message = MessageField::some(edit);
+            sent(client.send_message(jid(&a.key.chat)?, body).await.map_err(failed)?)
+        }),
+        A::AnswerPayment(a) => Box::pin(async move {
+            let key = MessageField::some(wire_key(&a.key));
+            let mut body = wa::Message::default();
+            if a.answer == t::PaymentAnswer::Decline {
+                let mut no = wa::message::DeclinePaymentRequestMessage::default();
+                no.key = key;
+                body.decline_payment_request_message = MessageField::some(no);
+            } else {
+                let mut back = wa::message::CancelPaymentRequestMessage::default();
+                back.key = key;
+                body.cancel_payment_request_message = MessageField::some(back);
+            }
+            sent(client.send_message(jid(&a.key.chat)?, body).await.map_err(failed)?)
+        }),
+        A::Comment(a) => Box::pin(async move {
+            sent(client.comments().send_text_raw(jid(&a.key.chat)?, wire_key(&a.key), &a.text).await.map_err(failed)?)
+        }),
+        A::AskAgain(a) => Box::pin(async move {
+            let (chat, own) = (jid(&a.key.chat)?, a.key.from_me);
+            let sender = match a.key.sender.as_deref().filter(|_| !own) {
+                Some(sender) => jid(sender)?,
+                None if own => client.pn().ok_or_else(offline)?.to_non_ad(),
+                None => chat.clone(),
+            };
+            let mut info = MessageInfo { id: a.key.id.as_str().into(), ..MessageInfo::default() };
+            info.source.is_group = chat.is_group() || chat.is_status_broadcast();
+            (info.source.chat, info.source.sender, info.source.is_from_me) = (chat, sender, own);
+            info.timestamp = whatsapp_rust::wacore::time::from_secs(a.at).unwrap_or(info.timestamp);
+            client.retry_pdo_placeholder_resend_request(&Arc::new(info)).await.map_err(failed)?;
+            answer(DONE)
+        }),
+        A::LabelMessage(a) => Box::pin(async move {
+            let none = |_| ApiError::new(400, "INVALID_ID", "The message id is empty.");
+            let (labels, chat, id) = (client.labels(), jid(&a.chat)?, a.id.try_into().map_err(none)?);
+            let result = if a.on {
+                labels.add_message_label(&a.label, &chat, &id).await
+            } else {
+                labels.remove_message_label(&a.label, &chat, &id).await
+            };
+            result.map_err(failed).and_then(done)
+        }),
+        A::PrivacyNewChats(a) => Box::pin(async move {
+            if ![0, 86_400, 604_800, 7_776_000].contains(&a.seconds) {
+                let text = "seconds: WhatsApp knows 0, 86400 (a day), 604800 (a week) and 7776000 (90 days).";
+                return Err(ApiError::new(400, "VALIDATION_ERROR", text));
+            }
+            client.set_default_disappearing_mode(a.seconds).await.map_err(failed).and_then(done)
+        }),
+        A::PrivacyLinkPreviews(a) => Box::pin(async move {
+            client.app_state_settings().set_link_previews_disabled(!a.on).await.map_err(failed).and_then(done)
+        }),
+        A::DeviceResync(a) => Box::pin(async move {
+            use whatsapp_rust::wacore::appstate::patch_decode::WAPatchName as Part;
+            let mode = if a.only_new { AppStateResyncMode::Incremental } else { AppStateResyncMode::Snapshot };
+            let all =
+                [Part::CriticalBlock, Part::CriticalUnblockLow, Part::RegularHigh, Part::Regular, Part::RegularLow];
+            let report = client.resync_app_state(all, mode).await.map_err(failed)?;
+            let names = |list: &[Part]| list.iter().map(|p| p.as_str().to_owned()).collect::<Vec<_>>();
+            let failed = [names(&report.fatal), names(&report.retryable)].concat();
+            answer(t::Resynced { done: names(&report.synced), failed })
+        }),
+        A::BusinessRemoveCover(a) => {
+            Box::pin(async move { client.business().remove_cover_photo(&a.photo).await.map_err(failed).and_then(done) })
+        }
+        A::WhatsAppBots(_) => Box::pin(async move {
+            let found = client.bots().list().await.map_err(failed)?;
+            let mut all = Vec::new();
+            for section in found.sections {
+                for bot in section.bots {
+                    let (name, section) = (bot.card_title, section.name.clone());
+                    all.push(t::WhatsAppBot { id: text(bot.jid), name, section, persona: bot.persona_id });
+                }
+            }
+            answer(all)
+        }),
+        A::WhatsAppNode(a) => Box::pin(super::direct::node(client, a.node)),
+        A::WhatsAppQuery(a) => {
+            Box::pin(async move { super::direct::query(client, &a.document, a.name.as_deref(), a.variables).await })
+        }
         A::Star(a) => Box::pin(async move {
             let target = Target::of(a.key)?;
             let target = target.get()?;
@@ -1217,11 +1369,19 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             if let Some(cart) = a.cart {
                 shop::cart(client, cart).await?;
             }
-            let rest = a.description.is_some() || a.email.is_some() || a.address.is_some() || a.websites.is_some();
-            if rest || a.cart.is_none() {
-                let mut update = BusinessProfileUpdate::default();
-                (update.description, update.email) = (a.description, a.email);
-                (update.address, update.websites) = (a.address, a.websites);
+            let hours = a.hours.is_some() || a.timezone.is_some() || a.hours_note.is_some();
+            let place = a.address.is_some() || a.latitude.is_some() || a.longitude.is_some();
+            let words = a.description.is_some() || a.email.is_some() || a.websites.is_some() || a.categories.is_some();
+            let rest = hours || place || words || a.cart.is_none();
+            let mut update = BusinessProfileUpdate::default();
+            (update.description, update.email) = (a.description, a.email);
+            (update.address, update.websites) = (a.address, a.websites);
+            (update.categories, update.latitude, update.longitude) = (a.categories, a.latitude, a.longitude);
+            if hours {
+                let config = a.hours.unwrap_or_default().iter().map(opening).collect::<Result<_, _>>()?;
+                update.business_hours = Some(BusinessHoursUpdate { timezone: a.timezone, note: a.hours_note, config });
+            }
+            if rest {
                 client.business().update_profile(&update).await.map_err(failed)?;
             }
             answer(DONE)
@@ -1286,6 +1446,30 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
         }),
     };
     work.await
+}
+
+/// One time a business is open, in WhatsApp's words.
+fn opening(o: &t::NewOpening) -> Result<BusinessHoursConfig, ApiError> {
+    let wrong = |text: &str| ApiError::new(400, "VALIDATION_ERROR", format!("hours: {text}"));
+    let day = match o.day.to_lowercase().get(..3) {
+        Some("sun") => DayOfWeek::Sunday,
+        Some("mon") => DayOfWeek::Monday,
+        Some("tue") => DayOfWeek::Tuesday,
+        Some("wed") => DayOfWeek::Wednesday,
+        Some("thu") => DayOfWeek::Thursday,
+        Some("fri") => DayOfWeek::Friday,
+        Some("sat") => DayOfWeek::Saturday,
+        _ => return Err(wrong("a day is mon, tue, wed, thu, fri, sat or sun.")),
+    };
+    match (o.mode.as_str(), o.opens, o.closes) {
+        ("open_24h", ..) => Ok(BusinessHoursConfig::new(day, BusinessHourMode::Open24H)),
+        ("appointment_only", ..) => Ok(BusinessHoursConfig::new(day, BusinessHourMode::AppointmentOnly)),
+        ("specific_hours", Some(opens), Some(closes)) if opens < 1440 && closes <= 1440 => {
+            Ok(BusinessHoursConfig::with_hours(day, BusinessHourMode::SpecificHours, opens, closes))
+        }
+        ("specific_hours", ..) => Err(wrong("give opens and closes in minutes after midnight, at most 1440.")),
+        _ => Err(wrong("the mode is specific_hours, open_24h or appointment_only.")),
+    }
 }
 
 /// How far WhatsApp vouches for the name of a business.

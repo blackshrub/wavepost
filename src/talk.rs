@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::io::SeekFrom;
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
@@ -127,6 +128,8 @@ pub struct Live {
     carried: bool,
     engine: OnceLock<Arc<dyn Talk>>,
     camera: Option<Sender<Picture>>,
+    /// How the camera is held, in quarter turns.
+    turns: AtomicU8,
     now: Mutex<Now>,
     stop: Notify,
     since: Instant,
@@ -236,6 +239,7 @@ impl Live {
             carried: plan.carried,
             engine: OnceLock::new(),
             camera,
+            turns: AtomicU8::new(0),
             now: Mutex::new(now),
             stop: Notify::new(),
             since: Instant::now(),
@@ -395,6 +399,11 @@ impl Live {
             && let Some(camera) = &self.camera
         {
             let _ = camera.try_send(Picture { turns: *turns, data: picture.to_vec() });
+            if self.turns.swap(*turns, Ordering::Relaxed) != *turns
+                && let Some(engine) = self.engine.get()
+            {
+                engine.turned(*turns);
+            }
         }
         true
     }

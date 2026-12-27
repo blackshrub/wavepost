@@ -20,6 +20,7 @@ use whatsapp_rust_tokio_transport::{BoxedStream, StreamDialer, TokioTransportErr
 use crate::core::ApiError;
 
 const WHATSAPP: &str = "https://web.whatsapp.com/";
+const MIRROR: &str = "https://www.cloudflare.com/cdn-cgi/trace";
 const PATIENCE: Duration = Duration::from_secs(if cfg!(test) { 1 } else { 10 });
 
 /// Holds a password, so it is never printed as a whole.
@@ -203,17 +204,41 @@ impl StreamDialer for Proxy {
     }
 }
 
+/// Where a proxy leaves to the internet.
+#[derive(Debug, Clone, PartialEq, Serialize, JsonSchema)]
+pub struct Exit {
+    pub address: String,
+    /// Two letters, such as `ID`.
+    pub country: Option<String>,
+}
+
+impl Exit {
+    /// Reads lines such as `ip=203.0.113.7`.
+    fn read(page: &str) -> Option<Self> {
+        let line = |name: &str| page.lines().find_map(|l| l.strip_prefix(name)?.strip_prefix('=')).map(str::trim);
+        let address = line("ip")?.parse::<std::net::IpAddr>().ok()?.to_string();
+        Some(Self { address, country: line("loc").filter(|c| c.len() == 2).map(str::to_owned) })
+    }
+}
+
+fn client(proxy: Option<&Proxy>) -> reqwest::Result<reqwest::Client> {
+    let mut client = crate::tls::client(crate::tls::trusting()).timeout(PATIENCE).no_proxy();
+    if let Some(proxy) = proxy {
+        client = client.proxy(reqwest::Proxy::all(proxy.whole())?);
+    }
+    client.build()
+}
+
+/// Asks a page of Cloudflare from where it was called. Only when somebody tries a proxy.
+pub(super) async fn exit(proxy: Option<&Proxy>) -> Option<Exit> {
+    let page = client(proxy).ok()?.get(MIRROR).send().await.ok()?.error_for_status().ok()?;
+    Exit::read(&page.text().await.ok()?)
+}
+
 /// Asks WhatsApp Web for its page, the way the device would go.
 pub(super) async fn reach(proxy: Option<&Proxy>) -> Reach {
     let started = Instant::now();
-    let answer = async {
-        let mut client = crate::tls::client(crate::tls::trusting()).timeout(PATIENCE).no_proxy();
-        if let Some(proxy) = proxy {
-            client = client.proxy(reqwest::Proxy::all(proxy.whole())?);
-        }
-        client.build()?.get(WHATSAPP).send().await
-    };
-    let answer = answer.await;
+    let answer = async { client(proxy)?.get(WHATSAPP).send().await }.await;
     let took_ms = started.elapsed().as_millis() as u64;
     match answer {
         Ok(answer) => Reach { reachable: true, status: Some(answer.status().as_u16()), took_ms, error: None },
@@ -252,6 +277,14 @@ mod tests {
         }
         assert!(Proxy::several(" ,\n").unwrap().is_empty());
         assert!(Proxy::several("socks5://10.0.0.1:1080 ftp://x").is_err());
+    }
+
+    #[test]
+    fn the_page_says_where_a_proxy_leaves() {
+        let exit = Exit::read("fl=1\nh=x\nip=203.0.113.7\nts=1\nloc=ID\n").unwrap();
+        assert_eq!(exit, Exit { address: "203.0.113.7".into(), country: Some("ID".into()) });
+        assert_eq!(Exit::read("<html>ip=nothing</html>"), None);
+        assert_eq!(Exit::read("ip=nothing"), None);
     }
 
     #[test]

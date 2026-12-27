@@ -284,6 +284,23 @@ fn changed(
             let more = json!({ "revoked_message_id": target, "revoked_from_me": from_me, "revoked_chat": m.chat });
             tell("message.revoked", target, more)
         }
+        Change::CalledOff { target } => {
+            if !wrote(&author(target)?) {
+                return Ok(None);
+            }
+            let sql = "SELECT content FROM messages WHERE device_id = ?1 AND id = ?2 AND chat = ?3";
+            let old: Option<String> = c.prepare_cached(sql)?.query_row([device, target, &m.chat], |r| r.get(0))?;
+            let Some(mut plan) = old.and_then(|t| serde_json::from_str::<Content>(&t).ok()) else { return Ok(None) };
+            if !plan.call_off() {
+                return Ok(None);
+            }
+            c.prepare_cached(
+                "UPDATE messages SET content = ?4, edited_at = ?5 WHERE device_id = ?1 AND id = ?2 AND chat = ?3",
+            )?
+            .execute(params![device, target, m.chat, text_of(&plan), m.at])?;
+            let more = json!({ "original_message_id": target, "body": plan.text(), "content": light(&plan) });
+            tell("message.edited", target, more)
+        }
         // Opened before it comes here.
         Change::SealedEdit { .. } => None,
         // Told already. Whoever asks for the file from now on gets the better one.

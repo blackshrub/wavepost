@@ -8,7 +8,7 @@ use super::patch::{Alone, Patch};
 use super::types::Address;
 use super::{Context, DONE, Nothing, Op, Scope, Verb, op};
 use crate::core::{ApiError, PasskeyStep};
-use crate::engine::{Proxy, Reach};
+use crate::engine::Proxy;
 use crate::webhook::{self, Webhook, Wish};
 
 #[derive(Debug, Serialize, JsonSchema)]
@@ -26,13 +26,14 @@ struct Checked {
     /// The proxy that was tried, without its name and password. Nothing for a direct connection.
     through: Option<String>,
     #[serde(flatten)]
-    reach: Reach,
+    tried: crate::pool::ProxyTried,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct SetProxy {
-    /// Such as `socks5://user:password@host:1080`. Also http and https. Nothing removes it.
+    /// Such as `socks5://user:password@host:1080`. Also http and https. Nothing removes it, and the number goes through
+    /// one of the shared list again. `direct` goes without any proxy, whatever the list holds.
     proxy: Option<String>,
 }
 
@@ -85,11 +86,31 @@ struct ServerInfo {
     arch: &'static str,
     /// The largest file it takes, in bytes.
     max_file_bytes: u64,
+    /// Whether sound and video can be converted here, which needs ffmpeg. Pictures always can.
+    can_convert: bool,
+    /// Whether a speech server is set, for `speech.say` and for writing down what people say.
+    can_speak: bool,
     /// How many people a number may write to for the first time in a minute, when its own settings do not say it.
     new_chats_per_minute: i64,
     /// The same for a day. Nothing means that it grows with the age of the number: 20 on the first day, 400 after two
     /// weeks, no limit after a month. 0 means no limit.
     new_chats_per_day: Option<i64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ChangeSettings {
+    /// Such as `{"WIGWAG_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them.
+    settings: std::collections::BTreeMap<String, Option<String>>,
+}
+
+/// Only for a key that is not kept to some devices, and never on a playground.
+fn whole_server(cx: &Context) -> Result<(), ApiError> {
+    if cx.caller.devices.is_empty() && cx.core.settings.guests == 0 {
+        return Ok(());
+    }
+    let text = "This API key is for some devices, so it cannot change the server for all of them.";
+    Err(ApiError::new(403, "KEY_FOR_SOME_DEVICES", text))
 }
 
 fn proxy_info(cx: &Context, reconnected: bool) -> Result<ProxyInfo, ApiError> {
@@ -168,12 +189,12 @@ pub fn ops() -> Vec<Op> {
             Post,
             "/devices/{device}/proxy/check",
             Admin,
-            "Check whether WhatsApp can be reached through a proxy.",
+            "Check whether WhatsApp can be reached through a proxy, and from which address and country it leaves.",
             |cx, i: CheckProxy| async move {
                 let given = i.proxy.filter(|p| !p.trim().is_empty()).map(|p| Proxy::parse(&p)).transpose()?;
                 let way = if given.is_some() { given } else { cx.core.proxy(&cx.device)? };
-                let reach = cx.core.reach(way.as_ref()).await;
-                Ok::<_, ApiError>(Checked { through: way.map(|p| p.shown()), reach })
+                let tried = cx.core.try_way(way.as_ref()).await;
+                Ok::<_, ApiError>(Checked { through: way.map(|p| p.shown()), tried })
             },
         ),
         op(
@@ -280,6 +301,7 @@ pub fn ops() -> Vec<Op> {
             Read,
             "Read the version and the limits of this server, and whether a newer version is out.",
             |cx, _: Nothing| async move {
+                let can_convert = crate::convert::can_convert().await;
                 Ok::<_, ApiError>(ServerInfo {
                     version: env!("CARGO_PKG_VERSION"),
                     update: cx.core.update(),
@@ -288,6 +310,8 @@ pub fn ops() -> Vec<Op> {
                     os: std::env::consts::OS,
                     arch: std::env::consts::ARCH,
                     max_file_bytes: crate::media::LARGEST,
+                    can_convert,
+                    can_speak: cx.core.settings.speech.is_some(),
                     new_chats_per_minute: cx.core.settings.new_chats_per_minute,
                     new_chats_per_day: cx.core.settings.new_chats_per_day,
                 })
@@ -341,6 +365,31 @@ pub fn ops() -> Vec<Op> {
             "Read which settings the server was started with. A secret is only named.",
             |_, _: Nothing| async move { Ok::<_, ApiError>(crate::settings::active()) },
         ),
+        op(
+            "server.change_settings",
+            Change,
+            "/server/settings",
+            Admin,
+            "Change settings of the server. They are checked, kept in `settings.env` in its data folder, and count from its next start on. The answer shows every setting as it will be.",
+            |cx, i: ChangeSettings| async move {
+                whole_server(&cx)?;
+                crate::settings::change(&cx.core.store.folder, i.settings)
+            },
+        )
+        .not_a_tool(),
+        op(
+            "server.restart",
+            Post,
+            "/server/restart",
+            Admin,
+            "End the program in order and start it again at once. Numbers are back within seconds, and nothing that waits is lost.",
+            |cx, _: Nothing| async move {
+                whole_server(&cx)?;
+                cx.core.again.notify_one();
+                Ok::<_, ApiError>(DONE)
+            },
+        )
+        .not_a_tool(),
         op(
             "server.metrics",
             Get,

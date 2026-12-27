@@ -7,10 +7,13 @@ pub mod calls;
 pub mod chatwoot;
 pub mod devices;
 pub mod gateway;
+pub mod message;
+pub mod numbers;
 pub mod openapi;
 pub mod patch;
 pub mod people;
 pub mod rest;
+pub mod speech;
 pub mod types;
 pub mod whatsapp;
 pub mod words;
@@ -132,7 +135,9 @@ impl Caller {
     }
 
     pub fn may_use(&self, device: &str) -> Result<(), ApiError> {
-        if self.devices.is_empty() || self.devices.iter().any(|d| d == device) {
+        // `shop-*` stands for every device whose id begins so, also for those that are added later.
+        let fits = |own: &String| own == device || own.strip_suffix('*').is_some_and(|start| device.starts_with(start));
+        if self.devices.is_empty() || self.devices.iter().any(fits) {
             return Ok(());
         }
         Err(ApiError::new(403, "DEVICE_NOT_ALLOWED", format!("This API key may not use the device \"{device}\".")))
@@ -302,7 +307,10 @@ pub fn all() -> Registry {
     Registry::new(
         [
             gateway::ops(),
+            message::ops(),
             devices::ops(),
+            numbers::ops(),
+            speech::ops(),
             automation::ops(),
             bots::ops(),
             chatwoot::ops(),

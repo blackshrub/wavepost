@@ -96,6 +96,10 @@ pub enum Button {
     Call { text: String, phone: String },
     /// Copies a code to the clipboard.
     Copy { text: String, code: String },
+    /// Pays with Pix, which only phones in Brazil can. It copies the key, and WhatsApp allows no other button beside it.
+    Pix(crate::bill::PixKey),
+    /// Any other button of WhatsApp, by the name and the parameters it has in WhatsApp's protocol.
+    Other { name: String, params: Value },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -109,6 +113,16 @@ pub struct Card {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footer: Option<String>,
     pub buttons: Vec<Button>,
+}
+
+/// Products of one catalog under one heading.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct ProductGroup {
+    #[serde(default)]
+    pub title: String,
+    /// The ids of the products, from `business.products`.
+    pub products: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -141,6 +155,13 @@ pub enum Font {
     Typewriter,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
+pub struct FromChannel {
+    pub channel: String,
+    pub server_id: u64,
+    pub name: String,
+}
+
 /// What every kind of message can carry besides its content.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, JsonSchema)]
 pub struct Extras {
@@ -152,6 +173,9 @@ pub struct Extras {
     pub disappearing_seconds: Option<u32>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub forwarded: bool,
+    /// The post of a channel that a forwarded message came from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from_channel: Option<FromChannel>,
     /// The album this picture belongs to, and its place in it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub album: Option<(String, u32)>,
@@ -207,26 +231,14 @@ macro_rules! kinds {
                 #[serde(default)]
                 from: String,
             },
-            /// Someone ordered from the catalog. `business.order` reads the products with `order` and `token`.
-            Order {
-                order: String,
-                token: String,
-                title: Option<String>,
-                text: Option<String>,
-                items: Option<i32>,
-                /// The total times 1000.
-                total_1000: Option<i64>,
-                currency: Option<String>,
-                seller: Option<String>,
-            },
         }
 
         /// Every kind of message that can arrive.
-        pub const KINDS: &[&str] = &[ $( $kind, )* "choice", "order" ];
+        pub const KINDS: &[&str] = &[ $( $kind, )* "choice" ];
 
         impl Content {
             pub fn kind(&self) -> &str {
-                match self { $( Self::$Name { .. } => $kind, )* Self::Other { kind, .. } => kind, Self::Unreadable { .. } => "unreadable", Self::Choice { .. } => "choice", Self::Order { .. } => "order" }
+                match self { $( Self::$Name { .. } => $kind, )* Self::Other { kind, .. } => kind, Self::Unreadable { .. } => "unreadable", Self::Choice { .. } => "choice" }
             }
         }
 
@@ -238,6 +250,9 @@ macro_rules! kinds {
                 /// Phone number with country code, a username such as `@demo`, or the address of a group or channel.
                 pub to: Destination,
                 $( $(#[$meta])* pub $field: $ty, )*
+                /// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+                #[serde(default)]
+                pub id: Option<String>,
                 /// The id of the message this one answers.
                 #[serde(default)]
                 pub reply_to: Option<String>,
@@ -290,7 +305,7 @@ macro_rules! kinds {
                     };
                     let content = Content::$Name { $( $field: self.$field ),* };
                     let new = NewMessage {
-                        device, chat: self.to.0, content, extras, reply_to: self.reply_to, idempotency_key,
+                        id: self.id, device, chat: self.to.0, content, extras, reply_to: self.reply_to, idempotency_key,
                         send_at: self.send_at, metadata: self.metadata,
                     };
                     (new, self.wait_seconds)
@@ -467,6 +482,9 @@ kinds! {
         /// Let people bring guests.
         #[serde(default)]
         extra_guests: bool,
+        /// Set when it was called off, which `messages.call_off` does.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        canceled: bool,
     }
     /// Send a list that opens with a button.
     "list" "messages.send_list" "/devices/{device}/messages/list" List SendList {
@@ -522,6 +540,124 @@ kinds! {
         text: Option<String>,
         #[serde(default)]
         footer: Option<String>,
+    }
+    /// Send several products of a WhatsApp catalog in one message.
+    "products" "messages.send_products" "/devices/{device}/messages/products" Products SendProducts {
+        /// The business that owns the catalog.
+        owner: Address,
+        text: String,
+        /// The text on the button that opens the list.
+        button: String,
+        /// At most 30 products in all. The picture of the first one is on the message.
+        sections: Vec<ProductGroup>,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        footer: Option<String>,
+    }
+    /// Send the whole catalog of a business.
+    "catalog" "messages.send_catalog" "/devices/{device}/messages/catalog" Catalog SendCatalog {
+        /// The business that owns the catalog.
+        owner: Address,
+        title: String,
+        #[serde(default)]
+        description: Option<String>,
+        #[serde(default)]
+        file: Option<Media>,
+        #[serde(default)]
+        text: Option<String>,
+        #[serde(default)]
+        footer: Option<String>,
+    }
+    /// Send an order that was put together in a catalog. `business.order` reads its products with `order` and `token`.
+    "order" "messages.send_order" "/devices/{device}/messages/order" Order SendOrder {
+        /// The id of the order.
+        order: String,
+        /// Opens the order. WhatsApp makes it together with the id.
+        token: String,
+        #[serde(default)]
+        title: Option<String>,
+        #[serde(default)]
+        text: Option<String>,
+        /// How many products.
+        #[serde(default)]
+        items: Option<i32>,
+        /// The total times 1000.
+        #[serde(default)]
+        total_1000: Option<i64>,
+        #[serde(default)]
+        currency: Option<String>,
+        /// The business that sells them.
+        #[serde(default)]
+        seller: Option<String>,
+    }
+    /// Send a bill with its products, the total, and how to pay it.
+    "bill" "messages.send_bill" "/devices/{device}/messages/bill" Bill SendBill {
+        text: String,
+        bill: crate::bill::Bill,
+        #[serde(default)]
+        footer: Option<String>,
+        /// An image above it.
+        #[serde(default)]
+        file: Option<Media>,
+    }
+    /// Tell how far an order is that you sent a bill for.
+    "order_status" "messages.send_order_status" "/devices/{device}/messages/order-status" OrderStatus SendOrderStatus {
+        text: String,
+        /// The `reference` of the bill.
+        reference: String,
+        status: crate::bill::OrderStep,
+        /// Why, such as the reason it was cancelled.
+        #[serde(default)]
+        note: Option<String>,
+        #[serde(default)]
+        footer: Option<String>,
+    }
+    /// Send an invoice: an image or a PDF with a note, which phones show as a payment.
+    "invoice" "messages.send_invoice" "/devices/{device}/messages/invoice" Invoice SendInvoice {
+        file: Media,
+        #[serde(default)]
+        note: Option<String>,
+        /// Your own number of the invoice.
+        #[serde(default)]
+        token: Option<String>,
+    }
+    /// Ask for money with WhatsApp's own payment request, in countries where WhatsApp can pay.
+    "payment_request" "messages.request_payment" "/devices/{device}/messages/payment-request" PaymentRequest SendPaymentRequest {
+        amount: f64,
+        /// Three letters, such as `INR`.
+        currency: String,
+        #[serde(default)]
+        note: Option<String>,
+        /// Unix time in seconds.
+        #[serde(default)]
+        expires_at: Option<i64>,
+    }
+    /// Plan a call that people can say yes to. `messages.call_off` takes it back.
+    "scheduled_call" "messages.plan_call" "/devices/{device}/messages/scheduled-call" ScheduledCall SendScheduledCall {
+        title: String,
+        /// Unix time in seconds.
+        starts_at: i64,
+        #[serde(default)]
+        video: bool,
+        /// Set when it was called off, which `messages.call_off` does.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        canceled: bool,
+    }
+    /// Send a card that invites people to follow a channel.
+    "channel_invite" "messages.send_channel_invite" "/devices/{device}/messages/channel-invite" ChannelInvite SendChannelInvite {
+        channel: Address,
+        name: String,
+        #[serde(default)]
+        caption: Option<String>,
+        /// The picture on the card.
+        #[serde(default)]
+        picture: Option<Media>,
+    }
+    /// Send anything WhatsApp can carry, written in the form of WhatsApp's own protocol. `messages.raw` shows the form of a message you have.
+    "raw" "messages.send_raw" "/devices/{device}/messages/raw" Raw SendRaw {
+        /// Such as `{"extendedTextMessage": {"text": "Hello"}}`. Bytes are base64. It goes out as it is, without mentions or an answer added.
+        message: Value,
     }
     /// Send a private invitation to a group.
     "group_invite" "messages.send_group_invite" "/devices/{device}/messages/group-invite" GroupInvite SendGroupInvite {
@@ -594,6 +730,12 @@ fn check_buttons(buttons: &[Button]) -> Result<(), ApiError> {
             Button::Url { text, url } => (text, url),
             Button::Call { text, phone } => (text, phone),
             Button::Copy { text, code } => (text, code),
+            Button::Pix(pix) if buttons.len() == 1 => return pix.check(),
+            Button::Pix(_) => return Err(wrong("buttons: WhatsApp shows a Pix button only when it is the only one.")),
+            Button::Other { name, .. } => {
+                required("buttons.name", name, 100)?;
+                continue;
+            }
         };
         required("buttons.text", text, 25)?;
         required("buttons", value, 2000)?;
@@ -601,7 +743,46 @@ fn check_buttons(buttons: &[Button]) -> Result<(), ApiError> {
     Ok(())
 }
 
+fn pressable(button: &Button) -> Option<(&str, &str, Option<&String>)> {
+    match button {
+        Button::Reply { id, text } => Some((id, text, None)),
+        _ => None,
+    }
+}
+
+/// The first text that people would read in a raw message.
+fn said(message: &Value) -> Option<&str> {
+    let names =
+        ["conversation", "text", "caption", "contentText", "hydratedContentText", "description", "title", "name"];
+    let object = message.as_object()?;
+    names.iter().find_map(|name| object.get(*name)?.as_str()).or_else(|| object.values().find_map(said))
+}
+
 impl Content {
+    /// Marks an event or a planned call as called off. False for everything else.
+    pub fn call_off(&mut self) -> bool {
+        match self {
+            Self::Event { canceled, .. } | Self::ScheduledCall { canceled, .. } => {
+                *canceled = true;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// The buttons and rows that can be pressed in it: id, text and the line below.
+    pub fn choices(&self) -> Vec<(&str, &str, Option<&String>)> {
+        match self {
+            Self::Buttons { buttons, .. } => buttons.iter().filter_map(pressable).collect(),
+            Self::Carousel { cards, .. } => cards.iter().flat_map(|c| &c.buttons).filter_map(pressable).collect(),
+            Self::List { sections, .. } => {
+                let rows = sections.iter().flat_map(|s| &s.rows);
+                rows.map(|r| (r.id.as_str(), r.title.as_str(), r.description.as_ref())).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
     /// What people read in it: the text, the caption or the question.
     pub fn text(&self) -> Option<&str> {
         match self {
@@ -615,7 +796,14 @@ impl Content {
             Self::Contacts { contacts } => contacts.first().map(|c| c.name.as_str()),
             Self::Poll { question, .. } | Self::Quiz { question, .. } => Some(question),
             Self::Event { name, .. } => Some(name),
-            Self::Product { text, title, .. } => Some(text.as_ref().unwrap_or(title)),
+            Self::Product { text, title, .. } | Self::Catalog { text, title, .. } => {
+                Some(text.as_ref().unwrap_or(title))
+            }
+            Self::Products { text, .. } | Self::Bill { text, .. } | Self::OrderStatus { text, .. } => Some(text),
+            Self::Invoice { note, .. } | Self::PaymentRequest { note, .. } => note.as_deref(),
+            Self::ScheduledCall { title, .. } => Some(title),
+            Self::ChannelInvite { caption, name, .. } => Some(caption.as_ref().unwrap_or(name)),
+            Self::Raw { message } => said(message),
             Self::Other { text, .. } => text.as_deref(),
             Self::Choice { text, .. } => Some(text),
             Self::Order { text, title, .. } => text.as_deref().or(title.as_deref()),
@@ -649,6 +837,9 @@ impl Content {
                 picture.iter_mut().collect()
             }
             Self::Buttons { file, .. } | Self::Product { file, .. } => file.iter_mut().collect(),
+            Self::Catalog { file, .. } | Self::Bill { file, .. } => file.iter_mut().collect(),
+            Self::ChannelInvite { picture, .. } => picture.iter_mut().collect(),
+            Self::Invoice { file, .. } => vec![file],
             Self::Carousel { cards, .. } => cards.iter_mut().map(|c| &mut c.file).collect(),
             Self::Album { items } => items.iter_mut().map(|i| &mut i.file).collect(),
             _ => Vec::new(),
@@ -670,8 +861,9 @@ impl Content {
         match self {
             Self::Image { file, .. } | Self::Video { file, .. } | Self::Gif { file, .. } => Some(file),
             Self::VideoNote { file } | Self::Voice { file, .. } | Self::Audio { file } => Some(file),
-            Self::Document { file, .. } | Self::Sticker { file } => Some(file),
+            Self::Document { file, .. } | Self::Sticker { file } | Self::Invoice { file, .. } => Some(file),
             Self::Buttons { file, .. } | Self::Product { file, .. } => file.as_ref(),
+            Self::Catalog { file, .. } | Self::Bill { file, .. } => file.as_ref(),
             _ => None,
         }
     }
@@ -792,6 +984,39 @@ impl Content {
                 required("name", name, 100)
             }
             Self::Album { items } => between("items", items.len(), 2, 30),
+            Self::Products { text, button, sections, .. } => {
+                required("text", text, 1024)?;
+                required("button", button, 20)?;
+                between("sections", sections.len(), 1, 10)?;
+                between("sections.products", sections.iter().map(|s| s.products.len()).sum(), 1, 30)
+            }
+            Self::Catalog { title, .. } => required("title", title, 150),
+            Self::Order { order, token, .. } => {
+                required("order", order, 100)?;
+                required("token", token, 1000)
+            }
+            Self::Bill { text, bill, .. } => {
+                required("text", text, 1024)?;
+                bill.check()
+            }
+            Self::OrderStatus { text, reference, .. } => {
+                required("text", text, 1024)?;
+                required("reference", reference, 60)
+            }
+            Self::PaymentRequest { amount, currency, .. } => {
+                if !amount.is_finite() || *amount <= 0.0 {
+                    return Err(wrong("amount: ask for more than nothing."));
+                }
+                crate::bill::currency(currency)
+            }
+            Self::ScheduledCall { title, .. } => required("title", title, 100),
+            Self::ChannelInvite { channel, name, .. } => {
+                if !channel.0.ends_with("@newsletter") {
+                    return Err(wrong("channel: this is not the address of a channel."));
+                }
+                required("name", name, 100)
+            }
+            Self::Raw { message } => crate::form::write(message).map(drop).map_err(wrong),
             _ => Ok(()),
         }
     }

@@ -152,7 +152,7 @@ impl Core {
         self.write_audit().await?;
         let limit = asked.limit.unwrap_or(100).clamp(1, 1000);
         // A key for some devices sees what was done to those.
-        let devices = (!caller.devices.is_empty()).then(|| serde_json::json!(caller.devices).to_string());
+        let devices = (!caller.devices.is_empty()).then(|| serde_json::json!(self.limits_of(caller)).to_string());
         let sql = "SELECT seq, at, key_id, who, address, operation, device_id, about, result FROM audit
             WHERE (?1 IS NULL OR CASE ?1 WHEN 'owner' THEN key_id IS NULL ELSE key_id = ?1 END)
               AND (?2 IS NULL OR operation = ?2 OR substr(operation, 1, length(?2) + 1) = ?2 || '.')

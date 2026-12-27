@@ -81,6 +81,16 @@ pub struct DeviceSettings {
     pub keep_deleted: bool,
     /// Files that are never fetched from WhatsApp, by ending or by type, such as `exe`, `apk` or `application/zip`.
     pub refused_files: Vec<String>,
+    /// Your own tags, to find and group your devices by, such as `north` or `test`.
+    pub tags: Vec<String>,
+    /// Show a preview of the first link in every text this number sends, also when the request does not ask for one.
+    pub link_previews: bool,
+    /// How many times in a row Wigwag opens a lost connection anew before it leaves the device stopped. 0 stops it at the
+    /// first cut. Without a number it never gives up.
+    pub reconnect_tries: Option<u32>,
+    /// Keep only so many of the newest messages in each chat. Older ones are removed once an hour. Without a number the
+    /// settings of the server decide.
+    pub keep_per_chat: Option<u32>,
     /// Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
     pub fields: Map<String, Value>,
 }
@@ -138,6 +148,10 @@ impl Default for DeviceSettings {
             history_days: None,
             keep_deleted: false,
             refused_files: Vec::new(),
+            tags: Vec::new(),
+            link_previews: false,
+            reconnect_tries: None,
+            keep_per_chat: None,
             fields: Map::new(),
         }
     }
@@ -480,6 +494,20 @@ impl Core {
         if new.refused_files.len() > 100 || new.refused_files.iter().any(|f| f.len() > 100) {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "refused_files: at most 100 endings or types."));
         }
+        new.tags.iter_mut().for_each(|t| *t = t.trim().to_owned());
+        new.tags.retain(|t| !t.is_empty());
+        new.tags.sort();
+        new.tags.dedup();
+        if new.tags.len() > 20 || new.tags.iter().any(|t| t.chars().count() > 50) {
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "tags: at most 20, each of at most 50 characters."));
+        }
+        if new.keep_per_chat == Some(0) {
+            return Err(ApiError::new(
+                400,
+                "VALIDATION_ERROR",
+                "keep_per_chat: at least 1. Nothing takes the limit away.",
+            ));
+        }
         let old = self.device_settings(device)?;
         let shown = |s: &DeviceSettings| (s.name_on_phone.clone(), s.icon_on_phone, s.history_days);
         let renamed = shown(&old) != shown(&new);
@@ -683,6 +711,7 @@ impl Core {
             self.act(device, LabelAdd { label: label.clone(), chat: Address(m.chat.clone()) }).await?;
         }
         let new = |to: &str, content, what: &str| NewMessage {
+            id: None,
             device: device.into(),
             chat: to.into(),
             content,

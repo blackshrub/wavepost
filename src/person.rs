@@ -7,8 +7,8 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
 
-use crate::core::{ApiError, Core, now};
-use crate::ops::types::Blocked;
+use crate::core::{ApiError, Core, Message, now};
+use crate::ops::types::{Blocked, Reported};
 use crate::ops::whatsapp::{ContactByUsername, ReportSpam};
 use crate::outbox::{MESSAGE, message};
 
@@ -348,8 +348,33 @@ impl Core {
             let text = "A report needs a message of this person, and none is stored here.";
             return Err(ApiError::new(409, "NO_KNOWN_MESSAGE", text));
         };
+        self.report(device, m, Reported::Person).await
+    }
+
+    /// Reports a group with the newest message that somebody else wrote in it.
+    pub async fn report_group(&self, device: &str, group: String) -> Result<(), ApiError> {
+        let sql = format!(
+            "SELECT {MESSAGE} FROM messages WHERE device_id = ?1 AND chat = ?2 AND from_me = 0 AND raw IS NOT NULL
+             ORDER BY created_at DESC, seq DESC LIMIT 1"
+        );
+        let newest =
+            self.store.read_now(|c| c.prepare_cached(&sql)?.query_row([device, &group], message).optional())?;
+        let text = "A report needs a message that somebody else wrote in this group, and none is stored here.";
+        let m = newest.ok_or_else(|| ApiError::new(409, "NO_KNOWN_MESSAGE", text))?;
+        self.report(device, m, Reported::Group).await
+    }
+
+    pub async fn report(&self, device: &str, m: Message, what: Reported) -> Result<(), ApiError> {
+        if m.from_me {
+            return Err(ApiError::new(400, "OWN_MESSAGE", "This number wrote the message itself."));
+        }
         let raw = self.raw_message(device, &m.id)?;
-        self.act(device, ReportSpam { contact, id: m.id, at: m.created_at, raw }).await.map(drop)
+        let group = m.chat.ends_with("@g.us").then(|| m.chat.clone());
+        let group_name = group.as_ref().map(|g| self.shown(device, g));
+        let contact = m.sender.unwrap_or(m.chat);
+        self.act(device, ReportSpam { contact, id: m.id, at: m.created_at, raw, group, group_name, what })
+            .await
+            .map(drop)
     }
 }
 

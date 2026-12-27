@@ -504,6 +504,7 @@ impl Core {
                 _ => None,
             };
             let new = |content: Content| NewMessage {
+                id: None,
                 device: job.device.clone(),
                 chat: chat.clone(),
                 content,
@@ -595,7 +596,8 @@ impl Core {
                 "stopped" => "This number is stopped in Wigwag.",
                 _ => "This number is not connected to WhatsApp right now.",
             };
-            let mut text = format!("{why} Answers wait and go out when it is back.");
+            let language = wish.language;
+            let mut text = language.say("{0} Answers wait and go out when it is back.", &[&language.say(why, &[])]);
             if now.jid.is_none()
                 && wish.link_page
                 && let Some(gateway) = &wish.gateway
@@ -603,8 +605,8 @@ impl Core {
             {
                 // A path in front of every address is part of `gateway` already.
                 let link = format!("{}/link#{code}", gateway.trim_end_matches('/'));
-                text +=
-                    &format!("\n\nTo link it again, open {link} next to the phone. The link works once, for a day.");
+                let line = "To link it again, open {0} next to the phone. The link works once, for a day.";
+                text += &format!("\n\n{}", language.say(line, &[&link]));
             }
             core.note(device, &wish, conversation, &text).await;
         });
@@ -650,7 +652,7 @@ impl Core {
             let Some(wish) = core.bridges().wish(&device).filter(|w| !w.paused) else { return };
             for conversation in told {
                 let text = "This number is linked with WhatsApp again. The answers that waited go out now.";
-                core.note(&device, &wish, conversation, text).await;
+                core.note(&device, &wish, conversation, &wish.language.say(text, &[])).await;
             }
         });
     }

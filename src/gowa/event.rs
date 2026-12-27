@@ -45,6 +45,8 @@ fn button(b: &Button) -> Value {
         Button::Url { text, url } => json!({ "type": "url", "text": text, "url": url }),
         Button::Call { text, phone } => json!({ "type": "call", "text": text, "phone_number": phone }),
         Button::Copy { text, code } => json!({ "type": "copy", "text": text, "code": code }),
+        Button::Pix(pix) => json!({ "type": "pix", "text": pix.name, "code": pix.key }),
+        Button::Other { name, params } => json!({ "type": name, "text": params["display_text"] }),
     }
 }
 

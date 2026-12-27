@@ -199,11 +199,12 @@ impl Remote {
     }
 
     /// The name of a file is the hash of what is in it, which is what the signature needs. So the bucket checks it on arrival.
-    async fn put(&self, id: &str, path: &Path) -> Result<()> {
+    /// Under another name in the bucket when it has to be one that people can read.
+    pub(crate) async fn put(&self, name: &str, id: &str, path: &Path) -> Result<()> {
         let kind = media::kind(path).await?.unwrap_or("application/octet-stream");
         let file = tokio::fs::File::open(path).await?;
         let size = file.metadata().await?.len();
-        let answer = self.ask(Method::PUT, id, id, Some((file.into(), size, kind))).await?;
+        let answer = self.ask(Method::PUT, name, id, Some((file.into(), size, kind))).await?;
         if answer.status().is_success() { Ok(()) } else { Err(refusal(answer).await) }
     }
 
@@ -221,7 +222,7 @@ impl Remote {
         }
     }
 
-    async fn delete(&self, id: &str) -> Result<()> {
+    pub(crate) async fn delete(&self, id: &str) -> Result<()> {
         let answer = self.ask(Method::DELETE, id, &hash_of(b""), None).await?;
         if answer.status().is_success() || answer.status() == StatusCode::NOT_FOUND {
             return Ok(());
@@ -375,7 +376,7 @@ impl Bucket {
             let path = media::place(&self.folder, &id);
             // It may have been removed again in the meantime.
             if path.is_file() && !self.has(&id).await? {
-                self.remote.put(&id, &path).await?;
+                self.remote.put(&id, &id, &path).await?;
                 let row = id.clone();
                 // A file that was given up while it was on its way keeps its mark, and the next round removes it there.
                 let sql = "INSERT INTO bucket_files (id, used_at) VALUES (?1, ?2) ON CONFLICT (id) DO NOTHING";
@@ -484,9 +485,9 @@ mod tests {
         let (bytes, path) = (vec![7u8; 9_000_000], dir.path().join("f"));
         let id = hash_of(&bytes);
         std::fs::write(&path, &bytes).unwrap();
-        remote.put(&id, &path).await.unwrap();
+        remote.put(&id, &id, &path).await.unwrap();
         assert!(remote.get(&id).await.unwrap().unwrap().bytes().await.unwrap() == bytes);
-        assert!(remote.put(&hash_of(b"other"), &path).await.is_err(), "a file that is not what its name says");
+        assert!(remote.put("other", &hash_of(b"other"), &path).await.is_err(), "a file that is not what its name says");
         remote.delete(&id).await.unwrap();
         assert!(remote.get(&id).await.unwrap().is_none());
 

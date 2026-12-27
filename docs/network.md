@@ -24,6 +24,8 @@ for WhatsApp goes through it, and calls are refused.
 | --- | --- |
 | Webhooks, queues, Chatwoot, a bucket, PostgreSQL | The address you gave |
 | A bot | The address you gave. `api.openai.com`, `dialogflow.googleapis.com` with `oauth2.googleapis.com`, `general-runtime.voiceflow.com` and `directline.botframework.com` are asked when you choose that service |
+| Speech | The address in `WIGWAG_SPEECH_URL`, or `api.openai.com` when you gave only a key. Texts to speak and voice notes to write down, only when you ask for it |
+| The test of a proxy | `www.cloudflare.com`, through that proxy. The answer names the address the world sees |
 | A file you send by its address | That address. Addresses inside your own network are refused, see `WIGWAG_MEDIA_HOSTS` |
 | A link you send with a preview | The page behind the link |
 

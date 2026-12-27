@@ -164,6 +164,7 @@ fn routes(core: Arc<Core>) -> Router {
         .route("/link/begin", post(crate::link_page::begin))
         .route("/v1/devices/{device}/calls/{call}/audio", get(call_sound))
         .route("/v1/devices/{device}/calls/{call}/video", get(call_pictures))
+        .route("/v1/devices/{device}/bridge", get(crate::bridge::open))
         .with_state(core)
         .route(
             "/v1/openapi.json",

@@ -925,6 +925,36 @@ async fn agents_see_who_came_into_a_group_and_who_left() {
 }
 
 #[tokio::test]
+async fn the_agents_read_their_own_language() {
+    let mut api = Api::linked().await;
+    let there = Chatwoot::start().await;
+    let mut wish = there.wish(&api);
+    wish["language"] = "xx".into();
+    assert_eq!(api.ask("owner", "PATCH", "/v1/devices/shop/chatwoot", wish.clone()).await.0, 400);
+    wish["language"] = "id".into();
+    assert_eq!(api.call("chatwoot.connect", wish).await["language"], "id");
+    api.whatsapp.deliver("shop", received("A1", words("Halo"), None)).await.unwrap();
+    let gone = Change::Revoke { target: "A1".into(), by_admin: false };
+    for (id, change) in [("B1", Change::Reaction { target: "A1".into(), emoji: "👍".into() }), ("B2", gone)] {
+        api.whatsapp.deliver("shop", received(id, words(""), Some(change))).await.unwrap();
+    }
+    let poll = Content::Poll {
+        question: "Kapan?".into(),
+        options: vec!["Besok".into()],
+        choices: 1,
+        ends_at: None,
+        hidden_voters: false,
+    };
+    api.whatsapp.deliver("shop", received("A2", poll, None)).await.unwrap();
+    there.wait("four lines", |t| t.said().len() == 4).await;
+    let said: Vec<Value> = there.said().iter().map(|m| m["content"].clone()).collect();
+    assert_eq!(
+        said,
+        ["Halo", "Ana memberi reaksi 👍", "Pesan ini sudah dihapus di WhatsApp.", "Polling: Kapan?\n- Besok"]
+    );
+}
+
+#[tokio::test]
 async fn a_contact_gets_its_name_its_number_and_its_picture() {
     let (api, there) = connected().await;
     let picture = |name: &str| api.whatsapp.world.lock().pictures.insert(FRIEND.into(), name.into());

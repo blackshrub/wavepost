@@ -3,7 +3,7 @@ import { createSignal, For, type JSX, Match, onCleanup, onMount, Show, Switch } 
 import { ask, type In, Refusal } from '../api';
 import { id } from '../state';
 import type { Content } from '../types';
-import { Text } from '../ui/content';
+import { labelOf, Text } from '../ui/content';
 import { Icon } from '../ui/icons';
 import { kind } from '../words';
 
@@ -55,7 +55,7 @@ const Shown = (p: { of: Content; tap: (text: string) => void; last: boolean }) =
       </Show>
       <Switch>
         <Match when={c.type === 'buttons'}>
-          <Taps all={(c.type === 'buttons' ? c.buttons : []).map((b) => b.text)} tap={p.tap} last={p.last} />
+          <Taps all={(c.type === 'buttons' ? c.buttons : []).map(labelOf)} tap={p.tap} last={p.last} />
         </Match>
         <Match when={c.type === 'list'}>
           <Taps all={rows()} tap={p.tap} last={p.last} />

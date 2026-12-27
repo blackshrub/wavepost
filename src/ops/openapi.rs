@@ -101,6 +101,22 @@ fn streams(paths: &mut Map<String, Value>) {
     };
     let sound = socket("Hear a call and speak in it over a WebSocket: 16-bit sound, 16 kHz, both ways.", true);
     let pictures = socket("See the camera of a video call and show pictures in it over a WebSocket.", false);
+    let bridge = json!({
+        "summary": "The WhatsApp bridge that agents such as PicoClaw speak, over a WebSocket: one JSON object for each text message, both ways.",
+        "tags": ["devices"],
+        "x-permission": "send",
+        "parameters": [
+            asked("device", "path", "string", "The id of a device."),
+            asked("token", "query", "string", "The API key, for a program that cannot send a header."),
+            asked("own", "query", "boolean", "Also what is written on the phone of this number."),
+            asked("starts_with", "query", "string", "Only messages that begin so, such as `@bot`."),
+        ],
+        "responses": {
+            "101": { "description": "A WebSocket." },
+            "default": { "$ref": "#/components/responses/Error" },
+        },
+    });
+    paths.insert("/v1/devices/{device}/bridge".into(), json!({ "get": bridge }));
     paths.insert("/v1/events".into(), json!({ "get": events }));
     paths.insert("/v1/devices/{device}/calls/{call}/audio".into(), json!({ "get": sound }));
     paths.insert("/v1/devices/{device}/calls/{call}/video".into(), json!({ "get": pictures }));

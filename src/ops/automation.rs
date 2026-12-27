@@ -374,6 +374,7 @@ fn settings_and_rules() -> Vec<Op> {
             |cx, i: SendTemplate| async move {
                 let content = template::fill(&cx.core.template(&i.template)?.content, &i.variables)?;
                 let new = NewMessage {
+                    id: None,
                     device: cx.device.clone(),
                     chat: i.to.0,
                     content,
@@ -491,6 +492,14 @@ fn blasts() -> Vec<Op> {
                     cx.core.blast_people(&cx.device, &i.id, i.status, i.after, i.limit.unwrap_or(100)).await?;
                 Ok(found)
             },
+        ),
+        op(
+            "blasts.retry",
+            Post,
+            "/devices/{device}/blasts/{id}/retry",
+            Send,
+            "Send a blast once more to everyone it failed for. Nobody who got it gets it twice.",
+            |cx, i: One| async move { cx.core.retry_blast(&cx.device, &i.id).await },
         ),
         set("blasts.pause", "/devices/{device}/blasts/{id}/pause", "Pause a blast.", "paused"),
         set("blasts.resume", "/devices/{device}/blasts/{id}/resume", "Continue a paused blast.", "running"),

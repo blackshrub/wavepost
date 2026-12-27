@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::content::Content;
 use crate::content::Extras;
 use crate::core::{ApiError, Core, Message, STATUS, now};
-use crate::engine::{ChatChange, Known, Past};
+use crate::engine::{ChatChange, Known, Outgoing, Past, SendFailure};
 use crate::inbox;
 use crate::ops::types::Address;
 use crate::ops::whatsapp::Action;
@@ -111,6 +111,8 @@ pub enum ChatKind {
     Person,
     Group,
     Channel,
+    /// The broadcast lists of the phone. They come with its history, and with what the phone sends to them.
+    List,
 }
 
 fn kind(id: &str) -> &'static str {
@@ -512,7 +514,10 @@ impl Core {
     pub async fn chats(&self, device: &str, wanted: Wanted) -> Result<(Vec<Chat>, i64), ApiError> {
         use rusqlite::types::Value as Sql;
         // Only the conditions that were asked for. A name is looked up only when a word has to be found in it.
-        let mut fits = String::from("c.device_id = ?1 AND c.last_at IS NOT NULL AND c.chat NOT LIKE '%@broadcast'");
+        let mut fits = String::from(match wanted.kind {
+            Some(ChatKind::List) => "c.device_id = ?1 AND c.chat LIKE '%@broadcast' AND c.chat <> 'status@broadcast'",
+            _ => "c.device_id = ?1 AND c.last_at IS NOT NULL AND c.chat NOT LIKE '%@broadcast'",
+        });
         let mut values: Vec<Sql> = vec![device.to_owned().into()];
         if let Some(archived) = wanted.archived {
             fits.push_str(if archived { " AND c.archived" } else { " AND NOT c.archived" });
@@ -527,7 +532,7 @@ impl Core {
             Some(ChatKind::Person) => fits.push_str(" AND (c.chat LIKE '%@s.whatsapp.net' OR c.chat LIKE '%@lid')"),
             Some(ChatKind::Group) => fits.push_str(" AND c.chat LIKE '%@g.us'"),
             Some(ChatKind::Channel) => fits.push_str(" AND c.chat LIKE '%@newsletter'"),
-            None => {}
+            Some(ChatKind::List) | None => {}
         }
         let mut and = |condition: &str, value: Sql| {
             values.push(value);
@@ -594,6 +599,48 @@ impl Core {
         let sql = "SELECT extras FROM messages WHERE device_id = ?1 AND id = ?2";
         let extras: String = self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device, id], |r| r.get(0)))?;
         Ok(serde_json::from_str::<Extras>(&extras).map_err(anyhow::Error::from)?.audience)
+    }
+
+    /// Sends a status that is out already to people who did not get it. For everybody it stays the same status.
+    pub async fn show_status_to(&self, device: &str, id: &str, people: Vec<Address>) -> Result<Message, ApiError> {
+        let m = self.message(device, id).await?;
+        if m.chat != STATUS || !m.from_me {
+            return Err(ApiError::new(404, "STATUS_NOT_FOUND", "This device posted no such status update."));
+        }
+        let is_out = matches!(m.state, "accepted" | "delivered" | "read") && m.deleted_at.is_none();
+        if !is_out || m.created_at < now() - 86_400 {
+            let text = "Only a status that is out, and younger than 24 hours, can be shown to more people.";
+            return Err(ApiError::new(409, "STATUS_NOT_SHOWN", text));
+        }
+        let sql = "SELECT extras, raw FROM messages WHERE device_id = ?1 AND id = ?2";
+        let (extras, raw): (String, Option<Vec<u8>>) =
+            self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device, id], |r| Ok((r.get(0)?, r.get(1)?))))?;
+        let mut extras: Extras = serde_json::from_str(&extras).map_err(anyhow::Error::from)?;
+        let known: std::collections::HashSet<String> = extras.audience.iter().map(|a| a.0.clone()).collect();
+        let mut fresh: Vec<Address> = people.into_iter().filter(|p| !known.contains(&p.0)).collect();
+        fresh.sort_by(|a, b| a.0.cmp(&b.0));
+        fresh.dedup_by(|a, b| a.0 == b.0);
+        let (Some(content), false) = (m.content, fresh.is_empty()) else {
+            let text = "audience: everybody you named was sent this status already.";
+            return Err(ApiError::new(400, "VALIDATION_ERROR", text));
+        };
+        let everybody = [std::mem::take(&mut extras.audience), fresh.clone()].concat();
+        extras.audience = fresh;
+        let (id, chat) = (m.id, m.chat);
+        let out = Outgoing { id: id.clone(), chat, content, extras: extras.clone(), reply: None, raw };
+        self.online_link(device).await?.send(&out).await.map_err(|e| {
+            let why = match e {
+                SendFailure::Retry(why) => why,
+                SendFailure::Permanent { reason, .. } => reason,
+            };
+            ApiError::new(502, "WA_REFUSED", why)
+        })?;
+        extras.audience = everybody;
+        let extras = serde_json::to_string(&extras).map_err(anyhow::Error::from)?;
+        let row = (device.to_owned(), id.clone());
+        let sql = "UPDATE messages SET extras = ?3, updated_at = ?4 WHERE device_id = ?1 AND id = ?2";
+        self.store.write(move |c| c.execute(sql, params![row.0, row.1, extras, now()])).await?;
+        self.message(device, &id).await
     }
 
     /// The oldest message known of a chat, from where the phone continues backwards.

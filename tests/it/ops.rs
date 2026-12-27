@@ -130,6 +130,13 @@ async fn every_operation_answers() {
     let read = api.call("groups.get", json!({ "group": group })).await;
     assert_eq!((&read["name"], &read["settings"]["only_admins_send"]), (&json!("Crew"), &json!(true)));
     assert_eq!(read["participants"][1]["role"], "admin");
+    let path = format!("/groups/{}/members.csv", group.as_str().unwrap());
+    let (name, table) = api.file("groups.members_file", &path, Value::Null).await;
+    let table = String::from_utf8(table).unwrap();
+    assert!(name.contains("Crew.csv") && table.contains("phone,name,role,label,username,id\r\n"), "{name} {table}");
+    assert!(table.contains(&format!("\"{friend}\",")) && table.contains(",\"admin\","), "{table}");
+    let countries = api.call("channels.countries", json!({})).await;
+    assert!(countries.as_array().unwrap().contains(&json!({ "code": "ID", "name": "Indonesia" })));
     api.call("groups.demote", json!({ "group": group, "participants": [friend] })).await;
     let added =
         api.call("groups.add", json!({ "group": group, "participants": ["6281200000001", "6281200000403"] })).await;
@@ -162,6 +169,9 @@ async fn every_operation_answers() {
     assert_eq!(added[0]["ok"], true, "{added}");
     api.call("communities.participants", json!({ "community": community })).await;
     api.call("communities.join_group", json!({ "community": community, "group": group })).await;
+    for name in ["promote", "demote"] {
+        api.call(&format!("communities.{name}"), json!({ "community": community, "participants": [friend] })).await;
+    }
     api.call("communities.remove", json!({ "community": community, "participants": [friend] })).await;
     api.call("communities.unlink", json!({ "community": community, "groups": [group] })).await;
     api.call("communities.close", json!({ "community": community })).await;
@@ -208,6 +218,8 @@ async fn every_operation_answers() {
     assert_eq!((file.status().as_u16(), file.text().await.unwrap().as_str()), (200, "news of the day"));
     api.call("channels.file", json!({ "channel": channel, "server_id": 7 })).await;
     api.call("channels.become_admin", json!({ "channel": channel })).await;
+    assert_eq!(api.call("channels.admins", json!({ "channel": channel })).await["admins"], 2);
+    api.call("channels.seen", json!({ "channel": channel, "posts": [7, 8] })).await;
     let invite = json!({ "to": friend, "channel": channel, "name": "Daily" });
     api.call("messages.send_channel_admin_invite", invite).await;
     api.call("profile.devices", json!({})).await;
@@ -220,6 +232,7 @@ async fn every_operation_answers() {
     api.call("labels.add", json!({ "label": "7", "chat": friend })).await;
     assert_eq!(api.call("labels.list", json!({})).await[0]["chats"][0], friend_jid);
     api.call("labels.take", json!({ "label": "7", "chat": friend })).await;
+    crate::doings::every_operation(&mut api).await;
     api.call("labels.delete", json!({ "label": "7" })).await;
     api.call("quick_replies.save", json!({ "id": "1", "shortcut": "hi", "message": "Hello" })).await;
     api.call("quick_replies.delete", json!({ "id": "1" })).await;
@@ -255,6 +268,11 @@ async fn every_operation_answers() {
     let done = api.call("server.audit", json!({ "operation": "keys" })).await;
     assert!(!done["entries"].as_array().unwrap().is_empty());
     crate::limits::every_operation(&mut api).await;
+    crate::fleet::every_operation(&mut api).await;
+    crate::bucket::every_operation(&mut api).await;
+    api.called.extend(crate::speech::every_operation().await);
+    assert_eq!(api.call("server.change_settings", json!({ "settings": {} })).await, json!([]));
+    api.call("server.restart", json!({})).await;
     crate::automation::every_operation(&mut api).await;
     crate::bots::every_operation(&mut api).await;
     crate::chatwoot::every_operation(&mut api).await;
@@ -345,7 +363,7 @@ async fn the_description_and_the_tools_list_every_operation() {
         .unwrap();
     assert_eq!(serde_json::from_str::<Value>(&unpacked).unwrap(), document);
     let described: usize = document["paths"].as_object().unwrap().values().map(|p| p.as_object().unwrap().len()).sum();
-    assert_eq!(described, count + 3, "and the three live streams");
+    assert_eq!(described, count + 4, "and the live streams");
     let (events, sound) = (&document["paths"]["/v1/events"], "/v1/devices/{device}/calls/{call}/audio");
     assert_eq!((&events["get"]["x-permission"], &events["get"]["operationId"]), (&json!("read"), &Value::Null));
     assert!(document["paths"][sound]["get"]["responses"]["101"].is_object());
@@ -363,13 +381,13 @@ async fn the_description_and_the_tools_list_every_operation() {
     let (_, tools) = api.ask("owner", "POST", "/mcp", rpc("tools/list", json!({}))).await;
     let tools = tools["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), registry.ops().iter().filter(|op| op.is_tool).count());
-    assert!(tools.len() > count - 5, "nearly everything is a tool");
+    assert!(tools.len() > count - 15, "nearly everything is a tool");
     for tool in tools {
         // Language models refuse a tool whose input has several forms.
         assert!(tool["inputSchema"].get("oneOf").is_none(), "{}", tool["name"]);
     }
     let (_, few) = api.ask("owner", "POST", "/mcp?areas=devices", rpc("tools/list", json!({}))).await;
-    assert!(few["result"]["tools"].as_array().unwrap().len() < 30);
+    assert!(few["result"]["tools"].as_array().unwrap().len() < 60);
     let create = rpc("tools/call", json!({ "name": "devices_create", "arguments": { "id": "shop" } }));
     let (_, made) = api.ask("owner", "POST", "/mcp", create).await;
     assert_eq!(made["result"]["structuredContent"]["id"], "shop");
