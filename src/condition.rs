@@ -382,6 +382,9 @@ impl Core {
         if self.cloud_account(device)?.is_some() {
             return Ok(self.ask_meta(device).await?.map_or_else(Heard::Refused, Heard::Answer));
         }
+        if let Some(answer) = self.ask_program(device).await? {
+            return Ok(answer.map_or_else(Heard::Refused, Heard::Answer));
+        }
         let line = self.line(device)?;
         let sql = "SELECT jid FROM devices WHERE id = ?1";
         let jid: Option<String> = self.store.read_now(|c| c.query_row(sql, [device], |r| r.get(0)))?;

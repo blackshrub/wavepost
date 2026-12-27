@@ -254,7 +254,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-405 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 385 of them are tools for AI agents too.
+410 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 387 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
@@ -267,6 +267,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 | **Calls** (15) | Play a file, record both sides, or connect a voice program over a WebSocket |
 | **Contacts, chats, labels** (43) | Notes and your own fields on people, which come with every event. Who is blocked, who is online. One person under all their ids. Everything about one person in one answer or erased, as many days of old messages as you want when a number is linked, older ones on request, disappearing messages, unread, archive |
 | **The official API** (42) | [Numbers on Meta's Cloud API](docs/official-api.md) beside your linked phones, with the same routes and events. Templates, flows, QR codes, statistics, and any other path of Meta's API |
+| **Your own way to people** (5) | [A program of yours carries the messages of a device](docs/relay.md) in place of WhatsApp: the chat of a web page, SMS, anything. Bots, webhooks, blasts and Chatwoot work on it unchanged |
 | **Webhooks and events** (10) | Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](#into-a-queue) |
 | **Devices and keys** (33) | QR, code or passkey. A proxy per device. Health in words and a test message to the number itself. API keys limited to devices, to kinds of work, in time, to some chats, to a number of messages a day, to hours and to addresses |
 

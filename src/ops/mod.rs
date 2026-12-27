@@ -13,6 +13,7 @@ pub mod numbers;
 pub mod openapi;
 pub mod patch;
 pub mod people;
+pub mod relay;
 pub mod rest;
 pub mod speech;
 pub mod types;
@@ -316,6 +317,7 @@ pub fn all() -> Registry {
             bots::ops(),
             chatwoot::ops(),
             cloud::ops(),
+            relay::ops(),
             people::ops(),
             calls::ops(),
             whatsapp::ops(),

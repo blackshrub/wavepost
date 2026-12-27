@@ -311,6 +311,21 @@ impl Core {
             let text = "Only a number on the official API can send this. cloud.connect sets one up.";
             return Err(ApiError::new(422, "ONLY_ON_CLOUD_API", text));
         }
+        if (chat.ends_with("@broadcast") || chat.ends_with("@newsletter")) && self.relay_of(device)?.is_some() {
+            let text = "A device that hands its messages to your program has no statuses and no channels.";
+            return Err(ApiError::new(422, "NOT_ON_RELAY", text));
+        }
+        Ok(())
+    }
+
+    /// The chats of two numbers do not get mixed in one device, unless its settings allow it.
+    pub(crate) fn same_number(&self, device: &str, jid: &str) -> Result<(), ApiError> {
+        let sql = "SELECT EXISTS (SELECT 1 FROM device_numbers WHERE device_id = ?1 AND jid <> ?2)";
+        let other = self.store.read_now(|c| c.query_row(sql, [device, jid], |r| r.get::<_, bool>(0)))?;
+        if other && !self.device_settings(device)?.allow_other_number {
+            let text = "This device holds the chats of another number. Make a new device for this one, or allow another number in its settings (allow_other_number).";
+            return Err(ApiError::new(409, "OTHER_NUMBER", text));
+        }
         Ok(())
     }
 
@@ -331,12 +346,7 @@ impl Core {
         let graph = wish.graph(self.proxy(device)?.as_ref())?;
         let number = about(&graph, &wish.phone_number_id).await?;
         let jid = number.address().unwrap_or_else(|| format!("{}@s.whatsapp.net", wish.phone_number_id));
-        let sql = "SELECT EXISTS (SELECT 1 FROM device_numbers WHERE device_id = ?1 AND jid <> ?2)";
-        let other = self.store.read_now(|c| c.query_row(sql, [device, &jid], |r| r.get::<_, bool>(0)))?;
-        if other && !self.device_settings(device)?.allow_other_number {
-            let text = "This device holds the chats of another number. Make a new device for this one, or allow another number in its settings (allow_other_number).";
-            return Err(ApiError::new(409, "OTHER_NUMBER", text));
-        }
+        self.same_number(device, &jid)?;
         let verify = uuid::Uuid::new_v4().simple().to_string();
         let (row, text) = (device.to_owned(), json!(wish).to_string());
         self.store

@@ -745,6 +745,10 @@ impl Core {
                 *link = Some(crate::cloud::open(self.store.clone(), &account, proxy.as_ref(), Arc::new(ear))?);
                 return Ok(());
             }
+            if let Some((wish, _)) = self.relay_of(id)? {
+                *link = Some(crate::relay::open(self.me.clone(), id, wish, Arc::new(ear)));
+                return Ok(());
+            }
             let settings = self.device_settings(id)?;
             let name = settings.name_on_phone.unwrap_or_else(|| self.name_on_phone.clone());
             let shown = Shown { name, icon: settings.icon_on_phone, history_days: settings.history_days };
@@ -1093,6 +1097,7 @@ impl Core {
         let line = self.line(id)?;
         let (linked, listed) = self.unlink(id, &line).await?;
         self.forget_cloud(id).await?;
+        self.forget_relay(id).await?;
         self.allow(id, &line).await?;
         if linked {
             self.new_keys(id, &line).await?;

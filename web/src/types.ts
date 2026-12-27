@@ -221,6 +221,12 @@ export type Reader = { delivered_at: number | null; id: string; name?: string | 
 export type Readers = { delivered: number; people: Array<Reader>; played: number; read: number };
 export type Ready = { animated?: boolean; height?: number | null; id: string; mime: string; pages?: number | null; seconds?: number | null; sha256?: string | null; size: number; thumbnail?: string | null; waveform?: string | null; width?: number | null };
 export type Recipient = { error: string | null; message_id: string | null; n: number; sent_at: number | null; status: string; to: string; variables: Record<string, string> };
+export type Relay = { gateway: string | null; name: string | null; number: string; secret?: string | null; since: number; url: string };
+export type RelayMessage = { at?: number | null; content: Content; from: Address; group?: Address | null; id?: string | null; name?: string | null; reply_to?: string | null };
+export type RelayState = "delivered" | "read" | "failed" | "played";
+export type RelayStatus = { at?: number | null; from?: Address | null; ids: Array<string>; reason?: string | null; state: RelayState };
+export type RelayTaken = { id: string };
+export type RelayWish = { gateway?: string | null; name?: string | null; number: Address; secret?: string | null; url: string };
 export type Release = { page: string; version: string };
 export type Repeat = "once" | "hourly" | "daily" | "weekly" | "monthly";
 export type Report = { message_id: string; reporters: Array<string> };
@@ -660,6 +666,11 @@ export type Operations = {
   'DELETE /devices/{device}/quick-replies/{id}': { in: { device: string; id: string }; out: Done };
   'PUT /devices/{device}/quick-replies/{id}': { in: { device: string; id: string } & { keywords?: Array<string>; message: string; shortcut: string }; out: Done };
   'POST /devices/{device}/reconnect': { in: { device: string }; out: Done };
+  'DELETE /devices/{device}/relay': { in: { device: string }; out: Done };
+  'GET /devices/{device}/relay': { in: { device: string }; out: Relay };
+  'PUT /devices/{device}/relay': { in: { device: string } & RelayWish; out: Relay };
+  'POST /devices/{device}/relay/messages': { in: { device: string } & RelayMessage; out: RelayTaken };
+  'POST /devices/{device}/relay/status': { in: { device: string } & RelayStatus; out: Done };
   'POST /devices/{device}/resync': { in: { device: string } & DeviceResync; out: Resynced };
   'GET /devices/{device}/rules': { in: { device: string }; out: Array<Rule> };
   'POST /devices/{device}/rules': { in: { device: string } & Wish2; out: Rule };

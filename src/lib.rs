@@ -55,6 +55,7 @@ pub mod pool;
 mod preview;
 mod queue;
 mod receipts;
+pub mod relay;
 pub mod rules;
 pub mod schedule;
 mod sealed;

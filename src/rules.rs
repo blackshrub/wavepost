@@ -173,14 +173,15 @@ pub fn daily_limit(chosen: Option<i64>, linked_at: Option<i64>, at: i64) -> Opti
 }
 
 /// How many new chats a device may start in a minute and in a day, as it was chosen. On the official API Meta counts them,
-/// and only templates it approved reach people first, so there only a limit of the device itself holds.
+/// and only templates it approved reach people first. A relay is no WhatsApp at all. So there only a limit of the device itself
+/// holds.
 pub(crate) fn chosen_limits(
     c: &Connection,
     device: &str,
     own: &DeviceSettings,
     all: &Settings,
 ) -> rusqlite::Result<(Option<i64>, Option<i64>)> {
-    let (minute, day) = if crate::cloud::is_official(c, device)? {
+    let (minute, day) = if crate::relay::has_own_way(c, device)? {
         (own.new_chats_per_minute.unwrap_or(0), Some(own.new_chats_per_day.unwrap_or(0)))
     } else {
         let day = own.new_chats_per_day.or(all.new_chats_per_day);

@@ -272,6 +272,7 @@ async fn every_operation_answers() {
     crate::bucket::every_operation(&mut api).await;
     api.called.extend(crate::speech::every_operation().await);
     api.called.extend(crate::cloud::every_operation().await);
+    api.called.extend(crate::relay::every_operation().await);
     assert_eq!(api.call("server.change_settings", json!({ "settings": {} })).await, json!([]));
     api.call("server.restart", json!({})).await;
     crate::automation::every_operation(&mut api).await;

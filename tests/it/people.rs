@@ -99,7 +99,8 @@ pub async fn connection(api: &mut Api) {
     while api.call("devices.passkey", json!({})).await["status"] != "none" {
         tokio::time::sleep(Duration::from_millis(5)).await;
     }
-    assert_eq!(told(api, "device.passkey").await.len(), 2);
+    // The state changes a moment before the event about it is written.
+    crate::automation::until("both events", async || told(api, "device.passkey").await.len() == 2).await;
 
     let own = json!({ "url": "http://127.0.0.1:9/own", "events": ["message"], "secret": "s" });
     assert_eq!(api.call("devices.set_webhook", own).await["has_secret"], true);
