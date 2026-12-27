@@ -254,7 +254,7 @@ engines. It joins the gateway when it has passed every crash test. The trial is 
 
 ## What you can build with it
 
-292 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 289 of them are tools for AI agents too.
+292 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 288 of them are tools for AI agents too.
 
 | Area | What is in it |
 | --- | --- |
@@ -441,6 +441,17 @@ Wigwag is an MCP server. Point any MCP client at it:
 }
 ```
 
+A program that only starts others on the same computer gets the tools with a command. It takes the address and the key of
+this installation, or `WIGWAG_KEY` and the address of another one:
+
+```json
+{ "mcpServers": { "wigwag": { "command": "wigwag", "args": ["mcp", "https://wa.example.com"], "env": { "WIGWAG_KEY": "YOUR_KEY" } } } }
+```
+
+Behind the address you choose what the agent gets: `/mcp?areas=messages,contacts` gives it fewer tools, and `&timezone=Asia/Jakarta` writes
+every time the way people there read it. It looks at pictures and listens to voice notes with `messages_file`, and `events_list` with
+`wait_seconds` waits for the next message. An answer that is too long for a model is cut, and says so.
+
 An agent does not have to get your main key. This one can read and send on a single device, and nothing else:
 
 ```sh
@@ -493,6 +504,8 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WIGWAG_KEEP_FILES_DAYS` | as messages | How long a file stays after its last use. Templates, schedules, rules and blasts keep theirs |
 | `WIGWAG_KEEP_CONTENT` | `yes` | With `no`, texts and files are erased ten minutes after a message was sent or received. Its id, chat and state stay |
 | `WIGWAG_BACKUP_PASSWORD` | asked for | The password of `wigwag backup` and `wigwag restore`. Keep it outside this server too |
+| `WIGWAG_CA_FILE` | none | A PEM file with the certificates of your own authority. They count for webhooks, files, bots and everything else over HTTPS |
+| `WIGWAG_KEY` | the file `api-key` | The key that `wigwag mcp` uses. The gateway itself does not read it |
 | `WIGWAG_THREADS` | up to 8 | Worker threads |
 | `WIGWAG_LOG` | `wigwag=info,warn` | How much is logged |
 | `WIGWAG_UPDATE_CHECK` | `yes` | Looks once a day whether a newer version is out. The question goes to GitHub and says nothing about your server. `no` turns it off |

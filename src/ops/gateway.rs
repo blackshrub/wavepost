@@ -949,7 +949,9 @@ fn files_and_keys() -> Vec<Op> {
                 cx.core.access.create(&cx.core.store, key).await as Result<NewKey, _>
             },
         )
-        .status(201),
+        .status(201)
+        // The secret of the new key would stand in the conversation.
+        .not_a_tool(),
         op(
             "keys.revoke",
             Delete,

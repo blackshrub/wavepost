@@ -79,7 +79,7 @@ actions! {
             search: Option<String>,
             /// Only groups with this person in them.
             member: Option<Address>,
-            /// At most this many, in the order of their names. A shorter answer is the last one.
+            /// 1 or more, in the order of their names. All of them when left out. A shorter answer is the last one.
             limit: Option<u32>,
             offset: Option<u32>,
         } -> Vec<Group>;
@@ -397,6 +397,7 @@ actions! {
         /// List the collections of a business with their products.
         "business.collections" Get "/business/{business}/collections" Read BusinessCollections {
             business: Address,
+            /// 1 to 100, 20 when left out.
             limit: Option<u32>,
             after: Option<String>,
             /// How many products of each collection, 1 to 500. 50 when left out.
@@ -447,6 +448,7 @@ actions! {
         /// Read the messages of a channel, newest first.
         "channels.messages" Get "/channels/{channel}/messages" Read ChannelMessages {
             channel: Address,
+            /// 1 to 100, 50 when left out.
             limit: Option<u32>,
             /// Only messages before this `server_id`.
             before: Option<u64>,
@@ -476,13 +478,16 @@ actions! {
             channel: Address,
             /// Only messages after this `server_id`.
             after: u64,
+            /// 1 to 100, 50 when left out.
             limit: Option<u32>,
             /// Only changes since this time, in Unix seconds.
             since: Option<i64>,
         } -> Vec<ChannelMessage>;
         /// List the followers of a channel this number runs.
         "channels.followers" Get "/channels/{channel}/followers" Read ChannelFollowers {
-            channel: Address, limit: Option<u32>,
+            channel: Address,
+            /// 1 to 1000, 100 when left out.
+            limit: Option<u32>,
         } -> Vec<Follower>;
         /// Give a channel to one of its admins.
         "channels.transfer" Post "/channels/{channel}/owner" Manage ChannelTransfer {

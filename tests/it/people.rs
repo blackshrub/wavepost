@@ -365,7 +365,9 @@ async fn a_status_goes_to_its_audience() {
     assert_eq!((status, &refused["error"]["code"]), (422, &json!("NO_AUDIENCE")));
     api.call("contacts.save", json!({ "contact": FRIEND, "name": "Rina" })).await;
     let everyone = json!({ "text": "Open", "background": "#112233", "font": "heavy", "wait_seconds": 5 });
-    let id = api.call("status.post_text", everyone).await["id"].clone();
+    let posted = api.call("status.post_text", everyone).await;
+    assert_eq!(posted["audience"], 1, "it says how many people get it");
+    let id = posted["id"].clone();
     let one = json!({ "text": "Only you", "audience": ["6281200000005"], "wait_seconds": 5 });
     api.call("status.post_text", one).await;
     {
@@ -378,6 +380,9 @@ async fn a_status_goes_to_its_audience() {
     assert_eq!(api.call("chats.list", json!({})).await["total"], 0, "a status is not a chat");
     api.call("messages.revoke", json!({ "id": id })).await;
     assert_eq!(api.call("status.list", json!({})).await[0]["text"], "Only you");
+    // Somebody whose number is hidden is in the address book too.
+    api.call("contacts.save", json!({ "contact": "123456789@lid", "name": "Hidden" })).await;
+    assert_eq!(api.call("status.post_text", json!({ "text": "All" })).await["audience"], 2);
     let (status, _) = api.ask("owner", "POST", post, json!({ "text": "Hi", "background": "red" })).await;
     assert_eq!(status, 400);
     let place = json!({ "to": "status@broadcast", "latitude": 1, "longitude": 2 });

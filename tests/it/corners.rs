@@ -191,6 +191,42 @@ async fn a_voice_message_from_an_m4a_has_its_sound() {
     assert_eq!(api.whatsapp.sent.lock().len(), 1);
 }
 
+/// Phones stay silent on Opus with two channels or with a cover in it.
+#[tokio::test]
+async fn a_voice_note_in_stereo_becomes_one_a_phone_plays() {
+    let mut api = Api::linked().await;
+    let mut channels = Vec::new();
+    for (name, count) in [("mono.ogg", "1"), ("stereo.ogg", "2")] {
+        let sound = made(&api, name, &["-f", "lavfi", "-i", "sine=duration=2", "-ac", count, "-c:a", "libopus"]);
+        let same = sound["base64"].as_str().unwrap().to_owned();
+        let id =
+            api.call("messages.send_voice", json!({ "to": FRIEND, "file": sound, "wait_seconds": 20 })).await["id"]
+                .clone();
+        let sent = api.whatsapp.sent.lock().iter().find(|m| id == m.id.as_str()).unwrap().content.clone();
+        let bytes = std::fs::read(sent.file().unwrap().file.as_ref().unwrap()).unwrap();
+        let head = bytes.windows(8).position(|w| w == b"OpusHead").unwrap();
+        channels.push((bytes[head + 9], BASE64_STANDARD.encode(&bytes) == same));
+    }
+    assert_eq!(channels, [(1, true), (1, false)], "what is fine already goes out as it came");
+}
+
+/// Somebody who looks for a request in the log finds it by the name in its answer.
+#[tokio::test]
+async fn every_request_has_a_name() {
+    let api = Api::linked().await;
+    let ask = async |path: &str, name: &str| {
+        let mut request = api.http.get(format!("{}{path}", api.base)).bearer_auth("owner");
+        if !name.is_empty() {
+            request = request.header("x-request-id", name);
+        }
+        request.send().await.unwrap().headers()["x-request-id"].to_str().unwrap().to_owned()
+    };
+    assert_eq!(ask("/v1/devices", "order-17").await, "order-17");
+    assert_eq!(ask("/v1/nowhere", "order-18").await, "order-18", "a refusal too");
+    let (one, other) = (ask("/v1/devices", "").await, ask("/v1/devices", &"x".repeat(200)).await);
+    assert!(one.len() == 32 && other.len() == 32 && one != other, "{one} {other}");
+}
+
 /// Whatever goes wrong, the answer has the same shape, so one piece of code can read it.
 #[tokio::test]
 async fn every_error_has_one_shape() {

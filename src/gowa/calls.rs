@@ -161,8 +161,7 @@ pub fn socket(
 ) -> Result<Arc<Live>, ApiError> {
     caller.may(Scope::Send)?;
     caller.is_free()?;
-    let device = core.pick_device(Some(device).filter(|d| !d.is_empty()))?;
-    caller.may_use(&device)?;
+    let device = core.device_for(caller, Some(device).filter(|d| !d.is_empty()))?;
     core.talk(&device, call)
 }
 

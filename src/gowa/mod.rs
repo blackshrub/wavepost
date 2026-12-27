@@ -107,9 +107,7 @@ impl Ask {
 
     /// The device this request is about, for the few answers that need more than an operation gives.
     fn device(&self) -> Result<String, ApiError> {
-        let device = self.core.pick_device(self.device.as_deref())?;
-        self.caller.may_use(&device)?;
-        Ok(device)
+        self.core.device_for(&self.caller, self.device.as_deref())
     }
 
     fn text(&self, name: &str) -> Option<String> {
@@ -260,7 +258,7 @@ async fn body(core: &Core, request: Request) -> Result<Map<String, Value>, ApiEr
 }
 
 /// The address a browser or client used, also behind a proxy.
-fn base(headers: &HeaderMap) -> String {
+pub(crate) fn base(headers: &HeaderMap) -> String {
     let read = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
     let scheme = read("x-forwarded-proto").unwrap_or("http");
     let host = read("x-forwarded-host").or(read("host")).unwrap_or("localhost");

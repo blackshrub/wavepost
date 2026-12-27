@@ -18,6 +18,7 @@ use futures_util::{SinkExt, StreamExt};
 use serde::Deserialize;
 use serde_json::json;
 use tower_http::cors::{AllowHeaders, AllowMethods, CorsLayer};
+use tracing::Instrument;
 
 use crate::core::{ApiError, Core};
 use crate::events::Filter;
@@ -52,17 +53,34 @@ pub fn router(core: Arc<Core>) -> Router {
     if base.is_empty() { all } else { Router::new().route("/health", get(async || "OK")).nest(&base, all) }
 }
 
+const REQUEST: HeaderName = HeaderName::from_static("x-request-id");
+
+/// The name of a request in the log and in its answer: the one that came along, or a new one.
+fn named(given: Option<&HeaderValue>) -> HeaderValue {
+    let plain = |v: &&HeaderValue| v.to_str().is_ok_and(|t| (1..=128).contains(&t.len()) && !t.contains([' ', '"']));
+    given.filter(plain).cloned().unwrap_or_else(|| {
+        let made = uuid::Uuid::new_v4().simple().to_string();
+        HeaderValue::from_str(&made).expect("letters and digits")
+    })
+}
+
 /// A fault in one request is an answer to that request.
 async fn careful(core: &Core, prefix: &str, request: Request, next: Next) -> Response {
     let own = request.uri().path().contains("/v1/");
     let (from, verb) = (Instant::now(), request.method().clone());
     let route = request.extensions().get::<MatchedPath>().cloned();
-    let done = guard::task(next.run(request)).await;
-    let answer = done.unwrap_or_else(|broken| {
+    let name = named(request.headers().get(&REQUEST));
+    let line = tracing::error_span!("api", request = name.to_str().unwrap_or_default());
+    let done = guard::task(next.run(request)).instrument(line.clone()).await;
+    let mut answer = done.unwrap_or_else(|broken| {
         let error = ApiError::new(500, "FAULT", broken.to_string());
         if own { crate::ops::rest::failure(&error) } else { error.into_response() }
     });
     let route = route.as_ref().map_or("other", |r| r.as_str().strip_prefix(prefix).unwrap_or(r.as_str()));
+    answer.headers_mut().insert(REQUEST, name);
+    line.in_scope(|| {
+        tracing::debug!(%verb, route, status = answer.status().as_u16(), ms = from.elapsed().as_millis(), "answered");
+    });
     core.health.requests.count(verb.as_str(), route, answer.status().as_u16(), from.elapsed());
     answer
 }
@@ -73,7 +91,7 @@ fn others(allowed: &[HeaderValue]) -> CorsLayer {
         .allow_origin(allowed.to_vec())
         .allow_methods(AllowMethods::mirror_request())
         .allow_headers(AllowHeaders::mirror_request())
-        .expose_headers([HeaderName::from_static("x-wigwag-version"), header::RETRY_AFTER])
+        .expose_headers([HeaderName::from_static("x-wigwag-version"), REQUEST, header::RETRY_AFTER])
         .max_age(Duration::from_secs(3600))
 }
 
@@ -297,8 +315,7 @@ async fn events(
         core.line(device)?;
     }
     let last = headers.get("last-event-id").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
-    let names = q.events.as_deref().unwrap_or_default().split(',').map(str::trim).filter(|e| !e.is_empty());
-    let filter = Filter { events: names.map(str::to_owned).collect(), device: q.device };
+    let filter = Filter::of(q.events.as_deref(), q.device);
     let stream = core.events(caller, filter, last.or(q.after));
     let Ok(socket) = socket else {
         let stream = stream.map(|e| {

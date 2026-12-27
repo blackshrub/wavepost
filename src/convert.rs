@@ -384,12 +384,16 @@ impl Job<'_> {
         if !self.kind.starts_with("audio/") && !self.kind.starts_with("video/") {
             return Err(unsupported("a sound"));
         }
-        let mut made = if self.kind == "audio/ogg; codecs=opus" {
+        let mut made = if self.kind == "audio/ogg; codecs=opus" && plain_voice(self.path).await? {
             self.same(self.kind, Facts::default())
         } else {
             let options = "-vn -c:a libopus -b:a 32k -ar 48000 -ac 1 -application voip -map_metadata -1 -f ogg";
-            let bytes = ffmpeg(self.store, self.path, self.kind, "sound", options, Some("ogg")).await?;
-            self.keep(bytes, "audio/ogg; codecs=opus", Facts::default()).await?
+            match ffmpeg(self.store, self.path, self.kind, "sound", options, Some("ogg")).await {
+                Err(e) if e.code == "MEDIA_NEEDS_FFMPEG" && self.kind == "audio/ogg; codecs=opus" => {
+                    self.same(self.kind, Facts::default())
+                }
+                made => self.keep(made?, "audio/ogg; codecs=opus", Facts::default()).await?,
+            }
         };
         let path = self.store.path(&made.id).unwrap_or_default();
         let options = "-ac 1 -ar 8000 -c:a pcm_s16le -f s16le";
@@ -584,6 +588,18 @@ pub async fn preview_picture(store: &MediaStore, url: String, end: tokio::time::
     tokio::time::timeout_at(end, store.fill(&mut media)).await.map_err(late)??;
     ready(store, &mut media, Want::Preview).await?;
     Ok(media)
+}
+
+/// Whether it is Opus the way a phone records it: one channel, and no picture between the sound.
+async fn plain_voice(path: &Path) -> Result<bool, ApiError> {
+    let mut head = Vec::new();
+    let file = tokio::fs::File::open(path).await.map_err(anyhow::Error::from)?;
+    let mut file = tokio::io::AsyncReadExt::take(file, 8192);
+    tokio::io::AsyncReadExt::read_to_end(&mut file, &mut head).await.map_err(anyhow::Error::from)?;
+    let place = |mark: &[u8]| head.windows(mark.len()).position(|w| w.eq_ignore_ascii_case(mark));
+    // After the mark come the version and the number of channels.
+    let channels = place(b"OpusHead").and_then(|at| head.get(at + 9));
+    Ok(channels == Some(&1) && place(b"METADATA_BLOCK_PICTURE").is_none())
 }
 
 /// The type of a stored file from its content.

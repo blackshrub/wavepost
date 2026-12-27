@@ -512,7 +512,8 @@ impl Linked {
             let (device, sink) = (whose.clone(), whom.clone());
             here.spawn(async move { sink.event(&device, LinkEvent::Broken).await });
         });
-        let mut builder = Bot::builder().with_runtime(Careful { broken });
+        let mut builder =
+            Bot::builder().with_runtime(Careful { broken, whose: tracing::error_span!("number", %device) });
         if let Some(version) = *self.version.lock() {
             builder = builder.with_version(version);
         }

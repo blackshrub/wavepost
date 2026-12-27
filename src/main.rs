@@ -50,6 +50,7 @@ const HELP: &str = "Wigwag, a self-hosted WhatsApp gateway
   wigwag restore <file>  Put a backup into an empty data folder, without a new QR code
   wigwag health          Asks the Wigwag that runs here whether it answers, for Docker and other watchers
   wigwag export [file]   Messages, chats and contacts as JSON Lines, for other programs
+  wigwag mcp [address]   The tools for an AI program that starts others. `wigwag mcp --help` says more
 
 Settings come from the environment or from settings.env in the data folder:
   WIGWAG_LISTEN          Address and port (127.0.0.1:3000). With PORT alone: 0.0.0.0 and that port
@@ -60,7 +61,7 @@ All settings and the documentation: https://github.com/blackshrub/wigwag";
 
 fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
-        None | Some("--demo" | "backup" | "check" | "doctor" | "export" | "health" | "move" | "restore") => {}
+        None | Some("--demo" | "backup" | "check" | "doctor" | "export" | "health" | "mcp" | "move" | "restore") => {}
         Some("--help" | "-h" | "help") => {
             println!("{HELP}");
             return Ok(());
@@ -75,8 +76,15 @@ fn main() -> Result<()> {
         }
     }
     wigwag::settings::load(&wigwag::cli::data())?;
+    wigwag::settings::certificates()?;
     if std::env::args().nth(1).as_deref() == Some("health") {
         return wigwag::doctor::answers(&wigwag::settings::listen()?);
+    }
+    if std::env::args().nth(1).as_deref() == Some("mcp") {
+        // What it prints is read by a program, so nothing else may print.
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        return runtime.block_on(wigwag::mcp::pipe::run(&args, &wigwag::cli::data()));
     }
     wigwag::health::more_open_files();
     let cores = std::thread::available_parallelism().map_or(1, usize::from);
@@ -93,7 +101,8 @@ async fn run() -> Result<()> {
     let usual = if moving || looking || filing { "off" } else { "wigwag=info,warn" };
     let filter = tracing_subscriber::EnvFilter::new(env(&["WIGWAG_LOG"]).unwrap_or_else(|| usual.into()));
     // Colours are for a person at a terminal. Panels and log collectors would show the signs that make them.
-    let lines = tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal());
+    let lines =
+        tracing_subscriber::fmt::layer().with_ansi(std::io::stdout().is_terminal()).with_writer(|| wigwag::log::Out);
     tracing_subscriber::registry().with(filter).with(lines).with(wigwag::log::Kept).init();
     wigwag::guard::watch();
     let listen = wigwag::settings::listen()?;

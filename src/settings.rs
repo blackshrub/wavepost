@@ -58,6 +58,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_BACKUP_PASSWORD",
     "WIGWAG_BASE_PATH",
     "WIGWAG_BASIC_AUTH",
+    "WIGWAG_CA_FILE",
     "WIGWAG_CORS_ORIGINS",
     "WIGWAG_DATA",
     "WIGWAG_DEVICE_NAME",
@@ -66,6 +67,7 @@ const KNOWN: &[&str] = &[
     "WIGWAG_KEEP_EVENTS_DAYS",
     "WIGWAG_KEEP_FILES_DAYS",
     "WIGWAG_KEEP_MESSAGES_DAYS",
+    "WIGWAG_KEY",
     "WIGWAG_LISTEN",
     "WIGWAG_LOG",
     "WIGWAG_MEDIA_HOSTS",
@@ -100,7 +102,7 @@ pub struct Active {
 
 /// Every setting that is not left at its default. A password in an address is hidden, and so is the user before it.
 pub fn active() -> Vec<Active> {
-    let hidden = |name: &str| ["PASSWORD", "SECRET", "AUTH", "KEY_ID"].iter().any(|part| name.ends_with(part));
+    let hidden = |name: &str| ["PASSWORD", "SECRET", "AUTH", "KEY_ID", "_KEY"].iter().any(|part| name.ends_with(part));
     let shown = |value: String| match reqwest::Url::parse(&value) {
         Ok(mut url) if url.password().is_some() || url.query().is_some() => {
             let _ = (url.set_username(""), url.set_password(None));
@@ -153,6 +155,11 @@ pub fn load(data: &Path) -> Result<()> {
     }
     let _ = KEPT.set(kept);
     Ok(())
+}
+
+/// Trusts the certificates that the owner named, before anything speaks HTTPS.
+pub fn certificates() -> Result<()> {
+    env(&["WIGWAG_CA_FILE"]).map_or(Ok(()), |file| crate::tls::trust(&file).map(drop))
 }
 
 /// Where it listens. Hosting panels tell a program its port in `PORT`, and expect it to hear the whole network there.

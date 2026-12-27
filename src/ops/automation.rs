@@ -1,5 +1,7 @@
 //! Operations for what runs by itself: webhooks, events, templates, schedules, blasts, rules and device settings.
 
+use std::time::Duration;
+
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
@@ -9,7 +11,7 @@ use super::{Context, DONE, Nothing, Op, Scope, Verb, op};
 use crate::blast::{Blast, NewBlast, OptOut, Recipient};
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, NewMessage};
-use crate::events::Event;
+use crate::events::Filter;
 use crate::rules::{self, DeviceSettings};
 use crate::schedule::{Plan, Schedule};
 use crate::template::{self, Variables};
@@ -67,11 +69,18 @@ struct Resent {
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct ListEvents {
-    /// The `id` of the last event you have. 0 starts at the oldest that is kept.
-    #[serde(default)]
-    after: i64,
+    /// The `id` of the last event you have. 0 starts at the oldest that is kept, and so does leaving it out, except
+    /// together with `wait_seconds`: that starts now.
+    after: Option<i64>,
     /// 1 to 1000, 100 when left out.
     limit: Option<i64>,
+    /// Only these, with commas between them: `message`, or `message.*` for a group of them. `message` is one that came in.
+    events: Option<String>,
+    /// Only what happens on this device.
+    device: Option<String>,
+    /// Wait up to this long, 1 to 50 seconds, when nothing has happened yet. The answer comes with the first event.
+    #[serde(default)]
+    wait_seconds: u64,
 }
 
 #[derive(Debug, Deserialize, JsonSchema)]
@@ -249,11 +258,19 @@ fn webhooks() -> Vec<Op> {
             Get,
             "/events/log",
             Read,
-            "Read what happened since the last event you know. The live stream is at `/v1/events`.",
+            "Read what happened since the last event you know, or wait for the next one. The live stream is at `/v1/events`.",
             |cx, i: ListEvents| async move {
-                let mut found: Vec<Event> = cx.core.events_after(i.after, i.limit.unwrap_or(100))?;
-                found.retain(|e| cx.caller.may_use(&e.device).is_ok());
-                Ok(found)
+                if i.wait_seconds > 50 {
+                    return Err(ApiError::new(400, "VALIDATION_ERROR", "wait_seconds: 1 to 50."));
+                }
+                if let Some(device) = &i.device {
+                    cx.caller.may_use(device)?;
+                    cx.core.line(device)?;
+                }
+                let filter = Filter::of(i.events.as_deref(), i.device);
+                let limit = usize::try_from(i.limit.unwrap_or(100).clamp(1, 1000)).unwrap_or(100);
+                let wait = Duration::from_secs(i.wait_seconds);
+                cx.core.events_since(cx.caller, filter, i.after, limit, wait).await
             },
         ),
     ]

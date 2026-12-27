@@ -340,3 +340,70 @@ async fn a_page_of_a_named_host_may_call_the_api_and_another_may_not() {
     assert_eq!(allowed("access-control-allow-credentials"), "");
     assert!(preflight("https://other.example.com").await.headers().get("access-control-allow-origin").is_none());
 }
+
+/// A company signs the certificates of its own servers. The receiver of a webhook has such a one here.
+#[tokio::test]
+async fn a_certificate_of_an_own_authority_is_trusted() {
+    use serde_json::{Value, json};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio_rustls::rustls::ServerConfig;
+    use tokio_rustls::rustls::crypto::aws_lc_rs;
+    use tokio_rustls::rustls::pki_types::pem::PemObject;
+    use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer};
+
+    let dir = tempfile::tempdir().unwrap();
+    let make = |line: &str| {
+        let new = "req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 2";
+        let args = new.split(' ').chain(line.split(' '));
+        assert!(
+            Command::new("openssl").current_dir(dir.path()).args(args).output().unwrap().status.success(),
+            "{line}"
+        );
+    };
+    make("-keyout ca.key -out ca.pem -subj /CN=Company");
+    make(
+        "-keyout own.key -out own.pem -subj /CN=localhost -CA ca.pem -CAkey ca.key \
+         -addext subjectAltName=DNS:localhost -addext basicConstraints=critical,CA:FALSE",
+    );
+    let certificate = CertificateDer::from_pem_file(dir.path().join("own.pem")).unwrap();
+    let secret = PrivateKeyDer::from_pem_file(dir.path().join("own.key")).unwrap();
+    let config = ServerConfig::builder_with_provider(std::sync::Arc::new(aws_lc_rs::default_provider()));
+    let config = config.with_safe_default_protocol_versions().unwrap().with_no_client_auth();
+    let config = config.with_single_cert(vec![certificate], secret).unwrap();
+    let tls = tokio_rustls::TlsAcceptor::from(std::sync::Arc::new(config));
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let place = socket.local_addr().unwrap().port();
+    tokio::spawn(async move {
+        while let Ok((line, _)) = socket.accept().await {
+            let Ok(mut line) = tls.accept(line).await else { continue };
+            let _ = line.read(&mut [0; 4096]).await;
+            let _ = line.write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 0\r\nconnection: close\r\n\r\n").await;
+            let _ = line.shutdown().await;
+        }
+    });
+
+    let own = dir.path().join("ca.pem");
+    let own = own.to_str().unwrap();
+    let mut told = Vec::new();
+    for settings in [vec![], vec![("WIGWAG_CA_FILE", own)]] {
+        let (data, port) = (tempfile::tempdir().unwrap(), free_port());
+        let (_running, _) = started(data.path(), &[settings, vec![("PORT", port.as_str())]].concat());
+        let key = std::fs::read_to_string(data.path().join("api-key")).unwrap();
+        let http = reqwest::Client::new();
+        let post = async |path: &str, body: Value| -> Value {
+            let ask = http.post(format!("http://127.0.0.1:{port}/v1/webhooks{path}")).bearer_auth(key.trim());
+            ask.json(&body).send().await.unwrap().json().await.unwrap()
+        };
+        for url in [format!("https://localhost:{place}/"), format!("https://localhost:{port}/")] {
+            let id = post("", json!({ "url": url })).await["id"].clone();
+            told.push(post(&format!("/{}/test", id.as_str().unwrap()), json!({})).await);
+        }
+    }
+    assert!(told[0]["error"].as_str().unwrap().contains("WIGWAG_CA_FILE"), "{}", told[0]);
+    assert!(told[1]["error"].as_str().unwrap().contains("speaks plain HTTP"), "{}", told[1]);
+    assert_eq!((&told[2]["ok"], &told[2]["status"]), (&json!(true), &json!(200)), "{}", told[2]);
+
+    let (data, port) = (tempfile::tempdir().unwrap(), free_port());
+    let wrong = wigwag(data.path(), &[("PORT", &port), ("WIGWAG_CA_FILE", "/nowhere.pem")]).output().unwrap();
+    assert!(!wrong.status.success() && self::told(&wrong).contains("WIGWAG_CA_FILE names /nowhere.pem"));
+}

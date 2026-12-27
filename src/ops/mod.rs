@@ -337,8 +337,7 @@ impl Registry {
         let mut device = String::new();
         if op.takes_device() {
             let named = input.remove("device").and_then(|v| v.as_str().map(str::to_owned));
-            device = core.pick_device(named.as_deref().filter(|d| !d.is_empty() && *d != "default"))?;
-            caller.may_use(&device)?;
+            device = core.device_for(&caller, named.as_deref().filter(|d| !d.is_empty() && *d != "default"))?;
         }
         (op.run)(Context { core, caller, device, idempotency_key }, Value::Object(input)).await
     }

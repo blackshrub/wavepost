@@ -1,6 +1,9 @@
 //! The operations as MCP tools at `/mcp`, over streamable HTTP. Every request stands alone, as MCP 2026-07-28 asks.
 //! Clients of the versions before it start with `initialize` and get the same answers without a session.
 
+pub mod pipe;
+mod say;
+
 use std::sync::Arc;
 
 use axum::extract::Query;
@@ -8,16 +11,17 @@ use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::post;
 use axum::{Extension, Json, Router};
+use jiff::tz::TimeZone;
 use schemars::generate::SchemaSettings;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use crate::core::Core;
+use crate::core::{ApiError, Core};
 use crate::ops::{Caller, Op, Registry, Scope, Verb};
 
 const CURRENT: &str = "2026-07-28";
 const EARLIER: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
-const INSTRUCTIONS: &str = "Sends and reads WhatsApp messages for the linked numbers. Start with devices_list. Ask the person before you message someone new.";
+const INSTRUCTIONS: &str = "Sends and reads WhatsApp messages for the linked numbers. Start with devices_list. Ask the person before you message someone new. To wait for an answer, call events_list with wait_seconds. Write a time as 2026-12-27T09:00:00+07:00.";
 
 /// Our operations only change with a new version of the gateway, and what a key may see is private to it.
 const FRESH_FOR_MS: u64 = 300_000;
@@ -74,6 +78,21 @@ fn version(headers: &HeaderMap, method: &str, params: &Value) -> Result<bool, Re
 struct Choice {
     /// Only the tools of these areas, such as `messages,contacts`. A short list helps a model choose well.
     areas: Option<String>,
+    /// Where the times of answers are, such as `Asia/Jakarta`. UTC when left out.
+    timezone: Option<String>,
+    /// Where the client reaches this gateway, for links to files.
+    #[serde(skip)]
+    home: String,
+}
+
+impl Choice {
+    fn zone(&self) -> Result<TimeZone, Refusal> {
+        let Some(name) = self.timezone.as_deref().filter(|name| !name.is_empty()) else { return Ok(TimeZone::UTC) };
+        TimeZone::get(name).map_err(|_| {
+            let text = format!("There is no time zone \"{name}\". Write it as Asia/Jakarta.");
+            Refusal::new(StatusCode::BAD_REQUEST, -32602, text)
+        })
+    }
 }
 
 fn tool_name(op: &Op) -> String {
@@ -93,31 +112,70 @@ fn tool(op: &Op) -> Value {
             fields["device"] = json!({ "type": "string", "description": text });
         }
     }
+    say::describe_times(&mut schema);
     json!({
         "name": tool_name(op),
         "description": op.summary,
         "inputSchema": schema,
         "annotations": {
             "readOnlyHint": op.scope == Scope::Read && op.verb == Verb::Get,
-            "destructiveHint": op.scope == Scope::Delete || op.verb == Verb::Delete,
+            // Ending a live stream deletes nothing.
+            "destructiveHint": op.scope == Scope::Delete || (op.verb == Verb::Delete && op.scope != Scope::Read),
             "idempotentHint": matches!(op.verb, Verb::Get | Verb::Put | Verb::Delete),
         },
     })
 }
 
-async fn call(registry: &Registry, core: Arc<Core>, caller: Caller, params: &Value) -> Result<Value, Refusal> {
+/// What to do next, in the words of the tools. The answers of the API name its own paths and headers.
+fn advice(core: &Core, caller: &Caller, e: &ApiError) -> String {
+    let mut known = core.line_ids();
+    known.retain(|id| caller.may_use(id).is_ok());
+    known.sort();
+    let todo = match (e.code, known.is_empty()) {
+        ("DEVICE_ID_REQUIRED" | "DEVICE_NOT_FOUND", true) => "There is no device yet. devices_create makes one.",
+        ("DEVICE_ID_REQUIRED" | "DEVICE_NOT_FOUND", false) => {
+            return format!("{}: Name one of these in the field `device`: {}.", e.code, known.join(", "));
+        }
+        ("DEVICE_STOPPED", _) => "This device is stopped. devices_start starts it.",
+        _ => return format!("{}: {}", e.code, e.message),
+    };
+    format!("{}: {todo}", e.code)
+}
+
+async fn call(
+    registry: &Registry,
+    core: Arc<Core>,
+    caller: Caller,
+    zone: &TimeZone,
+    home: &str,
+    params: &Value,
+) -> Result<Value, Refusal> {
     let name = params.get("name").and_then(Value::as_str).unwrap_or_default();
     let op = registry.ops().iter().find(|op| op.is_tool && tool_name(op) == name);
     let op = op.ok_or_else(|| Refusal::new(StatusCode::OK, -32602, format!("There is no tool \"{name}\".")))?;
-    let input = params.get("arguments").and_then(Value::as_object).cloned().unwrap_or_default();
-    Ok(match registry.call(op, core, caller, None, input).await {
-        Ok(value) => {
-            let structured = if value.is_object() { value.clone() } else { json!({ "result": value }) };
-            json!({ "content": [{ "type": "text", "text": value.to_string() }], "structuredContent": structured })
+    let mut input = params.get("arguments").and_then(Value::as_object).cloned().unwrap_or_default();
+    say::times(&mut input, zone);
+    let mut answer = registry.call(op, core.clone(), caller.clone(), None, input).await;
+    if let Ok(about) = &answer
+        && op.is_file
+    {
+        match say::file(&core, home, about).await {
+            Ok(content) => return Ok(json!({ "content": content })),
+            Err(e) => answer = Err(e),
+        }
+    }
+    Ok(match answer {
+        Ok(mut value) => {
+            say::plain(&mut value, zone);
+            let note = say::fit(&mut value);
+            let mut content = vec![json!({ "type": "text", "text": value.to_string() })];
+            content.extend(note.map(|note| json!({ "type": "text", "text": note })));
+            let structured = if value.is_object() { value } else { json!({ "result": value }) };
+            json!({ "content": content, "structuredContent": structured })
         }
         // A refused call is an answer the model can act on, not a protocol error.
         Err(e) => {
-            json!({ "content": [{ "type": "text", "text": format!("{}: {}", e.code, e.message) }], "isError": true })
+            json!({ "content": [{ "type": "text", "text": advice(&core, &caller, &e) }], "isError": true })
         }
     })
 }
@@ -163,7 +221,7 @@ async fn result(
             }
             Ok(list)
         }
-        "tools/call" => call(registry, core, caller, params).await,
+        "tools/call" => call(registry, core, caller, &choice.zone()?, &choice.home, params).await,
         other => {
             let status = if current { StatusCode::NOT_FOUND } else { StatusCode::OK };
             Err(Refusal::new(status, -32601, format!("This server has no method \"{other}\".")))
@@ -218,6 +276,7 @@ pub fn router(registry: Arc<Registry>, core: Arc<Core>) -> Router {
                        Query(choice): Query<Choice>,
                        headers: HeaderMap,
                        Json(request): Json<Map<String, Value>>| {
+        let choice = Choice { home: crate::gowa::base(&headers), ..choice };
         answer(registry.clone(), core.clone(), caller, choice, headers, request)
     };
     Router::new().route("/mcp", post(handle))

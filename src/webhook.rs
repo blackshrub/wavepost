@@ -580,8 +580,12 @@ fn explain(why: &str, own_container: bool) -> String {
             .into();
     }
     if why.contains("invalid peer certificate") {
-        return "The certificate of the receiver is not trusted. Renew it, or allow it with accept_invalid_certificate."
+        return "The certificate of the receiver is not trusted. Renew it, name the certificate of your own authority in \
+                WIGWAG_CA_FILE, or allow it with accept_invalid_certificate."
             .into();
+    }
+    if why.contains("InvalidContentType") {
+        return "The receiver speaks plain HTTP there. Write the address with http://.".into();
     }
     format!("The receiver could not be reached: {why}")
 }

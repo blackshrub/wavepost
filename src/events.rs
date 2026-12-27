@@ -3,6 +3,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
+use std::time::Duration;
 
 use futures_util::{Stream, StreamExt};
 use rusqlite::params;
@@ -38,6 +39,12 @@ pub struct Filter {
 }
 
 impl Filter {
+    /// From names with commas between them, as they stand in an address.
+    pub fn of(events: Option<&str>, device: Option<String>) -> Self {
+        let names = events.unwrap_or_default().split(',').map(str::trim).filter(|e| !e.is_empty());
+        Self { events: names.map(str::to_owned).collect(), device: device.filter(|d| !d.is_empty()) }
+    }
+
     fn wants(&self, caller: &Caller, event: &str, device: &str) -> bool {
         let named = |w: &String| w.strip_suffix('*').map_or(w == event, |start| event.starts_with(start));
         caller.may_use(device).is_ok()
@@ -99,24 +106,80 @@ impl Reader {
     }
 }
 
+fn event(r: &rusqlite::Row<'_>) -> rusqlite::Result<Event> {
+    Ok(Event {
+        id: r.get(0)?,
+        event: r.get(1)?,
+        device: r.get(2)?,
+        at: r.get(3)?,
+        ids: Vec::new(),
+        data: serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default(),
+    })
+}
+
 impl Core {
     pub fn events_after(&self, after: i64, limit: i64) -> Result<Vec<Event>, ApiError> {
         let sql = "SELECT seq, event, device_id, at, data FROM events WHERE seq > ?1 ORDER BY seq LIMIT ?2";
-        let found = self.store.read_now(|c| {
-            c.prepare_cached(sql)?
-                .query_map(params![after, limit.clamp(1, 1000)], |r| {
-                    Ok(Event {
-                        id: r.get(0)?,
-                        event: r.get(1)?,
-                        device: r.get(2)?,
-                        at: r.get(3)?,
-                        ids: Vec::new(),
-                        data: serde_json::from_str(&r.get::<_, String>(4)?).unwrap_or_default(),
-                    })
-                })?
-                .collect()
-        });
+        let found = self
+            .store
+            .read_now(|c| c.prepare_cached(sql)?.query_map(params![after, limit.clamp(1, 1000)], event)?.collect());
         Ok(found?)
+    }
+
+    /// At most `limit` stored events after that one. When there are none, the first that come within `wait`.
+    pub async fn events_since(
+        self: &Arc<Self>,
+        caller: Caller,
+        filter: Filter,
+        after: Option<i64>,
+        limit: usize,
+        wait: Duration,
+    ) -> Result<Vec<Event>, ApiError> {
+        let from = if wait.is_zero() { Some(after.unwrap_or(0)) } else { after };
+        // It listens before it reads, so that nothing falls between the two.
+        let mut coming = std::pin::pin!(self.events(caller.clone(), filter.clone(), from));
+        if let Some(from) = from {
+            let found = self.stored_events(caller, filter, from, limit).await?;
+            if !found.is_empty() || wait.is_zero() {
+                return Ok(found);
+            }
+        }
+        let mut found = Vec::new();
+        let until = tokio::time::Instant::now() + wait;
+        while found.len() < limit {
+            // What belongs together is stored together, so a moment is enough for the rest.
+            let until = if found.is_empty() { until } else { tokio::time::Instant::now() + Duration::from_millis(30) };
+            match tokio::time::timeout_at(until, coming.next()).await {
+                Ok(Some(event)) if event.id.is_some() => found.push(event),
+                Ok(Some(_)) => {}
+                Ok(None) | Err(_) => break,
+            }
+        }
+        Ok(found)
+    }
+
+    async fn stored_events(
+        &self,
+        caller: Caller,
+        filter: Filter,
+        after: i64,
+        limit: usize,
+    ) -> Result<Vec<Event>, ApiError> {
+        let sql = "SELECT seq, event, device_id, at, data FROM events WHERE seq > ?1 ORDER BY seq";
+        let found = self.store.read(move |c| {
+            let mut stored = c.prepare_cached(sql)?;
+            let mut rows = stored.query([after])?;
+            let mut found = Vec::new();
+            while found.len() < limit
+                && let Some(row) = rows.next()?
+            {
+                if filter.wants(&caller, row.get_ref(1)?.as_str()?, row.get_ref(2)?.as_str()?) {
+                    found.push(event(row)?);
+                }
+            }
+            Ok(found)
+        });
+        Ok(found.await?)
     }
 
     /// Starts after the event `after`, or with whatever happens from now on.

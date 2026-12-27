@@ -355,9 +355,13 @@ async fn a_code_that_does_not_come_says_why() {
     let ((status, _, said), ()) = tokio::join!(asks_for_qr(&api), tell);
     assert_eq!((status, opened(&api)), (200, 2), "{said}");
 
-    // Real silence.
+    // Real silence, and a server from which WhatsApp cannot be reached.
     let api = unlinked(true).await;
-    assert_eq!(asks_for_qr(&api).await.2, "WhatsApp did not answer. Check the server's internet.");
+    assert_eq!(asks_for_qr(&api).await.2, "WhatsApp can be reached and gave no code. Try again.");
+    api.whatsapp.away.store(true, Ordering::Relaxed);
+    let (status, code, said) = asks_for_qr(&api).await;
+    assert_eq!((status, code.as_str()), (409, "DEVICE_NOT_READY"));
+    assert!(said.contains("cannot be reached: connection refused") && said.contains("port 443"), "{said}");
 
     // A code to type that WhatsApp refuses, and one that it never answers.
     let api = unlinked(false).await;

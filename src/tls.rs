@@ -1,10 +1,11 @@
 //! One TLS setup for every HTTPS client. Reading the certificates of the system took a third of the start when each client
 //! did it for itself. Now it happens once, at the first HTTPS request.
 
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 
 use tokio_rustls::rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use tokio_rustls::rustls::crypto::{CryptoProvider, aws_lc_rs, verify_tls12_signature, verify_tls13_signature};
+use tokio_rustls::rustls::pki_types::pem::PemObject;
 use tokio_rustls::rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use tokio_rustls::rustls::{ClientConfig, DigitallySignedStruct, Error, RootCertStore, SignatureScheme};
 
@@ -19,8 +20,27 @@ static TRUSTING: LazyLock<ClientConfig> = LazyLock::new(|| {
         // A container without certificates still has to reach WhatsApp.
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
     }
+    if let Some(own) = OWN.get() {
+        roots.add_parsable_certificates(own.iter().cloned());
+    }
     builder().with_root_certificates(roots).with_no_client_auth()
 });
+
+static OWN: OnceLock<Vec<CertificateDer<'static>>> = OnceLock::new();
+
+/// Certificates that the owner trusts besides those of the system, from the file in `WIGWAG_CA_FILE`. Called once, before
+/// the first HTTPS request.
+pub fn trust(file: &str) -> anyhow::Result<usize> {
+    let read = CertificateDer::pem_file_iter(file).and_then(Iterator::collect::<Result<Vec<_>, _>>);
+    let own = read.map_err(|e| anyhow::anyhow!("WIGWAG_CA_FILE names {file}, and that cannot be read: {e}"))?;
+    let (good, bad) = RootCertStore::empty().add_parsable_certificates(own.iter().cloned());
+    anyhow::ensure!(
+        good > 0 && bad == 0,
+        "WIGWAG_CA_FILE names {file}, and that holds no certificate that can be used."
+    );
+    let _ = OWN.set(own);
+    Ok(good)
+}
 
 fn builder() -> tokio_rustls::rustls::ConfigBuilder<ClientConfig, tokio_rustls::rustls::WantsVerifier> {
     ClientConfig::builder_with_provider(PROVIDER.clone())

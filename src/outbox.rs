@@ -96,6 +96,9 @@ pub struct Message {
     /// The messages of an album.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub parts: Vec<String>,
+    /// For a status: how many people it was sent to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub audience: Option<usize>,
     /// Who reacted to it, and with what.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reactions: Vec<Reaction>,
@@ -135,6 +138,7 @@ pub fn message(r: &Row) -> rusqlite::Result<Message> {
         send_at: r.get(16)?,
         edited_at: r.get(17)?,
         deleted_at: r.get(18)?,
+        audience: Some(extras.audience.len()).filter(|people| *people > 0),
         mentions: extras.mentions,
         origin: extras.origin,
         parts: Vec::new(),
@@ -341,7 +345,7 @@ impl Core {
             return Err(ApiError::new(422, "NOT_FOR_STATUS", text));
         }
         if new.send_at.is_some_and(|at| at > now() + YEAR) {
-            return Err(ApiError::new(400, "VALIDATION_ERROR", "send_at: at most one year from now, in unix seconds."));
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "send_at: at most one year from now."));
         }
         // The request as it came. Files get their stored form later, which can differ for the same request.
         let asked = json_text(&(&chat, &new.content, &new.extras, &new.reply_to, new.send_at))?;

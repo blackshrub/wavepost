@@ -494,6 +494,16 @@ impl Core {
         }
     }
 
+    /// The same for one caller. A key that may use a single device means that one.
+    pub fn device_for(&self, caller: &crate::ops::Caller, named: Option<&str>) -> Result<String, ApiError> {
+        let only = || match caller.devices.as_slice() {
+            [only] => Some(only.as_str()),
+            _ => None,
+        };
+        let device = self.pick_device(named.or_else(only))?;
+        caller.may_use(&device).map(|()| device)
+    }
+
     pub fn is_online(&self, id: &str) -> bool {
         self.line(id).is_ok_and(|l| l.online.load(Ordering::Relaxed))
     }
@@ -888,11 +898,31 @@ impl Core {
         // What ended an earlier connection does not explain why this one stays silent.
         let closed = line.link.try_lock().is_ok_and(|link| link.is_none());
         let before = line.away.lock().why.clone().filter(|_| closed);
-        timeout(self.code_wait(), self.next_code(id, &line)).await.unwrap_or_else(|_| {
-            let why = line.away.lock().why.clone().filter(|why| Some(why) != before.as_ref());
-            let why = why.unwrap_or_else(|| "WhatsApp did not answer. Check the server's internet.".into());
-            Err(ApiError::new(409, "DEVICE_NOT_READY", why))
-        })
+        if let Ok(done) = timeout(self.code_wait(), self.next_code(id, &line)).await {
+            return done;
+        }
+        let why = line.away.lock().why.clone().filter(|why| Some(why) != before.as_ref());
+        let why = match why {
+            Some(why) => why,
+            None => self.silence(id).await,
+        };
+        Err(ApiError::new(409, "DEVICE_NOT_READY", why))
+    }
+
+    /// Why WhatsApp says nothing, as far as this server can see.
+    async fn silence(&self, id: &str) -> String {
+        let proxy = self.proxy(id).ok().flatten();
+        let reach = timeout(Duration::from_secs(8), self.reach(proxy.as_ref())).await;
+        let why = match reach {
+            Ok(reach) if reach.reachable => return "WhatsApp can be reached and gave no code. Try again.".into(),
+            Ok(reach) => reach.error.map(|e| format!(": {e}")).unwrap_or_default(),
+            Err(_) => String::new(),
+        };
+        let todo = match proxy {
+            Some(_) => "Look at the proxy of this device.",
+            None => "Look at the internet connection of this server and a firewall for port 443.",
+        };
+        format!("WhatsApp cannot be reached{why}. {todo}")
     }
 
     /// Waits for a code, for the end of linking, or for the reason why neither comes.
