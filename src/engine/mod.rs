@@ -537,4 +537,9 @@ pub trait Engine: Send + Sync {
     async fn renew(&self) -> Result<bool> {
         Ok(false)
     }
+
+    /// Whether its numbers are practice numbers, which nobody can really write to.
+    fn practices(&self) -> bool {
+        false
+    }
 }

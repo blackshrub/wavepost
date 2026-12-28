@@ -11,6 +11,7 @@ use super::{Context, DONE, Done, Op, Scope, Verb, op};
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Message, NewMessage, STATUS};
 use crate::engine::Change;
+use crate::relay::RelayMessage;
 
 #[derive(Debug, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -170,6 +171,15 @@ pub fn ops() -> Vec<Op> {
     use Scope::{Manage, Read, Send};
     use Verb::{Delete, Get, Post};
     vec![
+        op(
+            "messages.practice",
+            Post,
+            "/devices/{device}/messages/practice",
+            Send,
+            "Write to a practice number as one of its people, to try your webhook or bot without a phone. Real numbers refuse it.",
+            |cx, i: RelayMessage| async move { cx.core.practice_receive(&cx.device, i).await },
+        )
+        .not_a_tool(),
         op(
             "messages.press",
             Post,

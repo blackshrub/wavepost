@@ -64,6 +64,34 @@ async fn the_people_of_the_playground_have_habits() {
     );
 }
 
+/// So a webhook or a bot can be tried without a phone. While the number is cut off nobody reaches it.
+#[tokio::test]
+async fn a_practice_person_writes_first() {
+    let api = Api::with(Arc::new(Fake::lively()), 1).await;
+    let (device, key) = enter(&api).await;
+    let write = async |id: &str| {
+        let content = json!({ "type": "text", "text": "Is my cake ready?" });
+        let body = json!({ "id": id, "from": "6281200000001", "name": "Ana", "content": content });
+        api.ask(&key, "POST", &format!("/v1/devices/{device}/messages/practice"), body).await
+    };
+    let (status, taken) = write("ANA1").await;
+    assert_eq!((status, taken["id"].as_str()), (200, Some("ANA1")), "{taken}");
+    let path = format!("/v1/devices/{device}/messages/ANA1");
+    let mut there = Value::Null;
+    for _ in 0..200 {
+        there = api.ask(&key, "GET", &path, Value::Null).await.1;
+        if there["text"] == "Is my cake ready?" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!((&there["text"], &there["from_me"]), (&json!("Is my cake ready?"), &json!(false)), "{there}");
+    let (status, _) = api.ask(&key, "POST", &format!("/v1/devices/{device}/stop"), Value::Null).await;
+    assert!(status < 300);
+    let (status, refused) = write("ANA2").await;
+    assert_eq!((status, &refused["error"]["code"]), (409, &json!("DEVICE_NOT_READY")), "{refused}");
+}
+
 /// A bot that repeats what it hears, and somebody who repeats it too, would talk for ever.
 #[tokio::test]
 async fn nobody_answers_a_bot_that_repeats_their_words() {

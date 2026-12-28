@@ -22,5 +22,7 @@ export function shelf(docs: CollectionEntry<'docs'>[]) {
     }),
   }));
   if (left.size) rows.push({ name: 'More', list: [...left].map(([id, doc]) => ({ to: `/docs/${id}`, name: title(doc) })) });
+  // The reference is made from the description of the program and not from a document.
+  rows[1].list.unshift({ to: '/docs/reference', name: 'All operations' });
   return rows;
 }

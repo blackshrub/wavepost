@@ -348,6 +348,10 @@ impl Engine for Fake {
         Ok(())
     }
 
+    fn practices(&self) -> bool {
+        true
+    }
+
     async fn renew(&self) -> Result<bool> {
         Ok(!self.refuses.lock().contains("renew") && self.outdated.swap(false, Ordering::Relaxed))
     }

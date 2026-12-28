@@ -26,7 +26,7 @@ const name = doc ? title(doc) : 'Documentation';
     {Content ? <Words from={`docs/${doc!.id}.md`}><Content /></Words> : (
       <div class="door">
         <h1>Documentation</h1>
-        <p class="lead">Begin with <a href="/docs/install">installing it</a> or <a href="/docs/first-steps">the first steps</a>. Every request, with its fields, is in <a href="/console">the console</a>, where you can run it.</p>
+        <p class="lead">Begin with <a href="/docs/install">installing it</a> or <a href="/docs/first-steps">the first steps</a>. Every request with its fields stands in <a href="/docs/reference">the reference</a>, and <a href="/console">the console</a> runs it.</p>
       </div>
     )}
     {parts.length > 2 && <nav class="parts" aria-label="On this page"><h2>On this page</h2><ul>{parts.map((one) => <li><a href={`#${one.slug}`}>{one.text}</a></li>)}</ul></nav>}

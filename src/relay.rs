@@ -2,6 +2,7 @@
 //! any other way to people. Its connection is a `Link` like any other, so queue, bots, webhooks and Chatwoot work the same.
 
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
 
@@ -388,6 +389,27 @@ impl Core {
     /// Answers only when the message is on disk.
     pub async fn relay_receive(&self, device: &str, m: RelayMessage) -> Result<RelayTaken, ApiError> {
         self.the_relay(device)?;
+        self.hand_in(device, m).await
+    }
+
+    /// A practice person writes to a practice number.
+    pub async fn practice_receive(&self, device: &str, m: RelayMessage) -> Result<RelayTaken, ApiError> {
+        let line = self.line(device)?;
+        if !self.engine.practices() {
+            let text = "This number is linked to WhatsApp, where people write by themselves. Start WavePost with --demo for numbers to practise with.";
+            return Err(ApiError::new(409, "NOT_A_PRACTICE_NUMBER", text));
+        }
+        if !line.online.load(Ordering::Relaxed) {
+            return Err(ApiError::new(
+                409,
+                "DEVICE_NOT_READY",
+                "The device is not connected, so nobody can reach it. Start it first.",
+            ));
+        }
+        self.hand_in(device, m).await
+    }
+
+    async fn hand_in(&self, device: &str, m: RelayMessage) -> Result<RelayTaken, ApiError> {
         let id = m.id.unwrap_or_else(crate::outbox::new_message_id);
         if id.is_empty() || id.chars().count() > 128 || id.chars().any(char::is_control) {
             return Err(wrong("id: write 1 to 128 characters."));

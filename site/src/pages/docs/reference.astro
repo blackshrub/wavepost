@@ -1,0 +1,120 @@
+---
+import Page from '../../layouts/Page.astro';
+import data from '../../../public/operations.json';
+import { runs } from '../../scripts/facts';
+
+const ORDER = ['messages', 'devices', 'webhooks', 'events', 'chats', 'contacts', 'groups', 'blasts', 'schedules', 'templates', 'rules'];
+const place = (area: string) => (ORDER.indexOf(area) + 1 || 99);
+const areas = Object.entries(data.areas).sort(([a], [b]) => place(a) - place(b));
+const total = areas.reduce((sum, [, list]) => sum + list.length, 0);
+const words = (text: string) => text.split('`');
+const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_', ' ');
+---
+<Page title={`Reference: all ${total} operations of WavePost`} about="Every operation of the WavePost WhatsApp gateway with its address, its fields and an example." at="/docs/reference" wide early="/find.js">
+  <div class="page">
+    <aside>
+      <label class="hidden" for="find">Search the operations</label>
+      <input id="find" type="search" placeholder="Search, e.g. poll" autocomplete="off" />
+      <nav aria-label="Areas">
+        <a href="#basics">Keys, errors, live events</a>
+        {areas.map(([area, list]) => <a href={`#${area}`}>{name(area)} <span>{list.length}</span></a>)}
+      </nav>
+    </aside>
+    <div class="list">
+      <h1>All {total} operations</h1>
+      <p class="lead">
+        What each one takes, with an example. {runs} of them run at once in <a href="/console">the console</a>, on practice phones and without an account. For your code there is
+        <a href="/v1/openapi.json">the OpenAPI file</a>, and nearly all of these are also
+        tools for AI agents at <code>/mcp</code>. An agent sees only the ones its key may use.
+      </p>
+      <p id="none" hidden>Nothing has that word. Try a shorter one, or look through the areas.</p>
+      {areas.map(([area, list], i) => (
+        <>
+        {i === 1 && (
+      <div class="basics" id="basics">
+        <div>
+          <h2>Your key</h2>
+          <p>Every request carries one. On your own server the first one is in <code>data/api-key</code>, and <code>POST /v1/keys</code> makes keys that may do less.</p>
+          <pre>Authorization: Bearer YOUR_KEY</pre>
+        </div>
+        <div>
+          <h2>When it says no</h2>
+          <p>A code for your program and a sentence for you. Add an <code>Idempotency-Key</code> header, and a request you repeat gets the first answer again.</p>
+          <pre>{`{"error": {"code": "DEVICE_NOT_ALLOWED",
+           "message": "This API key may not …"}}`}</pre>
+        </div>
+        <div>
+          <h2>What happens, live</h2>
+          <p>One address follows every event, as server-sent events or as a WebSocket. Name the last <code>id</code> you have with <code>after</code>, and nothing is lost when the line drops.</p>
+          <pre>{`curl -N -H "Authorization: Bearer YOUR_KEY" \\
+  "https://your-server/v1/events?events=message.*"`}</pre>
+        </div>
+        <div>
+          <h2>The sound of a call</h2>
+          <p>Your program hears a call and speaks in it over a WebSocket: 16-bit sound, 16 kHz, both ways. Pictures go the same way at <code>/video</code>.</p>
+          <pre>{`wss://your-server/v1/devices/shop
+   /calls/{call}/audio`}</pre>
+        </div>
+      </div>
+        )}
+        <section id={area}>
+          <h2>{name(area)}</h2>
+          {list.map((op) => (
+            <details id={op.id}>
+              <summary><b class={op.verb}>{op.verb}</b><span class="about">{words(op.about).map((part, i) => (i % 2 ? <code>{part}</code> : part))}</span><code>{op.path.replace('/v1', '')}</code></summary>
+            </details>
+          ))}
+        </section>
+        </>
+      ))}
+    </div>
+  </div>
+</Page>
+<script src="../../scripts/reference.ts"></script>
+<style is:global>
+  .page { display: grid; grid-template-columns: 232px minmax(0, 1fr); gap: 0; width: 100%; margin: 0; }
+  .page aside { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto; padding: 20px; border-right: 1px solid var(--wp-line); }
+  .page .list { max-width: 1240px; padding: 36px 40px 0; }
+  .page input { width: 100%; min-height: 44px; padding: 8px 12px; border: 1.5px solid var(--wp-edge); border-radius: var(--wp-radius); background: var(--wp-surface); }
+  .page input:focus-visible { outline-offset: 0; }
+  .page ::placeholder { color: var(--wp-text-3); opacity: 1; }
+  .page aside nav { display: grid; margin-top: 14px; }
+  .page aside a { display: flex; justify-content: space-between; padding: 5px 10px; border-radius: 8px; color: inherit; font-size: 0.9375rem; text-decoration: none; }
+  .page aside a:hover { background: var(--wp-hover); }
+  .page aside span { color: var(--wp-text-3); font-variant-numeric: tabular-nums; }
+  .page h1 { font-size: clamp(2rem, 1.4rem + 1.6vw, 2.75rem); }
+  .page .lead { margin-bottom: 8px; }
+  .finding .list { visibility: hidden; }
+  .page .basics { display: grid; grid-template-columns: 1fr 1fr; gap: 28px 40px; margin-top: 56px; scroll-margin-top: 84px; }
+  .page .basics > div { min-width: 0; } .page .basics h2 { font-size: 1.125rem; font-weight: 600; letter-spacing: 0; } .page .basics p { margin: 6px 0 10px; font-size: 0.9375rem; color: var(--wp-text-2); }
+  .page .basics pre, .page .open pre { padding: 12px 16px; border-radius: var(--wp-radius); background: var(--wp-code); font-size: 0.8125rem; }
+  .page #none { margin-top: 32px; font-size: 1.125rem; }
+  .page section { padding-top: 40px; content-visibility: auto; contain-intrinsic-size: auto 600px; }
+  .page section h2 { margin-bottom: 10px; font-size: 1.5rem; }
+  .page details { border-top: 1px solid var(--wp-line); }
+  .page summary { display: grid; grid-template-columns: 62px minmax(0, 1fr) minmax(0, 0.9fr); gap: 14px; align-items: baseline; padding: 11px 12px; cursor: pointer; list-style: none; }
+  .page summary::-webkit-details-marker { display: none; }
+  .page summary:hover { background: var(--wp-hover); }
+  .page details[open] summary { background: var(--wp-chosen); }
+  .page summary b { font: 600 0.8125rem var(--wp-mono); }
+  .page summary b.GET { font-weight: 400; } .page summary b.DELETE { color: var(--wp-broken); }
+  .page summary > code { color: var(--wp-text-2); overflow-wrap: anywhere; font-size: 0.8125rem; }
+  .page .open { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); gap: 36px; padding: 18px 12px 30px; }
+  .page .open h3 { margin-bottom: 8px; font-size: 1rem; }
+  .page .open dl > div { padding: 8px 0; border-top: 1px solid var(--wp-line); font-size: 0.9375rem; line-height: 1.45; }
+  .page .open dt { font: 600 0.8125rem var(--wp-mono); overflow-wrap: anywhere; }
+  .page .open dt span { color: var(--wp-text-3); font-weight: 400; }
+  .page .open dt em { margin-left: 6px; font-style: normal; color: var(--wp-code-value); }
+  .page .open dd { color: var(--wp-text-2); }
+  .page .open pre { max-height: 380px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+  @media (max-width: 860px) {
+    .page { grid-template-columns: minmax(0, 1fr); }
+    .page aside { top: 0; z-index: 2; height: auto; padding: 10px 20px; border-right: 0; border-bottom: 1px solid var(--wp-line); background: var(--wp-ground); }
+    .page aside nav { display: flex; overflow-x: auto; margin-top: 8px; } .page aside a { gap: 6px; padding: 8px 10px; white-space: nowrap; }
+    .page .list { padding: 20px 20px 0; }
+    .page .basics { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .page summary { grid-template-columns: 56px minmax(0, 1fr); } .page summary > code { grid-column: 2; }
+    .page .open { grid-template-columns: minmax(0, 1fr); } .page .open > :last-child { order: -1; }
+    .page section { scroll-margin-top: 110px; } .page details { scroll-margin-top: 120px; }
+  }
+</style>

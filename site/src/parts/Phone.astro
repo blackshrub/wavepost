@@ -1,0 +1,40 @@
+---
+// The phone of a practice person: locked, with a note, in the chat, switched off, or without WhatsApp. scripts/phone.ts moves it.
+---
+<div class="phone" data-face="lock">
+  <div class="lock"><b class="hour">09:41</b><div class="note"><i></i><span><b>Your shop</b><small class="what"></small></span></div></div>
+  <div class="chat"><div class="who"><i></i><b>Your shop</b></div><ol class="talk" tabindex="0" aria-label="The chat on this phone"></ol><slot /></div>
+  <div class="dark"><p class="why"></p></div>
+</div>
+<style is:global>
+  /* Its colours are those of a phone and do not follow the theme of the page. */
+  .phone { position: relative; aspect-ratio: 9 / 17; border: 7px solid #1c0c22; border-radius: 34px; background: #1c0c22; color: #26132f; text-align: left; overflow: hidden; }
+  .phone::after { content: ''; position: absolute; top: 8px; left: 50%; width: 64px; height: 17px; margin-left: -32px; border-radius: 12px; background: #1c0c22; }
+  .phone > div { position: absolute; inset: 0; visibility: hidden; opacity: 0; transition: opacity 0.28s, transform 0.38s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0.28s; }
+  .phone .lock { padding: 56px 9px 0; background: #6b2680; color: #fff; text-align: center; }
+  .phone .hour { font: 600 3.25rem/1.1 var(--wp-head); font-variant-numeric: tabular-nums; }
+  .phone .note { display: flex; gap: 10px; align-items: center; margin-top: 26px; padding: 11px; border-radius: 16px; background: #fbf7f3; color: #26132f; text-align: left; opacity: 0; transform: translateY(-14px) scale(0.96); transition: 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+  .phone .note span { min-width: 0; } .phone .note b { display: block; font-size: 0.9375rem; line-height: 1.25; } .phone .note small { display: block; overflow: hidden; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+  .phone .note > i, .phone .who > i { flex: none; width: 32px; height: 32px; border-radius: 9px; background: url(/icon.svg) center / 32px; }
+  .phone .chat { display: flex; flex-direction: column; transform: translateY(16px); background: #f3ece6; }
+  .phone .who { display: flex; align-items: center; gap: 10px; padding: 32px 14px 9px; background: #fff; font-size: 0.9375rem; }
+  .phone .talk { flex: 1; display: flex; flex-direction: column; gap: 7px; min-height: 0; padding: 14px 10px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+  .phone .talk::before { content: ''; flex: 1; }
+  .phone .talk li { align-self: flex-start; display: grid; gap: 6px; max-width: 86%; padding: 8px 12px; border-radius: 14px 14px 14px 5px; background: #fff; font-size: 0.9375rem; line-height: 1.35; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .phone .talk li.mine { align-self: flex-end; border-radius: 14px 14px 5px 14px; background: #ffd3b8; }
+  .phone .talk li.fresh { animation: phone-pop 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.2); }
+  @keyframes phone-pop { from { opacity: 0; transform: translateY(8px) scale(0.96); } }
+  .phone .dark { display: grid; place-content: center; padding: 24px; background: #1c0c22; color: #e9cbdb; text-align: center; font-size: 0.9375rem; }
+  .phone:is([data-face='lock'], [data-face='note']) .lock, .phone[data-face='chat'] .chat, .phone:is([data-face='off'], [data-face='none']) .dark { visibility: visible; opacity: 1; transform: none; }
+  .phone[data-face='note'] .note { opacity: 1; transform: none; }
+  .phone .seen { position: relative; display: grid; place-items: center; min-width: 120px; min-height: 84px; margin: -3px -7px 0; border-radius: 10px; background: #e6dbe4; overflow: hidden; } .phone .seen img { width: 100%; max-height: 190px; object-fit: cover; }
+  .phone .sticker { background: none; } .phone .sticker img { object-fit: contain; } .phone .video_note { width: 120px; height: 120px; border-radius: 50%; }
+  .phone .play { width: 0; height: 0; border: solid transparent; border-width: 8px 0 8px 13px; border-left-color: currentColor; } .phone .seen .play { position: absolute; filter: drop-shadow(0 0 5px #fff); }
+  .phone .sound { display: flex; align-items: center; gap: 3px; } .phone .sound i:not(.play) { width: 3px; border-radius: 2px; background: #9b7fa6; } .phone .sound .play { margin-right: 7px; }
+  .phone .paper { display: flex; align-items: center; gap: 8px; } .phone .paper i { flex: none; width: 22px; height: 28px; border-radius: 3px 9px 3px 3px; background: #6b2680; }
+  .phone .map { position: relative; width: 170px; height: 92px; margin: -3px -7px 0; border-radius: 10px; background: linear-gradient(32deg, transparent 46%, #fff 46% 52%, transparent 52%), linear-gradient(118deg, transparent 58%, #fff 58% 63%, transparent 63%), #dfe5d3; }
+  .phone .map i { position: absolute; top: 28px; left: 78px; width: 18px; height: 18px; border-radius: 50% 50% 50% 0; background: #b3123a; transform: rotate(-45deg); }
+  .phone .asks { font-weight: 600; } .phone .option { display: flex; align-items: center; gap: 8px; } .phone .option i { flex: none; width: 15px; height: 15px; border: 1.5px solid #8b7b8f; border-radius: 50%; }
+  .phone .press { margin: 0 -12px; padding: 7px 12px 0; border-top: 1px solid #e8ddd8; color: #6b2680; font-weight: 600; text-align: center; } .phone .press:last-child { margin-bottom: -1px; }
+  .phone .far { color: #6b2680; font-size: 0.8125rem; } .phone .card { padding: 6px 10px; border-left: 3px solid #ff8a4c; background: #fbf7f3; font-weight: 600; } .phone .kind { color: #5a4a60; font-style: italic; }
+</style>

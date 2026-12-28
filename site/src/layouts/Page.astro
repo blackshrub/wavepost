@@ -5,8 +5,8 @@ import reddit from '../../../brand/fonts/reddit-sans.woff2?url';
 import square from '../../../brand/logo/mark-light.svg?raw';
 import free from '../../../brand/logo/mark-on-orange.svg?raw';
 
-interface Props { title: string; about: string; at: string; early?: string; field?: boolean; wide?: boolean }
-const { title, about, at, early, field, wide } = Astro.props;
+interface Props { title: string; about: string; at: string; early?: string; field?: boolean; wide?: boolean; bare?: boolean }
+const { title, about, at, early, field, wide, bare } = Astro.props;
 // The name stands beside the mark, so the mark itself says nothing.
 const mute = (svg: string, name: string) => svg.replace('role="img" aria-label="WavePost"', `class="${name}" aria-hidden="true"`);
 const mark = mute(square, 'square');
@@ -16,7 +16,7 @@ const ways = [['Features', '/#features'], ['Docs', '/docs'], ['Console', '/conso
 const here = (to: string) => (at === to || at.startsWith(`${to}/`) ? 'page' : undefined);
 const foot = [
   ['Product', [['Features', '/#features'], ['Console', '/console'], ['Comparison', '/comparison'], ['Releases', '/releases']]],
-  ['Docs', [['Install', '/docs/install'], ['First steps', '/docs/first-steps'], ['Events', '/docs/events'], ['Move from another gateway', '/docs/switch']]],
+  ['Docs', [['Install', '/docs/install'], ['First steps', '/docs/first-steps'], ['Reference', '/docs/reference'], ['Events', '/docs/events'], ['Move from another gateway', '/docs/switch']]],
   ['Project', [['Source on GitHub', code], ['Roadmap', '/docs/roadmap'], ['Report a problem', `${code}/issues`], ['Report a security hole', `${code}/security`]]],
 ] as const;
 ---
@@ -59,16 +59,16 @@ const foot = [
       <p id="find-none" class="quiet">Type a word, such as webhook, poll or backup.</p>
     </dialog>
     <main id="main"><slot /></main>
-    <footer>
-      <div class="wrap">
-        <div class="about">
-          <a class="name" href="/"><Fragment set:html={mark} />WavePost</a>
-          <p>Unofficial, free and open source under the MIT licence. Not affiliated with WhatsApp or Meta. WhatsApp is their trademark.</p>
-          <p>This site sets no cookies. Your sandbox is kept in this browser and deleted after an hour.</p>
-        </div>
-        {foot.map(([title, list]) => <nav aria-label={title}><h2>{title}</h2><ul>{list.map(([name, to]) => <li><a href={to}>{name}</a></li>)}</ul></nav>)}
-      </div>
-    </footer>
+    {!bare && <footer>
+          <div class="wrap">
+            <div class="about">
+              <a class="name" href="/"><Fragment set:html={mark} />WavePost</a>
+              <p>Unofficial, free and open source under the MIT licence. Not affiliated with WhatsApp or Meta. WhatsApp is their trademark.</p>
+              <p>This site sets no cookies. Your sandbox is kept in this browser and deleted after an hour.</p>
+            </div>
+            {foot.map(([title, list]) => <nav aria-label={title}><h2>{title}</h2><ul>{list.map(([name, to]) => <li><a href={to}>{name}</a></li>)}</ul></nav>)}
+          </div>
+        </footer>}
   </body>
 </html>
 <script src="../scripts/search.ts"></script>
