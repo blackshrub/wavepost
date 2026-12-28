@@ -4,6 +4,27 @@
 
 [WuzAPI](https://github.com/asternic/wuzapi) has 131 routes. For 130 of them WavePost has an operation, and for 1 another way, such as an address or a command.
 
+## At a glance
+
+| | WuzAPI | WavePost |
+| --- | --- | --- |
+| Version | 1.1 | 1.3 |
+| Runs beside it | nothing | nothing |
+| Works without registering online | yes | yes |
+| A plain send after a crash | lost | goes out |
+| Failed webhook | 2 tries, then a file or queue | tries for hours, on disk |
+| Signed webhooks | yes | yes |
+| Limit on new chats | no | on by default, waits |
+| Send with an idempotency key | no | yes |
+| Memory at rest | 27 MB | 28 MB |
+| First answer after a start | 0.54 s | 0.48 s |
+
+How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
+
+**Your numbers move without a new QR code.** `wavepost move` reads them from WuzAPI, with their chats, contacts and webhooks. [How it goes](../move.md).
+
+## Route by route
+
 Counted: every route in its route file, in commit a44a408 of 2026-12-22. The WavePost side follows the main branch, so an operation can be newer than the last release.
 
 Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.

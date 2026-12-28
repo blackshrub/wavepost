@@ -25,7 +25,7 @@ const y = (at: number) => height(at) - 0.12;
 const [sent, steps] = [recorded.answer.text, recorded.steps as [string, number][]];
 const line = Array.from({ length: 70 }, (_, i) => `${i ? 'L' : 'M'}${i * 20 - 20} ${(y(i / 50 - 0.02) * 100).toFixed(2)}`).join('');
 ---
-<Page title="Console: try the WhatsApp API of WavePost" about={`Send a request and watch it arrive on a practice phone. ${runs} of ${total} operations run here at once, in a sandbox of your own and without an account.`} at="/console" wide bare field early="/find.js">
+<Page title="Try a WhatsApp API in your browser, without an account · WavePost" about={`Send a request and watch it arrive on a practice phone. ${runs} of ${total} operations run here at once, in a sandbox of your own and without an account.`} at="/console" wide bare field early="/find.js">
   <div class="desk" id="desk" data-step="ask">
     <section class="stage" aria-label="The way your message takes">
       <header><h1>Send it, watch it arrive</h1><p id="line" role="status">Six practice people. Nothing here goes to WhatsApp.</p><button type="button" id="cut">Cut the connection</button></header>

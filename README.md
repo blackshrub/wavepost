@@ -16,7 +16,7 @@
 
 # The most capable WhatsApp gateway
 
-One program that sends, receives and answers WhatsApp messages, for your app and for the people in your shop.
+A free, self-hosted WhatsApp API in one program. It sends, receives and answers messages, for your app and for the people in your shop.
 
 ```sh
 docker run -p 127.0.0.1:3000:3000 ghcr.io/blackshrub/wavepost --demo
@@ -71,7 +71,7 @@ It covers [1,392 of their routes](docs/routes.md), [259 features](docs/switch/fe
 | --- | --- | --- |
 | [First steps](docs/first-steps.md) | [Webhooks](docs/webhooks.md) and [events](docs/events.md) | [Settings](docs/settings.md) |
 | [Practice people](docs/practice.md) | [Bots](docs/bots.md) and [AI agents](docs/ai-agents.md) | [Several machines](docs/several-machines.md) |
-| [Bring your numbers](docs/move.md) | [Chatwoot](docs/chatwoot.md) and [n8n](integrations/n8n) | [Keep your number](docs/keep-your-number.md) |
+| [Bring your numbers](docs/move.md) | [Chatwoot](docs/chatwoot.md) and [n8n](docs/n8n.md) | [Keep your number](docs/keep-your-number.md) |
 | [Try every request](https://wavepost.dev/console) | [Python, TypeScript, PHP and Go](clients) | [Common questions](docs/questions.md) |
 
 ## Join in

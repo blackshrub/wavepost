@@ -1,5 +1,7 @@
 # First steps
 
+Only want to send from Python, Node.js or PHP? [The code is here](send.md).
+
 You need a running WavePost ([Install](install.md)) and its key. With `--demo` every line here works without a phone.
 
 ```sh

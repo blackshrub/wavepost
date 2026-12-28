@@ -4,6 +4,27 @@
 
 [waxum](https://github.com/imtaqin/waxum) has 323 routes. For 297 of them WavePost has an operation, and for 14 another way, such as an address or a command. The other 12 have [no counterpart](#no-counterpart-in-wavepost).
 
+## At a glance
+
+| | waxum | WavePost |
+| --- | --- | --- |
+| Version | 0.19 | 1.3 |
+| Runs beside it | nothing | nothing |
+| Works without registering online | yes | yes |
+| A plain send after a crash | lost | goes out |
+| Failed webhook | list of failures on disk | tries for hours, on disk |
+| Signed webhooks | yes | yes |
+| Limit on new chats | setting, refuses | on by default, waits |
+| Send with an idempotency key | no | yes |
+| Memory at rest | 31 MB | 28 MB |
+| First answer after a start | 0.57 s | 0.48 s |
+
+How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
+
+**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.
+
+## Route by route
+
 Counted: every route in its route files, in version 0.19.0, commit cc08112 of 2026-12-24. The WavePost side follows the main branch, so an operation can be newer than the last release.
 
 Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.

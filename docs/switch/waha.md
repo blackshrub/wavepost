@@ -4,6 +4,27 @@
 
 [WAHA](https://github.com/devlikeapro/waha) has 197 routes. For 186 of them WavePost has an operation, and for 4 another way, such as an address or a command. The other 7 have [no counterpart](#no-counterpart-in-wavepost).
 
+## At a glance
+
+| | WAHA | WavePost |
+| --- | --- | --- |
+| Version | 2026.11 | 1.3 |
+| Runs beside it | a browser, or none with other engines | nothing |
+| Works without registering online | yes | yes |
+| A plain send after a crash | lost | goes out |
+| Failed webhook | 15 tries, in memory | tries for hours, on disk |
+| Signed webhooks | yes | yes |
+| Limit on new chats | no | on by default, waits |
+| Send with an idempotency key | no | yes |
+| Memory at rest | 528 MB | 28 MB |
+| First answer after a start | 7.8 s | 0.48 s |
+
+How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
+
+**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.
+
+## Route by route
+
 Counted: every route in its controllers, in version 2026.11.1, commit 985aa2d of 2026-12-02. The WavePost side follows the main branch, so an operation can be newer than the last release.
 
 Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.

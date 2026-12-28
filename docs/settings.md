@@ -120,7 +120,7 @@ Kokoro-FastAPI, LocalAI or openedai-speech on your own machine:
 
 [`integrations/n8n`](../integrations/n8n) has two nodes for n8n: one does everything the API can, the other starts a workflow when something
 happens on WhatsApp. **Send and Wait for the Answer** holds a workflow until the person writes back or picks one of your choices. In n8n, open **Settings**, then **Community nodes**, and install
-[`n8n-nodes-wavepost`](https://www.npmjs.com/package/n8n-nodes-wavepost).
+[`n8n-nodes-wavepost`](https://www.npmjs.com/package/n8n-nodes-wavepost). [Step by step, with a workflow to copy](n8n.md).
 
 ## A copy in PostgreSQL or MySQL
 
