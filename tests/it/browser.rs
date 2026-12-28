@@ -37,13 +37,15 @@ async fn look(api: &Api, script: &str, only: &str) {
     look_at(&api.base, "owner", script, only).await;
 }
 
-pub async fn look_at(at: &str, key: &str, script: &str, only: &str) {
-    look_with(at, key, script, &[only]).await;
+/// Whether a browser really looked. Without one, a test must not ask for what only the browser does.
+pub async fn look_at(at: &str, key: &str, script: &str, only: &str) -> bool {
+    look_with(at, key, script, &[only]).await
 }
 
-async fn look_with(at: &str, key: &str, script: &str, more: &[&str]) {
+async fn look_with(at: &str, key: &str, script: &str, more: &[&str]) -> bool {
     if reqwest::get(format!("{at}/dashboard/")).await.unwrap().status() == 404 {
-        return println!("Left out: this build has no dashboard, see CONTRIBUTING.md.");
+        println!("Left out: this build has no dashboard, see CONTRIBUTING.md.");
+        return false;
     }
     let script = format!("{}/web/scripts/{script}.mjs", env!("CARGO_MANIFEST_DIR"));
     let run = tokio::process::Command::new("node")
@@ -54,15 +56,19 @@ async fn look_with(at: &str, key: &str, script: &str, more: &[&str]) {
         .output();
     let ended = match tokio::time::timeout(std::time::Duration::from_secs(240), run).await.expect("no end in sight") {
         Ok(ended) => ended,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return println!("Left out: there is no Node here."),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            println!("Left out: there is no Node here.");
+            return false;
+        }
         Err(e) => panic!("{e}"),
     };
     let said = String::from_utf8_lossy(&ended.stdout) + String::from_utf8_lossy(&ended.stderr);
     println!("{said}");
     if ended.status.code() == Some(3) {
-        return;
+        return false;
     }
     assert!(ended.status.success(), "{said}");
+    true
 }
 
 /// No error, nothing wider than the window, no pale or tiny words, no control without a name, on every screen, in every sheet.

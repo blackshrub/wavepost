@@ -395,7 +395,7 @@ impl Core {
     /// A practice person writes to a practice number.
     pub async fn practice_receive(&self, device: &str, m: RelayMessage) -> Result<RelayTaken, ApiError> {
         let line = self.line(device)?;
-        if !self.engine.practices() {
+        if !self.engine().practices() {
             let text = "This number is linked to WhatsApp, where people write by themselves. Start WavePost with --demo for numbers to practise with.";
             return Err(ApiError::new(409, "NOT_A_PRACTICE_NUMBER", text));
         }

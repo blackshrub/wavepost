@@ -255,7 +255,9 @@ async fn the_helper_signs_on_whatsapp_web_and_ends_with_a_linked_number() {
     talk(&api, "begin", json!({ "code": code })).await;
     api.whatsapp.tell("shop", asked()).await;
     let address = format!("{}{}", api.base, page["path"].as_str().unwrap());
-    crate::browser::look_at(&api.base, &address, "passkey", "").await;
+    if !crate::browser::look_at(&api.base, &address, "passkey", "").await {
+        return;
+    }
     // The page knows it from the gateway a moment before it is written down.
     for _ in 0..500 {
         if api.call("devices.link_page", json!({})).await["linked_at"].is_i64() {
