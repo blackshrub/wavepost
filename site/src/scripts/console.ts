@@ -573,7 +573,7 @@ function line(event: Told) {
 function lineShown() {
   desk.classList.toggle('cut', cut);
   get('cut').textContent = cut ? 'Connect again' : 'Cut the connection';
-  get('line').textContent = cut ? 'Connection cut. What you send now waits on the disk.' : held ? 'WhatsApp refused, so new chats wait for 15 seconds. With a real number it can be days.' : 'Six practice people. Nothing here goes to WhatsApp.';
+  get('line').textContent = cut ? 'Connection cut. What you send now waits on the disk.' : held ? 'No new chats for 15 seconds now. With a real number: days.' : 'Six practice people. Nothing here goes to WhatsApp.';
   meet(who);
 }
 get('cut').onclick = async () => {
