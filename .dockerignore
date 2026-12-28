@@ -9,4 +9,5 @@ Dockerfile
 *.md
 docs
 !docs/events.md
+!docs/release-signers
 bench

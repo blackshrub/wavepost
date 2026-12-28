@@ -508,6 +508,40 @@ fn a_release_is_tried_before_it_goes_out() {
     assert_eq!(read("docs/release-signers").lines().count(), 1);
 }
 
+/// Docker gets only the files that .dockerignore lets through. One that the program is made with and that stays behind
+/// stops every image built from the source, after ten minutes.
+#[test]
+fn docker_gets_every_file_the_program_is_made_with() {
+    let rules = page(".dockerignore");
+    let has = |rule: &str| rules.lines().any(|l| l == rule);
+    let (mut folders, mut seen) = (vec![home().join("src")], 0);
+    while let Some(folder) = folders.pop() {
+        for file in std::fs::read_dir(&folder).unwrap().map(|f| f.unwrap().path()) {
+            if file.is_dir() {
+                folders.push(file);
+                continue;
+            }
+            let text = std::fs::read_to_string(&file).unwrap_or_default();
+            // The tests are not part of the program.
+            let program = text.split("#[cfg(test)]").next().unwrap();
+            for part in program.split("include_").skip(1).filter(|p| p.starts_with("str!(") || p.starts_with("bytes!("))
+            {
+                let real = folder.join(part.split('"').nth(1).unwrap()).canonicalize().unwrap();
+                let name = real.strip_prefix(home()).unwrap().to_str().unwrap();
+                let top = name.split('/').next().unwrap();
+                let kept_out = has(top) || !name.contains('/') && name.ends_with(".md");
+                assert!(
+                    !kept_out || has(&format!("!{name}")),
+                    "{} needs {name}, and .dockerignore keeps it out",
+                    file.display()
+                );
+                seen += usize::from(top != "src");
+            }
+        }
+    }
+    assert!(seen >= 2, "the files outside src were not found");
+}
+
 /// Every host that stands in the source, of the gateway and of the WhatsApp library, is on the page about them.
 #[test]
 fn the_page_about_the_network_names_every_host() {
