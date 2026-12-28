@@ -322,6 +322,9 @@ It copies the program to `C:\Program Files\WavePost`, makes a task with the name
 lies in `C:\ProgramData\WavePost\data`, which only administrators can open. Run it again with a newer program to update, and with `--remove` to
 take the task away.
 
+Windows looks every minute whether WavePost runs, and starts it when it does not. To stop it for longer, switch the task off:
+`Disable-ScheduledTask WavePost; Stop-ScheduledTask WavePost`. `Enable-ScheduledTask WavePost` switches it on again.
+
 - Windows may ask whether you trust the program, because it carries no signature that Windows knows. [Check the download](#check-a-download)
   first, then choose "More info" and "Run anyway".
 - The dashboard says when there is a new version, but it cannot replace the program itself here.

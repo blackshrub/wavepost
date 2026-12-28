@@ -54,9 +54,10 @@ impl Plan {
     fn new(starter: Starter, home: &Path, listen: String) -> Self {
         let at = |program: &str, data: &str, entry: &str| Self {
             starter,
-            program: home.join(program),
-            data: home.join(data),
-            entry: home.join(entry),
+            // Put together from their parts, so that Windows shows them with its own strokes.
+            program: home.join(program).components().collect(),
+            data: home.join(data).components().collect(),
+            entry: home.join(entry).components().collect(),
             listen,
         };
         match starter {
@@ -150,7 +151,8 @@ WantedBy=default.target
                 )
             }
             // The account LOCAL SERVICE, which has few rights and no password. Without a time limit, because Windows ends a
-            // task after three days otherwise. The data is the folder `data` where it starts.
+            // task after three days otherwise. The data is the folder `data` where it starts. RestartOnFailure does not
+            // see a program that was killed, so a second trigger starts it every minute, which does nothing while it runs.
             Starter::Tasks => {
                 let folder = self.data.parent().unwrap_or(&self.data);
                 let [program, folder] = [&self.program, folder].map(|at| xml(&at.to_string_lossy().replace('/', "\\")));
@@ -158,7 +160,14 @@ WantedBy=default.target
                     "<?xml version=\"1.0\"?>
 <Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">
   <RegistrationInfo><Description>{MARK}</Description></RegistrationInfo>
-  <Triggers><BootTrigger><Enabled>true</Enabled></BootTrigger></Triggers>
+  <Triggers>
+    <BootTrigger><Enabled>true</Enabled></BootTrigger>
+    <TimeTrigger>
+      <Repetition><Interval>PT1M</Interval></Repetition>
+      <StartBoundary>2026-01-01T00:00:00</StartBoundary>
+      <Enabled>true</Enabled>
+    </TimeTrigger>
+  </Triggers>
   <Principals><Principal id=\"Author\"><UserId>S-1-5-19</UserId><RunLevel>LeastPrivilege</RunLevel></Principal></Principals>
   <Settings>
     <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
@@ -297,6 +306,10 @@ fn keep(data: &Path, listen: &str) -> Result<()> {
 /// A folder that only its owner opens, because the keys of the numbers lie in it.
 fn private(plan: &Plan) -> Result<()> {
     let data = &plan.data;
+    #[cfg(unix)]
+    if plan.starter == Starter::System {
+        return beside(data);
+    }
     if data.exists() {
         return Ok(());
     }
@@ -310,6 +323,29 @@ fn private(plan: &Plan) -> Result<()> {
         tell("icacls", &[&data.to_string_lossy(), "/inheritance:r", "/grant:r", a, b, c])?;
     }
     Ok(())
+}
+
+/// systemd keeps the data of a service with a user of its own in /var/lib/private and leaves a link in /var/lib. It
+/// moves a folder there by itself, but SELinux forbids it that on AlmaLinux and its relatives, and then the service
+/// never starts. So setup makes the folder where systemd wants it, and moves one that is still in the old place.
+#[cfg(unix)]
+fn beside(data: &Path) -> Result<()> {
+    use std::os::unix::fs::{DirBuilderExt, symlink};
+    if data.is_symlink() {
+        return Ok(());
+    }
+    let (Some(folder), Some(name)) = (data.parent(), data.file_name()) else { bail!("a folder without a name") };
+    let closed = folder.join("private");
+    let own = closed.join(name);
+    let made = |at: &Path| std::fs::DirBuilder::new().recursive(true).mode(0o700).create(at);
+    made(&closed).with_context(|| format!("make {}", closed.display()))?;
+    if data.exists() {
+        std::fs::rename(data, &own).with_context(|| format!("move {} to {}", data.display(), own.display()))?;
+        std::fs::set_permissions(&own, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
+    } else {
+        made(&own).with_context(|| format!("make {}", own.display()))?;
+    }
+    symlink(Path::new("private").join(name), data).with_context(|| format!("make {}", data.display()))
 }
 
 fn mine(plan: &Plan) -> Result<bool> {
@@ -326,7 +362,9 @@ fn stop(plan: &Plan) {
         Starter::System => tell("systemctl", &["stop", "wavepost"]),
         Starter::User => tell("systemctl", &["--user", "stop", "wavepost"]),
         Starter::Launchd => tell("launchctl", &["bootout", &format!("{}/wavepost", gui())]),
-        Starter::Tasks => tell("schtasks", &["/End", "/TN", "WavePost"]),
+        // Switched off first, or its next minute could start the old program again. The new task is on by itself.
+        Starter::Tasks => tell("schtasks", &["/Change", "/TN", "WavePost", "/DISABLE"])
+            .and_then(|()| tell("schtasks", &["/End", "/TN", "WavePost"])),
     };
 }
 
@@ -589,6 +627,8 @@ pub async fn run(args: &[String]) -> Result<()> {
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
     done("WavePost runs and starts by itself");
+    // Windows keeps a replaced program for as long as it ran.
+    let _ = std::fs::remove_file(plan.program.with_extension("old"));
     if !has_ffmpeg() {
         println!("  look  Voice notes and video need ffmpeg. Install it when you want to send them.");
     }
@@ -665,6 +705,27 @@ mod tests {
         assert_eq!(system.data, Path::new("/var/lib/wavepost"));
         let mine = Plan::new(Starter::User, Path::new("/home/ana"), String::new());
         assert_eq!(mine.program, Path::new("/home/ana/.local/bin/wavepost"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_system_service_finds_its_folder_where_systemd_wants_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let lib = tempfile::tempdir().unwrap();
+        let data = lib.path().join("wavepost");
+        // One that an earlier setup left in the old place.
+        std::fs::create_dir(&data).unwrap();
+        std::fs::write(data.join("settings.env"), "WAVEPOST_LISTEN=127.0.0.1:3001").unwrap();
+        for _ in 0..2 {
+            beside(&data).unwrap();
+            assert_eq!(std::fs::read_link(&data).unwrap(), Path::new("private/wavepost"));
+            assert!(data.join("settings.env").exists());
+            let mode = std::fs::metadata(lib.path().join("private")).unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700, "nobody else looks in");
+        }
+        let new = lib.path().join("new");
+        beside(&new).unwrap();
+        assert!(new.is_dir() && new.is_symlink());
     }
 
     #[test]
