@@ -2,7 +2,7 @@
 
 use serde_json::{Value, json};
 use wavepost::core::now;
-use wavepost::engine::{Change, Inbound};
+use wavepost::engine::{Change, Inbound, Known, LinkEvent};
 
 use crate::automation::until;
 use crate::common::Api;
@@ -135,4 +135,34 @@ pub async fn every_operation(api: &mut Api) {
     assert_eq!(state(api, &id, 6).await["chat"], jid(6));
     assert_eq!(api.call("follow_ups.stop", json!({ "id": id })).await["ended"], 1);
     api.call("follow_ups.delete", json!({ "id": id })).await;
+}
+
+/// WhatsApp hides the number of some people behind an id, and a program may know a person by either of them.
+#[tokio::test]
+async fn a_hidden_id_and_the_number_are_one_person_for_follow_ups_and_blasts() {
+    const HIDDEN: [&str; 2] = ["99887766554431@lid", "99887766554432@lid"];
+    let mut api = Api::linked().await;
+    let known = |n: u8| Known { id: jid(n), lid: Some(HIDDEN[usize::from(n) - 1].into()), ..Known::default() };
+    api.whatsapp.tell("shop", LinkEvent::People(vec![known(1), known(2)])).await;
+    api.call("opt_outs.add", json!({ "contact": jid(2) })).await;
+    let wish = json!({ "name": "Quote", "steps": [
+        { "after_seconds": 0, "content": text("Here is your quote.") },
+        { "after_seconds": 86400, "content": text("Any questions?") },
+    ]});
+    let id = api.call("follow_ups.create", wish).await["id"].clone();
+    let both = HIDDEN.map(|to| json!({ "to": to }));
+    let started = api.call("follow_ups.start", json!({ "id": id, "people": both })).await;
+    assert_eq!((&started["started"], &started["opted_out"]), (&json!(1), &json!(1)), "{started}");
+    until("the first message", async || sent(&api).len() == 1).await;
+    api.whatsapp.deliver("shop", from(1, received("H1", words("Yes please"), None))).await.unwrap();
+    until("the answer", async || state(&mut api, &id, 1).await["status"] == "answered").await;
+
+    let phones = |to: &str| json!({ "id": id, "people": [{ "to": to }] });
+    api.call("follow_ups.start", phones(&jid(1))).await;
+    assert_eq!(api.call("follow_ups.stop", json!({ "id": id, "to": [HIDDEN[0]] })).await["ended"], 1);
+
+    let list = [HIDDEN[0], &jid(1), HIDDEN[1]].map(|to| json!({ "to": to }));
+    let blast = json!({ "name": "News", "content": text("News"), "recipients": list });
+    let seen = api.call("blasts.preview", blast).await;
+    assert_eq!((&seen["valid"], &seen["invalid"], &seen["opted_out"]), (&json!(1), &json!(1), &json!(1)), "{seen}");
 }

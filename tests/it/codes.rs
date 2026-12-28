@@ -1,6 +1,7 @@
 //! Login codes that WavePost makes and checks.
 
 use serde_json::json;
+use wavepost::engine::{Known, LinkEvent};
 
 use crate::common::Api;
 
@@ -48,4 +49,22 @@ pub async fn every_operation(api: &mut Api) {
     assert!(made["message_id"].is_string(), "{made}");
     let no = api.call("codes.check", json!({ "to": "6281234567893", "code": "1" })).await;
     assert_eq!(no["ok"], false);
+}
+
+#[tokio::test]
+async fn a_login_code_for_a_hidden_id_is_right_for_the_number_too() {
+    let mut api = Api::linked().await;
+    let (jid, hidden) = (format!("{TO}@s.whatsapp.net"), "99887766554433@lid");
+    let code = async |api: &mut Api, to: &str| {
+        let made = api.call("codes.send", json!({ "to": to, "text": "{{code}}" })).await;
+        api.call("messages.get", json!({ "id": made["message_id"] })).await["text"].as_str().unwrap().to_owned()
+    };
+    // The number comes out only after the code went.
+    let first = code(&mut api, hidden).await;
+    let known = Known { id: jid, lid: Some(hidden.into()), ..Known::default() };
+    api.whatsapp.tell("shop", LinkEvent::People(vec![known])).await;
+    assert_eq!(api.call("codes.check", json!({ "to": TO, "code": first })).await["ok"], true);
+    let path = "/v1/devices/shop/codes";
+    let (status, _) = api.ask("owner", "POST", path, json!({ "to": hidden })).await;
+    assert_eq!(status, 429, "two names are no way around the pause between codes");
 }

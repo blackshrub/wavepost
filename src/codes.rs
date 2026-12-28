@@ -9,7 +9,7 @@ use serde_json::json;
 use sha2::Sha256;
 
 use crate::content::{Content, Extras};
-use crate::core::{ApiError, Core, NewMessage, address, now};
+use crate::core::{ApiError, Core, NewMessage, now};
 use crate::limits::Bound;
 use crate::ops::types::Address;
 use crate::ops::whatsapp::ContactCheck;
@@ -89,8 +89,8 @@ fn made(digits: u32) -> String {
     format!("{:0width$}", uuid::Uuid::new_v4().as_u128() % all, width = digits as usize)
 }
 
-fn person(to: &Address) -> Result<String, ApiError> {
-    let chat = address(&to.0)?;
+fn person(core: &Core, device: &str, to: &Address) -> Result<String, ApiError> {
+    let chat = core.chat_named(device, &to.0)?;
     if chat.ends_with("@s.whatsapp.net") || chat.ends_with("@lid") {
         return Ok(chat);
     }
@@ -125,7 +125,7 @@ impl Core {
         new: NewLoginCode,
     ) -> Result<CodeSent, ApiError> {
         self.line(device)?;
-        let chat = person(&new.to)?;
+        let chat = person(self, device, &new.to)?;
         let (digits, minutes) = (new.digits.unwrap_or(6), new.minutes.unwrap_or(5));
         if !(4..=8).contains(&digits) || !(1..=60).contains(&minutes) {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "digits: 4 to 8. minutes: 1 to 60."));
@@ -189,7 +189,7 @@ impl Core {
 
     pub async fn check_code(&self, device: &str, to: &Address, code: &str) -> Result<CodeChecked, ApiError> {
         self.line(device)?;
-        let chat = person(to)?;
+        let chat = person(self, device, to)?;
         // People type it with a space in the middle.
         let code: String = code.chars().filter(|c| !c.is_whitespace() && *c != '-').collect();
         let device = device.to_owned();

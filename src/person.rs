@@ -7,7 +7,7 @@ use anyhow::Result;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde_json::{Map, Value, json};
 
-use crate::core::{ApiError, Core, Message, now};
+use crate::core::{ApiError, Core, Message, address, now};
 use crate::ops::types::{Blocked, Reported};
 use crate::ops::whatsapp::{ContactByUsername, ReportSpam};
 use crate::outbox::{MESSAGE, message};
@@ -139,6 +139,7 @@ pub(crate) fn same_person(c: &Connection, device: &str, id: &str, lid: &str) -> 
         "UPDATE calls SET caller = ?2 WHERE device_id = ?1 AND caller = ?3",
         "UPDATE OR IGNORE opt_outs SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
         "UPDATE OR IGNORE follow_up_people SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
+        "UPDATE OR IGNORE login_codes SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
         "UPDATE OR IGNORE rule_uses SET chat = ?2 WHERE chat = ?3 AND rule_id IN (SELECT id FROM rules WHERE device_id = ?1)",
         "UPDATE OR IGNORE people_more SET id = ?2 WHERE device_id = ?1 AND id = ?3",
     ]
@@ -181,6 +182,11 @@ impl Core {
         let found =
             self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device, &id], |r| r.get(0)).optional())?;
         Ok(found.unwrap_or(id))
+    }
+
+    /// The chat that somebody means who writes a phone number, a hidden id or a group.
+    pub(crate) fn chat_named(&self, device: &str, named: &str) -> Result<String, ApiError> {
+        self.known_as(device, address(named)?)
     }
 
     /// The hidden id of a person, when it is known here.

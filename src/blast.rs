@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::content::{Content, Extras};
-use crate::core::{ApiError, Core, NewMessage, address, now};
+use crate::core::{ApiError, Core, NewMessage, now};
 use crate::follow_up;
 use crate::ops::types::Address;
 use crate::ops::whatsapp::ContactCheck;
@@ -283,7 +283,8 @@ impl Core {
             }
         };
         if !new.labels.is_empty() {
-            let mut known: HashSet<String> = rows.iter().filter_map(|(_, to, _)| address(to).ok()).collect();
+            let mut known: HashSet<String> =
+                rows.iter().filter_map(|(_, to, _)| self.chat_named(device, to).ok()).collect();
             let mut found = Vec::new();
             for label in &new.labels {
                 let chats = self.labeled(device, label).await?;
@@ -303,7 +304,7 @@ impl Core {
         let (mut people, mut errors, mut samples, mut seen) = (Vec::new(), Vec::new(), Vec::new(), HashSet::new());
         let (mut invalid, mut opted_out, mut had_earlier) = (0, 0, 0);
         for (row, phone, mut variables) in rows {
-            let ready = address(&phone).and_then(|to| {
+            let ready = self.chat_named(device, &phone).and_then(|to| {
                 variables.entry("phone".into()).or_insert_with(|| to.split('@').next().unwrap_or_default().to_owned());
                 if !seen.insert(to.clone()) {
                     return Err(ApiError::new(400, "DUPLICATE", "This number is in the list more than once."));
@@ -708,7 +709,8 @@ impl Core {
         check: bool,
         metadata: Value,
     ) -> Result<Option<String>, ApiError> {
-        // Someone may have opted out after the blast was made.
+        // Someone may have opted out after the blast was made, or their number came out.
+        let chat = &self.known_as(device, chat.to_owned())?;
         let sql = "SELECT EXISTS (SELECT 1 FROM opt_outs WHERE device_id = ?1 AND chat = ?2)";
         if self.store.read_now(|c| c.prepare_cached(sql)?.query_row([device, chat], |r| r.get::<_, bool>(0)))? {
             return Ok(None);

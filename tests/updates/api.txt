@@ -2541,6 +2541,12 @@ DeviceSettings.ignore_groups always
 DeviceSettings.ignore_groups as boolean
 DeviceSettings.ignore_statuses always
 DeviceSettings.ignore_statuses as boolean
+DeviceSettings.important_template always
+DeviceSettings.important_template as ImportantTemplate
+DeviceSettings.important_template as null
+DeviceSettings.important_via always
+DeviceSettings.important_via as null
+DeviceSettings.important_via as string
 DeviceSettings.keep_deleted always
 DeviceSettings.keep_deleted as boolean
 DeviceSettings.keep_per_chat always
@@ -2700,6 +2706,7 @@ Extras.forwarded as boolean
 Extras.from_channel as FromChannel
 Extras.from_channel as null
 Extras.group_status as boolean
+Extras.important as boolean
 Extras.mention_all as boolean
 Extras.mentions as array
 Extras.mentions[] as Address
@@ -2712,6 +2719,8 @@ Extras.style as Style
 Extras.style as null
 Extras.typing_seconds as integer
 Extras.typing_seconds as null
+Extras.via as null
+Extras.via as string
 Fact as object
 Fact.about always
 Fact.about as string
@@ -2798,6 +2807,11 @@ Font as "serif"
 Font as "system"
 Font as "typewriter"
 Font as string
+Form as "evolution_api"
+Form as "openwa"
+Form as "waha"
+Form as "wavepost"
+Form as string
 Found as object
 Found.messages always
 Found.messages as array
@@ -3953,6 +3967,13 @@ ImportDevice.id as string
 ImportDevice.password as string
 ImportDevice.password needed
 ImportDevice.start as boolean
+ImportantTemplate as object
+ImportantTemplate.language always
+ImportantTemplate.language as string
+ImportantTemplate.language needed
+ImportantTemplate.name always
+ImportantTemplate.name as string
+ImportantTemplate.name needed
 Incident as object
 Incident.at always
 Incident.at as integer
@@ -4418,6 +4439,8 @@ Message.text as null
 Message.text as string
 Message.updated_at always
 Message.updated_at as integer
+Message.via as null
+Message.via as string
 Message.written_on as null
 Message.written_on as string
 Metrics as object
@@ -6996,6 +7019,10 @@ PATCH /v1/devices/{device}/settings takes.icon_on_phone as Icon
 PATCH /v1/devices/{device}/settings takes.ignore_channels as boolean
 PATCH /v1/devices/{device}/settings takes.ignore_groups as boolean
 PATCH /v1/devices/{device}/settings takes.ignore_statuses as boolean
+PATCH /v1/devices/{device}/settings takes.important_template as ImportantTemplate
+PATCH /v1/devices/{device}/settings takes.important_template as null
+PATCH /v1/devices/{device}/settings takes.important_via as null
+PATCH /v1/devices/{device}/settings takes.important_via as string
 PATCH /v1/devices/{device}/settings takes.keep_deleted as boolean
 PATCH /v1/devices/{device}/settings takes.keep_per_chat as integer
 PATCH /v1/devices/{device}/settings takes.keep_per_chat as null
@@ -7040,8 +7067,10 @@ PATCH /v1/devices/{device}/webhook takes.device as string
 PATCH /v1/devices/{device}/webhook takes.device needed
 PATCH /v1/devices/{device}/webhook takes.embed_files_mb as integer
 PATCH /v1/devices/{device}/webhook takes.embed_raw as boolean
+PATCH /v1/devices/{device}/webhook takes.event_in_address as boolean
 PATCH /v1/devices/{device}/webhook takes.events as array
 PATCH /v1/devices/{device}/webhook takes.events[] as string
+PATCH /v1/devices/{device}/webhook takes.form as Form
 PATCH /v1/devices/{device}/webhook takes.headers as object
 PATCH /v1/devices/{device}/webhook takes.kinds as array
 PATCH /v1/devices/{device}/webhook takes.kinds[] as string
@@ -7143,8 +7172,14 @@ PATCH /v1/webhooks/{id} takes.chats[] as string
 PATCH /v1/webhooks/{id} takes.collect_seconds as integer
 PATCH /v1/webhooks/{id} takes.embed_files_mb as integer
 PATCH /v1/webhooks/{id} takes.embed_raw as boolean
+PATCH /v1/webhooks/{id} takes.event_in_address as boolean
 PATCH /v1/webhooks/{id} takes.events as array
 PATCH /v1/webhooks/{id} takes.events[] as string
+PATCH /v1/webhooks/{id} takes.form as "evolution_api"
+PATCH /v1/webhooks/{id} takes.form as "openwa"
+PATCH /v1/webhooks/{id} takes.form as "waha"
+PATCH /v1/webhooks/{id} takes.form as "wavepost"
+PATCH /v1/webhooks/{id} takes.form as string
 PATCH /v1/webhooks/{id} takes.headers as object
 PATCH /v1/webhooks/{id} takes.id as string
 PATCH /v1/webhooks/{id} takes.id needed
@@ -8590,8 +8625,10 @@ POST /v1/webhooks takes.collect_seconds as integer
 POST /v1/webhooks takes.device as string
 POST /v1/webhooks takes.embed_files_mb as integer
 POST /v1/webhooks takes.embed_raw as boolean
+POST /v1/webhooks takes.event_in_address as boolean
 POST /v1/webhooks takes.events as array
 POST /v1/webhooks takes.events[] as string
+POST /v1/webhooks takes.form as Form
 POST /v1/webhooks takes.headers as object
 POST /v1/webhooks takes.kinds as array
 POST /v1/webhooks takes.kinds[] as string
@@ -10679,6 +10716,7 @@ SendAlbum.disappearing_seconds as null
 SendAlbum.forwarded as boolean
 SendAlbum.id as null
 SendAlbum.id as string
+SendAlbum.important as boolean
 SendAlbum.items as array
 SendAlbum.items needed
 SendAlbum.items[] as AlbumItem
@@ -10702,6 +10740,7 @@ SendAny<album>.disappearing_seconds as null
 SendAny<album>.forwarded as boolean
 SendAny<album>.id as null
 SendAny<album>.id as string
+SendAny<album>.important as boolean
 SendAny<album>.items as array
 SendAny<album>.items needed
 SendAny<album>.items[] as AlbumItem
@@ -10730,6 +10769,7 @@ SendAny<audio>.file needed
 SendAny<audio>.forwarded as boolean
 SendAny<audio>.id as null
 SendAny<audio>.id as string
+SendAny<audio>.important as boolean
 SendAny<audio>.mention_all as boolean
 SendAny<audio>.mentions as array
 SendAny<audio>.mentions[] as Address
@@ -10759,6 +10799,7 @@ SendAny<bill>.footer as string
 SendAny<bill>.forwarded as boolean
 SendAny<bill>.id as null
 SendAny<bill>.id as string
+SendAny<bill>.important as boolean
 SendAny<bill>.mention_all as boolean
 SendAny<bill>.mentions as array
 SendAny<bill>.mentions[] as Address
@@ -10791,6 +10832,7 @@ SendAny<buttons>.footer as string
 SendAny<buttons>.forwarded as boolean
 SendAny<buttons>.id as null
 SendAny<buttons>.id as string
+SendAny<buttons>.important as boolean
 SendAny<buttons>.mention_all as boolean
 SendAny<buttons>.mentions as array
 SendAny<buttons>.mentions[] as Address
@@ -10823,6 +10865,7 @@ SendAny<carousel>.footer as string
 SendAny<carousel>.forwarded as boolean
 SendAny<carousel>.id as null
 SendAny<carousel>.id as string
+SendAny<carousel>.important as boolean
 SendAny<carousel>.mention_all as boolean
 SendAny<carousel>.mentions as array
 SendAny<carousel>.mentions[] as Address
@@ -10854,6 +10897,7 @@ SendAny<catalog>.footer as string
 SendAny<catalog>.forwarded as boolean
 SendAny<catalog>.id as null
 SendAny<catalog>.id as string
+SendAny<catalog>.important as boolean
 SendAny<catalog>.mention_all as boolean
 SendAny<catalog>.mentions as array
 SendAny<catalog>.mentions[] as Address
@@ -10889,6 +10933,7 @@ SendAny<channel_admin_invite>.expires_at as null
 SendAny<channel_admin_invite>.forwarded as boolean
 SendAny<channel_admin_invite>.id as null
 SendAny<channel_admin_invite>.id as string
+SendAny<channel_admin_invite>.important as boolean
 SendAny<channel_admin_invite>.mention_all as boolean
 SendAny<channel_admin_invite>.mentions as array
 SendAny<channel_admin_invite>.mentions[] as Address
@@ -10918,6 +10963,7 @@ SendAny<channel_invite>.disappearing_seconds as null
 SendAny<channel_invite>.forwarded as boolean
 SendAny<channel_invite>.id as null
 SendAny<channel_invite>.id as string
+SendAny<channel_invite>.important as boolean
 SendAny<channel_invite>.mention_all as boolean
 SendAny<channel_invite>.mentions as array
 SendAny<channel_invite>.mentions[] as Address
@@ -10948,6 +10994,7 @@ SendAny<contacts>.disappearing_seconds as null
 SendAny<contacts>.forwarded as boolean
 SendAny<contacts>.id as null
 SendAny<contacts>.id as string
+SendAny<contacts>.important as boolean
 SendAny<contacts>.mention_all as boolean
 SendAny<contacts>.mentions as array
 SendAny<contacts>.mentions[] as Address
@@ -10975,6 +11022,7 @@ SendAny<document>.file needed
 SendAny<document>.forwarded as boolean
 SendAny<document>.id as null
 SendAny<document>.id as string
+SendAny<document>.important as boolean
 SendAny<document>.mention_all as boolean
 SendAny<document>.mentions as array
 SendAny<document>.mentions[] as Address
@@ -11004,6 +11052,7 @@ SendAny<event>.extra_guests as boolean
 SendAny<event>.forwarded as boolean
 SendAny<event>.id as null
 SendAny<event>.id as string
+SendAny<event>.important as boolean
 SendAny<event>.join_link as null
 SendAny<event>.join_link as string
 SendAny<event>.mention_all as boolean
@@ -11042,6 +11091,7 @@ SendAny<flow>.footer as string
 SendAny<flow>.forwarded as boolean
 SendAny<flow>.id as null
 SendAny<flow>.id as string
+SendAny<flow>.important as boolean
 SendAny<flow>.mention_all as boolean
 SendAny<flow>.mentions as array
 SendAny<flow>.mentions[] as Address
@@ -11077,6 +11127,7 @@ SendAny<gif>.file needed
 SendAny<gif>.forwarded as boolean
 SendAny<gif>.id as null
 SendAny<gif>.id as string
+SendAny<gif>.important as boolean
 SendAny<gif>.mention_all as boolean
 SendAny<gif>.mentions as array
 SendAny<gif>.mentions[] as Address
@@ -11108,6 +11159,7 @@ SendAny<group_invite>.group as Address
 SendAny<group_invite>.group needed
 SendAny<group_invite>.id as null
 SendAny<group_invite>.id as string
+SendAny<group_invite>.important as boolean
 SendAny<group_invite>.mention_all as boolean
 SendAny<group_invite>.mentions as array
 SendAny<group_invite>.mentions[] as Address
@@ -11138,6 +11190,7 @@ SendAny<image>.file needed
 SendAny<image>.forwarded as boolean
 SendAny<image>.id as null
 SendAny<image>.id as string
+SendAny<image>.important as boolean
 SendAny<image>.mention_all as boolean
 SendAny<image>.mentions as array
 SendAny<image>.mentions[] as Address
@@ -11164,6 +11217,7 @@ SendAny<invoice>.file needed
 SendAny<invoice>.forwarded as boolean
 SendAny<invoice>.id as null
 SendAny<invoice>.id as string
+SendAny<invoice>.important as boolean
 SendAny<invoice>.mention_all as boolean
 SendAny<invoice>.mentions as array
 SendAny<invoice>.mentions[] as Address
@@ -11193,6 +11247,7 @@ SendAny<link>.disappearing_seconds as null
 SendAny<link>.forwarded as boolean
 SendAny<link>.id as null
 SendAny<link>.id as string
+SendAny<link>.important as boolean
 SendAny<link>.mention_all as boolean
 SendAny<link>.mentions as array
 SendAny<link>.mentions[] as Address
@@ -11228,6 +11283,7 @@ SendAny<list>.footer as string
 SendAny<list>.forwarded as boolean
 SendAny<list>.id as null
 SendAny<list>.id as string
+SendAny<list>.important as boolean
 SendAny<list>.mention_all as boolean
 SendAny<list>.mentions as array
 SendAny<list>.mentions[] as Address
@@ -11264,6 +11320,7 @@ SendAny<live_location>.heading as integer
 SendAny<live_location>.heading as null
 SendAny<live_location>.id as null
 SendAny<live_location>.id as string
+SendAny<live_location>.important as boolean
 SendAny<live_location>.latitude as number
 SendAny<live_location>.latitude needed
 SendAny<live_location>.longitude as number
@@ -11298,6 +11355,7 @@ SendAny<location>.disappearing_seconds as null
 SendAny<location>.forwarded as boolean
 SendAny<location>.id as null
 SendAny<location>.id as string
+SendAny<location>.important as boolean
 SendAny<location>.latitude as number
 SendAny<location>.latitude needed
 SendAny<location>.longitude as number
@@ -11333,6 +11391,7 @@ SendAny<location_request>.footer as string
 SendAny<location_request>.forwarded as boolean
 SendAny<location_request>.id as null
 SendAny<location_request>.id as string
+SendAny<location_request>.important as boolean
 SendAny<location_request>.mention_all as boolean
 SendAny<location_request>.mentions as array
 SendAny<location_request>.mentions[] as Address
@@ -11360,6 +11419,7 @@ SendAny<order>.disappearing_seconds as null
 SendAny<order>.forwarded as boolean
 SendAny<order>.id as null
 SendAny<order>.id as string
+SendAny<order>.important as boolean
 SendAny<order>.items as integer
 SendAny<order>.items as null
 SendAny<order>.mention_all as boolean
@@ -11399,6 +11459,7 @@ SendAny<order_status>.footer as string
 SendAny<order_status>.forwarded as boolean
 SendAny<order_status>.id as null
 SendAny<order_status>.id as string
+SendAny<order_status>.important as boolean
 SendAny<order_status>.mention_all as boolean
 SendAny<order_status>.mentions as array
 SendAny<order_status>.mentions[] as Address
@@ -11436,6 +11497,7 @@ SendAny<payment_request>.expires_at as null
 SendAny<payment_request>.forwarded as boolean
 SendAny<payment_request>.id as null
 SendAny<payment_request>.id as string
+SendAny<payment_request>.important as boolean
 SendAny<payment_request>.mention_all as boolean
 SendAny<payment_request>.mentions as array
 SendAny<payment_request>.mentions[] as Address
@@ -11461,6 +11523,7 @@ SendAny<phone_request>.disappearing_seconds as null
 SendAny<phone_request>.forwarded as boolean
 SendAny<phone_request>.id as null
 SendAny<phone_request>.id as string
+SendAny<phone_request>.important as boolean
 SendAny<phone_request>.mention_all as boolean
 SendAny<phone_request>.mentions as array
 SendAny<phone_request>.mentions[] as Address
@@ -11488,6 +11551,7 @@ SendAny<poll>.forwarded as boolean
 SendAny<poll>.hidden_voters as boolean
 SendAny<poll>.id as null
 SendAny<poll>.id as string
+SendAny<poll>.important as boolean
 SendAny<poll>.mention_all as boolean
 SendAny<poll>.mentions as array
 SendAny<poll>.mentions[] as Address
@@ -11524,6 +11588,7 @@ SendAny<product>.footer as string
 SendAny<product>.forwarded as boolean
 SendAny<product>.id as null
 SendAny<product>.id as string
+SendAny<product>.important as boolean
 SendAny<product>.mention_all as boolean
 SendAny<product>.mentions as array
 SendAny<product>.mentions[] as Address
@@ -11565,6 +11630,7 @@ SendAny<products>.footer as string
 SendAny<products>.forwarded as boolean
 SendAny<products>.id as null
 SendAny<products>.id as string
+SendAny<products>.important as boolean
 SendAny<products>.mention_all as boolean
 SendAny<products>.mentions as array
 SendAny<products>.mentions[] as Address
@@ -11599,6 +11665,7 @@ SendAny<quiz>.disappearing_seconds as null
 SendAny<quiz>.forwarded as boolean
 SendAny<quiz>.id as null
 SendAny<quiz>.id as string
+SendAny<quiz>.important as boolean
 SendAny<quiz>.mention_all as boolean
 SendAny<quiz>.mentions as array
 SendAny<quiz>.mentions[] as Address
@@ -11627,6 +11694,7 @@ SendAny<raw>.disappearing_seconds as null
 SendAny<raw>.forwarded as boolean
 SendAny<raw>.id as null
 SendAny<raw>.id as string
+SendAny<raw>.important as boolean
 SendAny<raw>.mention_all as boolean
 SendAny<raw>.mentions as array
 SendAny<raw>.mentions[] as Address
@@ -11652,6 +11720,7 @@ SendAny<scheduled_call>.disappearing_seconds as null
 SendAny<scheduled_call>.forwarded as boolean
 SendAny<scheduled_call>.id as null
 SendAny<scheduled_call>.id as string
+SendAny<scheduled_call>.important as boolean
 SendAny<scheduled_call>.mention_all as boolean
 SendAny<scheduled_call>.mentions as array
 SendAny<scheduled_call>.mentions[] as Address
@@ -11682,6 +11751,7 @@ SendAny<sticker>.file needed
 SendAny<sticker>.forwarded as boolean
 SendAny<sticker>.id as null
 SendAny<sticker>.id as string
+SendAny<sticker>.important as boolean
 SendAny<sticker>.mention_all as boolean
 SendAny<sticker>.mentions as array
 SendAny<sticker>.mentions[] as Address
@@ -11706,6 +11776,7 @@ SendAny<template>.disappearing_seconds as null
 SendAny<template>.forwarded as boolean
 SendAny<template>.id as null
 SendAny<template>.id as string
+SendAny<template>.important as boolean
 SendAny<template>.language as string
 SendAny<template>.language needed
 SendAny<template>.mention_all as boolean
@@ -11733,6 +11804,7 @@ SendAny<text>.disappearing_seconds as null
 SendAny<text>.forwarded as boolean
 SendAny<text>.id as null
 SendAny<text>.id as string
+SendAny<text>.important as boolean
 SendAny<text>.link_preview as boolean
 SendAny<text>.mention_all as boolean
 SendAny<text>.mentions as array
@@ -11764,6 +11836,7 @@ SendAny<video>.file needed
 SendAny<video>.forwarded as boolean
 SendAny<video>.id as null
 SendAny<video>.id as string
+SendAny<video>.important as boolean
 SendAny<video>.mention_all as boolean
 SendAny<video>.mentions as array
 SendAny<video>.mentions[] as Address
@@ -11790,6 +11863,7 @@ SendAny<video_note>.file needed
 SendAny<video_note>.forwarded as boolean
 SendAny<video_note>.id as null
 SendAny<video_note>.id as string
+SendAny<video_note>.important as boolean
 SendAny<video_note>.mention_all as boolean
 SendAny<video_note>.mentions as array
 SendAny<video_note>.mentions[] as Address
@@ -11815,6 +11889,7 @@ SendAny<voice>.file needed
 SendAny<voice>.forwarded as boolean
 SendAny<voice>.id as null
 SendAny<voice>.id as string
+SendAny<voice>.important as boolean
 SendAny<voice>.mention_all as boolean
 SendAny<voice>.mentions as array
 SendAny<voice>.mentions[] as Address
@@ -11841,6 +11916,7 @@ SendAudio.file needed
 SendAudio.forwarded as boolean
 SendAudio.id as null
 SendAudio.id as string
+SendAudio.important as boolean
 SendAudio.mention_all as boolean
 SendAudio.mentions as array
 SendAudio.mentions[] as Address
@@ -11867,6 +11943,7 @@ SendBill.footer as string
 SendBill.forwarded as boolean
 SendBill.id as null
 SendBill.id as string
+SendBill.important as boolean
 SendBill.mention_all as boolean
 SendBill.mentions as array
 SendBill.mentions[] as Address
@@ -11896,6 +11973,7 @@ SendButtons.footer as string
 SendButtons.forwarded as boolean
 SendButtons.id as null
 SendButtons.id as string
+SendButtons.important as boolean
 SendButtons.mention_all as boolean
 SendButtons.mentions as array
 SendButtons.mentions[] as Address
@@ -11925,6 +12003,7 @@ SendCarousel.footer as string
 SendCarousel.forwarded as boolean
 SendCarousel.id as null
 SendCarousel.id as string
+SendCarousel.important as boolean
 SendCarousel.mention_all as boolean
 SendCarousel.mentions as array
 SendCarousel.mentions[] as Address
@@ -11953,6 +12032,7 @@ SendCatalog.footer as string
 SendCatalog.forwarded as boolean
 SendCatalog.id as null
 SendCatalog.id as string
+SendCatalog.important as boolean
 SendCatalog.mention_all as boolean
 SendCatalog.mentions as array
 SendCatalog.mentions[] as Address
@@ -11985,6 +12065,7 @@ SendChannelAdminInvite.expires_at as null
 SendChannelAdminInvite.forwarded as boolean
 SendChannelAdminInvite.id as null
 SendChannelAdminInvite.id as string
+SendChannelAdminInvite.important as boolean
 SendChannelAdminInvite.mention_all as boolean
 SendChannelAdminInvite.mentions as array
 SendChannelAdminInvite.mentions[] as Address
@@ -12011,6 +12092,7 @@ SendChannelInvite.disappearing_seconds as null
 SendChannelInvite.forwarded as boolean
 SendChannelInvite.id as null
 SendChannelInvite.id as string
+SendChannelInvite.important as boolean
 SendChannelInvite.mention_all as boolean
 SendChannelInvite.mentions as array
 SendChannelInvite.mentions[] as Address
@@ -12038,6 +12120,7 @@ SendContacts.disappearing_seconds as null
 SendContacts.forwarded as boolean
 SendContacts.id as null
 SendContacts.id as string
+SendContacts.important as boolean
 SendContacts.mention_all as boolean
 SendContacts.mentions as array
 SendContacts.mentions[] as Address
@@ -12062,6 +12145,7 @@ SendDocument.file needed
 SendDocument.forwarded as boolean
 SendDocument.id as null
 SendDocument.id as string
+SendDocument.important as boolean
 SendDocument.mention_all as boolean
 SendDocument.mentions as array
 SendDocument.mentions[] as Address
@@ -12088,6 +12172,7 @@ SendEvent.extra_guests as boolean
 SendEvent.forwarded as boolean
 SendEvent.id as null
 SendEvent.id as string
+SendEvent.important as boolean
 SendEvent.join_link as null
 SendEvent.join_link as string
 SendEvent.mention_all as boolean
@@ -12123,6 +12208,7 @@ SendFlow.footer as string
 SendFlow.forwarded as boolean
 SendFlow.id as null
 SendFlow.id as string
+SendFlow.important as boolean
 SendFlow.mention_all as boolean
 SendFlow.mentions as array
 SendFlow.mentions[] as Address
@@ -12155,6 +12241,7 @@ SendGif.file needed
 SendGif.forwarded as boolean
 SendGif.id as null
 SendGif.id as string
+SendGif.important as boolean
 SendGif.mention_all as boolean
 SendGif.mentions as array
 SendGif.mentions[] as Address
@@ -12183,6 +12270,7 @@ SendGroupInvite.group as Address
 SendGroupInvite.group needed
 SendGroupInvite.id as null
 SendGroupInvite.id as string
+SendGroupInvite.important as boolean
 SendGroupInvite.mention_all as boolean
 SendGroupInvite.mentions as array
 SendGroupInvite.mentions[] as Address
@@ -12210,6 +12298,7 @@ SendImage.file needed
 SendImage.forwarded as boolean
 SendImage.id as null
 SendImage.id as string
+SendImage.important as boolean
 SendImage.mention_all as boolean
 SendImage.mentions as array
 SendImage.mentions[] as Address
@@ -12233,6 +12322,7 @@ SendInvoice.file needed
 SendInvoice.forwarded as boolean
 SendInvoice.id as null
 SendInvoice.id as string
+SendInvoice.important as boolean
 SendInvoice.mention_all as boolean
 SendInvoice.mentions as array
 SendInvoice.mentions[] as Address
@@ -12259,6 +12349,7 @@ SendLink.disappearing_seconds as null
 SendLink.forwarded as boolean
 SendLink.id as null
 SendLink.id as string
+SendLink.important as boolean
 SendLink.mention_all as boolean
 SendLink.mentions as array
 SendLink.mentions[] as Address
@@ -12291,6 +12382,7 @@ SendList.footer as string
 SendList.forwarded as boolean
 SendList.id as null
 SendList.id as string
+SendList.important as boolean
 SendList.mention_all as boolean
 SendList.mentions as array
 SendList.mentions[] as Address
@@ -12324,6 +12416,7 @@ SendLiveLocation.heading as integer
 SendLiveLocation.heading as null
 SendLiveLocation.id as null
 SendLiveLocation.id as string
+SendLiveLocation.important as boolean
 SendLiveLocation.latitude as number
 SendLiveLocation.latitude needed
 SendLiveLocation.longitude as number
@@ -12355,6 +12448,7 @@ SendLocation.disappearing_seconds as null
 SendLocation.forwarded as boolean
 SendLocation.id as null
 SendLocation.id as string
+SendLocation.important as boolean
 SendLocation.latitude as number
 SendLocation.latitude needed
 SendLocation.longitude as number
@@ -12387,6 +12481,7 @@ SendLocationRequest.footer as string
 SendLocationRequest.forwarded as boolean
 SendLocationRequest.id as null
 SendLocationRequest.id as string
+SendLocationRequest.important as boolean
 SendLocationRequest.mention_all as boolean
 SendLocationRequest.mentions as array
 SendLocationRequest.mentions[] as Address
@@ -12411,6 +12506,7 @@ SendOrder.disappearing_seconds as null
 SendOrder.forwarded as boolean
 SendOrder.id as null
 SendOrder.id as string
+SendOrder.important as boolean
 SendOrder.items as integer
 SendOrder.items as null
 SendOrder.mention_all as boolean
@@ -12447,6 +12543,7 @@ SendOrderStatus.footer as string
 SendOrderStatus.forwarded as boolean
 SendOrderStatus.id as null
 SendOrderStatus.id as string
+SendOrderStatus.important as boolean
 SendOrderStatus.mention_all as boolean
 SendOrderStatus.mentions as array
 SendOrderStatus.mentions[] as Address
@@ -12481,6 +12578,7 @@ SendPaymentRequest.expires_at as null
 SendPaymentRequest.forwarded as boolean
 SendPaymentRequest.id as null
 SendPaymentRequest.id as string
+SendPaymentRequest.important as boolean
 SendPaymentRequest.mention_all as boolean
 SendPaymentRequest.mentions as array
 SendPaymentRequest.mentions[] as Address
@@ -12503,6 +12601,7 @@ SendPhoneRequest.disappearing_seconds as null
 SendPhoneRequest.forwarded as boolean
 SendPhoneRequest.id as null
 SendPhoneRequest.id as string
+SendPhoneRequest.important as boolean
 SendPhoneRequest.mention_all as boolean
 SendPhoneRequest.mentions as array
 SendPhoneRequest.mentions[] as Address
@@ -12527,6 +12626,7 @@ SendPoll.forwarded as boolean
 SendPoll.hidden_voters as boolean
 SendPoll.id as null
 SendPoll.id as string
+SendPoll.important as boolean
 SendPoll.mention_all as boolean
 SendPoll.mentions as array
 SendPoll.mentions[] as Address
@@ -12560,6 +12660,7 @@ SendProduct.footer as string
 SendProduct.forwarded as boolean
 SendProduct.id as null
 SendProduct.id as string
+SendProduct.important as boolean
 SendProduct.mention_all as boolean
 SendProduct.mentions as array
 SendProduct.mentions[] as Address
@@ -12598,6 +12699,7 @@ SendProducts.footer as string
 SendProducts.forwarded as boolean
 SendProducts.id as null
 SendProducts.id as string
+SendProducts.important as boolean
 SendProducts.mention_all as boolean
 SendProducts.mentions as array
 SendProducts.mentions[] as Address
@@ -12629,6 +12731,7 @@ SendQuiz.disappearing_seconds as null
 SendQuiz.forwarded as boolean
 SendQuiz.id as null
 SendQuiz.id as string
+SendQuiz.important as boolean
 SendQuiz.mention_all as boolean
 SendQuiz.mentions as array
 SendQuiz.mentions[] as Address
@@ -12654,6 +12757,7 @@ SendRaw.disappearing_seconds as null
 SendRaw.forwarded as boolean
 SendRaw.id as null
 SendRaw.id as string
+SendRaw.important as boolean
 SendRaw.mention_all as boolean
 SendRaw.mentions as array
 SendRaw.mentions[] as Address
@@ -12676,6 +12780,7 @@ SendScheduledCall.disappearing_seconds as null
 SendScheduledCall.forwarded as boolean
 SendScheduledCall.id as null
 SendScheduledCall.id as string
+SendScheduledCall.important as boolean
 SendScheduledCall.mention_all as boolean
 SendScheduledCall.mentions as array
 SendScheduledCall.mentions[] as Address
@@ -12703,6 +12808,7 @@ SendSticker.file needed
 SendSticker.forwarded as boolean
 SendSticker.id as null
 SendSticker.id as string
+SendSticker.important as boolean
 SendSticker.mention_all as boolean
 SendSticker.mentions as array
 SendSticker.mentions[] as Address
@@ -12724,6 +12830,7 @@ SendTemplate.disappearing_seconds as null
 SendTemplate.forwarded as boolean
 SendTemplate.id as null
 SendTemplate.id as string
+SendTemplate.important as boolean
 SendTemplate.language as string
 SendTemplate.language needed
 SendTemplate.mention_all as boolean
@@ -12748,6 +12855,7 @@ SendText.disappearing_seconds as null
 SendText.forwarded as boolean
 SendText.id as null
 SendText.id as string
+SendText.important as boolean
 SendText.link_preview as boolean
 SendText.mention_all as boolean
 SendText.mentions as array
@@ -12776,6 +12884,7 @@ SendVideo.file needed
 SendVideo.forwarded as boolean
 SendVideo.id as null
 SendVideo.id as string
+SendVideo.important as boolean
 SendVideo.mention_all as boolean
 SendVideo.mentions as array
 SendVideo.mentions[] as Address
@@ -12799,6 +12908,7 @@ SendVideoNote.file needed
 SendVideoNote.forwarded as boolean
 SendVideoNote.id as null
 SendVideoNote.id as string
+SendVideoNote.important as boolean
 SendVideoNote.mention_all as boolean
 SendVideoNote.mentions as array
 SendVideoNote.mentions[] as Address
@@ -12821,6 +12931,7 @@ SendVoice.file needed
 SendVoice.forwarded as boolean
 SendVoice.id as null
 SendVoice.id as string
+SendVoice.important as boolean
 SendVoice.mention_all as boolean
 SendVoice.mentions as array
 SendVoice.mentions[] as Address
@@ -13535,9 +13646,13 @@ Webhook.embed_files_mb always
 Webhook.embed_files_mb as integer
 Webhook.embed_raw always
 Webhook.embed_raw as boolean
+Webhook.event_in_address always
+Webhook.event_in_address as boolean
 Webhook.events always
 Webhook.events as array
 Webhook.events[] as string
+Webhook.form always
+Webhook.form as Form
 Webhook.from_environment as boolean
 Webhook.has_secret always
 Webhook.has_secret as boolean
@@ -13625,8 +13740,10 @@ Wish.chats[] as Address
 Wish.collect_seconds as integer
 Wish.embed_files_mb as integer
 Wish.embed_raw as boolean
+Wish.event_in_address as boolean
 Wish.events as array
 Wish.events[] as string
+Wish.form as Form
 Wish.headers as object
 Wish.kinds as array
 Wish.kinds[] as string

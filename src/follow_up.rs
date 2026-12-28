@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 
 use crate::blast::{Person, RowError};
 use crate::content::Content;
-use crate::core::{ApiError, Core, address, now};
+use crate::core::{ApiError, Core, now};
 use crate::template::{self, Variables};
 
 pub(crate) const SCHEMA: &str = "
@@ -290,7 +290,7 @@ impl Core {
         };
         let (mut rows, mut ready) = (Vec::new(), Vec::new());
         for (i, person) in people.into_iter().enumerate() {
-            match address(&person.to) {
+            match self.chat_named(device, &person.to) {
                 Ok(chat) if chat.ends_with("@s.whatsapp.net") || chat.ends_with("@lid") => {
                     rows.push(i + 1);
                     ready.push((chat, person.variables));
@@ -342,7 +342,7 @@ impl Core {
     pub async fn stop_follow_up(&self, device: &str, id: &str, to: Option<Vec<String>>) -> Result<usize, ApiError> {
         self.follow_up(device, id)?;
         let chats: Option<HashSet<String>> =
-            to.map(|all| all.iter().map(|one| address(one)).collect::<Result<_, _>>()).transpose()?;
+            to.map(|all| all.iter().map(|one| self.chat_named(device, one)).collect::<Result<_, _>>()).transpose()?;
         let (id, chats) = (id.to_owned(), chats.map(|all| json!(all).to_string()));
         let ended = self.store.write(move |c| {
             c.execute(

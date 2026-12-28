@@ -7,7 +7,6 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 
 - [x] Every GOWA path answers
 - [x] `wavepost move` for GOWA with SQLite: numbers without a new QR code, history, contacts, webhooks, logins
-- [ ] The diary of a moved number in daily use, with every step and what happened
 - [x] `wavepost move` for WuzAPI with SQLite: numbers without a new QR code, history, contacts, webhooks, tokens
 - [x] `wavepost move` for GOWA with PostgreSQL, also with its keys in a database of their own, and its text messages for later
 - [x] `wavepost move` for WuzAPI with PostgreSQL
@@ -16,7 +15,6 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 - [x] Baileys keys of OpenWA and WAHA
 - [x] One QR code and the rest by itself, for [gateways that run a browser](move.md#from-a-browser)
 - [x] The routes most apps use of [Evolution API](evolution-api.md), [WAHA](waha.md), [OpenWA](openwa.md) and [WuzAPI](wuzapi.md), with their webhook payloads
-- [ ] Run beside the old gateway for a week, with a report of the differences
 - [x] [Does your app fit?](https://wavepost.dev/fit) reads an access log or your code and says what each request becomes
 - [x] `wavepost move` stops and says so when the old gateway is newer than what we tested, or a key cannot be read
 - [x] Folders of old GOWA versions: the 32 different storages since 3.9.0, each kept as a test
@@ -39,7 +37,6 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 - [x] A test message to yourself on a timer, so a session that looks connected and is dead is found and started again
 - [x] One person, one chat: phone number and hidden id merged in history, mentions and events
 - [x] Usernames in place of phone numbers
-- [ ] Old media of a chat fetched and kept before WhatsApp deletes it
 - [x] Important messages through the official Cloud API, or a program of yours, while a number is restricted or logged out
 - [x] One encrypted backup file, restored elsewhere without a QR code
 - [x] Files in a bucket on S3, with a copy on the disk for a day
