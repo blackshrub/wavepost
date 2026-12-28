@@ -1,6 +1,6 @@
 # WavePost
 
-WavePost is a self-hosted WhatsApp gateway written in Rust. Connect your numbers to your app over REST and webhooks, or to an
+WavePost is a self-hosted WhatsApp gateway. Connect your numbers to your app over REST and webhooks, or to an
 AI agent over MCP. Your app sends a message with one HTTP request, and WavePost tells it what really happened to that message.
 
 The sign is a W that is also a wave, and a wave line passes the five states of a message: queued, sending, accepted, delivered, read.

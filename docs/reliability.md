@@ -16,7 +16,7 @@ WavePost is also the first of the nine to answer after a start. We tried to brea
 until somebody reads it, and gives you the reason when it fails. 100% of your messages are accounted for.
 
 **You keep your numbers.** Those of GOWA, WuzAPI and Evolution Go move in without a new QR code. Your apps get REST, webhooks, live events
-and MCP from a single Rust program.
+and MCP from one program.
 
 We read the source of the eight other gateways and measured all nine on one machine:
 

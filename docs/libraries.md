@@ -4,7 +4,7 @@ Which WhatsApp library WavePost uses, how we see that a library got old or has a
 
 ## The WhatsApp library
 
-It is [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), written in Rust, under the MIT licence. Ours is based on commit
+It is [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), under the MIT licence. Ours is based on commit
 `572b55e41a36`, which is 74 commits after its release 0.9.0. On 27 December 2026 that was still the newest release.
 [vendor/README.md](../vendor/README.md) always names the commit we are on.
 
@@ -12,7 +12,7 @@ WavePost talks to WhatsApp Web through it, without a browser. Numbers on the [of
 
 ## What we keep in our own source
 
-The library is 11 crates, the packages of Rust. All of them lie in `vendor/`, so a build uses that code and not a download. There are two reasons:
+The library is 11 packages. All of them lie in `vendor/`, so a build uses that code and not a download. There are two reasons:
 
 - **The protocol tables.** They say which names and fields WhatsApp Web uses. We make them from the files of WhatsApp Web itself with
   `scripts/protocol-tables.mjs`, so we can renew them without a release of the library. `vendor/README.md` says from which version of WhatsApp

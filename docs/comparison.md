@@ -119,7 +119,6 @@ Repeat it with [`bench/numbers.mjs`](../bench/numbers.mjs): `node bench/numbers.
 | Version | 1.3 | 0.42 | 2.4 | 2026.11 | 10.9 | 1.1 | 2.10 | 0.7 | 0.19 |
 | On GitHub since | 2026 | 2026 | 2023 | 2020 | 2022 | 2022 | 2021 | 2026 | 2025 |
 | Stars | new | 18,069 | 10,423 | 8,164 | 5,354 | 1,088 | 1,075 | 1,028 | 160 |
-| Written in | Rust | TypeScript | TypeScript | TypeScript | Go | Go | TypeScript | Go | Rust |
 | Runs beside it | nothing | a browser, or none with the other engine | PostgreSQL or MySQL, Redis | a browser, or none with other engines | nothing | nothing | a browser | PostgreSQL | nothing |
 | Works without registering online | yes | yes | no | yes | yes | yes | yes | no | yes |
 | A plain send after a crash | goes out | marked failed | lost | lost | lost | lost | lost | lost | lost |
