@@ -1,4 +1,4 @@
-//! Auto-generated typed mex operations (WhatsApp 2.3000.1060759078). DO NOT EDIT.
+//! Auto-generated typed mex operations (WhatsApp 2.3000.1060908765). DO NOT EDIT.
 //!
 //! One module per persisted GraphQL operation: typed `Variables` + `Response`
 //! plus `DOC_ID`/`OPERATION_KIND`/`NAME`. Depends only on `serde`.
@@ -13631,7 +13631,7 @@ pub mod org_admin_graph_ql_admin_roster {
     use super::{Deserialize, Serialize};
 
     pub const NAME: &str = "WAWebOrgAdminGraphQLAdminRosterQuery";
-    pub const DOC_ID: &str = "29083233177980933";
+    pub const DOC_ID: &str = "30405812529108271";
     pub const OPERATION_KIND: &str = "query";
     pub const VARIABLE_KEYS: &[&str] = &["orgID"];
 
@@ -13678,8 +13678,6 @@ pub mod org_admin_graph_ql_admin_roster {
         pub entries: Option<Vec<Entries>>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub is_truncated: Option<bool>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        pub total_count: Option<i64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         pub version: Option<i64>,
     }

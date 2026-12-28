@@ -1,4 +1,4 @@
-//! Auto-generated IQ stanza specs (WhatsApp 2.3000.1060759078). DO NOT EDIT.
+//! Auto-generated IQ stanza specs (WhatsApp 2.3000.1060908765). DO NOT EDIT.
 //!
 //! One `pub mod` per IQ namespace; each holds the namespace const, shared child
 //! types, and one `IqSpec` impl per stanza. Regenerated from the IQ IR by wa-codegen.
