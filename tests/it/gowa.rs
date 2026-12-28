@@ -437,8 +437,10 @@ async fn device_keys(c: &mut Client) {
     let less = c.call("POST", &format!("{KEY}/rotate"), with(json!(["whatsapp:read"]))).await;
     assert_eq!(less["scopes"], json!(["whatsapp:read"]));
     let all = c.call("GET", "/devices", json!({ "include_api_key_scopes": true })).await;
-    let shown: Vec<_> = all["data"].as_array().unwrap().iter().map(|d| (&d["id"], &d["api_key_scopes"])).collect();
-    assert_eq!(shown, [(&json!("shop"), &Value::Null), (&json!("second"), &json!(["whatsapp:read"]))]);
+    // Two devices of the same second stand in the order of their names, others in the order they were made.
+    let shown =
+        |id: &str| all["data"].as_array().unwrap().iter().find(|d| d["id"] == id).unwrap()["api_key_scopes"].clone();
+    assert_eq!((shown("second"), shown("shop")), (json!(["whatsapp:read"]), Value::Null));
     assert_eq!(c.call("GET", "/devices/{device_id}", second.clone()).await["api_key_scopes"], json!(["whatsapp:read"]));
 
     c.call("DELETE", KEY, second.clone()).await;
