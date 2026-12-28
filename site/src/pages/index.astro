@@ -35,4 +35,6 @@ const about = `Unofficial, free and on your own server. ${total} operations, and
   .acts a:not(.go) { color: inherit; font-weight: 700; }
   .first :focus-visible, .first :global(:focus-visible) { outline: var(--wp-focus-field); }
   @media (max-width: 860px) { .first { height: auto; } .say { padding: 16px 0 0; } h1 { font-size: 2.625rem; } p { font-size: 1.0625rem; } }
+  /* One below the other on every phone, so that nothing moves when the font arrives. */
+  @media (max-width: 480px) { .acts { flex-direction: column; align-items: flex-start; } }
 </style>
