@@ -31,7 +31,7 @@ const ownNumber = (device: string) => devices.find((d) => d.id === device)?.jid?
 const example = (
   one: Pick<Incoming, 'device' | 'to' | 'only_when' | 'once_by'>,
   text: string,
-  own = ownNumber(one.device) || '6281234567890',
+  own = ownNumber(one.device) || '447700900123',
 ) => {
   const found: Nest = Object.create(null);
   const put = (name: string, value: string) => {
@@ -243,7 +243,7 @@ const Trial = (p: { one: Incoming; done?: () => void }) => {
       );
     } catch (e) {
       if (asks() && e instanceof Refusal && e.code === 'INVALID_JID')
-        throw miss('number', 'Write the number with its country code, for example 62812... and not 0812...');
+        throw miss('number', 'Write the number with its country code, for example 447700... and not 07700...');
       throw e;
     } finally {
       p.done?.();

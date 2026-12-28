@@ -70,7 +70,7 @@ pub fn plain(name: &str) -> String {
     name.chars().filter(|c| !c.is_control()).flat_map(|c| marked(c).then_some('\\').into_iter().chain([c])).collect()
 }
 
-/// `@6281234567890` with the name of that person. `found` holds the digits and the name.
+/// `@447700900123` with the name of that person. `found` holds the digits and the name.
 pub fn named(text: &str, found: &[(String, String)]) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
@@ -266,7 +266,7 @@ mod tests {
             ("https://x.com/-_a-_b?c=~d~ ok", "https://x.com/-_a-_b?c=~d~ ok"),
             ("```*code*``` and `*x*`", "```*code*``` and `*x*`"),
             ("a ~ b, 5~6~7", "a ~ b, 5~6~7"),
-            ("*Budi:*\nsaya *ya*", "**Budi:**\nsaya **ya**"),
+            ("*Ben:*\nsaya *ya*", "**Ben:**\nsaya **ya**"),
             ("السلام *عليكم*", "السلام **عليكم**"),
         ] {
             assert_eq!(to_markdown(here), there);
@@ -291,15 +291,15 @@ mod tests {
 
     #[test]
     fn people_are_called_by_their_names() {
-        let found = [("77000000000001".to_owned(), "Ana *M*".to_owned()), ("+6281".to_owned(), "Budi".to_owned())];
+        let found = [("77000000000001".to_owned(), "Ana *M*".to_owned()), ("+6281".to_owned(), "Ben".to_owned())];
         assert_eq!(
             named("@77000000000001 and @6281, not @62812 or a@b.id", &found),
-            "@Ana \\*M\\* and @Budi, not @62812 or a@b.id"
+            "@Ana \\*M\\* and @Ben, not @62812 or a@b.id"
         );
-        let group = [("6281@s.whatsapp.net", "Ana"), ("77@lid", "Ana María"), ("6283@s.whatsapp.net", "Budi")];
+        let group = [("6281@s.whatsapp.net", "Ana"), ("77@lid", "Ana María"), ("6283@s.whatsapp.net", "Ben")];
         let group = group.map(|(who, name)| (who.to_owned(), name.to_owned()));
-        let (text, who) = called("@ana maría and @Budi: @6283 @Citra, me@budi.id, @Analyst", &group);
-        assert_eq!(text, "@77 and @6283: @6283 @Citra, me@budi.id, @Analyst");
+        let (text, who) = called("@ana maría and @Ben: @6283 @Chloe, me@budi.id, @Analyst", &group);
+        assert_eq!(text, "@77 and @6283: @6283 @Chloe, me@budi.id, @Analyst");
         assert_eq!(who, ["77@lid", "6283@s.whatsapp.net"]);
     }
 
@@ -327,8 +327,8 @@ mod tests {
             phone: Some(phone.into()),
             ..Default::default()
         };
-        let cards = Content::Contacts { contacts: vec![card("Ana", "6281"), card("Budi", "+6282")] };
-        assert_eq!(about(&cards), "Contact: Ana +6281\nContact: Budi +6282");
+        let cards = Content::Contacts { contacts: vec![card("Ana", "6281"), card("Ben", "+6282")] };
+        assert_eq!(about(&cards), "Contact: Ana +6281\nContact: Ben +6282");
         let once = Content::Unreadable { reason: "view_once".into() };
         assert!(about(&once).contains("Only the phone shows it"));
     }

@@ -272,7 +272,7 @@ mod tests {
 
     #[test]
     fn a_file_has_a_name_that_people_can_read() {
-        let name = named("6281234567890@s.whatsapp.net", "3EB0/../A", 1_798_329_600, "image/jpeg");
-        assert_eq!(name, "2026/12/6281234567890/3EB0----A.jpg");
+        let name = named("447700900123@s.whatsapp.net", "3EB0/../A", 1_798_329_600, "image/jpeg");
+        assert_eq!(name, "2026/12/447700900123/3EB0----A.jpg");
     }
 }

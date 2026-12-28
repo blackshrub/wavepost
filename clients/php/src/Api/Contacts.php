@@ -129,7 +129,7 @@ final class Contacts
      *
      * @param string $device The id of a device, or `default` for the only one there is.
      * @param bool|null|NotGiven $blocked Only people this number blocked, or only people it did not block.
-     * @param string|null|NotGiven $field Only people with this own field, as `name=value`, such as `city=Bandung`.
+     * @param string|null|NotGiven $field Only people with this own field, as `name=value`, such as `city=Lisbon`.
      * @param int|null|NotGiven $limit 1 to 1000, 100 when left out.
      * @param int|NotGiven $offset How many to leave out from the beginning, for the next page.
      * @param string|null|NotGiven $query Part of a name, a username, a number or a hidden id.
@@ -222,7 +222,7 @@ final class Contacts
      *
      * @param string $device The id of a device, or `default` for the only one there is.
      * @param string $contact A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
-     * @param array<string, mixed> $fields Only the fields that change, such as `{"customer": 4711, "city": "Bandung"}`. `null` takes one away.
+     * @param array<string, mixed> $fields Only the fields that change, such as `{"customer": 4711, "city": "Lisbon"}`. `null` takes one away.
      * @return AllFields
      */
     public function setFields(string $device, string $contact, array $fields, ?string $idempotencyKey = null): array

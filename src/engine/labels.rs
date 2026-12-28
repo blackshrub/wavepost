@@ -92,7 +92,7 @@ mod tests {
                 made("2", "Favorites", Some(ListType::FAVORITES as i32), None),
                 made("9", "Garden", Some(ListType::CUSTOM as i32), None),
             ],
-            vec![ChatLabelMembership::new("1", "6281200000001@s.whatsapp.net".parse().unwrap())],
+            vec![ChatLabelMembership::new("1", "447700900001@s.whatsapp.net".parse().unwrap())],
         );
         let all = labels(&view);
         let kinds: Vec<_> = all.iter().map(|l| (l.name.as_str(), l.kind.as_str(), l.order)).collect();
@@ -104,7 +104,7 @@ mod tests {
                 ("Garden", "custom", Some(7))
             ]
         );
-        assert_eq!(all[0].chats, ["6281200000001@s.whatsapp.net"]);
+        assert_eq!(all[0].chats, ["447700900001@s.whatsapp.net"]);
         let save = |id: &str, color| LabelSave { label: id.into(), name: "Lawn".into(), color };
         let same = changed(view.clone(), save("1", None));
         assert_eq!(

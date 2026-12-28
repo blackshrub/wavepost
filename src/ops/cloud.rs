@@ -218,7 +218,7 @@ struct NewCloudTemplate {
     language: String,
     /// `MARKETING`, `UTILITY` or `AUTHENTICATION`.
     category: String,
-    /// Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Budi"]]}}]`.
+    /// Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Ben"]]}}]`.
     components: Vec<Value>,
     /// Let Meta put it into another category in place of refusing it.
     #[serde(default)]

@@ -98,7 +98,7 @@ const properties = (): INodeProperties[] => {
       if (o.path.includes('{device}')) add(area, o.id, DEVICE);
       for (const f of o.in) add(area, o.id, { ...property({ ...f, required: true }), name: `in_${f.name}` });
       const fields = [...o.query, ...o.fields];
-      if (o.id === 'messages_send') fields.push({ name: 'body', type: 'object', about: 'The message, such as {"type": "text", "to": "6281200000001", "text": "Hello"}', required: true });
+      if (o.id === 'messages_send') fields.push({ name: 'body', type: 'object', about: 'The message, such as {"type": "text", "to": "447700900001", "text": "Hello"}', required: true });
       for (const f of fields.filter((f) => f.required)) add(area, o.id, property(f));
       const optional = fields.filter((f) => !f.required).map(property);
       if (['POST', 'PUT', 'PATCH'].includes(o.verb) && o.fields.length) {

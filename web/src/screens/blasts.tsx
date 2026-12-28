@@ -184,7 +184,7 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
               ref={list}
               rows="6"
               value={people()}
-              placeholder={'phone,name\n6281200000001,Ana\n6281200000002,Budi'}
+              placeholder={'phone,name\n447700900001,Ana\n447700900002,Ben'}
               onInput={(e) => setPeople(e.currentTarget.value)}
             />
           </Field>

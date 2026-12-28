@@ -723,7 +723,7 @@ mod tests {
     #[test]
     fn spreadsheets_are_read_as_people_save_them() {
         let text =
-            "\u{feff}Name;Phone;Note\r\n\"Ana; Maria\";62812;\"says \"\"hi\"\"\r\ntwice\"\r\n\r\nBudi;+62 813;\r\n";
+            "\u{feff}Name;Phone;Note\r\n\"Ana; Maria\";62812;\"says \"\"hi\"\"\r\ntwice\"\r\n\r\nBen;+62 813;\r\n";
         let rows = read_csv(text).unwrap();
         assert_eq!(rows.len(), 2);
         assert_eq!((rows[0].0, rows[0].1.as_str(), rows[0].2["name"].as_str()), (2, "62812", "Ana; Maria"));

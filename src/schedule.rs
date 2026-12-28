@@ -59,7 +59,7 @@ pub struct Plan {
     pub first_at: i64,
     #[serde(default)]
     pub repeat: Repeat,
-    /// The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out.
+    /// The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out.
     #[serde(default)]
     pub timezone: Option<String>,
     /// For a weekly repeat: 0 or 7 is Sunday, 6 is Saturday. The day of `first_at` when left out.
@@ -101,7 +101,7 @@ fn bad(text: impl Into<String>) -> ApiError {
 
 pub fn zone(name: Option<&str>) -> Result<TimeZone, ApiError> {
     let name = name.filter(|n| !n.is_empty()).unwrap_or("UTC");
-    TimeZone::get(name).map_err(|_| bad(format!("timezone: \"{name}\" is unknown. Write it like Asia/Jakarta.")))
+    TimeZone::get(name).map_err(|_| bad(format!("timezone: \"{name}\" is unknown. Write it like Europe/London.")))
 }
 
 /// `2026-12-31T09:00:00+07:00`, or without an offset a time on the clock of `timezone`.
@@ -406,7 +406,7 @@ mod tests {
 
     fn plan(repeat: &str, first: &str, more: serde_json::Value) -> Plan {
         let mut all = serde_json::json!({
-            "to": "6281234567890", "content": { "type": "text", "text": "x" }, "repeat": repeat, "timezone": "Europe/Berlin",
+            "to": "447700900123", "content": { "type": "text", "text": "x" }, "repeat": repeat, "timezone": "Europe/Berlin",
             "first_at": moment(first, Some("Europe/Berlin")).unwrap(),
         });
         all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());

@@ -259,7 +259,7 @@ export type BusinessAddCollection = {
 export type BusinessAddProduct = {
   /** The number your business uses for it. No two products share one. */
   code?: string | null;
-  /** Three letters, such as `IDR`. Needed with a price. */
+  /** Three letters, such as `USD`. Needed with a price. */
   currency?: string | null;
   /** The words under the product. */
   description?: string | null;
@@ -296,7 +296,7 @@ export type BusinessChange = {
   latitude?: number | null;
   /** Degrees east, below zero for west. */
   longitude?: number | null;
-  /** The time zone of the hours, such as `Asia/Jakarta`. */
+  /** The time zone of the hours, such as `Europe/London`. */
   timezone?: string | null;
   /** The pages of the business. */
   websites?: Array<string> | null;
@@ -934,7 +934,7 @@ export type Content = {
   text: string;
   type: "carousel";
 } | {
-  /** Three letters, such as `IDR`. */
+  /** Three letters, such as `USD`. */
   currency?: string | null;
   description?: string | null;
   file?: Media | null;
@@ -1058,7 +1058,7 @@ export type Content = {
   text: string;
   type: "location_request";
 } | {
-  /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`. */
+  /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`. */
   components?: Array<unknown>;
   /** The language of the template as Meta writes it, such as `id` or `en_US`. */
   language: string;
@@ -1222,7 +1222,7 @@ export type ContentAnswer = {
   text: string;
   type: "carousel";
 } | {
-  /** Three letters, such as `IDR`. */
+  /** Three letters, such as `USD`. */
   currency: string | null;
   description: string | null;
   file: MediaAnswer | null;
@@ -1346,7 +1346,7 @@ export type ContentAnswer = {
   text: string;
   type: "location_request";
 } | {
-  /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`. */
+  /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`. */
   components: Array<unknown>;
   /** The language of the template as Meta writes it, such as `id` or `en_US`. */
   language: string;
@@ -1525,7 +1525,7 @@ export type DeviceSettings = {
   allow_other_number: boolean;
   /** Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files. */
   fetch_files_mb: number;
-  /** Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them. */
+  /** Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them. */
   fields: Record<string, unknown>;
   /** How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked. */
   history_days: number | null;
@@ -1857,7 +1857,7 @@ export type History = {
   skip_files?: boolean;
   /** Groups stay out of Chatwoot. */
   skip_groups?: boolean;
-  /** Whose clock tells the days apart, such as `Asia/Jakarta`. UTC when left out. */
+  /** Whose clock tells the days apart, such as `Europe/London`. UTC when left out. */
   timezone?: string | null;
 };
 export type Hits = {
@@ -1875,7 +1875,7 @@ export type Hours = {
   from: string;
   /** Turns it around: every time but these hours. For an away message. */
   outside?: boolean;
-  /** Such as `Asia/Jakarta`. */
+  /** Such as `Europe/London`. */
   timezone: string;
   /** Such as `17:00`. Earlier than `from` means the next morning. */
   until: string;
@@ -1888,7 +1888,7 @@ export type HoursAnswer = {
   from: string;
   /** Turns it around: every time but these hours. For an away message. */
   outside: boolean;
-  /** Such as `Asia/Jakarta`. */
+  /** Such as `Europe/London`. */
   timezone: string;
   /** Such as `17:00`. Earlier than `from` means the next morning. */
   until: string;
@@ -2351,7 +2351,7 @@ export type NewCloudTemplate = {
   allow_category_change?: boolean;
   /** `MARKETING`, `UTILITY` or `AUTHENTICATION`. */
   category: string;
-  /** Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Budi"]]}}]`. */
+  /** Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Ben"]]}}]`. */
   components: Array<unknown>;
   /** Such as `id` or `en_US`. */
   language: string;
@@ -2692,7 +2692,7 @@ export type Plan = {
   name?: string | null;
   /** How often it goes out again. Without it, once. */
   repeat?: Repeat;
-  /** The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out. */
+  /** The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out. */
   timezone?: string | null;
   to: Destination;
   /** For a weekly repeat: 0 or 7 is Sunday, 6 is Saturday. The day of `first_at` when left out. */
@@ -3154,7 +3154,7 @@ export type Schedule = {
   runs: number;
   /** `active`, `paused`, `completed`, `failed` or `cancelled`. */
   status: string;
-  /** The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out. */
+  /** The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out. */
   timezone: string | null;
   to: Destination;
   /** The person or group it writes to, when their name is known. Only in the list. */
@@ -3838,7 +3838,7 @@ export type SendAny = {
   any_hour?: boolean;
   /** A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone. */
   by_person?: boolean;
-  /** Three letters, such as `IDR`. */
+  /** Three letters, such as `USD`. */
   currency?: string | null;
   description?: string | null;
   /** The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay. */
@@ -4378,7 +4378,7 @@ export type SendAny = {
   any_hour?: boolean;
   /** A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone. */
   by_person?: boolean;
-  /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`. */
+  /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`. */
   components?: Array<unknown>;
   /** The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay. */
   disappearing_seconds?: number | null;
@@ -5199,7 +5199,7 @@ export type SendOrder = {
   any_hour?: boolean;
   /** A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone. */
   by_person?: boolean;
-  /** Three letters, such as `IDR` or `EUR`. */
+  /** Three letters, such as `USD` or `EUR`. */
   currency?: string | null;
   /** The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay. */
   disappearing_seconds?: number | null;
@@ -5387,7 +5387,7 @@ export type SendProduct = {
   any_hour?: boolean;
   /** A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone. */
   by_person?: boolean;
-  /** Three letters, such as `IDR`. */
+  /** Three letters, such as `USD`. */
   currency?: string | null;
   /** The words under the name of the product. */
   description?: string | null;
@@ -5611,7 +5611,7 @@ export type SendTemplate = {
   any_hour?: boolean;
   /** A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone. */
   by_person?: boolean;
-  /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`. */
+  /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`. */
   components?: Array<unknown>;
   /** The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay. */
   disappearing_seconds?: number | null;
@@ -7761,7 +7761,7 @@ export interface Api {
           from: string;
           /** Turns it around: every time but these hours. For an away message. */
           outside?: boolean;
-          /** Such as `Asia/Jakarta`. */
+          /** Such as `Europe/London`. */
           timezone: string;
           /** Such as `17:00`. Earlier than `from` means the next morning. */
           until: string;
@@ -7969,7 +7969,7 @@ export interface Api {
         from: string;
         /** Turns it around: every time but these hours. For an away message. */
         outside?: boolean;
-        /** Such as `Asia/Jakarta`. */
+        /** Such as `Europe/London`. */
         timezone: string;
         /** Such as `17:00`. Earlier than `from` means the next morning. */
         until: string;
@@ -8183,7 +8183,7 @@ export interface Api {
     } & {
       /** Your own number for the product. Customers can see it. */
       code?: string | null;
-      /** Three letters, such as `IDR` or `EUR`. */
+      /** Three letters, such as `USD` or `EUR`. */
       currency?: string | null;
       /** An empty text takes it away. The same goes for `url` and `code`. */
       description?: string | null;
@@ -9403,7 +9403,7 @@ export interface Api {
       device: string;
       /** Only people this number blocked, or only people it did not block. */
       blocked?: boolean | null;
-      /** Only people with this own field, as `name=value`, such as `city=Bandung`. */
+      /** Only people with this own field, as `name=value`, such as `city=Lisbon`. */
       field?: string | null;
       /** 1 to 1000, 100 when left out. */
       limit?: number | null;
@@ -9472,7 +9472,7 @@ export interface Api {
       /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
       contact: string;
     } & {
-      /** Only the fields that change, such as `{"customer": 4711, "city": "Bandung"}`. `null` takes one away. */
+      /** Only the fields that change, such as `{"customer": 4711, "city": "Lisbon"}`. `null` takes one away. */
       fields: Record<string, unknown>;
     }, options?: Options): Promise<AllFields>;
     /** Write a note about a person. It stays on this server. */
@@ -9534,7 +9534,7 @@ export interface Api {
       allow_other_number?: boolean;
       /** Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files. */
       fetch_files_mb?: number;
-      /** Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them. */
+      /** Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them. */
       fields?: Record<string, unknown>;
       /** How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked. */
       history_days?: number | null;
@@ -9794,7 +9794,7 @@ export interface Api {
       days?: number | null;
       /** One number per day, or per hour for at most 31 days. */
       each?: "day" | "hour";
-      /** Such as `Asia/Jakarta`. Where a day begins depends on it. UTC when left out. */
+      /** Such as `Europe/London`. Where a day begins depends on it. UTC when left out. */
       time_zone?: string | null;
     }, options?: Options): Promise<Stats>;
     /** Close the connection and leave the device stopped, also after a restart. The number stays linked, and messages wait until it is started. */
@@ -10144,7 +10144,7 @@ export interface Api {
       /** The id of the incoming webhook, from `incoming.list`. */
       id: string;
     } & {
-      /** What the other program would send, such as `{"phone": "6281234567890", "id": 7}`. */
+      /** What the other program would send, such as `{"phone": "447700900123", "id": 7}`. */
       fields: Record<string, unknown>;
     }, options?: Options): Promise<IncomingTried>;
     /** Change an incoming webhook. Its address stays, and only the fields you send change. */
@@ -10477,7 +10477,7 @@ export interface Api {
         text: string;
         type: "carousel";
       } | {
-        /** Three letters, such as `IDR`. */
+        /** Three letters, such as `USD`. */
         currency?: string | null;
         description?: string | null;
         /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
@@ -10709,7 +10709,7 @@ export interface Api {
         text: string;
         type: "location_request";
       } | {
-        /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`. */
+        /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`. */
         components?: Array<unknown>;
         /** The language of the template as Meta writes it, such as `id` or `en_US`. */
         language: string;
@@ -10785,7 +10785,7 @@ export interface Api {
           from: string;
           /** Turns it around: every time but these hours. For an away message. */
           outside?: boolean;
-          /** Such as `Asia/Jakarta`. */
+          /** Such as `Europe/London`. */
           timezone: string;
           /** Such as `17:00`. Earlier than `from` means the next morning. */
           until: string;
@@ -11718,7 +11718,7 @@ export interface Api {
         from: string;
         /** Turns it around: every time but these hours. For an away message. */
         outside?: boolean;
-        /** Such as `Asia/Jakarta`. */
+        /** Such as `Europe/London`. */
         timezone: string;
         /** Such as `17:00`. Earlier than `from` means the next morning. */
         until: string;
@@ -12065,7 +12065,7 @@ export interface Api {
         text: string;
         type: "carousel";
       } | {
-        /** Three letters, such as `IDR`. */
+        /** Three letters, such as `USD`. */
         currency?: string | null;
         description?: string | null;
         /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
@@ -12297,7 +12297,7 @@ export interface Api {
         text: string;
         type: "location_request";
       } | {
-        /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`. */
+        /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`. */
         components?: Array<unknown>;
         /** The language of the template as Meta writes it, such as `id` or `en_US`. */
         language: string;
@@ -12425,7 +12425,7 @@ export interface Api {
       days?: number | null;
       /** One number per day, or per hour for at most 31 days. */
       each?: "day" | "hour";
-      /** Such as `Asia/Jakarta`. Where a day begins depends on it. UTC when left out. */
+      /** Such as `Europe/London`. Where a day begins depends on it. UTC when left out. */
       time_zone?: string | null;
     }, options?: Options): Promise<Stats>;
     /** Install the newest version and start it. It is fetched from our releases, its signature is checked, and it first opens a copy of your data. If it does not start, the version before goes on. Takes up to a few minutes, and numbers are away for seconds. */
@@ -12825,7 +12825,7 @@ export interface Api {
         text: string;
         type: "carousel";
       } | {
-        /** Three letters, such as `IDR`. */
+        /** Three letters, such as `USD`. */
         currency?: string | null;
         description?: string | null;
         /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
@@ -13057,7 +13057,7 @@ export interface Api {
         text: string;
         type: "location_request";
       } | {
-        /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`. */
+        /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`. */
         components?: Array<unknown>;
         /** The language of the template as Meta writes it, such as `id` or `en_US`. */
         language: string;

@@ -46,7 +46,7 @@ async fn every_operation_answers() {
     api.call("devices.pair_code", json!({ "phone": friend })).await;
     api.whatsapp.no_hands.store(false, std::sync::atomic::Ordering::Relaxed);
     api.whatsapp.tell("shop", LinkEvent::Paired { business: true }).await;
-    let jid = "628000000001@s.whatsapp.net".into();
+    let jid = "15550000001@s.whatsapp.net".into();
     api.whatsapp.tell("shop", LinkEvent::Online { jid, name: "Demo".into() }).await;
     for _ in 0..100 {
         if api.call("devices.get", json!({})).await["state"] == "logged_in" {

@@ -58,7 +58,7 @@ async fn a_backup_brings_everything_back_and_repeats_nothing() {
     assert_eq!(std::fs::read_dir(new.path()).unwrap().count(), 0, "looking leaves nothing behind");
     let done = restore(new.path(), &*file, PASSWORD, false).await.unwrap();
     assert_eq!(done, looked);
-    assert_eq!(done.numbers, [("shop".to_owned(), "628000000001".to_owned())]);
+    assert_eq!(done.numbers, [("shop".to_owned(), "15550000001".to_owned())]);
     assert_eq!((done.waiting, done.blasts, done.schedules), (1, 1, 1));
     let mut names: Vec<_> = std::fs::read_dir(new.path()).unwrap().map(|f| f.unwrap().file_name()).collect();
     names.sort();

@@ -22,14 +22,14 @@ from wavepost import WavePost
 
 wavepost = WavePost("http://localhost:3000", os.environ["WAVEPOST_KEY"])
 
-message = wavepost.messages.send_text(device="shop", to="6281200000001", text="Hello")
+message = wavepost.messages.send_text(device="shop", to="447700900001", text="Hello")
 print(message["id"], message["state"])
 ```
 
 The groups and names are those of the API: `messages_send_text` is `wavepost.messages.send_text`. Answers are plain dicts, and your editor and mypy know
 their fields. The types are in `wavepost.types`. A name that Python keeps for itself gets a line behind it: `wavepost.devices.import_`.
 
-Give a `Path` or `bytes` wherever a file is asked for, also inside a list: `send_document(device="shop", to="6281200000001", file=Path("offer.pdf"))`.
+Give a `Path` or `bytes` wherever a file is asked for, also inside a list: `send_document(device="shop", to="447700900001", file=Path("offer.pdf"))`.
 Methods that answer with a file, such as `messages.file`, return an open response: `with wavepost.messages.file(...) as file: file.read()`.
 
 `idempotency_key="order-1042"` makes a repeated request send the message once.

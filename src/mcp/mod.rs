@@ -78,7 +78,7 @@ fn version(headers: &HeaderMap, method: &str, params: &Value) -> Result<bool, Re
 struct Choice {
     /// Only the tools of these areas, such as `messages,contacts`. A short list helps a model choose well.
     areas: Option<String>,
-    /// Where the times of answers are, such as `Asia/Jakarta`. UTC when left out.
+    /// Where the times of answers are, such as `Europe/London`. UTC when left out.
     timezone: Option<String>,
     /// Where the client reaches this gateway, for links to files.
     #[serde(skip)]
@@ -89,7 +89,7 @@ impl Choice {
     fn zone(&self) -> Result<TimeZone, Refusal> {
         let Some(name) = self.timezone.as_deref().filter(|name| !name.is_empty()) else { return Ok(TimeZone::UTC) };
         TimeZone::get(name).map_err(|_| {
-            let text = format!("There is no time zone \"{name}\". Write it as Asia/Jakarta.");
+            let text = format!("There is no time zone \"{name}\". Write it as Europe/London.");
             Refusal::new(StatusCode::BAD_REQUEST, -32602, text)
         })
     }

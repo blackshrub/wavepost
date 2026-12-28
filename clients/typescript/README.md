@@ -22,7 +22,7 @@ import { WavePost } from 'wavepost';
 
 const wavepost = new WavePost({ url: 'http://localhost:3000', key: process.env.WAVEPOST_KEY });
 
-const message = await wavepost.messages.sendText({ device: 'shop', to: '6281200000001', text: 'Hello' });
+const message = await wavepost.messages.sendText({ device: 'shop', to: '447700900001', text: 'Hello' });
 console.log(message.id, message.state);
 ```
 

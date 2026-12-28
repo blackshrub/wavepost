@@ -1518,12 +1518,12 @@ mod tests {
         let line = |jid: &str| NodeBuilder::new("participant").attr("jid", jid.parse::<Jid>().unwrap());
         let invite = NodeBuilder::new("add_request").attr("code", "Zx9").attr("expiration", "1800000000").build();
         let nodes = [
-            line("6281200000001@s.whatsapp.net").build(),
-            line("77@lid").attr("phone_number", "6281200000002@s.whatsapp.net".parse::<Jid>().unwrap()).build(),
-            line("6281200000403@s.whatsapp.net").attr("error", "403").children([invite]).build(),
-            line("6281200000404@s.whatsapp.net").attr("error", "404").build(),
-            line("6281200000408@s.whatsapp.net").attr("error", "408").build(),
-            line("6281200000409@s.whatsapp.net").attr("error", "409").build(),
+            line("447700900001@s.whatsapp.net").build(),
+            line("77@lid").attr("phone_number", "447700900002@s.whatsapp.net".parse::<Jid>().unwrap()).build(),
+            line("447700900403@s.whatsapp.net").attr("error", "403").children([invite]).build(),
+            line("447700900404@s.whatsapp.net").attr("error", "404").build(),
+            line("447700900408@s.whatsapp.net").attr("error", "408").build(),
+            line("447700900409@s.whatsapp.net").attr("error", "409").build(),
         ];
         let read = |n: &whatsapp_rust::wacore_binary::Node| {
             wire::ParticipantChangeResponse::try_from_node_ref(&n.as_node_ref()).unwrap()
@@ -1532,7 +1532,7 @@ mod tests {
         let told: Vec<t::Change> = serde_json::from_value(told).unwrap();
         assert_eq!(told.iter().map(|c| c.ok).collect::<Vec<_>>(), [true, true, false, false, false, false]);
         // Someone who is written under a hidden id is named by the number.
-        assert_eq!(told[1].id, "6281200000002@s.whatsapp.net");
+        assert_eq!(told[1].id, "447700900002@s.whatsapp.net");
         // Whoever lets nobody add them gets an invitation instead.
         assert_eq!((told[2].invite_code.as_deref(), told[2].invite_expires_at), (Some("Zx9"), Some(1_800_000_000)));
         let errors: Vec<_> = told.iter().skip(2).map(|c| c.error.as_deref().unwrap()).collect();
@@ -1572,7 +1572,7 @@ mod tests {
     fn who_can_see_a_status_comes_with_the_people_on_the_list() {
         use wa::sync_action_value::StatusPrivacyAction;
         use wa::sync_action_value::status_privacy_action::{CustomList, StatusDistributionMode as Mode};
-        let (ana, budi) = ("6281200000001@s.whatsapp.net".to_owned(), "6281200000002@s.whatsapp.net".to_owned());
+        let (ana, budi) = ("447700900001@s.whatsapp.net".to_owned(), "447700900002@s.whatsapp.net".to_owned());
         let told = |mode: Mode, people: &[&String], lists: Vec<CustomList>| {
             let mut out = StatusPrivacyAction::default();
             out.mode = Some(mode.into());

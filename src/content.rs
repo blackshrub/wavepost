@@ -524,7 +524,7 @@ kinds! {
         title: String,
         #[serde(default)]
         description: Option<String>,
-        /// Three letters, such as `IDR`.
+        /// Three letters, such as `USD`.
         #[serde(default)]
         currency: Option<String>,
         #[serde(default)]
@@ -697,7 +697,7 @@ kinds! {
         name: String,
         /// The language of the template as Meta writes it, such as `id` or `en_US`.
         language: String,
-        /// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+        /// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
         #[serde(default)]
         components: Vec<Value>,
     }
@@ -1003,7 +1003,7 @@ impl Content {
                 required("product_id", product_id, 100)?;
                 required("title", title, 150)?;
                 if price.is_some() && currency.as_ref().is_none_or(|c| c.len() != 3) {
-                    return Err(wrong("currency: a price needs its currency in three letters, such as IDR."));
+                    return Err(wrong("currency: a price needs its currency in three letters, such as USD."));
                 }
                 Ok(())
             }
@@ -1066,12 +1066,12 @@ mod tests {
     #[test]
     fn a_contact_cannot_smuggle_lines_into_its_card() {
         let card = ContactCard {
-            name: "Ana; Putri\nTEL:911".into(),
+            name: "Ana; Maria\nTEL:911".into(),
             phone: Some("+62 812-345".into()),
             ..ContactCard::default()
         };
         let text = card.vcard();
-        assert!(text.contains("FN:Ana\\; Putri TEL:911\n"), "{text}");
+        assert!(text.contains("FN:Ana\\; Maria TEL:911\n"), "{text}");
         assert!(text.contains("waid=62812345:+62812345"), "{text}");
         assert_eq!(text.matches("\nTEL").count(), 1);
     }

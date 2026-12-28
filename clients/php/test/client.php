@@ -3,10 +3,10 @@
 // Runs against a practice gateway: clients/try.sh starts one and sets WAVEPOST_URL and WAVEPOST_KEY.
 use WavePost\{File, WavePost, WavePostError};
 
-spl_autoload_register(fn ($name) => require __DIR__ . '/../src/' . strtr(substr($name, 7), '\\', '/') . '.php');
+spl_autoload_register(fn ($name) => require __DIR__ . '/../src/' . strtr(substr($name, 9), '\\', '/') . '.php');
 
 const DEVICE = 'php';
-const TO = '6281200000001';
+const TO = '447700900001';
 $url = getenv('WAVEPOST_URL');
 $wavepost = new WavePost($url, getenv('WAVEPOST_KEY'));
 
@@ -40,18 +40,20 @@ function listen(): array
 {
     $folder = sys_get_temp_dir() . '/requests-' . bin2hex(random_bytes(6));
     mkdir($folder);
-    $free = stream_socket_server('tcp://127.0.0.1:0');
-    $at = stream_socket_get_name($free, false);
-    fclose($free);
-    $server = proc_open([PHP_BINARY, '-S', $at, __DIR__ . '/server.php'], [2 => ['file', '/dev/null', 'w']], $pipes, null, ['REQUESTS' => $folder]);
-    register_shutdown_function(function () use ($server, $folder) {
+    // The server takes a free port itself and says which. A port looked up before it starts can go to another program.
+    $said = "$folder.log";
+    $server = proc_open([PHP_BINARY, '-S', '127.0.0.1:0', __DIR__ . '/server.php'], [2 => ['file', $said, 'w']], $pipes, null, ['REQUESTS' => $folder]);
+    register_shutdown_function(function () use ($server, $folder, $said) {
         proc_terminate($server);
+        unlink($said);
         array_map(unlink(...), glob("$folder/*"));
         rmdir($folder);
     });
-    until(fn () => @fsockopen("tcp://$at") !== false);
+    until(function () use ($said, &$at) {
+        return preg_match('~\((http://127\.0\.0\.1:[1-9]\d*)\) started~', file_get_contents($said), $found) && $at = $found[1];
+    });
 
-    return ["http://$at", $folder];
+    return [$at, $folder];
 }
 
 $tests = [

@@ -85,7 +85,7 @@ type Described = {
   components: { schemas: Record<string, Schema> };
 };
 
-const PERSON = '6281200000001';
+const PERSON = '447700900001';
 const GROUP = '120363025000000001@g.us';
 const file = (name: string) => ({ url: `https://shop.example/${name}` });
 /** A whole hour, a day from now: a time that lies behind is refused. */
@@ -94,7 +94,7 @@ const TOMORROW = Math.ceil(Date.now() / 36e5) * 3600 + 86400;
 const BLAST = {
   name: 'New this week',
   content: { type: 'text', text: 'Hello {name}, your order is ready' },
-  recipients: [{ to: PERSON, variables: { name: 'Budi' } }],
+  recipients: [{ to: PERSON, variables: { name: 'Ben' } }],
 };
 /** What a field holds in the examples, by its name, or by the last word of the address and its name. @as-is */
 const SAMPLES: Record<string, unknown> = {
@@ -138,13 +138,13 @@ const SAMPLES: Record<string, unknown> = {
   'list.text': 'When shall we deliver?',
   shortcut: 'hours',
   language: 'en',
-  currency: 'IDR',
-  amount: 125000,
-  price: 125000,
-  'bill.items': [{ name: 'Coffee, 1 kg', price: 125000 }],
+  currency: 'USD',
+  amount: 24,
+  price: 24,
+  'bill.items': [{ name: 'Coffee, 1 kg', price: 24 }],
   reference: 'ORDER-1042',
-  latitude: -6.2,
-  longitude: 106.8,
+  latitude: 51.5072,
+  longitude: -0.1276,
   first_at: TOMORROW,
   starts_at: TOMORROW,
   expires_at: TOMORROW,

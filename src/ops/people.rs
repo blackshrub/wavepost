@@ -28,7 +28,7 @@ struct ListContacts {
     saved: Option<bool>,
     /// Only people this number blocked, or only people it did not block.
     blocked: Option<bool>,
-    /// Only people with this own field, as `name=value`, such as `city=Bandung`.
+    /// Only people with this own field, as `name=value`, such as `city=Lisbon`.
     field: Option<String>,
     /// 1 to 1000, 100 when left out.
     limit: Option<i64>,
@@ -70,7 +70,7 @@ struct Note {
 #[serde(deny_unknown_fields)]
 struct SetFields {
     contact: Address,
-    /// Only the fields that change, such as `{"customer": 4711, "city": "Bandung"}`. `null` takes one away.
+    /// Only the fields that change, such as `{"customer": 4711, "city": "Lisbon"}`. `null` takes one away.
     fields: BTreeMap<String, Value>,
 }
 

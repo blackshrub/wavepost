@@ -1012,7 +1012,7 @@ mod tests {
         // Ids that differ in a letter or in a space at the end, one that is too long, and JSON that is too deep.
         sql(&store, r#"INSERT INTO messages (device_id, id, chat, from_me, kind, body, content, metadata, state, created_at, updated_at)
             VALUES ('d', 'before', 'c', 0, 'text', 'it''s \ "é" 😀' || char(0), '{"type":"text","text":"a\u0000b"}', '{"order":7}', 3, 1700000000, 1);
-            INSERT INTO people (device_id, id, own_name, updated_at) VALUES ('d', 'p', 'Ani', 1), ('d', 'P', 'Budi', 1);
+            INSERT INTO people (device_id, id, own_name, updated_at) VALUES ('d', 'p', 'Ani', 1), ('d', 'P', 'Ben', 1);
             INSERT INTO reactions VALUES ('d', 'm', 'p', 'a', 5), ('d', 'm ', 'p', 'b', 5), ('d', printf('%0400d', 1), 'p', 'c', 5);
             INSERT INTO votes VALUES ('d', 'm', 'v', printf('%.*c', 50, '[') || printf('%.*c', 50, ']'), 1);
             INSERT INTO chats (device_id, chat, muted_until) VALUES ('d', 'c', -1)"#)
@@ -1026,7 +1026,7 @@ mod tests {
         let parts = "json_unquote(json_extract(content, '$.text')), json_extract(metadata, '$.order'), state, from_me";
         until(&format!("SELECT concat({parts}) FROM messages"), "ab7delivered0").await;
         until("SELECT created_at FROM messages", "2023-11-14 22:13:20").await;
-        until("SELECT name FROM contacts ORDER BY id", "Budi,Ani").await;
+        until("SELECT name FROM contacts ORDER BY id", "Ben,Ani").await;
         until("SELECT emoji FROM reactions ORDER BY emoji", "a,b,c").await;
         until("SELECT json_type(options) FROM votes", "STRING").await;
         until("SELECT muted_until > utc_timestamp() + INTERVAL 100 YEAR FROM chats", "1").await;

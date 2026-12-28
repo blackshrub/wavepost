@@ -19,15 +19,15 @@ const HELP: &str = "Runs an operation of the WavePost that is running, and print
   wavepost call <operation> --help       What it does and which fields it takes
   wavepost call <operation> [field=value]... [--at address]
 
-  field=value    Such as to=6281234567890 or text=\"Good morning\". A list has commas between its
+  field=value    Such as to=447700900123 or text=\"Good morning\". A list has commas between its
                  items, and what has parts is JSON.
   field=@path    Sends a file, such as file=@menu.pdf
   --at address   Where WavePost answers, such as https://wa.example.com. Left out: the one on this
                  computer.
 
-  wavepost call messages.send_text to=6281234567890 text=\"Good morning\"
-  wavepost call messages.send_image device=shop to=6281234567890 file=@menu.jpg caption=Menu
-  wavepost call messages.list chat=6281234567890 limit=5
+  wavepost call messages.send_text to=447700900123 text=\"Good morning\"
+  wavepost call messages.send_image device=shop to=447700900123 file=@menu.jpg caption=Menu
+  wavepost call messages.list chat=447700900123 limit=5
 
 With one device its name can be left out. The key comes from WAVEPOST_KEY, or from the file api-key
 in the data folder. The program ends with 1 when the operation was refused.";

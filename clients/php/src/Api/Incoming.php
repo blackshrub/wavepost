@@ -87,7 +87,7 @@ final class Incoming
      *
      * @param string $device The id of a device, or `default` for the only one there is.
      * @param string $id The id of the incoming webhook, from `incoming.list`.
-     * @param array<string, mixed> $fields What the other program would send, such as `{"phone": "6281234567890", "id": 7}`.
+     * @param array<string, mixed> $fields What the other program would send, such as `{"phone": "447700900123", "id": 7}`.
      * @return IncomingTried
      */
     public function test(string $device, string $id, array $fields, ?string $idempotencyKey = null): array

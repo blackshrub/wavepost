@@ -32,7 +32,7 @@ pub struct Wanted {
     pub days: Option<u16>,
     /// One number per day, or per hour for at most 31 days.
     pub each: Each,
-    /// Such as `Asia/Jakarta`. Where a day begins depends on it. UTC when left out.
+    /// Such as `Europe/London`. Where a day begins depends on it. UTC when left out.
     pub time_zone: Option<String>,
     /// Only this chat. For a group the answer also says who wrote most.
     pub chat: Option<Address>,

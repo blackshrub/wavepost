@@ -16,7 +16,7 @@ const HELP: &str = "The tools of a running WavePost for an MCP client that start
 
   address   Where WavePost answers, such as https://wa.example.com. Left out: the one on this
             computer. Choose tools and a time zone behind it:
-            \"http://127.0.0.1:3000/mcp?areas=messages,contacts&timezone=Asia/Jakarta\"
+            \"http://127.0.0.1:3000/mcp?areas=messages,contacts&timezone=Europe/London\"
 
 The key comes from WAVEPOST_KEY, or from the file api-key in the data folder.";
 

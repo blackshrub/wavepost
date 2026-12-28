@@ -81,7 +81,7 @@ async fn first_messages_wait_for_the_sending_hours_and_answers_do_not() {
 async fn a_message_can_go_to_a_username() {
     let mut api = Api::linked().await;
     let sent = api.call("messages.send_text", json!({ "to": "@Demo", "text": "Hi", "wait_seconds": 20 })).await;
-    assert_eq!(sent["chat"], "628123450002@s.whatsapp.net", "{sent}");
+    assert_eq!(sent["chat"], "447700900302@s.whatsapp.net", "{sent}");
     for (name, status, code) in [
         ("@nobody.here", 404, "USERNAME_NOT_FOUND"),
         ("@guarded", 409, "USERNAME_NEEDS_KEY"),
@@ -93,9 +93,9 @@ async fn a_message_can_go_to_a_username() {
     }
     let content = json!({ "type": "text", "text": "Later" });
     let plan = json!({ "to": "@demo", "content": content, "first_at": now() + 3600 });
-    assert_eq!(api.call("schedules.create", plan).await["to"], "628123450002@s.whatsapp.net");
+    assert_eq!(api.call("schedules.create", plan).await["to"], "447700900302@s.whatsapp.net");
     // A key that may write to one person may do so by the name of that person.
-    let limits = json!({ "only_to": ["628123450002"] });
+    let limits = json!({ "only_to": ["447700900302"] });
     let key = json!({ "name": "Agent", "permissions": ["send"], "limits": limits });
     let key = api.call("keys.create", key).await["secret"].as_str().unwrap().to_owned();
     assert_eq!(api.ask(&key, "POST", TEXT, json!({ "to": "@demo", "text": "Hi" })).await.0, 202);

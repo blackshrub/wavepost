@@ -25,7 +25,7 @@ require 'vendor/autoload.php';
 
 $wavepost = new WavePost('http://localhost:3000', getenv('WAVEPOST_KEY'));
 
-$message = $wavepost->messages->sendText(device: 'shop', to: '6281200000001', text: 'Hello');
+$message = $wavepost->messages->sendText(device: 'shop', to: '447700900001', text: 'Hello');
 echo $message['id'], ' ', $message['state'], "\n";
 ```
 

@@ -14,7 +14,7 @@ from typing import Any, Callable, Dict, List, Tuple
 from wavepost import WavePost, WavePostError, read_webhook
 
 URL, KEY = os.environ["WAVEPOST_URL"], os.environ["WAVEPOST_KEY"]
-DEVICE, TO = "python", "6281200000001"
+DEVICE, TO = "python", "447700900001"
 wavepost = WavePost(URL, KEY)
 
 

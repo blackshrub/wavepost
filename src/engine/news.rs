@@ -418,7 +418,7 @@ mod tests {
     fn told(change: Node) -> Vec<(&'static str, Value)> {
         let node = NodeBuilder::new("notification")
             .attr("from", "120363000000000001@g.us")
-            .attr("participant", "6281200000001@s.whatsapp.net")
+            .attr("participant", "447700900001@s.whatsapp.net")
             .attr("t", "1700000000")
             .children([change])
             .build();
@@ -457,7 +457,7 @@ mod tests {
         let text = |t: &str| made!(wa::Message { conversation: Some(t.into()) });
         let info = |id: &str, message: wa::Message, reactions: Vec<wa::Reaction>| {
             let whole = made!(wa::WebMessageInfo {
-                key: MessageField::some(key(id, false, Some("6281200000001@s.whatsapp.net"))),
+                key: MessageField::some(key(id, false, Some("447700900001@s.whatsapp.net"))),
                 message: MessageField::some(message),
                 message_timestamp: Some(1_700_000_000),
                 reactions: reactions
@@ -476,9 +476,9 @@ mod tests {
             made!(wa::Message { protocol_message: MessageField::some(inner) })
         };
         let reactions = vec![
-            reaction(key("R1", false, Some("6281200000002@s.whatsapp.net")), "👍", Some(1_700_000_050_000)),
+            reaction(key("R1", false, Some("447700900002@s.whatsapp.net")), "👍", Some(1_700_000_050_000)),
             reaction(key("R2", true, None), "🙏", None),
-            reaction(key("R3", false, Some("6281200000003@s.whatsapp.net")), "", None),
+            reaction(key("R3", false, Some("447700900003@s.whatsapp.net")), "", None),
         ];
         let group = made!(wa::Conversation {
             id: "120363000000000001@g.us".into(),
@@ -495,14 +495,14 @@ mod tests {
         let sync = LazyHistorySync::new(packed.finish().unwrap().into(), raw.len(), 0, None, Some(100));
         let told = past(&sync).unwrap().messages;
         let short: Vec<_> = told.iter().map(|m| (m.id.as_str(), m.sender.as_str(), m.from_me, m.at)).collect();
-        let (ana, start) = ("6281200000001@s.whatsapp.net", 1_700_000_000);
+        let (ana, start) = ("447700900001@s.whatsapp.net", 1_700_000_000);
         assert_eq!(
             short,
             [
                 ("E1", ana, false, start),
                 ("D1", ana, false, start),
                 ("M1", ana, false, start),
-                ("R1", "6281200000002@s.whatsapp.net", false, start + 50),
+                ("R1", "447700900002@s.whatsapp.net", false, start + 50),
                 ("R2", "", true, start),
             ]
         );
@@ -523,7 +523,7 @@ mod tests {
         );
         assert_eq!(
             (&data["groups"], &data["by"]),
-            (&json!(["120363000000000002@g.us"]), &json!("6281200000001@s.whatsapp.net"))
+            (&json!(["120363000000000002@g.us"]), &json!("447700900001@s.whatsapp.net"))
         );
         let out = NodeBuilder::new("unlink").attr("unlink_type", "sub_group").attr("unlink_reason", "unlink_group");
         let news = told(out.children([sub()]).build());
@@ -535,34 +535,34 @@ mod tests {
     #[test]
     fn every_change_of_the_members_is_told_with_who_did_it() {
         for (line, word) in [("add", "join"), ("remove", "leave"), ("promote", "promote"), ("demote", "demote")] {
-            let people = ["6281200000002@s.whatsapp.net", "6281200000003@s.whatsapp.net"];
+            let people = ["447700900002@s.whatsapp.net", "447700900003@s.whatsapp.net"];
             let people = people.map(|jid| NodeBuilder::new("participant").attr("jid", jid).build());
             let news = told(NodeBuilder::new(line).children(people).build());
             let data = json!({
-                "chat_id": "120363000000000001@g.us", "type": word, "by": "6281200000001@s.whatsapp.net",
-                "jids": ["6281200000002@s.whatsapp.net", "6281200000003@s.whatsapp.net"],
+                "chat_id": "120363000000000001@g.us", "type": word, "by": "447700900001@s.whatsapp.net",
+                "jids": ["447700900002@s.whatsapp.net", "447700900003@s.whatsapp.net"],
             });
             assert_eq!(news, [("group.participants", data)], "{line}");
         }
         // This number was added to a group it did not know.
         let group = NodeBuilder::new("group")
             .attr("id", "120363000000000001")
-            .attr("creator", "6281200000001@s.whatsapp.net")
+            .attr("creator", "447700900001@s.whatsapp.net")
             .attr("creation", "1700000000")
             .attr("subject", "Class 1")
             .attr("s_t", "1700000000")
-            .attr("s_o", "6281200000001@s.whatsapp.net");
+            .attr("s_o", "447700900001@s.whatsapp.net");
         let news = told(NodeBuilder::new("create").children([group.build()]).build());
-        let joined = json!({ "chat_id": "120363000000000001@g.us", "by": "6281200000001@s.whatsapp.net" });
+        let joined = json!({ "chat_id": "120363000000000001@g.us", "by": "447700900001@s.whatsapp.net" });
         assert_eq!(news, [("group.joined", joined)]);
     }
 
     #[test]
     fn a_member_who_joins_through_the_community_is_told() {
-        let person = NodeBuilder::new("participant").attr("jid", "6281200000009@s.whatsapp.net").build();
+        let person = NodeBuilder::new("participant").attr("jid", "447700900009@s.whatsapp.net").build();
         let news = told(NodeBuilder::new("add").attr("reason", "linked_group_join").children([person]).build());
         assert_eq!((news[0].0, &news[0].1["type"]), ("group.participants", &json!("join")));
-        assert_eq!(news[0].1["jids"], json!(["6281200000009@s.whatsapp.net"]));
+        assert_eq!(news[0].1["jids"], json!(["447700900009@s.whatsapp.net"]));
     }
 
     #[test]
@@ -578,7 +578,7 @@ mod tests {
         };
         let put = |full| {
             let news = LabelAssociationUpdate::builder().label_id("3".into()).timestamp(at);
-            let news = news.chat_jid("6281200000001@s.whatsapp.net".parse().unwrap());
+            let news = news.chat_jid("447700900001@s.whatsapp.net".parse().unwrap());
             let mut action = LabelAssociationAction::default();
             action.labeled = Some(true);
             let news = news.action(Box::new(action)).from_full_sync(full).build();
@@ -587,7 +587,7 @@ mod tests {
         let LinkEvent::Label { event: "label.edit", data } = edit(false) else { panic!("no news of the label") };
         assert_eq!((&data["label_id"], &data["name"], &data["deleted"]), (&json!("3"), &json!("Paid"), &json!(false)));
         let LinkEvent::Label { event: "label.association", data } = put(false) else { panic!("no news of the chat") };
-        assert_eq!((&data["labeled"], &data["chat_id"]), (&json!(true), &json!("6281200000001@s.whatsapp.net")));
+        assert_eq!((&data["labeled"], &data["chat_id"]), (&json!(true), &json!("447700900001@s.whatsapp.net")));
         assert!(matches!((edit(true), put(true)), (LinkEvent::LabelsRead, LinkEvent::LabelsRead)));
     }
 
@@ -596,7 +596,7 @@ mod tests {
     fn the_calls_of_the_phone_are_read() {
         use wa::call_log_record::{CallResult, ParticipantInfo};
         let (own, friend): (Jid, Jid) =
-            ("6281200000001@s.whatsapp.net".parse().unwrap(), "6281234567890@s.whatsapp.net".parse().unwrap());
+            ("447700900001@s.whatsapp.net".parse().unwrap(), "447700900123@s.whatsapp.net".parse().unwrap());
         let read = |result: CallResult, from_me: bool, start: i64| {
             let mut other = ParticipantInfo::default();
             other.user_jid = Some(friend.to_string());
@@ -621,7 +621,7 @@ mod tests {
         assert_eq!((state(CallResult::ONGOING, true), state(CallResult::UPCOMING, false)), (None, None));
         let Some(LinkEvent::PastCall(call)) = read(CallResult::CONNECTED, true, 1_700_000_000_123) else { panic!() };
         assert_eq!((call.at, call.seconds, call.video, call.from_me), (1_700_000_000, 95, true, true));
-        assert_eq!(call.others, ["6281200000001@s.whatsapp.net", "6281234567890@s.whatsapp.net"]);
+        assert_eq!(call.others, ["447700900001@s.whatsapp.net", "447700900123@s.whatsapp.net"]);
         assert!(read(CallResult::CONNECTED, true, 0).is_none(), "without a time there is no call to list");
     }
 }

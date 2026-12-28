@@ -126,7 +126,7 @@ pub struct Call {
 #[derive(Debug, Deserialize, JsonSchema)]
 pub struct Trial {
     pub id: String,
-    /// What the other program would send, such as `{"phone": "6281234567890", "id": 7}`.
+    /// What the other program would send, such as `{"phone": "447700900123", "id": 7}`.
     pub fields: BTreeMap<String, Value>,
 }
 
@@ -467,7 +467,7 @@ mod tests {
 
     #[test]
     fn a_call_names_a_person_and_never_a_group() {
-        assert_eq!(person("+62 812-3456-7890").unwrap(), "6281234567890");
+        assert_eq!(person("+44 7700-900-123").unwrap(), "447700900123");
         for bad in ["", "Ana", "0812 3456 7890", "120363000000000000@g.us"] {
             assert_eq!(person(bad).unwrap_err().code, "INVALID_JID", "{bad}");
         }

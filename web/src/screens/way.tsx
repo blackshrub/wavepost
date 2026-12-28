@@ -97,7 +97,7 @@ export const ProgramFields = (p: { now?: Relay }) => (
 );
 export const connectProgram = (device: string, read: Read) => {
   const digits = need(read, 'number', 'Write a phone number.').replace(/\D/g, '');
-  if (digits.length < 7 || digits.startsWith('0')) throw miss('number', 'Write it with its country code, for example 62 812 3456 7890.');
+  if (digits.length < 7 || digits.startsWith('0')) throw miss('number', 'Write it with its country code, for example 44 7700 900123.');
   return ask('PUT /devices/{device}/relay', {
     device,
     url: web(read, 'url', 'Write where your program takes messages.'),

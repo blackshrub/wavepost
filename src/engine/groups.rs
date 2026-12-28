@@ -251,22 +251,22 @@ mod tests {
         let mut made = told(
             new_group("Team", "120363000000000001"),
             vec![
-                member("6281200000000@s.whatsapp.net").attr("type", "superadmin").build(),
-                member("6281200000001@s.whatsapp.net").build(),
+                member("447700900000@s.whatsapp.net").attr("type", "superadmin").build(),
+                member("447700900001@s.whatsapp.net").build(),
                 member("77@lid")
-                    .attr("phone_number", id("6281200000403@s.whatsapp.net"))
+                    .attr("phone_number", id("447700900403@s.whatsapp.net"))
                     .attr("error", "403")
                     .children([invite])
                     .build(),
             ],
         );
-        let asked = ["6281200000001", "6281200000403", "6281200000404"].map(|n| id(&format!("{n}@s.whatsapp.net")));
+        let asked = ["447700900001", "447700900403", "447700900404"].map(|n| id(&format!("{n}@s.whatsapp.net")));
         let out = refused(&mut made, &asked);
         assert_eq!(made.participants.len(), 2, "the refused person is no member");
-        assert_eq!((out[0].id.as_str(), out[0].error.as_deref()), ("6281200000403@s.whatsapp.net", Some("403")));
+        assert_eq!((out[0].id.as_str(), out[0].error.as_deref()), ("447700900403@s.whatsapp.net", Some("403")));
         assert_eq!((out[0].invite_code.as_deref(), out[0].invite_expires_at), (Some("Zx9"), Some(1_800_000_000)));
         // WhatsApp said nothing at all about the third one.
-        assert_eq!((out[1].id.as_str(), out[1].error.as_deref()), ("6281200000404@s.whatsapp.net", None));
+        assert_eq!((out[1].id.as_str(), out[1].error.as_deref()), ("447700900404@s.whatsapp.net", None));
         assert_eq!(out.len(), 2);
     }
 
@@ -275,7 +275,7 @@ mod tests {
         // Brazil and Mexico: WhatsApp drops or adds a digit.
         let mut made = told(
             new_group("Team", "120363000000000001"),
-            vec![member("6281200000000@s.whatsapp.net").build(), member("551187654321@s.whatsapp.net").build()],
+            vec![member("447700900000@s.whatsapp.net").build(), member("551187654321@s.whatsapp.net").build()],
         );
         assert!(refused(&mut made, &[id("5511987654321@s.whatsapp.net")]).is_empty());
     }
@@ -285,9 +285,9 @@ mod tests {
         let short = |n: u32| t::Group { id: format!("{n}@g.us"), name: Some(format!("G{n}")), ..t::Group::default() };
         let mut all: Vec<_> = (1..=4).map(short).collect();
         let full = told(
-            new_group("G1", "1").attr("creator", id("6281200000000@s.whatsapp.net")),
+            new_group("G1", "1").attr("creator", id("447700900000@s.whatsapp.net")),
             vec![
-                member("77@lid").attr("phone_number", id("6281200000001@s.whatsapp.net")).attr("type", "admin").build(),
+                member("77@lid").attr("phone_number", id("447700900001@s.whatsapp.net")).attr("type", "admin").build(),
                 member("78@lid").attr("participant_label", "Support").build(),
             ],
         );
@@ -307,20 +307,20 @@ mod tests {
         let people = &all[0].participants;
         assert_eq!(
             (people[0].role.as_str(), people[0].phone.as_deref()),
-            ("admin", Some("6281200000001@s.whatsapp.net"))
+            ("admin", Some("447700900001@s.whatsapp.net"))
         );
         assert_eq!(people[1].label.as_deref(), Some("Support"));
-        assert_eq!(all[0].owner.as_deref(), Some("6281200000000@s.whatsapp.net"));
+        assert_eq!(all[0].owner.as_deref(), Some("447700900000@s.whatsapp.net"));
     }
 
     #[test]
     fn a_mention_takes_the_hidden_id_in_a_group_that_hides_numbers() {
-        let names = [("6281200000001".to_owned(), "77".to_owned())];
-        let words = "Hi @6281200000001, @62812000000019 and me@6281200000001.example ok!";
-        assert_eq!(renamed(words, &names), "Hi @77, @62812000000019 and me@77.example ok!");
+        let names = [("447700900001".to_owned(), "77".to_owned())];
+        let words = "Hi @447700900001, @4477009000019 and me@447700900001.example ok!";
+        assert_eq!(renamed(words, &names), "Hi @77, @4477009000019 and me@77.example ok!");
         let mut people =
-            vec![Address("6281200000001@s.whatsapp.net".into()), Address("6281200000002@s.whatsapp.net".into())];
+            vec![Address("447700900001@s.whatsapp.net".into()), Address("447700900002@s.whatsapp.net".into())];
         rename_mentions(&mut people, &names);
-        assert_eq!((people[0].0.as_str(), people[1].0.as_str()), ("77@lid", "6281200000002@s.whatsapp.net"));
+        assert_eq!((people[0].0.as_str(), people[1].0.as_str()), ("77@lid", "447700900002@s.whatsapp.net"));
     }
 }

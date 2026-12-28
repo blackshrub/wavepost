@@ -42,7 +42,7 @@ final class Business
      * @param string $name The name of the product, as customers see it.
      * @param list<Media> $pictures 1 to 10 pictures, the first one is the cover. WhatsApp takes no product without a picture.
      * @param string|null|NotGiven $code The number your business uses for it. No two products share one.
-     * @param string|null|NotGiven $currency Three letters, such as `IDR`. Needed with a price.
+     * @param string|null|NotGiven $currency Three letters, such as `USD`. Needed with a price.
      * @param string|null|NotGiven $description The words under the product.
      * @param bool|null|NotGiven $hidden Keep it in the catalog without showing it to anybody.
      * @param float|null|NotGiven $price Such as `12.5`. A product may go without a price.
@@ -68,7 +68,7 @@ final class Business
      * @param string|null|NotGiven $hours_note A line below the hours, such as "Closed on holidays".
      * @param float|null|NotGiven $latitude Degrees north, below zero for south.
      * @param float|null|NotGiven $longitude Degrees east, below zero for west.
-     * @param string|null|NotGiven $timezone The time zone of the hours, such as `Asia/Jakarta`.
+     * @param string|null|NotGiven $timezone The time zone of the hours, such as `Europe/London`.
      * @param list<string>|null|NotGiven $websites The pages of the business.
      * @return Done
      */
@@ -98,7 +98,7 @@ final class Business
      * @param string $device The id of a device, or `default` for the only one there is.
      * @param string $product The id of the product, from `business.products`.
      * @param string|null|NotGiven $code Your own number for the product. Customers can see it.
-     * @param string|null|NotGiven $currency Three letters, such as `IDR` or `EUR`.
+     * @param string|null|NotGiven $currency Three letters, such as `USD` or `EUR`.
      * @param string|null|NotGiven $description An empty text takes it away. The same goes for `url` and `code`.
      * @param bool|null|NotGiven $hidden The product stays and customers do not see it.
      * @param string|null|NotGiven $name The new name of the product.

@@ -371,7 +371,7 @@ pub fn address(phone: &str) -> Result<String, ApiError> {
         return Err(ApiError::new(
             400,
             "INVALID_JID",
-            "Write the number with its country code, for example 62812... and not 0812...",
+            "Write the number with its country code, for example 447700... and not 07700...",
         ));
     }
     Ok(format!("{digits}@{}", if digits.len() <= 15 { "s.whatsapp.net" } else { "g.us" }))
@@ -1641,22 +1641,21 @@ mod tests {
     fn numbers_and_ids_are_read_as_people_write_them() {
         let read = |text: &str| address(text).map_err(|e| e.message);
         for same in [
-            "+62 812-3456 (7890)",
-            "6281234567890",
-            "6281234567890@c.us",
-            "+6281234567890@s.whatsapp.net",
-            "6281234567890:12@s.whatsapp.net",
-            "6281234567890.0:3@s.whatsapp.net",
+            "+44 7700-900 (123)",
+            "447700900123",
+            "447700900123@c.us",
+            "+447700900123@s.whatsapp.net",
+            "447700900123:12@s.whatsapp.net",
+            "447700900123.0:3@s.whatsapp.net",
         ] {
-            assert_eq!(read(same).unwrap(), "6281234567890@s.whatsapp.net", "{same}");
+            assert_eq!(read(same).unwrap(), "447700900123@s.whatsapp.net", "{same}");
         }
         // WavePost has no list of lengths. WhatsApp decides which short number exists.
         assert_eq!(read("62811234").unwrap(), "62811234@s.whatsapp.net");
         assert_eq!(read("12345678901234@lid").unwrap(), "12345678901234@lid", "also one of 14 digits");
         assert_eq!(read("12345678901234:5@lid").unwrap(), "12345678901234@lid");
         assert_eq!(read("120363000000000000@g.us").unwrap(), read("120363000000000000").unwrap());
-        for wrong in ["", "Ana", "Ana@c.us", "@s.whatsapp.net", "6281234567890@c.us@c.us", "6281234567890@example.com"]
-        {
+        for wrong in ["", "Ana", "Ana@c.us", "@s.whatsapp.net", "447700900123@c.us@c.us", "447700900123@example.com"] {
             assert!(read(wrong).unwrap_err().contains("is not a phone number"), "{wrong}");
         }
         assert!(read("081234567890").unwrap_err().contains("country code"));

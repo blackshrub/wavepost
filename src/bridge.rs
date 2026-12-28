@@ -1,6 +1,6 @@
 //! A plain line for agents that speak the WhatsApp bridge of PicoClaw: one JSON object for each message, both ways.
 //!
-//! In: `{"type":"message","from":"628…@s.whatsapp.net","chat":"628…@s.whatsapp.net","content":"hi","id":"3EB0…","from_name":"Budi"}`
+//! In: `{"type":"message","from":"628…@s.whatsapp.net","chat":"628…@s.whatsapp.net","content":"hi","id":"3EB0…","from_name":"Ben"}`
 //! Out: `{"type":"message","to":"628…@s.whatsapp.net","content":"hello"}`
 
 use std::sync::Arc;

@@ -53,7 +53,7 @@ const KNOWS: Asks[] = [
     name: 'instructions',
     label: 'What the bot has to know',
     as: 'area',
-    place: 'You answer for a bakery in Bandung. We are open from 7 to 5. A birthday cake is ordered two days ahead.',
+    place: 'You answer for a bakery in Lisbon. We are open from 7 to 5. A birthday cake is ordered two days ahead.',
     hint: 'Who it speaks for, what it may promise, and when it calls a person.',
     later: true,
     knows: true,

@@ -297,7 +297,7 @@ class BusinessApi(Methods):
         name: The name of the product, as customers see it.
         pictures: 1 to 10 pictures, the first one is the cover. WhatsApp takes no product without a picture.
         code: The number your business uses for it. No two products share one.
-        currency: Three letters, such as `IDR`. Needed with a price.
+        currency: Three letters, such as `USD`. Needed with a price.
         description: The words under the product.
         hidden: Keep it in the catalog without showing it to anybody.
         price: Such as `12.5`. A product may go without a price.
@@ -319,7 +319,7 @@ class BusinessApi(Methods):
         hours_note: A line below the hours, such as "Closed on holidays".
         latitude: Degrees north, below zero for south.
         longitude: Degrees east, below zero for west.
-        timezone: The time zone of the hours, such as `Asia/Jakarta`.
+        timezone: The time zone of the hours, such as `Europe/London`.
         websites: The pages of the business.
         """
         return self._gateway.call("PATCH", "/v1/devices/{device}/business", locals())
@@ -341,7 +341,7 @@ class BusinessApi(Methods):
         device: The id of a device, or `default` for the only one there is.
         product: The id of the product, from `business.products`.
         code: Your own number for the product. Customers can see it.
-        currency: Three letters, such as `IDR` or `EUR`.
+        currency: Three letters, such as `USD` or `EUR`.
         description: An empty text takes it away. The same goes for `url` and `code`.
         hidden: The product stays and customers do not see it.
         name: The new name of the product.
@@ -995,7 +995,7 @@ class ChatwootApi(Methods):
         days: 1 to 365, 3 when left out.
         skip_files: Leave pictures, videos, sounds and documents out. Their names are written instead.
         skip_groups: Groups stay out of Chatwoot.
-        timezone: Whose clock tells the days apart, such as `Asia/Jakarta`. UTC when left out.
+        timezone: Whose clock tells the days apart, such as `Europe/London`. UTC when left out.
         """
         return self._gateway.call("POST", "/v1/devices/{device}/chatwoot/history", locals())
 
@@ -1156,7 +1156,7 @@ class CloudApi(Methods):
 
         device: The id of a device, or `default` for the only one there is.
         category: `MARKETING`, `UTILITY` or `AUTHENTICATION`.
-        components: Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Budi"]]}}]`.
+        components: Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Ben"]]}}]`.
         language: Such as `id` or `en_US`.
         name: Small letters, digits and `_`.
         allow_category_change: Let Meta put it into another category in place of refusing it.
@@ -1615,7 +1615,7 @@ class ContactsApi(Methods):
 
         device: The id of a device, or `default` for the only one there is.
         blocked: Only people this number blocked, or only people it did not block.
-        field: Only people with this own field, as `name=value`, such as `city=Bandung`.
+        field: Only people with this own field, as `name=value`, such as `city=Lisbon`.
         limit: 1 to 1000, 100 when left out.
         offset: How many to leave out from the beginning, for the next page.
         query: Part of a name, a username, a number or a hidden id.
@@ -1680,7 +1680,7 @@ class ContactsApi(Methods):
 
         device: The id of a device, or `default` for the only one there is.
         contact: A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
-        fields: Only the fields that change, such as `{"customer": 4711, "city": "Bandung"}`. `null` takes one away.
+        fields: Only the fields that change, such as `{"customer": 4711, "city": "Lisbon"}`. `null` takes one away.
         """
         return self._gateway.call("PATCH", "/v1/devices/{device}/contacts/{contact}/fields", locals())
 
@@ -1751,7 +1751,7 @@ class DevicesApi(Methods):
         device: The id of a device, or `default` for the only one there is.
         allow_other_number: Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix.
         fetch_files_mb: Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
-        fields: Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
+        fields: Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them.
         history_days: How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked.
         history_mb: How many megabytes of earlier messages the phone may hand over at most when the number is linked, up to 102400. Left out, WhatsApp chooses. It counts the next time the number is linked.
         icon_on_phone: The picture beside that name. It counts the next time the number is linked. With `history_days` above 90 it is always the one of Windows.
@@ -2048,7 +2048,7 @@ class DevicesApi(Methods):
         chat: Only this chat. For a group the answer also says who wrote most.
         days: This many days, today included: 1 to 366, 30 when left out.
         each: One number per day, or per hour for at most 31 days.
-        time_zone: Such as `Asia/Jakarta`. Where a day begins depends on it. UTC when left out.
+        time_zone: Such as `Europe/London`. Where a day begins depends on it. UTC when left out.
         """
         return self._gateway.call("GET", "/v1/devices/{device}/stats", locals())
 
@@ -2416,7 +2416,7 @@ class IncomingApi(Methods):
 
         device: The id of a device, or `default` for the only one there is.
         id: The id of the incoming webhook, from `incoming.list`.
-        fields: What the other program would send, such as `{"phone": "6281234567890", "id": 7}`.
+        fields: What the other program would send, such as `{"phone": "447700900123", "id": 7}`.
         """
         return self._gateway.call("POST", "/v1/devices/{device}/incoming/{id}/test", locals())
 
@@ -3437,7 +3437,7 @@ class MessagesApi(Methods):
         token: Opens the order. WhatsApp makes it together with the id.
         any_hour: Send it at once, also outside the sending hours of this device. For a login code, for example.
         by_person: A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
-        currency: Three letters, such as `IDR` or `EUR`.
+        currency: Three letters, such as `USD` or `EUR`.
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
@@ -3515,7 +3515,7 @@ class MessagesApi(Methods):
         to: Phone number with country code, a username such as `@demo`, or the address of a group or channel.
         any_hour: Send it at once, also outside the sending hours of this device. For a login code, for example.
         by_person: A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
-        currency: Three letters, such as `IDR`.
+        currency: Three letters, such as `USD`.
         description: The words under the name of the product.
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         footer: A small grey line at the end.
@@ -3634,7 +3634,7 @@ class MessagesApi(Methods):
         to: Phone number with country code, a username such as `@demo`, or the address of a group or channel.
         any_hour: Send it at once, also outside the sending hours of this device. For a login code, for example.
         by_person: A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
-        components: What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+        components: What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
@@ -4198,7 +4198,7 @@ class SchedulesApi(Methods):
         most: Stop after this many messages.
         name: Your own name for it.
         repeat: How often it goes out again. Without it, once.
-        timezone: The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out.
+        timezone: The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out.
         weekdays: For a weekly repeat: 0 or 7 is Sunday, 6 is Saturday. The day of `first_at` when left out.
         """
         return self._gateway.call("POST", "/v1/devices/{device}/schedules", locals())
@@ -4288,7 +4288,7 @@ class ServerApi(Methods):
         chat: Only this chat. For a group the answer also says who wrote most.
         days: This many days, today included: 1 to 366, 30 when left out.
         each: One number per day, or per hour for at most 31 days.
-        time_zone: Such as `Asia/Jakarta`. Where a day begins depends on it. UTC when left out.
+        time_zone: Such as `Europe/London`. Where a day begins depends on it. UTC when left out.
         """
         return self._gateway.call("GET", "/v1/server/stats", locals())
 

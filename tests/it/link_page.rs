@@ -258,8 +258,8 @@ async fn the_helper_signs_on_whatsapp_web_and_ends_with_a_linked_number() {
     if !crate::browser::look_at(&api.base, &address, "passkey", "").await {
         return;
     }
-    // The page knows it from the gateway a moment before it is written down.
-    for _ in 0..500 {
+    // The page knows it from the gateway a moment before it is written down, on a busy machine some seconds.
+    for _ in 0..3000 {
         if api.call("devices.link_page", json!({})).await["linked_at"].is_i64() {
             return;
         }

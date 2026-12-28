@@ -1149,7 +1149,7 @@ final class Messages
      * @param string $token Opens the order. WhatsApp makes it together with the id.
      * @param bool|NotGiven $any_hour Send it at once, also outside the sending hours of this device. For a login code, for example.
      * @param bool|NotGiven $by_person A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
-     * @param string|null|NotGiven $currency Three letters, such as `IDR` or `EUR`.
+     * @param string|null|NotGiven $currency Three letters, such as `USD` or `EUR`.
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
@@ -1240,7 +1240,7 @@ final class Messages
      * @param Destination $to Phone number with country code, a username such as `@demo`, or the address of a group or channel.
      * @param bool|NotGiven $any_hour Send it at once, also outside the sending hours of this device. For a login code, for example.
      * @param bool|NotGiven $by_person A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
-     * @param string|null|NotGiven $currency Three letters, such as `IDR`.
+     * @param string|null|NotGiven $currency Three letters, such as `USD`.
      * @param string|null|NotGiven $description The words under the name of the product.
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param Media|null|NotGiven $file
@@ -1381,7 +1381,7 @@ final class Messages
      * @param Destination $to Phone number with country code, a username such as `@demo`, or the address of a group or channel.
      * @param bool|NotGiven $any_hour Send it at once, also outside the sending hours of this device. For a login code, for example.
      * @param bool|NotGiven $by_person A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
-     * @param list<mixed>|NotGiven $components What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+     * @param list<mixed>|NotGiven $components What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.

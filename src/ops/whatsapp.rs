@@ -352,7 +352,7 @@ actions! {
             categories: Option<Vec<String>>,
             /// When the business is open. An empty list takes the hours away.
             hours: Option<Vec<NewOpening>>,
-            /// The time zone of the hours, such as `Asia/Jakarta`.
+            /// The time zone of the hours, such as `Europe/London`.
             timezone: Option<String>,
             /// A line below the hours, such as "Closed on holidays".
             hours_note: Option<String>,
@@ -372,7 +372,7 @@ actions! {
             /// Such as `12.5`. A product may go without a price.
             price: Option<f64>,
             sale_price: Option<f64>,
-            /// Three letters, such as `IDR`. Needed with a price.
+            /// Three letters, such as `USD`. Needed with a price.
             currency: Option<String>,
             /// Keep it in the catalog without showing it to anybody.
             hidden: Option<bool>,

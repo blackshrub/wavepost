@@ -194,10 +194,10 @@ mod hiding {
     #[test]
     fn a_line_has_no_number_of_a_person() {
         for (line, shown) in [
-            ("no vote key for 6281234567890@s.whatsapp.net", "no vote key for ***@s.whatsapp.net"),
-            ("session 6281234567890:12@s.whatsapp.net.0", "session ***@s.whatsapp.net.0"),
+            ("no vote key for 447700900123@s.whatsapp.net", "no vote key for ***@s.whatsapp.net"),
+            ("session 447700900123:12@s.whatsapp.net.0", "session ***@s.whatsapp.net.0"),
             ("sender 123456789012345.0:3@lid gone", "sender ***@lid gone"),
-            ("group 6281234567890-1600000000@g.us", "group ***-1600000000@g.us"),
+            ("group 447700900123-1600000000@g.us", "group ***-1600000000@g.us"),
             (
                 "group 120363025246125486@g.us and status@broadcast",
                 "group 120363025246125486@g.us and status@broadcast",

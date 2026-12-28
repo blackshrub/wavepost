@@ -73,7 +73,7 @@ final class Devices
      * @param string $device The id of a device, or `default` for the only one there is.
      * @param bool|NotGiven $allow_other_number Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix.
      * @param int|NotGiven $fetch_files_mb Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
-     * @param array<string, mixed>|NotGiven $fields Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
+     * @param array<string, mixed>|NotGiven $fields Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them.
      * @param int|null|NotGiven $history_days How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked.
      * @param int|null|NotGiven $history_mb How many megabytes of earlier messages the phone may hand over at most when the number is linked, up to 102400. Left out, WhatsApp chooses. It counts the next time the number is linked.
      * @param Icon|NotGiven $icon_on_phone The picture beside that name. It counts the next time the number is linked. With `history_days` above 90 it is always the one of Windows.
@@ -494,7 +494,7 @@ final class Devices
      * @param string|null|NotGiven $chat Only this chat. For a group the answer also says who wrote most.
      * @param int|null|NotGiven $days This many days, today included: 1 to 366, 30 when left out.
      * @param 'day'|'hour'|NotGiven $each One number per day, or per hour for at most 31 days.
-     * @param string|null|NotGiven $time_zone Such as `Asia/Jakarta`. Where a day begins depends on it. UTC when left out.
+     * @param string|null|NotGiven $time_zone Such as `Europe/London`. Where a day begins depends on it. UTC when left out.
      * @return Stats
      */
     public function stats(string $device, string|null|NotGiven $chat = NotGiven::Value, int|null|NotGiven $days = NotGiven::Value, string|NotGiven $each = NotGiven::Value, string|null|NotGiven $time_zone = NotGiven::Value): array

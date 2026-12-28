@@ -90,9 +90,9 @@ try {
     const waits = () => until(`the workflow ${called} waits`, async () => (await runs(id)).find((r) => r.status === 'waiting'), 15);
     return { ended, waits };
   };
-  const quiet = '6281200000100';
+  const quiet = '447700900100';
   const [open, late, poll] = await Promise.all([
-    asks('open', '6281200000001', {}),
+    asks('open', '447700900001', {}),
     asks('late', quiet, { wait_minutes: 1 }),
     asks('poll', quiet, { choices: ['Friday', 'Saturday, late'] }),
   ]);
@@ -119,12 +119,12 @@ try {
   const picture = readFileSync('../../site/public/og.png', 'base64');
   const sends = await start('Sends', [
     node('Start', 'n8n-nodes-base.webhook', { path: 'go', responseMode: 'lastNode', responseData: 'allEntries' }, { typeVersion: 2, webhookId: crypto.randomUUID() }),
-    wavepost('Text', 'messages_send_text', { to: '6281200000001', text: 'Hello from n8n', more: { wait_seconds: 5, metadata: '{"order": 7}', extra_json: '{"link_preview": false}' } }),
-    wavepost('Later', 'messages_send_text', { to: '6281200000001', text: 'Later', more: { send_at: later } }),
-    wavepost('Poll', 'messages_send_poll', { to: '6281200000001', question: 'Which day?', options: ['Friday', 'Saturday, late'] }),
-    wavepost('Any', 'messages_send', { body: '{"type": "text", "to": "6281200000001", "text": "Any kind"}' }),
+    wavepost('Text', 'messages_send_text', { to: '447700900001', text: 'Hello from n8n', more: { wait_seconds: 5, metadata: '{"order": 7}', extra_json: '{"link_preview": false}' } }),
+    wavepost('Later', 'messages_send_text', { to: '447700900001', text: 'Later', more: { send_at: later } }),
+    wavepost('Poll', 'messages_send_poll', { to: '447700900001', question: 'Which day?', options: ['Friday', 'Saturday, late'] }),
+    wavepost('Any', 'messages_send', { body: '{"type": "text", "to": "447700900001", "text": "Any kind"}' }),
     node('Make', 'n8n-nodes-base.code', { jsCode: `return [{ json: {}, binary: { data: await this.helpers.prepareBinaryData(Buffer.from('${picture}', 'base64'), 'picture.png') } }];` }, { typeVersion: 2 }),
-    wavepost('Picture', 'messages_send_image', { to: '6281200000001', file: 'data', more: { caption: 'A picture' } }),
+    wavepost('Picture', 'messages_send_image', { to: '447700900001', file: 'data', more: { caption: 'A picture' } }),
     wavepost('Back', 'messages_file', { in_id: '={{ $json.id }}' }),
     wavepost('Many', 'messages_list', { more: { from_me: true } }),
   ]);

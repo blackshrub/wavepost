@@ -45,7 +45,7 @@ final class Schedules
      * @param int|null|NotGiven $most Stop after this many messages.
      * @param string|null|NotGiven $name Your own name for it.
      * @param Repeat|NotGiven $repeat How often it goes out again. Without it, once.
-     * @param string|null|NotGiven $timezone The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out.
+     * @param string|null|NotGiven $timezone The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out.
      * @param list<int>|NotGiven $weekdays For a weekly repeat: 0 or 7 is Sunday, 6 is Saturday. The day of `first_at` when left out.
      * @return Schedule
      */

@@ -190,7 +190,7 @@ export const Team = (p: { group: string }) => {
           </div>
           <Show when={adding()}>
             <Field label="Their numbers" hint="With the country code, one on each line.">
-              <textarea class="in" name="people" ref={more} placeholder={'62812…\n62813…'} />
+              <textarea class="in" name="people" ref={more} placeholder={'447700…\n1555…'} />
             </Field>
             <div class="row">
               <Act

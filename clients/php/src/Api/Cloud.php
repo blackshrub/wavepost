@@ -168,7 +168,7 @@ final class Cloud
      *
      * @param string $device The id of a device, or `default` for the only one there is.
      * @param string $category `MARKETING`, `UTILITY` or `AUTHENTICATION`.
-     * @param list<mixed> $components Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Budi"]]}}]`.
+     * @param list<mixed> $components Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Ben"]]}}]`.
      * @param string $language Such as `id` or `en_US`.
      * @param string $name Small letters, digits and `_`.
      * @param bool|NotGiven $allow_category_change Let Meta put it into another category in place of refusing it.

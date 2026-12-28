@@ -214,7 +214,8 @@ async fn what_comes_and_goes_leaves_nothing_behind() {
     let from = Instant::now();
     loop {
         let now = holds();
-        if now.0 <= before.0 + 3 && now.1 <= before.1 + 3 && now.2 <= before.2 + 16 {
+        // A busy machine opens two more connections to the database, of two files each. One file kept per round would be six.
+        if now.0 <= before.0 + 5 && now.1 <= before.1 + 3 && now.2 <= before.2 + 16 {
             println!("files, threads and MB: {before:?} before, {now:?} after six more rounds");
             break;
         }

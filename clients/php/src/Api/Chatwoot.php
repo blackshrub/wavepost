@@ -25,7 +25,7 @@ final class Chatwoot
      * @param int|null|NotGiven $days 1 to 365, 3 when left out.
      * @param bool|NotGiven $skip_files Leave pictures, videos, sounds and documents out. Their names are written instead.
      * @param bool|NotGiven $skip_groups Groups stay out of Chatwoot.
-     * @param string|null|NotGiven $timezone Whose clock tells the days apart, such as `Asia/Jakarta`. UTC when left out.
+     * @param string|null|NotGiven $timezone Whose clock tells the days apart, such as `Europe/London`. UTC when left out.
      * @return Progress
      */
     public function bringHistory(string $device, int|null|NotGiven $days = NotGiven::Value, bool|NotGiven $skip_files = NotGiven::Value, bool|NotGiven $skip_groups = NotGiven::Value, string|null|NotGiven $timezone = NotGiven::Value, ?string $idempotencyKey = null): array

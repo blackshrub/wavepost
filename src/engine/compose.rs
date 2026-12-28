@@ -1004,7 +1004,7 @@ mod tests {
         let extras = Extras { secret: Some("ab".repeat(32)), ..Extras::default() };
         Outgoing {
             id: "3EB0A".into(),
-            chat: "6281234567890@s.whatsapp.net".into(),
+            chat: "447700900123@s.whatsapp.net".into(),
             content,
             extras,
             reply: None,
@@ -1052,7 +1052,7 @@ mod tests {
         let buttons = json!([
             { "type": "reply", "id": "y", "text": "Yes" },
             { "type": "url", "text": "Open", "url": "https://example.com" },
-            { "type": "call", "text": "Call", "phone": "+6281234567890" },
+            { "type": "call", "text": "Call", "phone": "+447700900123" },
             { "type": "copy", "text": "Copy", "code": "SAVE10" },
         ]);
         let card = json!({ "file": photo, "title": "T", "text": "One", "footer": "F", "buttons": buttons });
@@ -1071,10 +1071,10 @@ mod tests {
             json!({ "type": "audio", "file": file("audio/mpeg", json!({ "seconds": 3 })) }),
             json!({ "type": "document", "file": named, "caption": "C" }),
             json!({ "type": "sticker", "file": file("image/webp", json!({ "width": 512, "height": 512, "animated": true })) }),
-            json!({ "type": "location", "latitude": -6.2, "longitude": 106.8, "name": "Monas", "address": "Jakarta" }),
+            json!({ "type": "location", "latitude": -6.2, "longitude": 106.8, "name": "Town hall", "address": "London" }),
             json!({ "type": "live_location", "latitude": -6.2, "longitude": 106.8, "caption": "C", "sequence": 2 }),
-            json!({ "type": "contacts", "contacts": [{ "name": "Ana", "phone": "6281234567890", "organization": "A, B; C", "email": "ana@example.com" }] }),
-            json!({ "type": "contacts", "contacts": [{ "name": "Ana", "phone": "1" }, { "name": "Budi", "phone": "2" }] }),
+            json!({ "type": "contacts", "contacts": [{ "name": "Ana", "phone": "447700900123", "organization": "A, B; C", "email": "ana@example.com" }] }),
+            json!({ "type": "contacts", "contacts": [{ "name": "Ana", "phone": "1" }, { "name": "Ben", "phone": "2" }] }),
             json!({ "type": "poll", "question": "Tea?", "options": ["Yes", "No"], "choices": 1 }),
             json!({ "type": "poll", "question": "Tea?", "options": ["Yes", "No", "Later"], "choices": 2 }),
             json!({ "type": "poll", "question": "Tea?", "options": ["Yes", "No"], "choices": 1, "ends_at": 1_900_000_000, "hidden_voters": true }),
@@ -1085,8 +1085,8 @@ mod tests {
                 "sections": [{ "title": "S", "rows": [{ "id": "a", "title": "A", "description": "D" }] }] }),
             json!({ "type": "buttons", "text": "Sure?", "buttons": buttons, "footer": "F", "file": photo }),
             json!({ "type": "carousel", "text": "Offers", "cards": [card, card] }),
-            json!({ "type": "product", "owner": "6281234567890@s.whatsapp.net", "product_id": "9", "title": "Bag",
-                "currency": "IDR", "price": 125000.0, "file": photo }),
+            json!({ "type": "product", "owner": "447700900123@s.whatsapp.net", "product_id": "9", "title": "Bag",
+                "currency": "USD", "price": 125000.0, "file": photo }),
             json!({ "type": "group_invite", "group": "120363000000000000@g.us", "code": "AbC", "name": "Team" }),
             json!({ "type": "channel_admin_invite", "channel": "120363000000000001@newsletter", "name": "News",
                 "expires_at": 1_800_000_000, "caption": "Join us" }),
@@ -1107,9 +1107,9 @@ mod tests {
     async fn a_reply_carries_its_question_and_its_mentions() {
         let dir = tempfile::tempdir().unwrap();
         let client = client(dir.path()).await;
-        let ana = "6281234567890@s.whatsapp.net";
+        let ana = "447700900123@s.whatsapp.net";
         let quote = Quote { id: "Q1".into(), author: ana.into(), raw: None, text: Some("Open?".into()) };
-        let mut message = outgoing(Content::Text { text: "Yes @6281234567890".into(), link_preview: false });
+        let mut message = outgoing(Content::Text { text: "Yes @447700900123".into(), link_preview: false });
         message.reply = Some(quote);
         message.extras.mentions = vec![serde_json::from_value(ana.into()).unwrap()];
         message.extras.forwarded = true;
@@ -1180,7 +1180,7 @@ mod tests {
     async fn votes_open_with_the_secret_of_their_question() {
         let dir = tempfile::tempdir().unwrap();
         let client = client(dir.path()).await;
-        let (author, voter) = ("6281200000001@s.whatsapp.net", "6281234567890@s.whatsapp.net");
+        let (author, voter) = ("447700900001@s.whatsapp.net", "447700900123@s.whatsapp.net");
         let options: Vec<String> = vec!["Rice".into(), "Noodles".into()];
         let ask: Content =
             serde_json::from_value(json!({ "type": "poll", "question": "Lunch?", "options": options })).unwrap();
@@ -1215,7 +1215,7 @@ mod tests {
     async fn an_encrypted_edit_opens_with_the_secret_of_its_message() {
         let dir = tempfile::tempdir().unwrap();
         let client = client(dir.path()).await;
-        let (writer, other) = ("6281200000001@s.whatsapp.net", "6289999999999@s.whatsapp.net");
+        let (writer, other) = ("447700900001@s.whatsapp.net", "6289999999999@s.whatsapp.net");
         let mut whole = wa::Message::default();
         whole.conversation = Some("Two boxes".into());
         let mut about = wa::MessageContextInfo::default();
@@ -1313,9 +1313,9 @@ mod tests {
     async fn a_mention_stands_in_a_caption_and_in_an_edit() {
         let folder = tempfile::tempdir().unwrap();
         let client = client(folder.path()).await;
-        let ana = || Address("6281234567890@s.whatsapp.net".into());
+        let ana = || Address("447700900123@s.whatsapp.net".into());
         let content =
-            serde_json::json!({ "type": "image", "file": { "id": "f1" }, "caption": "Hi @6281234567890, ok!" });
+            serde_json::json!({ "type": "image", "file": { "id": "f1" }, "caption": "Hi @447700900123, ok!" });
         let mut message = outgoing(serde_json::from_value(content).unwrap());
         (message.extras.mentions, message.extras.mention_all) = (vec![ana()], true);
         let raw = compose(&client, &uploaded(), &message).await.unwrap();
@@ -1327,16 +1327,16 @@ mod tests {
         assert_eq!(context(&raw), Some((vec![ana().0], Some(1))));
 
         let raw = raw.encode_to_vec();
-        let now = edited(Some(&raw), "Hi @6281234567890, at ten", &[ana()], false);
+        let now = edited(Some(&raw), "Hi @447700900123, at ten", &[ana()], false);
         assert_eq!(context(&now), Some((vec![ana().0], None)));
         let image = now.image_message.as_option().unwrap();
-        assert_eq!(image.caption.as_deref(), Some("Hi @6281234567890, at ten"));
+        assert_eq!(image.caption.as_deref(), Some("Hi @447700900123, at ten"));
         assert_eq!(image.direct_path.as_deref(), Some("/v/t62/x"), "the file stays");
         assert_eq!(context(&edited(Some(&raw), "At ten", &[], false)), None);
 
-        let now = edited(None, "Hi @6281234567890", &[ana()], false);
+        let now = edited(None, "Hi @447700900123", &[ana()], false);
         assert_eq!(context(&now), Some((vec![ana().0], None)));
-        assert_eq!(now.extended_text_message.as_option().unwrap().text.as_deref(), Some("Hi @6281234567890"));
+        assert_eq!(now.extended_text_message.as_option().unwrap().text.as_deref(), Some("Hi @447700900123"));
         assert_eq!(edited(None, "At ten", &[], false).conversation.as_deref(), Some("At ten"));
     }
 

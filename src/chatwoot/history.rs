@@ -21,7 +21,7 @@ pub struct History {
     /// Leave pictures, videos, sounds and documents out. Their names are written instead.
     pub skip_files: bool,
     pub skip_groups: bool,
-    /// Whose clock tells the days apart, such as `Asia/Jakarta`. UTC when left out.
+    /// Whose clock tells the days apart, such as `Europe/London`. UTC when left out.
     pub timezone: Option<String>,
 }
 

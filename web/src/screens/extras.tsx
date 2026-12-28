@@ -34,7 +34,7 @@ export const ExtraSheet = (p: { which: Extra; chat: string; onClose: () => void;
     } else if (p.which === 'place') {
       // Both "-6.2, 106.8" and a link of a map have the two numbers in this order.
       const at = /(-?\d{1,2}\.\d+)[,\s/]+(-?\d{1,3}\.\d+)/.exec(value('at'));
-      if (!at) throw miss('at', 'Paste two numbers, such as -6.2088, 106.8456, or the link of a map.');
+      if (!at) throw miss('at', 'Paste two numbers, such as 51.5072, -0.1276, or the link of a map.');
       await ask('POST /devices/{device}/messages/location', {
         ...to,
         latitude: Number(at[1]),
@@ -94,7 +94,7 @@ export const ExtraSheet = (p: { which: Extra; chat: string; onClose: () => void;
           </Match>
           <Match when={p.which === 'place'}>
             <Field label="Where" hint="Two numbers, or the link of a map.">
-              <input class="in num" name="at" placeholder="-6.2088, 106.8456" />
+              <input class="in num" name="at" placeholder="51.5072, -0.1276" />
             </Field>
             <Field label="Name">
               <input class="in" name="name" />

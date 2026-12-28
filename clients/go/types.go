@@ -390,7 +390,7 @@ type BusinessAddProduct struct {
 	// The number your business uses for it. No two products share one.
 	Code *string `json:"code,omitempty"`
 
-	// Three letters, such as `IDR`. Needed with a price.
+	// Three letters, such as `USD`. Needed with a price.
 	Currency *string `json:"currency,omitempty"`
 
 	// The words under the product.
@@ -444,7 +444,7 @@ type BusinessChange struct {
 	// Degrees east, below zero for west.
 	Longitude *float64 `json:"longitude,omitempty"`
 
-	// The time zone of the hours, such as `Asia/Jakarta`.
+	// The time zone of the hours, such as `Europe/London`.
 	Timezone *string `json:"timezone,omitempty"`
 
 	// The pages of the business.
@@ -1337,7 +1337,7 @@ type Content struct {
 
 	Group *Address `json:"group,omitempty"`
 
-	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
 	Components []any `json:"components,omitempty"`
 
 	// The language of the template as Meta writes it, such as `id` or `en_US`.
@@ -1502,7 +1502,7 @@ type ContentAnswer struct {
 
 	Group *Address `json:"group,omitempty"`
 
-	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
 	Components []any `json:"components,omitempty"`
 
 	// The language of the template as Meta writes it, such as `id` or `en_US`.
@@ -1744,7 +1744,7 @@ type DeviceSettings struct {
 	// Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
 	FetchFilesMb int64 `json:"fetch_files_mb"`
 
-	// Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
+	// Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them.
 	Fields map[string]any `json:"fields"`
 
 	// How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked.
@@ -2248,7 +2248,7 @@ type History struct {
 	// Groups stay out of Chatwoot.
 	SkipGroups *bool `json:"skip_groups,omitempty"`
 
-	// Whose clock tells the days apart, such as `Asia/Jakarta`. UTC when left out.
+	// Whose clock tells the days apart, such as `Europe/London`. UTC when left out.
 	Timezone *string `json:"timezone,omitempty"`
 }
 
@@ -2273,7 +2273,7 @@ type Hours struct {
 	// Turns it around: every time but these hours. For an away message.
 	Outside *bool `json:"outside,omitempty"`
 
-	// Such as `Asia/Jakarta`.
+	// Such as `Europe/London`.
 	Timezone string `json:"timezone"`
 
 	// Such as `17:00`. Earlier than `from` means the next morning.
@@ -2291,7 +2291,7 @@ type HoursAnswer struct {
 	// Turns it around: every time but these hours. For an away message.
 	Outside bool `json:"outside"`
 
-	// Such as `Asia/Jakarta`.
+	// Such as `Europe/London`.
 	Timezone string `json:"timezone"`
 
 	// Such as `17:00`. Earlier than `from` means the next morning.
@@ -2998,7 +2998,7 @@ type NewCloudTemplate struct {
 	// `MARKETING`, `UTILITY` or `AUTHENTICATION`.
 	Category string `json:"category"`
 
-	// Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Budi"]]}}]`.
+	// Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Ben"]]}}]`.
 	Components []any `json:"components"`
 
 	// Such as `id` or `en_US`.
@@ -3487,7 +3487,7 @@ type Plan struct {
 	// How often it goes out again. Without it, once.
 	Repeat *Repeat `json:"repeat,omitempty"`
 
-	// The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out.
+	// The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out.
 	Timezone *string `json:"timezone,omitempty"`
 
 	To Destination `json:"to"`
@@ -4199,7 +4199,7 @@ type Schedule struct {
 	// `active`, `paused`, `completed`, `failed` or `cancelled`.
 	Status string `json:"status"`
 
-	// The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out.
+	// The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out.
 	Timezone *string `json:"timezone"`
 
 	To Destination `json:"to"`
@@ -4462,7 +4462,7 @@ type SendAny struct {
 
 	Group *Address `json:"group,omitempty"`
 
-	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
 	Components []any `json:"components,omitempty"`
 
 	// The language of the template as Meta writes it, such as `id` or `en_US`.
@@ -5579,7 +5579,7 @@ type SendOrder struct {
 	// A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
 	ByPerson *bool `json:"by_person,omitempty"`
 
-	// Three letters, such as `IDR` or `EUR`.
+	// Three letters, such as `USD` or `EUR`.
 	Currency *string `json:"currency,omitempty"`
 
 	// The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
@@ -5854,7 +5854,7 @@ type SendProduct struct {
 	// A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
 	ByPerson *bool `json:"by_person,omitempty"`
 
-	// Three letters, such as `IDR`.
+	// Three letters, such as `USD`.
 	Currency *string `json:"currency,omitempty"`
 
 	// The words under the name of the product.
@@ -6182,7 +6182,7 @@ type SendTemplate struct {
 	// A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
 	ByPerson *bool `json:"by_person,omitempty"`
 
-	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
 	Components []any `json:"components,omitempty"`
 
 	// The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
@@ -6889,7 +6889,7 @@ type ContentAnswer2 struct {
 
 	Group *Address `json:"group,omitempty"`
 
-	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
 	Components []any `json:"components,omitempty"`
 
 	// The language of the template as Meta writes it, such as `id` or `en_US`.
@@ -9510,7 +9510,7 @@ type BotsTestChangesHours struct {
 	// Turns it around: every time but these hours. For an away message.
 	Outside *bool `json:"outside,omitempty"`
 
-	// Such as `Asia/Jakarta`.
+	// Such as `Europe/London`.
 	Timezone string `json:"timezone"`
 
 	// Such as `17:00`. Earlier than `from` means the next morning.
@@ -9725,7 +9725,7 @@ type BusinessAddProduct2 struct {
 	// The number your business uses for it. No two products share one.
 	Code *string `json:"code,omitempty"`
 
-	// Three letters, such as `IDR`. Needed with a price.
+	// Three letters, such as `USD`. Needed with a price.
 	Currency *string `json:"currency,omitempty"`
 
 	// The words under the product.
@@ -9782,7 +9782,7 @@ type BusinessChange2 struct {
 	// Degrees east, below zero for west.
 	Longitude *float64 `json:"longitude,omitempty"`
 
-	// The time zone of the hours, such as `Asia/Jakarta`.
+	// The time zone of the hours, such as `Europe/London`.
 	Timezone *string `json:"timezone,omitempty"`
 
 	// The pages of the business.
@@ -9818,7 +9818,7 @@ type BusinessChangeProduct struct {
 	// Your own number for the product. Customers can see it.
 	Code *string `json:"code,omitempty"`
 
-	// Three letters, such as `IDR` or `EUR`.
+	// Three letters, such as `USD` or `EUR`.
 	Currency *string `json:"currency,omitempty"`
 
 	// An empty text takes it away. The same goes for `url` and `code`.
@@ -10728,7 +10728,7 @@ type ChatwootBringHistory struct {
 	// Groups stay out of Chatwoot.
 	SkipGroups *bool `json:"skip_groups,omitempty"`
 
-	// Whose clock tells the days apart, such as `Asia/Jakarta`. UTC when left out.
+	// Whose clock tells the days apart, such as `Europe/London`. UTC when left out.
 	Timezone *string `json:"timezone,omitempty"`
 }
 
@@ -10986,7 +10986,7 @@ type CloudCreateTemplate struct {
 	// `MARKETING`, `UTILITY` or `AUTHENTICATION`.
 	Category string `json:"category"`
 
-	// Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Budi"]]}}]`.
+	// Its parts, in Meta's own form: `[{"type": "BODY", "text": "Hi {{1}}", "example": {"body_text": [["Ben"]]}}]`.
 	Components []any `json:"components"`
 
 	// Such as `id` or `en_US`.
@@ -11543,7 +11543,7 @@ type ContactsList struct {
 	// Only people this number blocked, or only people it did not block.
 	Blocked *bool `json:"blocked,omitempty"`
 
-	// Only people with this own field, as `name=value`, such as `city=Bandung`.
+	// Only people with this own field, as `name=value`, such as `city=Lisbon`.
 	Field *string `json:"field,omitempty"`
 
 	// 1 to 1000, 100 when left out.
@@ -11633,7 +11633,7 @@ type ContactsSetFields struct {
 	// A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
 	Contact string `json:"contact"`
 
-	// Only the fields that change, such as `{"customer": 4711, "city": "Bandung"}`. `null` takes one away.
+	// Only the fields that change, such as `{"customer": 4711, "city": "Lisbon"}`. `null` takes one away.
 	Fields map[string]any `json:"fields"`
 }
 
@@ -11720,7 +11720,7 @@ type DevicesChangeSettings struct {
 	// Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
 	FetchFilesMb *int64 `json:"fetch_files_mb,omitempty"`
 
-	// Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
+	// Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them.
 	Fields map[string]any `json:"fields,omitempty"`
 
 	// How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked.
@@ -12116,7 +12116,7 @@ type DevicesStats struct {
 	// One number per day, or per hour for at most 31 days. One of day, hour.
 	Each *string `json:"each,omitempty"`
 
-	// Such as `Asia/Jakarta`. Where a day begins depends on it. UTC when left out.
+	// Such as `Europe/London`. Where a day begins depends on it. UTC when left out.
 	TimeZone *string `json:"time_zone,omitempty"`
 }
 
@@ -12591,7 +12591,7 @@ type IncomingTest struct {
 	// The id of the incoming webhook, from `incoming.list`.
 	ID string `json:"id"`
 
-	// What the other program would send, such as `{"phone": "6281234567890", "id": 7}`.
+	// What the other program would send, such as `{"phone": "447700900123", "id": 7}`.
 	Fields map[string]any `json:"fields"`
 }
 
@@ -12764,7 +12764,7 @@ type IncomingUpdateContent struct {
 	// A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
 	Group *string `json:"group,omitempty"`
 
-	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
 	Components []any `json:"components,omitempty"`
 
 	// The language of the template as Meta writes it, such as `id` or `en_US`.
@@ -12976,7 +12976,7 @@ type KeysChangeLimitsHours struct {
 	// Turns it around: every time but these hours. For an away message.
 	Outside *bool `json:"outside,omitempty"`
 
-	// Such as `Asia/Jakarta`.
+	// Such as `Europe/London`.
 	Timezone string `json:"timezone"`
 
 	// Such as `17:00`. Earlier than `from` means the next morning.
@@ -13907,7 +13907,7 @@ type MessagesSend struct {
 
 	Group *Address `json:"group,omitempty"`
 
-	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
 	Components []any `json:"components,omitempty"`
 
 	// The language of the template as Meta writes it, such as `id` or `en_US`.
@@ -15084,7 +15084,7 @@ type MessagesSendOrder struct {
 	// A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
 	ByPerson *bool `json:"by_person,omitempty"`
 
-	// Three letters, such as `IDR` or `EUR`.
+	// Three letters, such as `USD` or `EUR`.
 	Currency *string `json:"currency,omitempty"`
 
 	// The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
@@ -15272,7 +15272,7 @@ type MessagesSendProduct struct {
 	// A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
 	ByPerson *bool `json:"by_person,omitempty"`
 
-	// Three letters, such as `IDR`.
+	// Three letters, such as `USD`.
 	Currency *string `json:"currency,omitempty"`
 
 	// The words under the name of the product.
@@ -15561,7 +15561,7 @@ type MessagesSendTemplate struct {
 	// A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone.
 	ByPerson *bool `json:"by_person,omitempty"`
 
-	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]`.
+	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
 	Components []any `json:"components,omitempty"`
 
 	// The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
@@ -16390,7 +16390,7 @@ type SchedulesCreate struct {
 	// How often it goes out again. Without it, once.
 	Repeat *Repeat `json:"repeat,omitempty"`
 
-	// The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out.
+	// The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out.
 	Timezone *string `json:"timezone,omitempty"`
 
 	To Destination `json:"to"`
@@ -16476,7 +16476,7 @@ type ServerStats struct {
 	// One number per day, or per hour for at most 31 days. One of day, hour.
 	Each *string `json:"each,omitempty"`
 
-	// Such as `Asia/Jakarta`. Where a day begins depends on it. UTC when left out.
+	// Such as `Europe/London`. Where a day begins depends on it. UTC when left out.
 	TimeZone *string `json:"time_zone,omitempty"`
 }
 

@@ -18,7 +18,7 @@ import (
 	wavepost "github.com/blackshrub/wavepost/clients/go"
 )
 
-const device, to = "go", "6281200000001"
+const device, to = "go", "447700900001"
 
 var (
 	ctx    = context.Background()

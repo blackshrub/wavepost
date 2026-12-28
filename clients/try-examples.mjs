@@ -40,7 +40,7 @@ for (const [client, program, ending] of [['typescript', process.execPath, 'mjs']
     run.stderr.on('data', (d) => (said += d));
     for (let n = 0; n < 30 && !words[i].test(said); n++) {
       await sleep(500);
-      if (words[i].test('I read: ')) await wavepost.messages.sendText({ device: 'shop', to: '6281200000001', text: 'Example' });
+      if (words[i].test('I read: ')) await wavepost.messages.sendText({ device: 'shop', to: '447700900001', text: 'Example' });
     }
     run.kill();
     if (hook) await wavepost.webhooks.delete({ id: hook.id });

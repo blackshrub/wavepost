@@ -34,7 +34,7 @@ export const lasts = (seconds: number) => {
 export const count = (n: number) => n.toLocaleString(language ?? 'en');
 export const many = (n: number, one: string, more = `${one}s`) => phrase(`{0} ${n === 1 ? one : more}`, count(n));
 
-/** 6281200000001 as +62 812 0000 0001. Only a grouping, no claim about the plan of a country. */
+/** 447700900001 as +44 7700 900001. Only a grouping, no claim about the plan of a country. */
 export const phone = (address: string | null | undefined) => {
   // The id that WhatsApp gives when it hides a number is made of digits too, and calls nobody.
   if (address?.endsWith('@lid')) return 'Hidden number';
@@ -42,6 +42,7 @@ export const phone = (address: string | null | undefined) => {
   if (!/^\d{7,15}$/.test(digits)) return digits;
   const code = /^(1|7|2[07]|3[0-469]|4[013-9]|5[1-8]|6[0-6]|8[1246]|9[0-58])/.exec(digits)?.[0] ?? digits.slice(0, 3);
   const rest = digits.slice(code.length);
+  if (code === '44') return `+44 ${rest.slice(0, 4)} ${rest.slice(4)}`.trim();
   // A last digit never stands alone.
   return `+${code} ${rest.slice(0, 3)} ${(rest.slice(3).match(/.{4}(?=..)|.+/g) ?? []).join(' ')}`.trim();
 };

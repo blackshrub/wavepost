@@ -643,7 +643,7 @@ fn practice(turn: &Turn) -> Vec<Say> {
             options: ["Opening hours", "Prices", "Talk to a person"].map(|l| super::say::Pick::new(l, l)).into(),
         }],
         "opening hours" => say("We are open from 7 to 5. This is a sample, your own bot gives your hours.".into()),
-        "prices" => say("A cake is 150,000 rupiah. This is a sample, your own bot knows your prices.".into()),
+        "prices" => say("A cake is 28 dollars. This is a sample, your own bot knows your prices.".into()),
         "person" | "talk to a person" => {
             vec![Say::Text("One moment, a person takes over. The bot is quiet from here on.".into()), Say::Person]
         }

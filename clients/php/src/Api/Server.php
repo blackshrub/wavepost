@@ -117,7 +117,7 @@ final class Server
      * @param string|null|NotGiven $chat Only this chat. For a group the answer also says who wrote most.
      * @param int|null|NotGiven $days This many days, today included: 1 to 366, 30 when left out.
      * @param 'day'|'hour'|NotGiven $each One number per day, or per hour for at most 31 days.
-     * @param string|null|NotGiven $time_zone Such as `Asia/Jakarta`. Where a day begins depends on it. UTC when left out.
+     * @param string|null|NotGiven $time_zone Such as `Europe/London`. Where a day begins depends on it. UTC when left out.
      * @return Stats
      */
     public function stats(string|null|NotGiven $chat = NotGiven::Value, int|null|NotGiven $days = NotGiven::Value, string|NotGiven $each = NotGiven::Value, string|null|NotGiven $time_zone = NotGiven::Value): array

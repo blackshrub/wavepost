@@ -108,7 +108,7 @@ pub enum Kind {
     YesNo,
     /// One of `choices`.
     Choice,
-    /// A text such as `Asia/Jakarta`.
+    /// A text such as `Europe/London`.
     Zone,
     /// A text such as `mon, tue, fri`.
     Days,
@@ -276,9 +276,10 @@ impl Field {
             Kind::Choice => {
                 (self.choices.iter().any(|c| value == c), format!("Choose one of these: {}.", self.choices.join(", ")))
             }
-            Kind::Zone => {
-                (jiff::tz::TimeZone::get(text).is_ok(), "This time zone is unknown. Write it like Asia/Jakarta.".into())
-            }
+            Kind::Zone => (
+                jiff::tz::TimeZone::get(text).is_ok(),
+                "This time zone is unknown. Write it like Europe/London.".into(),
+            ),
             Kind::Days => (
                 each(|day| DAYS.iter().any(|d| d.eq_ignore_ascii_case(day))),
                 format!("Name the days like this: {}.", DAYS.join(", ")),
@@ -567,7 +568,7 @@ impl Host {
             }
             "time" => {
                 let here = jiff::Timestamp::now().in_tz(if a.is_empty() { "UTC" } else { a });
-                let here = here.map_err(|_| wrong(format!("\"{a}\" is unknown. Write it like Asia/Jakarta.")))?;
+                let here = here.map_err(|_| wrong(format!("\"{a}\" is unknown. Write it like Europe/London.")))?;
                 Ok(here.strftime("%Y-%m-%dT%H:%M:%S").to_string().into())
             }
             _ => {

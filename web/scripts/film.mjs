@@ -248,7 +248,7 @@ async function film(browser, dark, folder) {
   await press('New');
   await keep();
   play(150);
-  await press('+62 812 0000 0001', { exact: false });
+  await press('+44 7700 900001', { exact: false });
   const roll = (to) =>
     page.run((to) => {
       const all = [...document.querySelectorAll('dialog[open], dialog[open] *')];

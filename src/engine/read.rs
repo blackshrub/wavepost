@@ -950,13 +950,13 @@ mod tests {
             item_count: Some(2),
             total_amount1000: Some(25_000),
             total_currency_code: some("USD"),
-            seller_jid: some("6281200000009@s.whatsapp.net"),
+            seller_jid: some("447700900009@s.whatsapp.net"),
             message: some("Please before noon"),
         });
         let told = serde_json::to_value(content(&made!(wa::Message { order_message: Some(order).into() }))).unwrap();
         let whole = serde_json::json!({
             "type": "order", "order": "77", "token": "AR5==", "title": null, "text": "Please before noon", "items": 2,
-            "total_1000": 25_000, "currency": "USD", "seller": "6281200000009@s.whatsapp.net",
+            "total_1000": 25_000, "currency": "USD", "seller": "447700900009@s.whatsapp.net",
         });
         assert_eq!(told, whole);
 

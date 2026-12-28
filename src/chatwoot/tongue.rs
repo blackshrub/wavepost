@@ -250,7 +250,7 @@ mod tests {
 
     #[test]
     fn a_name_is_never_taken_for_a_place() {
-        assert_eq!(Language::Id.say("{0} and {1}", &["{1}", "Budi"]), "{1} dan Budi");
+        assert_eq!(Language::Id.say("{0} and {1}", &["{1}", "Ben"]), "{1} dan Ben");
         assert_eq!(Language::Es.say("Order", &[]), "Pedido");
     }
 }

@@ -202,7 +202,7 @@ mod tests {
     fn a_long_answer_is_cut_where_it_is_longest() {
         let mut short = json!([1, 2, 3]);
         assert_eq!(fit(&mut short), None);
-        let person = json!({ "id": "6281200000001@s.whatsapp.net", "name": "Ana", "role": "member" });
+        let person = json!({ "id": "447700900001@s.whatsapp.net", "name": "Ana", "role": "member" });
         let group = json!({ "name": "Shop", "participants": vec![person; 1024] });
         let mut groups = json!(vec![group.clone(); 30]);
         let note = fit(&mut groups).unwrap();

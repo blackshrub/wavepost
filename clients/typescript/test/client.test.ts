@@ -8,7 +8,7 @@ import { readWebhook, WavePost, WavePostError } from 'wavepost';
 
 const { WAVEPOST_URL: url = 'http://127.0.0.1:3000', WAVEPOST_KEY: key = '' } = process.env;
 const wavepost = new WavePost({ url, key });
-const [device, to] = ['typescript', '6281200000001'];
+const [device, to] = ['typescript', '447700900001'];
 const signal = AbortSignal.timeout(20_000);
 
 async function until<T>(ask: () => Promise<T>, right: (value: T) => boolean): Promise<T> {

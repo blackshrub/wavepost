@@ -673,7 +673,7 @@ async fn people(c: &mut Client) {
     let day = &shop["business_hours"][0];
     assert_eq!((&day["day_of_week"], &day["mode"]), (&json!("mon"), &json!("specific_hours")), "{shop}");
     assert_eq!((&day["open_time"], &day["close_time"]), (&json!("480"), &json!("1260")));
-    assert_eq!(shop["business_hours_timezone"], "Asia/Jakarta");
+    assert_eq!(shop["business_hours_timezone"], "Europe/London");
 
     c.api
         .whatsapp

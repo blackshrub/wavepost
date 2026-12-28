@@ -913,11 +913,11 @@ mod tests {
         let from = |chat: &str| MessageSource {
             chat: chat.parse().unwrap(),
             sender: "111222333@lid".parse().unwrap(),
-            sender_alt: Some("6281234567890@s.whatsapp.net".parse().unwrap()),
+            sender_alt: Some("447700900123@s.whatsapp.net".parse().unwrap()),
             is_group: true,
             ..Default::default()
         };
-        assert_eq!(place(&from("1700000000@broadcast")), "6281234567890@s.whatsapp.net");
+        assert_eq!(place(&from("1700000000@broadcast")), "447700900123@s.whatsapp.net");
         assert_eq!(place(&from("status@broadcast")), "status@broadcast");
         assert_eq!(place(&from("120363000000000001@g.us")), "120363000000000001@g.us");
     }

@@ -234,7 +234,7 @@ impl World {
             A::GroupRequests(a) => {
                 self.group(&a.group)?;
                 return answer([JoinRequest {
-                    id: "628123450001@s.whatsapp.net".into(),
+                    id: "447700900301@s.whatsapp.net".into(),
                     requested_at: Some(now() as u64),
                 }]);
             }
@@ -393,7 +393,7 @@ impl World {
                 let name = a.username.trim_start_matches('@');
                 let needs_key = name == "guarded" && a.key.is_none();
                 let found = name == "demo" || (name == "guarded" && !needs_key);
-                let id = found.then(|| "628123450002@s.whatsapp.net".to_owned());
+                let id = found.then(|| "447700900302@s.whatsapp.net".to_owned());
                 return answer(Found { found, needs_key, phone: id.clone(), id, is_business: false });
             }
             A::ContactBlocked(_) => {
@@ -593,7 +593,7 @@ impl World {
                     email: Some("hello@bakery.example".into()),
                     address: Some("Jalan Merdeka 1".into()),
                     categories: vec![Category { id: "1".into(), name: "Bakery".into() }],
-                    timezone: Some("Asia/Jakarta".into()),
+                    timezone: Some("Europe/London".into()),
                     hours: vec![Opening {
                         day: "mon".into(),
                         mode: "specific_hours".into(),
@@ -734,7 +734,7 @@ impl World {
             A::Comment(a) => return answer(Sent { id: format!("K{}", a.key.id) }),
             A::ChannelAdmins(a) => {
                 self.channel(&a.channel)?;
-                return answer(ChannelTeam { admins: Some(2), names_shown: Some(true), own_name: Some("Rina".into()) });
+                return answer(ChannelTeam { admins: Some(2), names_shown: Some(true), own_name: Some("Nora".into()) });
             }
             A::DeviceResync(_) => return answer(Resynced { done: vec!["regular".into()], failed: Vec::new() }),
             A::WhatsAppBots(_) => {

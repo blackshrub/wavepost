@@ -41,12 +41,12 @@ pub enum Habit {
 
 /// Test numbers. The last three digits decide, and everyone else reads.
 pub const PEOPLE: [(&str, Habit, &str); 6] = [
-    ("6281200000001", Habit::Answers, "Reads it and writes back"),
-    ("6281200000002", Habit::Reads, "Reads it and stays silent"),
-    ("6281200000100", Habit::LeavesUnread, "Gets it and does not open it"),
-    ("6281200000200", Habit::IsOff, "Has the phone switched off"),
-    ("6281200000404", Habit::HasNoWhatsApp, "Is not on WhatsApp"),
-    ("6281200000463", Habit::IsRefused, "Never wrote to you, and WhatsApp refuses new chats"),
+    ("447700900001", Habit::Answers, "Reads it and writes back"),
+    ("447700900002", Habit::Reads, "Reads it and stays silent"),
+    ("447700900100", Habit::LeavesUnread, "Gets it and does not open it"),
+    ("447700900200", Habit::IsOff, "Has the phone switched off"),
+    ("447700900404", Habit::HasNoWhatsApp, "Is not on WhatsApp"),
+    ("447700900463", Habit::IsRefused, "Never wrote to you, and WhatsApp refuses new chats"),
 ];
 
 const ECHO: &str = "I read: ";
@@ -285,7 +285,7 @@ impl Engine for Fake {
         let known = self.moved.lock().get(&session).cloned();
         let scan = known.is_none();
         *self.opened.lock().entry(device.into()).or_default() += 1;
-        let own = format!("628{session:09}@s.whatsapp.net");
+        let own = format!("1555{:07}@s.whatsapp.net", session % 10_000_000);
         let own = self.phones.lock().entry(device.into()).or_insert(own).clone();
         let (jid, name) = known.unwrap_or_else(|| (own, "Demo".to_owned()));
         let world = match self.lively {

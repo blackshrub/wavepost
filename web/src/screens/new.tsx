@@ -19,7 +19,7 @@ export const NewMessage = (p: { text?: string; onClose: () => void }) => {
     setWrong('');
     if (!digits()) return;
     if (digits().length < 7 || digits().startsWith('0'))
-      return setWrong('Write the number with its country code, for example 62 812 3456 7890.');
+      return setWrong('Write the number with its country code, for example 44 7700 900123.');
     const [found] = await ask('POST /devices/{device}/contacts/check', { device: id(), phones: [digits()] }).catch(() => []);
     if (!found) return;
     if (found.on_whatsapp) setWho(found);
@@ -68,7 +68,7 @@ export const NewMessage = (p: { text?: string; onClose: () => void }) => {
             ref={number}
             type="tel"
             inputmode="tel"
-            placeholder="62 812 3456 7890"
+            placeholder="44 7700 900123"
             onChange={check}
             onInput={() => (setWrong(''), setWho(undefined))}
           />

@@ -79,7 +79,7 @@ export const Person = (p: { chat: Chat; onClose: () => void }) => {
                 </p>
               </Show>
               <Field label="Your own fields" hint="One on each line. Your programs get them with every message of this person.">
-                <textarea class="in" ref={own} placeholder={'customer = 4711\ncity = Bandung'}>
+                <textarea class="in" ref={own} placeholder={'customer = 4711\ncity = Lisbon'}>
                   {Object.entries(c.fields ?? {})
                     .map(([name, value]) => `${name} = ${value}`)
                     .join('\n')}

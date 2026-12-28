@@ -146,7 +146,7 @@ const Page = () => {
   const type = async () => {
     const digits = typed().replace(/\D/g, '');
     if (digits.length < 7 || digits.startsWith('0')) {
-      setError('Write the number with its country code, for example 62 812 3456 7890.');
+      setError('Write the number with its country code, for example 44 7700 900123.');
       return number.focus();
     }
     await begin(digits);
@@ -244,7 +244,7 @@ const Page = () => {
                                 type="tel"
                                 inputmode="tel"
                                 autocomplete="tel"
-                                placeholder="+62 812 3456 7890"
+                                placeholder="+44 7700 900123"
                                 value={typed()}
                                 onInput={(e) => (setTyped(e.currentTarget.value), setError(''))}
                               />

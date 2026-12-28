@@ -89,7 +89,7 @@ mod tests {
             assert_eq!(other_form(one).as_deref(), Some(two));
             assert_eq!(other_form(two).as_deref(), Some(one));
         }
-        for single in ["551133334444", "6281234567890", "4915112345678", "5511", "", "55119876é4321"] {
+        for single in ["551133334444", "447700900123", "4915112345678", "5511", "", "55119876é4321"] {
             assert_eq!(other_form(single), None, "{single}");
         }
     }

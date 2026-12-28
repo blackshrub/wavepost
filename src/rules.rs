@@ -94,7 +94,7 @@ pub struct DeviceSettings {
     /// Keep only so many of the newest messages in each chat. Older ones are removed once an hour. Without a number the
     /// settings of the server decide.
     pub keep_per_chat: Option<u32>,
-    /// Your own notes about this device, such as `{"branch": "Bandung", "customer": 4711}`. WhatsApp never sees them.
+    /// Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them.
     pub fields: Map<String, Value>,
 }
 
@@ -226,7 +226,7 @@ pub enum Where {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Hours {
-    /// Such as `Asia/Jakarta`.
+    /// Such as `Europe/London`.
     pub timezone: String,
     /// 0 or 7 is Sunday, 6 is Saturday. Every day when left out.
     #[serde(default)]
@@ -605,11 +605,11 @@ impl Core {
     /// What the rules would do if somebody new wrote this now, in the order they are tried. Nothing is sent or counted.
     pub fn try_rules(&self, device: &str, trial: Trial) -> Result<Vec<Tried>, ApiError> {
         let at = now();
-        let chat = if trial.group { "120363000000000000@g.us" } else { "6281234567890@s.whatsapp.net" };
+        let chat = if trial.group { "120363000000000000@g.us" } else { "447700900123@s.whatsapp.net" };
         let m = Inbound {
             id: "trial".into(),
             chat: chat.into(),
-            sender: "6281234567890@s.whatsapp.net".into(),
+            sender: "447700900123@s.whatsapp.net".into(),
             from_me: false,
             name: "Ana".into(),
             content: Content::Text { text: trial.text, link_preview: false },

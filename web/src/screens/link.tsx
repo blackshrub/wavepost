@@ -213,7 +213,7 @@ export const Link = () => {
   const type = async () => {
     const digits = number.value.replace(/\D/g, '');
     if (digits.length < 7 || digits.startsWith('0'))
-      return setError('Write the number with its country code, for example 62 812 3456 7890.');
+      return setError('Write the number with its country code, for example 44 7700 900123.');
     setError('');
     setCode((await ask('POST /devices/{device}/pair-code', { device: device(), phone: digits })).code);
   };

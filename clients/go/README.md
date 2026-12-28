@@ -31,7 +31,7 @@ import (
 func main() {
 	client := wavepost.New("http://localhost:3000", os.Getenv("WAVEPOST_KEY"))
 
-	message, err := client.Messages.SendText(context.Background(), wavepost.MessagesSendText{Device: "shop", To: "6281200000001", Text: "Hello"})
+	message, err := client.Messages.SendText(context.Background(), wavepost.MessagesSendText{Device: "shop", To: "447700900001", Text: "Hello"})
 	if err != nil {
 		log.Fatal(err)
 	}

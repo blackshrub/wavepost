@@ -258,7 +258,7 @@ class BusinessAddProduct(_BusinessAddProductRequired, total=False):
     code: str | None
     "The number your business uses for it. No two products share one."
     currency: str | None
-    "Three letters, such as `IDR`. Needed with a price."
+    "Three letters, such as `USD`. Needed with a price."
     description: str | None
     "The words under the product."
     hidden: bool | None
@@ -293,7 +293,7 @@ class BusinessChange(TypedDict, total=False):
     longitude: float | None
     "Degrees east, below zero for west."
     timezone: str | None
-    "The time zone of the hours, such as `Asia/Jakarta`."
+    "The time zone of the hours, such as `Europe/London`."
     websites: List[str] | None
     "The pages of the business."
 
@@ -1160,7 +1160,7 @@ class _ContentProductRequired(TypedDict):
 
 class ContentProduct(_ContentProductRequired, total=False):
     currency: str | None
-    "Three letters, such as `IDR`."
+    "Three letters, such as `USD`."
     description: str | None
     file: Media | None
     footer: str | None
@@ -1354,7 +1354,7 @@ class _ContentTemplateRequired(TypedDict):
 
 class ContentTemplate(_ContentTemplateRequired, total=False):
     components: List[Any]
-    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Budi\"}]}]`."
+    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Ben\"}]}]`."
 
 
 class _ContentFlowRequired(TypedDict):
@@ -1590,7 +1590,7 @@ class ContentAnswerCarousel(TypedDict):
 
 class _ContentAnswerProductRequired(TypedDict):
     currency: str | None
-    "Three letters, such as `IDR`."
+    "Three letters, such as `USD`."
     description: str | None
     file: MediaAnswer | None
     footer: str | None
@@ -1752,7 +1752,7 @@ class ContentAnswerLocationRequest(TypedDict):
 
 class ContentAnswerTemplate(TypedDict):
     components: List[Any]
-    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Budi\"}]}]`."
+    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Ben\"}]}]`."
     language: str
     "The language of the template as Meta writes it, such as `id` or `en_US`."
     name: str
@@ -1971,7 +1971,7 @@ class DeviceSettings(TypedDict):
     fetch_files_mb: int
     "Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files."
     fields: Dict[str, Any]
-    "Your own notes about this device, such as `{\"branch\": \"Bandung\", \"customer\": 4711}`. WhatsApp never sees them."
+    "Your own notes about this device, such as `{\"branch\": \"Lisbon\", \"customer\": 4711}`. WhatsApp never sees them."
     history_days: int | None
     "How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked."
     history_mb: int | None
@@ -2367,7 +2367,7 @@ class History(TypedDict, total=False):
     skip_groups: bool
     "Groups stay out of Chatwoot."
     timezone: str | None
-    "Whose clock tells the days apart, such as `Asia/Jakarta`. UTC when left out."
+    "Whose clock tells the days apart, such as `Europe/London`. UTC when left out."
 
 
 class Hits(TypedDict):
@@ -2946,7 +2946,7 @@ class _NewCloudTemplateRequired(TypedDict):
     category: str
     "`MARKETING`, `UTILITY` or `AUTHENTICATION`."
     components: List[Any]
-    "Its parts, in Meta's own form: `[{\"type\": \"BODY\", \"text\": \"Hi {{1}}\", \"example\": {\"body_text\": [[\"Budi\"]]}}]`."
+    "Its parts, in Meta's own form: `[{\"type\": \"BODY\", \"text\": \"Hi {{1}}\", \"example\": {\"body_text\": [[\"Ben\"]]}}]`."
     language: str
     "Such as `id` or `en_US`."
     name: str
@@ -3407,7 +3407,7 @@ class Plan(_PlanRequired, total=False):
     repeat: Repeat
     "How often it goes out again. Without it, once."
     timezone: str | None
-    "The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out."
+    "The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out."
     weekdays: List[int]
     "For a weekly repeat: 0 or 7 is Sunday, 6 is Saturday. The day of `first_at` when left out."
 
@@ -3930,7 +3930,7 @@ class _ScheduleRequired(TypedDict):
     status: str
     "`active`, `paused`, `completed`, `failed` or `cancelled`."
     timezone: str | None
-    "The clock the repeats follow, such as `Asia/Jakarta`. Summer time is taken into account. UTC when left out."
+    "The clock the repeats follow, such as `Europe/London`. Summer time is taken into account. UTC when left out."
     to: Destination
     updated_at: int
     weekdays: List[int]
@@ -4779,7 +4779,7 @@ class SendAnyProduct(_SendAnyProductRequired, total=False):
     by_person: bool
     "A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone."
     currency: str | None
-    "Three letters, such as `IDR`."
+    "Three letters, such as `USD`."
     description: str | None
     disappearing_seconds: int | None
     "The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay."
@@ -5430,7 +5430,7 @@ class SendAnyTemplate(_SendAnyTemplateRequired, total=False):
     by_person: bool
     "A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone."
     components: List[Any]
-    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Budi\"}]}]`."
+    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Ben\"}]}]`."
     disappearing_seconds: int | None
     "The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay."
     forwarded: bool
@@ -6367,7 +6367,7 @@ class SendOrder(_SendOrderRequired, total=False):
     by_person: bool
     "A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone."
     currency: str | None
-    "Three letters, such as `IDR` or `EUR`."
+    "Three letters, such as `USD` or `EUR`."
     disappearing_seconds: int | None
     "The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay."
     forwarded: bool
@@ -6582,7 +6582,7 @@ class SendProduct(_SendProductRequired, total=False):
     by_person: bool
     "A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone."
     currency: str | None
-    "Three letters, such as `IDR`."
+    "Three letters, such as `USD`."
     description: str | None
     "The words under the name of the product."
     disappearing_seconds: int | None
@@ -6834,7 +6834,7 @@ class SendTemplate(_SendTemplateRequired, total=False):
     by_person: bool
     "A person of your team wrote this, and not a program. A bot in this chat is quiet then, as it is when somebody writes on the phone."
     components: List[Any]
-    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Budi\"}]}]`."
+    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Ben\"}]}]`."
     disappearing_seconds: int | None
     "The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay."
     forwarded: bool
@@ -11594,7 +11594,7 @@ class _IncomingUpdateContentProductRequired(TypedDict):
 
 class IncomingUpdateContentProduct(_IncomingUpdateContentProductRequired, total=False):
     currency: str | None
-    "Three letters, such as `IDR`."
+    "Three letters, such as `USD`."
     description: str | None
     file: IncomingUpdateContentProductFile | None
     "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
@@ -11950,7 +11950,7 @@ class _IncomingUpdateContentTemplateRequired(TypedDict):
 
 class IncomingUpdateContentTemplate(_IncomingUpdateContentTemplateRequired, total=False):
     components: List[Any]
-    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Budi\"}]}]`."
+    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Ben\"}]}]`."
 
 
 class _IncomingUpdateContentFlowRequired(TypedDict):
@@ -12592,7 +12592,7 @@ class _RulesUpdateReplyProductRequired(TypedDict):
 
 class RulesUpdateReplyProduct(_RulesUpdateReplyProductRequired, total=False):
     currency: str | None
-    "Three letters, such as `IDR`."
+    "Three letters, such as `USD`."
     description: str | None
     file: RulesUpdateReplyProductFile | None
     "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
@@ -12948,7 +12948,7 @@ class _RulesUpdateReplyTemplateRequired(TypedDict):
 
 class RulesUpdateReplyTemplate(_RulesUpdateReplyTemplateRequired, total=False):
     components: List[Any]
-    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Budi\"}]}]`."
+    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Ben\"}]}]`."
 
 
 class _RulesUpdateReplyFlowRequired(TypedDict):
@@ -13553,7 +13553,7 @@ class _TemplatesSaveContentProductRequired(TypedDict):
 
 class TemplatesSaveContentProduct(_TemplatesSaveContentProductRequired, total=False):
     currency: str | None
-    "Three letters, such as `IDR`."
+    "Three letters, such as `USD`."
     description: str | None
     file: TemplatesSaveContentProductFile | None
     "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
@@ -13909,7 +13909,7 @@ class _TemplatesSaveContentTemplateRequired(TypedDict):
 
 class TemplatesSaveContentTemplate(_TemplatesSaveContentTemplateRequired, total=False):
     components: List[Any]
-    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Budi\"}]}]`."
+    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Ben\"}]}]`."
 
 
 class _TemplatesSaveContentFlowRequired(TypedDict):

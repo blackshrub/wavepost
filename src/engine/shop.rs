@@ -124,7 +124,7 @@ fn info(now: Option<(&Product, &Value)>, a: &BusinessChangeProduct, new: Vec<Str
     if let Some(price) = price {
         let currency = text(&a.currency, old.and_then(|o| o.price.as_ref()).and_then(|p| p.currency.as_ref()));
         let currency = currency.filter(|c| c.len() == 3 && c.bytes().all(|b| b.is_ascii_alphabetic()));
-        let currency = currency.ok_or_else(|| invalid("currency: three letters, such as IDR, next to a price."))?;
+        let currency = currency.ok_or_else(|| invalid("currency: three letters, such as USD, next to a price."))?;
         info["currency"] = json!(currency.to_uppercase());
         info["price"] = json!(price.to_string());
         if let Some(sale) = sale {

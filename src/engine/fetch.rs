@@ -251,7 +251,7 @@ mod tests {
     }
 
     fn of_a_group() -> Option<Key> {
-        let sender = Some("6281234567890@s.whatsapp.net".into());
+        let sender = Some("447700900123@s.whatsapp.net".into());
         Some(Key { chat: "120363000000000009@g.us".into(), id: "M1".into(), sender, from_me: false })
     }
 
