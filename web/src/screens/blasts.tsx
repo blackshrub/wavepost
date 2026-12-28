@@ -1,14 +1,14 @@
 // One message to many people who asked for it, with their own words in it.
 import { createMemo, createResource, createSignal, For, lazy, Show, Suspense } from 'solid-js';
 import { ask, miss, upload } from '../api';
-import { added, listed, plain } from '../people';
+import { added, broken, listed, plain } from '../people';
 import { language, phrase } from '../phrase';
 import { go, href, parts } from '../route';
 import { id, limited, may } from '../state';
 import type { Blast, Content, NewBlast, Preview, Recipient } from '../types';
 import { Text } from '../ui/content';
 import { Icon } from '../ui/icons';
-import { Act, Empty, Field, Fold, Head, Note, Sheet, sure, Tick, tell } from '../ui/parts';
+import { Act, Empty, Field, Fold, Head, Note, Sheet, sofar, sure, Tick, tell } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { count, inText, lasts, many, moment, phone } from '../words';
 import { local } from './extras';
@@ -100,7 +100,7 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
     ),
   );
   const [follows] = createResource(() => ask('GET /devices/{device}/follow-ups', { device: id() }, quiet).catch(() => []));
-  const sheet = () => hook() || sheets()?.[0]?.id || '';
+  const sheet = () => hook() || sofar(sheets)?.[0]?.id || '';
   const [picture, setPicture] = createSignal<File>();
   const [check, setCheck] = createSignal(true);
   const [pace, setPace] = createSignal('');
@@ -123,7 +123,7 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
       .split(/[,;\t]/)
       .map((c) => c.trim().replace(/^"|"$/g, ''))
       .filter((c) => /^\w[\w ]*$/.test(c) && !/^(phone|number|to|nomor)$/i.test(c));
-  const columns = createMemo(() => (from() === 'label' ? ['name|there'] : from() === 'sheet' ? [] : heads()));
+  const columns = createMemo(() => (from() === 'list' ? heads() : ['name|there']));
   /** Who gets it, from the place that is chosen. */
   const who = () => {
     if (from() === 'label') {
@@ -141,6 +141,8 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
   const wish = async (): Promise<Omit<NewBlast, 'device'>> => {
     const people = who();
     if (!text().trim() && !picture()) throw miss('text', 'Write the message first.');
+    if (broken(text()))
+      throw miss('text', 'A bracket is missing around a name. Delete that part, and press the button with the name again.');
     if (picture() && !kept) kept = await upload(picture()!);
     const content: Content = kept ? { type: 'image', file: kept, caption: text() } : { type: 'text', text: text() };
     return {
@@ -221,12 +223,12 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
           </div>
           <Show when={from() === 'label'}>
             <Show
-              when={labels()?.length}
+              when={sofar(labels)?.length}
               fallback={<Note>There is no label yet. Give one to a chat in the inbox, or in WhatsApp Business on the phone.</Note>}
             >
               <Field label="Everyone with this label">
                 <div class="row">
-                  <For each={labels()}>
+                  <For each={sofar(labels)}>
                     {(l) => (
                       <button
                         type="button"
@@ -248,7 +250,7 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
           </Show>
           <Show when={from() === 'sheet'}>
             <Show
-              when={sheets()?.length}
+              when={sheets.loading || sofar(sheets)?.length}
               fallback={
                 <Note>
                   No Google Sheet is connected yet. It takes three steps, and what you wrote here stays.{' '}
@@ -258,10 +260,10 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
                 </Note>
               }
             >
-              <Show when={(sheets()?.length ?? 0) > 1}>
+              <Show when={(sofar(sheets)?.length ?? 0) > 1}>
                 <Field label="Sheet">
                   <select class="in" name="hook" onChange={(e) => setHook(e.currentTarget.value)}>
-                    <For each={sheets()}>
+                    <For each={sofar(sheets)}>
                       {(w, n) => (
                         <option value={w.id}>
                           Google Sheet {n() + 1}, connected {inText(w.created_at)}
@@ -357,11 +359,11 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
               />
             </label>
           </div>
-          <Show when={follows()?.length}>
+          <Show when={sofar(follows)?.length}>
             <Field label="And then" hint="For each person who got the message, until they answer.">
               <select class="in" name="then" onChange={(e) => setThen(e.currentTarget.value)}>
                 <option value="">Nothing more</option>
-                <For each={follows()}>{(f) => <option value={f.id}>{phrase('Start the follow-up {0}', f.name)}</option>}</For>
+                <For each={sofar(follows)}>{(f) => <option value={f.id}>{phrase('Start the follow-up {0}', f.name)}</option>}</For>
               </select>
             </Field>
           </Show>

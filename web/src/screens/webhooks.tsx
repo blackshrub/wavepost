@@ -6,7 +6,7 @@ import { back, go, href, parts } from '../route';
 import { devices, may, me } from '../state';
 import type { Delivery, Webhook } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, Code, Empty, Field, Fold, Head, Menu, Note, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
+import { Act, Code, Empty, Field, Fold, Head, Menu, Note, Sheet, sofar, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { count, inText, lasts, many, moment } from '../words';
 import { ANSWER, about, type Try } from './deliveries';
@@ -325,7 +325,7 @@ export const ConnectSheet = (p: { onClose: () => void; done: (w: Webhook) => unk
     const address = url.value.trim();
     if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(address))
       throw miss('url', 'Paste the web app address. It begins with https://script.google.com and ends with /exec.');
-    const wish = { url: address, form: 'google_sheets' as const, secret: made()!.secret };
+    const wish = { url: address, form: 'google_sheets' as const, secret: sofar(made)!.secret };
     // A second try after a refusal changes the one that is there, so none is left over.
     kept = kept
       ? await ask('PATCH /webhooks/{id}', { id: kept.id, ...wish })
@@ -342,17 +342,20 @@ export const ConnectSheet = (p: { onClose: () => void; done: (w: Webhook) => unk
       wide
       onClose={p.onClose}
       foot={
-        <Act class="go" disabled={!made()} run={connect}>
+        <Act class="go" disabled={!sofar(made)} run={connect}>
           Connect and send a test row
         </Act>
       }
     >
       <div class="form">
         <p class="quiet">Every message becomes a row, and a blast can take its people from a tab.</p>
+        <Show when={matchMedia('(pointer: coarse)').matches}>
+          <Note>Do this on a computer. The script goes into a page of Google that hardly works on a phone.</Note>
+        </Show>
         <ol class="byhand">
           <li>
             <h3>Copy this script</h3>
-            <Show when={made()} fallback={<p class="quiet">One moment.</p>}>
+            <Show when={sofar(made)} fallback={<p class="quiet">One moment.</p>}>
               {(m) => (
                 <div class="brief-code">
                   <Code name="wavepost.gs" text={m().script} />
@@ -847,7 +850,7 @@ const All = () => {
                           </Show>
                         </Show>
                         <span class="quiet small cut">
-                          {w.device ? `Only ${w.device}` : 'All numbers'},{' '}
+                          {w.device ? `Only ${devices.find((d) => d.id === w.device)?.name || w.device}` : 'All numbers'},{' '}
                           {w.events?.length
                             ? w.events.map((e) => GROUPS.find(([g]) => g === e)?.[1].toLowerCase() ?? e).join(', ')
                             : 'every event'}

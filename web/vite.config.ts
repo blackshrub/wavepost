@@ -8,6 +8,7 @@ import { found, languages, phrases } from './scripts/phrases.mjs';
 /** The gateway sends these as they are, so it never packs anything itself. Browsers take br only over HTTPS. */
 const packed: Plugin = {
   name: 'packed',
+  apply: 'build',
   closeBundle() {
     const all = readdirSync('dist', { recursive: true, withFileTypes: true }).filter((f) => f.isFile() && /\.(js|css|svg|webmanifest)$/.test(f.name));
     for (const f of all) {
@@ -22,6 +23,8 @@ const packed: Plugin = {
 /** Every text of the pages for translators, `words/en.json`, and the languages we have, without what no page says any more. */
 const words: Plugin = {
   name: 'words',
+  // The server for writing pages sees only the files somebody opened, and would write a shorter list.
+  apply: 'build',
   closeBundle() {
     mkdirSync('dist/words', { recursive: true });
     const all = [...found.keys()].sort();
@@ -38,7 +41,8 @@ const words: Plugin = {
 const to = process.env.GATEWAY ?? 'http://127.0.0.1:3000';
 export default defineConfig(({ command }) => ({
   base: command === 'serve' ? '/dashboard/' : './',
-  plugins: [solid({ babel: { plugins: [phrases] } }), words, packed],
+  // Files without elements have texts too.
+  plugins: [solid({ extensions: [['.ts', { typescript: true }]], babel: { plugins: [phrases] } }), words, packed],
   build: { target: 'es2023', modulePreload: { polyfill: false }, assetsInlineLimit: 0, rolldownOptions: { input: ['index.html', 'link.html'] } },
   server: {
     proxy: {

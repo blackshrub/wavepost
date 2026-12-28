@@ -1,5 +1,18 @@
 // The parts every screen is made of. One of each.
-import { createEffect, createSignal, createUniqueId, For, type JSX, onCleanup, onMount, type ParentProps, Show } from 'solid-js';
+import {
+  children,
+  createEffect,
+  createSignal,
+  createUniqueId,
+  For,
+  type JSX,
+  onCleanup,
+  onMount,
+  type ParentProps,
+  type Resource,
+  Show,
+  Suspense,
+} from 'solid-js';
 import { Refusal } from '../api';
 import { said } from '../words';
 import { Icon, type IconName } from './icons';
@@ -179,6 +192,16 @@ export const Act = (p: ParentProps<Press>) => {
 };
 
 /** What a closed window leaves behind goes out the way it came. The window itself is gone by then, so the next one can open at once. */
+/** Brings the keys back into the page when what they stood on is gone, also when the new page needs a moment. */
+const settle = () => {
+  for (const ms of [0, 250, 900])
+    setTimeout(() => {
+      if (document.activeElement && document.activeElement !== document.body) return;
+      const top = [...document.querySelectorAll<HTMLElement>('dialog[open]')].at(-1) ?? document.getElementById('main');
+      top?.focus({ preventScroll: true });
+    }, ms);
+};
+
 const slideOut = (box: HTMLDialogElement) => {
   const at = box.querySelector('.body')?.scrollTop ?? 0;
   const under = [...document.querySelectorAll('dialog[open]')].filter((other) => other !== box).at(-1) ?? document.body;
@@ -196,6 +219,9 @@ const slideOut = (box: HTMLDialogElement) => {
   rest.querySelector('.body')?.scrollTo(0, at);
   setTimeout(() => veil.remove(), 150);
 };
+
+/** What has been read, or nothing yet. Asking for it any other way would hide everything around it until the answer comes. */
+export const sofar = <T,>(r: Resource<T>) => (r.state === 'ready' || r.state === 'refreshing' ? r.latest : undefined);
 
 /** A window from the side for making and changing things. Escape, the cross and the back button close it, and ask first
  *  when somebody has begun to fill it in. */
@@ -218,14 +244,30 @@ export const Sheet = (p: ParentProps<{ title: string; onClose: () => void; foot?
     if (history.state?.window !== mine && !(await leave())) step();
   };
   const unsaved = (e: Event) => begun && e.preventDefault();
-  onMount(() => {
-    box.showModal();
-    // The browser goes to the cross. With a mouse and keys the first field is better, on a phone it would open the keyboard.
-    if (document.activeElement?.closest('dialog > header')) {
+  // The browser goes to the cross. With a mouse and keys the first field is better, on a phone it would open the keyboard.
+  const begin = () => {
+    const at = document.activeElement;
+    if (!at || at === document.body || at === box || at.closest('dialog > header')) {
       const field = matchMedia('(pointer: fine)').matches && box.querySelector<HTMLElement>('.body :is(input, textarea, select):enabled');
       const seen = field && field.checkVisibility() && field.getBoundingClientRect().bottom < innerHeight;
       (seen ? field : box).focus({ preventScroll: true });
     }
+  };
+  // What is inside may still wait for an answer. The window is there at once, and so is the page behind it.
+  const Inside = () => {
+    onMount(begin);
+    return p.children;
+  };
+  const Foot = () => {
+    const foot = children(() => p.foot);
+    return (
+      <Show when={foot()}>
+        <footer>{foot()}</footer>
+      </Show>
+    );
+  };
+  onMount(() => {
+    box.showModal();
     step();
     addEventListener('popstate', back);
     addEventListener('beforeunload', unsaved);
@@ -235,8 +277,7 @@ export const Sheet = (p: ParentProps<{ title: string; onClose: () => void; foot?
     slideOut(box);
     removeEventListener('popstate', back);
     removeEventListener('beforeunload', unsaved);
-    // What opened it may be gone with the old page, and then the keys would begin at the very top.
-    setTimeout(() => document.activeElement === document.body && document.getElementById('main')?.focus({ preventScroll: true }));
+    settle();
     // Later, because whoever saved may go to a new address right now, and that takes the place of this step.
     setTimeout(() => history.state?.window === mine && history.back());
   });
@@ -263,10 +304,14 @@ export const Sheet = (p: ParentProps<{ title: string; onClose: () => void; foot?
           <Icon name="x" />
         </button>
       </header>
-      <div class="body">{p.children}</div>
-      <Show when={p.foot}>
-        <footer>{p.foot}</footer>
-      </Show>
+      <div class="body">
+        <Suspense fallback={<p class="quiet">One moment.</p>}>
+          <Inside />
+        </Suspense>
+      </div>
+      <Suspense>
+        <Foot />
+      </Suspense>
     </dialog>
   );
 };
@@ -283,7 +328,7 @@ export const Questions = () => (
       let yes = false;
       onMount(() => box.showModal());
       return (
-        <dialog class="ask-box" ref={box} onClose={() => (setQuestion(), q.answer(yes))} aria-label={q.title}>
+        <dialog class="ask-box" ref={box} onClose={() => (setQuestion(), q.answer(yes), settle())} aria-label={q.title}>
           <h2>{q.title}</h2>
           <p class="quiet">{q.text}</p>
           <div class="row end">

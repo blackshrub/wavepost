@@ -302,7 +302,9 @@ const All = () => {
                         .join(', ')}
                     </p>
                     <p class="quiet small">
-                      {k.devices.length ? `Only ${k.devices.join(', ')}` : 'All numbers'}
+                      {k.devices.length
+                        ? `Only ${k.devices.map((one) => devices.find((d) => d.id === one)?.name || one).join(', ')}`
+                        : 'All numbers'}
                       {limits(k) ? `, ${limits(k)}` : ''}. Made {inText(k.created_at)}.{' '}
                       {k.last_used_at ? `Last used ${inText(k.last_used_at)}.` : 'Not used yet.'}
                     </p>

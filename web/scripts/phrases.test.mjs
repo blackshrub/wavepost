@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -55,5 +55,15 @@ test('every language has every text, with the same gaps', () => {
     assert.deepEqual(wrong, [], `web/words/${code}.json lacks these, or has other gaps in them`);
     const old = Object.keys(words).filter((text) => !found.has(text));
     assert.deepEqual(old, [], `web/words/${code}.json has texts that no page says`);
+  }
+  // What the build leaves out stays English on the page, whatever a translator wrote.
+  const built = fileURLToPath(new URL('../dist/words/en.json', import.meta.url));
+  if (existsSync(built)) {
+    const there = JSON.parse(readFileSync(built, 'utf8'));
+    assert.deepEqual(
+      all.filter((text) => !(text in there)),
+      [],
+      'web/dist lacks these, build it again',
+    );
   }
 });

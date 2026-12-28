@@ -21,7 +21,9 @@
   color: var(--text);
 }
 @media (pointer: coarse) {
-  .views > button {
+  .views > button,
+  .cells.follows .names,
+  :is(button, label).tag {
     min-height: 44px;
   }
 }
@@ -444,10 +446,11 @@ button.cells:hover {
 .tag {
   border: 0;
 }
-button.tag {
+:is(button, label).tag {
   min-height: 32px;
+  cursor: pointer;
 }
-button.tag:hover {
+:is(button, label).tag:hover {
   background: var(--chosen);
   color: var(--text);
 }

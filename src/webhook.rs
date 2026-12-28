@@ -784,6 +784,11 @@ fn explain(why: &str, own_container: bool) -> String {
     if why.contains("InvalidContentType") {
         return "The receiver speaks plain HTTP there. Write the address with http://.".into();
     }
+    if why.contains("failed to lookup address") || why.contains("dns error") {
+        return "No server with that name was found. Look at the address for a typing mistake. When every webhook says this, \
+                the server of WavePost has no internet."
+            .into();
+    }
     format!("The receiver could not be reached: {why}")
 }
 
@@ -1448,6 +1453,8 @@ mod tests {
         assert!(explain("connection refused", true).contains("name of the other container"));
         assert!(explain("invalid peer certificate: UnknownIssuer", false).contains("accept_invalid_certificate"));
         assert_eq!(explain("connection refused", false), "The receiver could not be reached: connection refused");
+        let lookup = "failed to lookup address information: Temporary failure in name resolution";
+        assert!(explain(lookup, false).starts_with("No server with that name"));
     }
 
     #[test]

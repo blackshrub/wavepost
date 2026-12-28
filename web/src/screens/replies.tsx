@@ -5,7 +5,7 @@ import { phrase } from '../phrase';
 import { id, may } from '../state';
 import type { Content, Match, Rule, Template, Tried } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, copy, Empty, Field, Fold, Head, Menu, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
+import { Act, copy, Empty, Field, Fold, Head, Menu, Sheet, sofar, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { when as at, many } from '../words';
 import { textOf } from './saved';
@@ -124,11 +124,11 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
             {r ? textOf(r) : ''}
           </textarea>
         </Field>
-        <Show when={follows()?.length}>
+        <Show when={sofar(follows)?.length}>
           <Field label="And then" hint="More messages follow until the person answers.">
             <select class="in" name="then" onChange={(e) => setThen(e.currentTarget.value)}>
               <option value="">Nothing more</option>
-              <For each={follows()}>
+              <For each={sofar(follows)}>
                 {(f) => (
                   <option value={f.id} selected={f.id === then()}>
                     {phrase('Start the follow-up {0}', f.name)}

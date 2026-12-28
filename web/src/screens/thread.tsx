@@ -183,13 +183,13 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
     const lacks = going?.asks.find((name) => !given.get(name.toLowerCase()));
     if (lacks) {
       field.form?.querySelector<HTMLInputElement>('.whole input:placeholder-shown')?.focus();
-      return tell(`Fill in ${lacks} first.`, { bad: true });
+      return tell(`“${lacks}” is still empty. Fill it in, then send.`, { bad: true });
     }
     const gap = gaps && GAP.exec(field.value);
     if (gap) {
       field.focus();
       field.setSelectionRange(gap.index, gap.index + gap[0].length);
-      return tell(`Fill in ${gap[1]} first.`, { bad: true });
+      return tell(`“${gap[1]}” is still empty. Fill it in, then send.`, { bad: true });
     }
     gaps = false;
     const key = crypto.randomUUID?.() ?? `${Date.now()}${Math.random()}`;

@@ -814,6 +814,10 @@ dialog::backdrop {
     bottom: calc(72px + env(safe-area-inset-bottom));
   }
 }
+/* Not over what somebody is writing. */
+body:has(form.write) .toasts {
+  bottom: calc(96px + env(safe-area-inset-bottom));
+}
 .toast.bad {
   background: #b3123a;
   color: #fff;

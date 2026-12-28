@@ -4,7 +4,7 @@ import { ask } from '../api';
 import type { Person } from '../people';
 import { id } from '../state';
 import type { Chat } from '../types';
-import { Act, Face, Field, Sheet } from '../ui/parts';
+import { Act, Face, Field, Sheet, sofar } from '../ui/parts';
 import { count, many, phone, titleOf } from '../words';
 
 const PAGE = 100;
@@ -22,7 +22,7 @@ export const PickPeople = (p: { there: Set<string>; onClose: () => void; done: (
     const page = await ask('GET /devices/{device}/chats', wish, { quiet: true });
     return { total: page.total, chats: page.chats.filter((c) => /^\d+@s\.whatsapp\.net$/.test(c.id)) };
   });
-  const free = () => found.latest?.chats.filter((c) => !p.there.has(numberOf(c))) ?? [];
+  const free = () => sofar(found)?.chats.filter((c) => !p.there.has(numberOf(c))) ?? [];
   const put = (chats: Chat[], on: boolean) => {
     const next = { ...picked() };
     for (const c of chats) {
@@ -68,7 +68,7 @@ export const PickPeople = (p: { there: Set<string>; onClose: () => void; done: (
         </Show>
         <ul class="people choose" aria-busy={found.loading}>
           <For
-            each={found.latest?.chats}
+            each={sofar(found)?.chats}
             fallback={
               <Show when={!found.loading}>
                 <li class="quiet">{query() ? 'Nobody with this name or number.' : 'No chat with a person yet.'}</li>
@@ -99,7 +99,7 @@ export const PickPeople = (p: { there: Set<string>; onClose: () => void; done: (
             }}
           </For>
         </ul>
-        <Show when={(found.latest?.total ?? 0) > PAGE}>
+        <Show when={(sofar(found)?.total ?? 0) > PAGE}>
           <p class="small quiet">These are the {PAGE} newest. Search to find the others.</p>
         </Show>
       </div>

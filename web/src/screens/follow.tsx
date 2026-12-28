@@ -1,13 +1,13 @@
 // A few messages one after the other, that end by themselves when the person answers.
-import { createResource, createSignal, For, Index, Show } from 'solid-js';
-import { ask, miss } from '../api';
-import { added, listed, unread } from '../people';
+import { createEffect, createMemo, createResource, createSignal, For, Index, Show } from 'solid-js';
+import { ask, miss, upload } from '../api';
+import { added, broken, listed, pieces, rows, unread } from '../people';
 import { go, href, parts } from '../route';
 import { id, may } from '../state';
 import type { Content, FollowUp, FollowUpPerson, FollowUpStarted } from '../types';
 import { Line } from '../ui/content';
 import { Icon } from '../ui/icons';
-import { Act, Empty, Field, Head, Menu, Note, Sheet, sure, tell, wrong } from '../ui/parts';
+import { Act, Empty, Field, Head, Menu, Note, Sheet, sofar, sure, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
 import { count, inText, lasts, many, phone } from '../words';
 import { PickPeople } from './pick';
@@ -32,22 +32,27 @@ const whole = (f: FollowUp) => f.steps.reduce((sum, s) => sum + s.after_seconds,
 const wait = (seconds: number, first: boolean) =>
   seconds ? (first ? `${lasts(seconds)} after the start` : `${lasts(seconds)} later`) : 'Right away';
 
-/** A text whose places to fill in stand out, by the name of what comes there. */
-const Filled = (p: { text: string }) => (
+type Values = Record<string, string | undefined>;
+/** A text whose places to fill in stand out, with what this person gets, or by the name of what comes there. */
+const Filled = (p: { text: string; with?: Values }) => (
   <p class="text" dir="auto">
-    <For each={p.text.split(/(\{\{[^{}]+\}\})/)}>
-      {(part, n) => (n() % 2 ? <span class="slot">{part.slice(2, -2).split('|')[0].trim()}</span> : <Line text={part} />)}
+    <For each={pieces(p.text, p.with)}>
+      {(part) => (part.place ? <span class="slot">{p.with ? part.text : part.place}</span> : <Line text={part.text} />)}
     </For>
   </p>
 );
+const fileOf = (c?: Content | FollowUp['steps'][number]['content']) =>
+  c && c.type !== 'text' ? ('file' in c && c.file && 'name' in c.file && c.file.name) || c.type : undefined;
 
 /** The messages as they will stand in the chat, with the time between them. A long row shows its beginning first. */
-const Chat = (p: { of: FollowUp['steps'] }) => {
+const Chat = (p: { of: FollowUp['steps']; with?: Values }) => {
   const [whole, setWhole] = createSignal(false);
-  const cut = () => !whole() && p.of.length > 3;
+  // On a phone the people below matter more than the whole row.
+  const few = matchMedia('(max-width: 760px)').matches ? 1 : 2;
+  const cut = () => !whole() && p.of.length > few + 1;
   return (
     <ol class="talk">
-      <For each={cut() ? p.of.slice(0, 2) : p.of}>
+      <For each={cut() ? p.of.slice(0, few) : p.of}>
         {(s, n) => (
           <li>
             <span class="gap small">
@@ -55,7 +60,15 @@ const Chat = (p: { of: FollowUp['steps'] }) => {
               {wait(s.after_seconds, !n())}
             </span>
             <div class="bubble sample">
-              <Filled text={words(s.content) || s.content.type} />
+              <Show when={fileOf(s.content)}>
+                {(file) => (
+                  <span class="gap small">
+                    <Icon name="image" size={16} />
+                    {file()}
+                  </span>
+                )}
+              </Show>
+              <Show when={words(s.content)}>{(text) => <Filled text={text()} with={p.with} />}</Show>
             </div>
           </li>
         )}
@@ -75,7 +88,7 @@ const Chat = (p: { of: FollowUp['steps'] }) => {
   );
 };
 
-type Draft = { text: string; number: number; unit: number; kept?: Content };
+type Draft = { text: string; number: number; unit: number; kept?: Content; file?: File };
 const drafted = (content: Content | undefined, seconds: number): Draft => {
   // 0 is "right away", which has no number.
   const unit = seconds ? unitOf(seconds) : 0;
@@ -91,14 +104,24 @@ const FollowUpSheet = (p: { of?: FollowUp; onClose: () => void; done: (kept: Fol
   const put = (at: number, change: Partial<Draft>) => setSteps(steps().map((s, n) => (n === at ? { ...s, ...change } : s)));
   const save = async () => {
     if (!name.value.trim()) throw miss('name', 'Give it a name.');
-    const made = steps().map((s, n) => {
-      const kept = s.kept && s.kept.type !== 'text' ? s.kept : undefined;
-      if (!s.text.trim() && !kept) throw miss(`text${n}`, 'Write the message, or take it out.');
-      const seconds = Math.round(s.number * s.unit);
-      if (n && seconds < 60) throw miss(`wait${n}`, 'Leave a minute or more between two messages.');
-      const content: Content = !kept ? { type: 'text', text: s.text } : 'caption' in kept ? { ...kept, caption: s.text || null } : kept;
-      return { after_seconds: seconds, content };
+    const made: { after_seconds: number; content: Content }[] = [];
+    steps().forEach((s, n) => {
+      if (!s.text.trim() && !s.file && !fileOf(s.kept)) throw miss(`text${n}`, 'Write the message, or take it out.');
+      if (broken(s.text))
+        throw miss(`text${n}`, 'A bracket is missing around a name. Delete that part, and press the button with the name again.');
+      if (n && Math.round(s.number * s.unit) < 60) throw miss(`wait${n}`, 'Leave a minute or more between two messages.');
     });
+    for (const [n, s] of steps().entries()) {
+      if (s.file) {
+        const kept: Content = { type: 'image', file: await upload(s.file), caption: s.text || null };
+        put(n, { kept, file: undefined });
+      }
+    }
+    for (const s of steps()) {
+      const kept = s.kept && s.kept.type !== 'text' ? s.kept : undefined;
+      const content: Content = !kept ? { type: 'text', text: s.text } : 'caption' in kept ? { ...kept, caption: s.text || null } : kept;
+      made.push({ after_seconds: Math.round(s.number * s.unit), content });
+    }
     const wish = { device: id(), name: name.value.trim(), steps: made };
     const kept = p.of
       ? await ask('PATCH /devices/{device}/follow-ups/{id}', { id: p.of.id, ...wish })
@@ -173,7 +196,7 @@ const FollowUpSheet = (p: { of?: FollowUp; onClose: () => void; done: (kept: Fol
                       rows="3"
                       dir="auto"
                       aria-label={`Message ${n + 1}`}
-                      placeholder={n ? 'Did you have a chance to look at it?' : 'Hi {{name|there}}, here is the quote you asked for.'}
+                      placeholder={n ? 'Did you have a chance to look at it?' : 'Hi, here is the quote you asked for.'}
                       value={s().text}
                       onInput={(e) => put(n, { text: e.currentTarget.value })}
                     />
@@ -189,19 +212,45 @@ const FollowUpSheet = (p: { of?: FollowUp; onClose: () => void; done: (kept: Fol
                       </button>
                     </Show>
                   </div>
-                  <button
-                    type="button"
-                    class="tag"
-                    onClick={(e) => {
-                      const field = e.currentTarget.closest('li')!.querySelector('textarea')!;
-                      field.setRangeText('{{name|there}}', field.selectionStart, field.selectionEnd, 'end');
-                      field.dispatchEvent(new Event('input', { bubbles: true }));
-                      field.focus();
-                    }}
-                  >
-                    <Icon name="plus" size={14} />
-                    Their name
-                  </button>
+                  <div class="row">
+                    <button
+                      type="button"
+                      class="tag"
+                      onClick={(e) => {
+                        const field = e.currentTarget.closest('li')!.querySelector('textarea')!;
+                        field.setRangeText('{{name|there}}', field.selectionStart, field.selectionEnd, 'end');
+                        field.dispatchEvent(new Event('input', { bubbles: true }));
+                        field.focus();
+                      }}
+                    >
+                      <Icon name="plus" size={14} />
+                      Their name
+                    </button>
+                    <label class="tag">
+                      <Icon name="image" size={14} />
+                      {s().file?.name ?? fileOf(s().kept) ?? 'A picture'}
+                      <input
+                        type="file"
+                        accept="image/*"
+                        class="hidden"
+                        onChange={(e) => e.currentTarget.files?.[0] && put(n, { file: e.currentTarget.files[0], kept: undefined })}
+                      />
+                    </label>
+                    <Show when={s().file || fileOf(s().kept)}>
+                      <button type="button" class="tag" onClick={() => put(n, { file: undefined, kept: undefined })}>
+                        <Icon name="x" size={14} />
+                        Without the picture
+                      </button>
+                    </Show>
+                  </div>
+                  <Show when={pieces(s().text).some((one) => one.place)}>
+                    <p class="quiet small" dir="auto">
+                      <b>Ana gets:</b>{' '}
+                      {pieces(s().text, { name: 'Ana' })
+                        .map((one) => one.text)
+                        .join('')}
+                    </p>
+                  </Show>
                   <Show when={missed()}>
                     <span class="wrong" role="alert">
                       {missed()}
@@ -230,9 +279,6 @@ const FollowUpSheet = (p: { of?: FollowUp; onClose: () => void; done: (kept: Fol
             Add a message
           </button>
         </div>
-        <p class="quiet small">
-          <code>{'{{name|there}}'}</code> becomes the name of the person, or “there” when you do not know it.
-        </p>
       </div>
     </Sheet>
   );
@@ -253,12 +299,21 @@ const StartSheet = (p: { of: FollowUp; onClose: () => void; done: () => void }) 
   const [people, setPeople] = createSignal('');
   const [picking, setPicking] = createSignal(false);
   let list!: HTMLTextAreaElement;
-  const numbers = () => [...listed(people())];
+  const numbers = createMemo(() => rows(people()));
+  const first = createMemo(() => (numbers()[0]?.to.length > 7 ? numbers()[0].to : undefined));
+  // The name it goes out with, as the gateway knows it.
+  const [known] = createResource(first, (contact) =>
+    ask('GET /devices/{device}/contacts/{contact}', { device: id(), contact }, { quiet: true }).then(
+      (c) => c.name ?? undefined,
+      () => undefined,
+    ),
+  );
+  const values = () => (first() ? { name: sofar(known), ...numbers()[0].variables } : undefined);
   const start = async () => {
     const strange = unread(people());
     if (strange) throw miss('people', `“${strange}” is not a phone number. Correct it, or take the line out.`);
     if (!numbers().length) throw miss('people', 'Add the people first.');
-    const wish = { device: id(), id: p.of.id, people: numbers().map((to) => ({ to })) };
+    const wish = { device: id(), id: p.of.id, people: numbers() };
     const started = await ask('POST /devices/{device}/follow-ups/{id}/start', wish);
     p.done();
     // Nobody began, so the window stays and says why.
@@ -273,7 +328,7 @@ const StartSheet = (p: { of: FollowUp; onClose: () => void; done: () => void }) 
         onClose={p.onClose}
         foot={
           <Act class="go" icon="play" run={start}>
-            {numbers().length ? `Start for ${many(numbers().length, 'person', 'people')}` : 'Start'}
+            {numbers().length && !unread(people()) ? `Start for ${many(numbers().length, 'person', 'people')}` : 'Start'}
           </Act>
         }
       >
@@ -295,7 +350,14 @@ const StartSheet = (p: { of: FollowUp; onClose: () => void; done: () => void }) 
               Pick from your chats
             </button>
           </div>
-          <Chat of={p.of.steps} />
+          <Show when={first()}>
+            {(to) => (
+              <h3>
+                What <span class="num">{values()?.name || phone(to())}</span> gets
+              </h3>
+            )}
+          </Show>
+          <Chat of={p.of.steps} with={values()} />
           <Note kind="ask">Write only to people who expect it. Anyone who answers STOP is left out from then on.</Note>
         </div>
       </Sheet>
@@ -329,11 +391,32 @@ const One = (p: { of: FollowUp; changed: () => void; change: () => void }) => {
     () => (setMore([]), read()),
   );
   const all = () => [...(people.latest ?? []), ...more()];
+  let rowsOf: HTMLUListElement | undefined;
+  let stayAt: string | undefined;
+  // The row is drawn anew when its state changes, and the keys go back to it.
+  createEffect(() => {
+    if (people.loading || !stayAt) return;
+    const at = stayAt;
+    stayAt = undefined;
+    queueMicrotask(() => rowsOf?.querySelector<HTMLElement>(`[data-chat="${CSS.escape(at)}"]`)?.focus({ preventScroll: true }));
+  });
   const end = async (to?: string[], name?: string) => {
     const title = to ? `Stop it for ${name}?` : `Stop it for all ${count(p.of.counts.waiting)}?`;
-    if (!(await sure(title, 'They get no more messages of it. You can start it again later, from the first message.', 'Stop it'))) return;
+    const what = to
+      ? 'The messages that are left stay unsent. You can start it again later, from the first one.'
+      : 'Nobody gets the messages that are left. You can start it again later, from the first one.';
+    if (!(await sure(title, what, 'Stop it'))) return;
     await ask('POST /devices/{device}/follow-ups/{id}/stop', { device: id(), id: p.of.id, to });
+    stayAt = to?.[0];
     p.changed();
+  };
+  const again = async (r: FollowUpPerson) => {
+    const title = `Start it again for ${r.name ?? phone(r.chat)}?`;
+    if (!(await sure(title, 'They get all its messages once more, from the first one.', 'Start it', false, 'Not now'))) return;
+    const started = await ask('POST /devices/{device}/follow-ups/{id}/start', { device: id(), id: p.of.id, people: [{ to: r.chat }] });
+    stayAt = r.chat;
+    p.changed();
+    tell(told(started), { bad: !started.started });
   };
   const drop = async () => {
     const left = p.of.counts.waiting;
@@ -353,6 +436,7 @@ const One = (p: { of: FollowUp; changed: () => void; change: () => void }) => {
       ['waiting', 'In progress', p.of.counts.waiting],
       ['answered', 'Answered', p.of.counts.answered],
       ['completed', 'No answer', p.of.counts.completed],
+      ['stopped', 'Stopped', p.of.counts.stopped],
     ].filter(([name, , n]) => !name || n || name === only()) as [string, string, number][];
   return (
     <div class="page">
@@ -406,11 +490,11 @@ const One = (p: { of: FollowUp; changed: () => void; change: () => void }) => {
             )}
           </For>
         </div>
-        <ul class="rows">
+        <ul class="rows" ref={rowsOf}>
           <For each={all()} fallback={<li class="quiet">{people.loading ? '' : 'Nobody here.'}</li>}>
             {(r) => (
               <li class="cells follows">
-                <a class="names" href={href('n', id(), 'inbox', r.chat)}>
+                <a class="names" data-chat={r.chat} href={href('n', id(), 'inbox', r.chat)}>
                   <b class="cut" dir="auto">
                     {r.name ?? phone(r.chat)}
                   </b>
@@ -432,6 +516,17 @@ const One = (p: { of: FollowUp; changed: () => void; change: () => void }) => {
                     onClick={() => end([r.chat], r.name ?? phone(r.chat)).catch(wrong)}
                   >
                     <Icon name="x" />
+                  </button>
+                </Show>
+                <Show when={r.status !== 'waiting' && r.status !== 'opted_out' && may('send')}>
+                  <button
+                    type="button"
+                    class="icon"
+                    aria-label={`Start it again for ${r.name ?? phone(r.chat)}`}
+                    title="Start it again"
+                    onClick={() => again(r).catch(wrong)}
+                  >
+                    <Icon name="again" />
                   </button>
                 </Show>
                 <Show when={r.error}>
