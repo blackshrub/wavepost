@@ -27,6 +27,7 @@
 | [**Limited Keys**](ai-agents.md) | A key for one number, some chats, some hours or reading only |
 | [**Kafka and RabbitMQ**](webhooks.md#into-a-queue) | Every event goes to the queue you run already, also NATS, SQS and Pusher |
 | [**Live Database Copy**](settings.md#a-copy-in-postgresql-or-mysql) | Messages stand in your PostgreSQL or MySQL as they come |
+| [**Gateway Cluster**](several-machines.md#one-gateway-on-several-machines) | Several machines answer as one. When one is lost, the others take its numbers |
 | [**Standby Server**](several-machines.md#a-second-server-that-takes-over) | A second server goes on when the first one is lost |
 | [**Voice-to-Text**](settings.md#speech) | Voice notes and recorded calls as words, also without a second server |
 | [**Call Bridge**](#what-you-can-build-with-it) | Play a file, record both sides, or connect a voice program |

@@ -4956,6 +4956,8 @@ dependencies = [
  "hayro",
  "hex",
  "hmac",
+ "hyper",
+ "hyper-util",
  "image",
  "jiff",
  "jsonschema",

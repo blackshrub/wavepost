@@ -266,7 +266,8 @@ fn put_in_place(data: &Path, from: &Path, term: u64) -> Result<()> {
 impl Stand {
     /// Nothing when it is not switched on. `stop` ends this program at once.
     pub fn open(data: &Path, stop: fn()) -> Result<Option<Arc<Self>>> {
-        let switched = || Ok::<_, anyhow::Error>(env(&["WAVEPOST_STANDBY"]).is_some() && settings::yes("WAVEPOST_STANDBY")?);
+        let switched =
+            || Ok::<_, anyhow::Error>(env(&["WAVEPOST_STANDBY"]).is_some() && settings::yes("WAVEPOST_STANDBY")?);
         if cluster::shard().is_none() && !switched()? {
             return Ok(None);
         }
@@ -347,7 +348,8 @@ impl Stand {
                 return Ok(all);
             }
             let only = old.as_ref().map_or(Only::New, |(_, tag)| Only::Same(tag));
-            if self.remote.set(name, seal(&serde_json::to_vec(&all)?, self.key().await?, LIGHT)?, only).await?.is_some() {
+            if self.remote.set(name, seal(&serde_json::to_vec(&all)?, self.key().await?, LIGHT)?, only).await?.is_some()
+            {
                 return Ok(all);
             }
         }

@@ -98,7 +98,8 @@ fn away(e: impl std::fmt::Display) -> ApiError {
 
 /// A code is a word of the program, and from another shard it comes as a text. There are few of them, so each is kept once.
 pub(super) fn word(text: String) -> &'static str {
-    static WORDS: LazyLock<parking_lot::Mutex<std::collections::HashSet<&'static str>>> = LazyLock::new(Default::default);
+    static WORDS: LazyLock<parking_lot::Mutex<std::collections::HashSet<&'static str>>> =
+        LazyLock::new(Default::default);
     let mut words = WORDS.lock();
     if let Some(known) = words.get(text.as_str()) {
         return known;
@@ -112,7 +113,12 @@ pub(super) fn word(text: String) -> &'static str {
 }
 
 /// Asks the parent, which passes it on to where `to` lives: a number, `first`, `fewest`, `only`, `each` or `of-NAME`.
-async fn send(verb: reqwest::Method, to: &str, what: &str, body: Option<&Value>) -> Result<reqwest::Response, ApiError> {
+async fn send(
+    verb: reqwest::Method,
+    to: &str,
+    what: &str,
+    body: Option<&Value>,
+) -> Result<reqwest::Response, ApiError> {
     let (door, _) = &*PARENT;
     let url = format!("http://{door}/inside/to/{to}/{what}");
     let mut ask = CLIENT.request(verb, url).header(TOKEN, token().unwrap_or_default());
@@ -175,10 +181,27 @@ pub(crate) fn way(op: &Op, core: &Core, caller: &Caller, input: &Map<String, Val
         "webhooks.get" | "webhooks.update" | "webhooks.delete" | "webhooks.test" | "webhooks.resend" | "media.get" => {
             Way::Whoever
         }
-        "devices.list" | "devices.tags" | "devices.stop_many" | "devices.start_many" | "devices.purge" | "keys.list"
-        | "messages.waiting" | "messages.everywhere" | "events.list" | "webhooks.list" | "webhooks.deliveries"
-        | "webhooks.resend_failed" | "proxies.list" | "chatwoot.list" | "server.restart" | "server.stats"
-        | "server.audit" | "server.log" | "server.health" | "server.metrics" | "media.delete" => Way::All,
+        "devices.list"
+        | "devices.tags"
+        | "devices.stop_many"
+        | "devices.start_many"
+        | "devices.purge"
+        | "keys.list"
+        | "messages.waiting"
+        | "messages.everywhere"
+        | "events.list"
+        | "webhooks.list"
+        | "webhooks.deliveries"
+        | "webhooks.resend_failed"
+        | "proxies.list"
+        | "chatwoot.list"
+        | "server.restart"
+        | "server.stats"
+        | "server.audit"
+        | "server.log"
+        | "server.health"
+        | "server.metrics"
+        | "media.delete" => Way::All,
         "plugins.log" => Way::All,
         name if name.starts_with("plugins.") && !reads => Way::All,
         _ if here == 1 => return None,
@@ -311,9 +334,15 @@ fn text<'a>(value: &'a Value, name: &str) -> &'a str {
 
 /// The rows of all answers. `field` is where an answer has them, when it is not a list itself.
 fn rows(all: Vec<Value>, field: Option<&str>) -> Vec<Value> {
-    let list = |mut v: Value| match field.map_or_else(|| v.take(), |name| v[name].take()) {
-        Value::Array(rows) => rows,
-        _ => Vec::new(),
+    let list = |mut v: Value| {
+        let rows = match field {
+            Some(name) => v.get_mut(name).map(Value::take),
+            None => Some(v),
+        };
+        match rows {
+            Some(Value::Array(rows)) => rows,
+            _ => Vec::new(),
+        }
     };
     all.into_iter().flat_map(list).collect()
 }
@@ -362,7 +391,9 @@ fn join(op: &str, input: &Map<String, Value>, all: Vec<Value>, several: bool) ->
     match op {
         "devices.list" | "chatwoot.list" => {
             let mut rows = rows(all, None);
-            rows.sort_by(|a, b| (number(a, "created_at"), text(a, "id")).cmp(&(number(b, "created_at"), text(b, "id"))));
+            rows.sort_by(|a, b| {
+                (number(a, "created_at"), text(a, "id")).cmp(&(number(b, "created_at"), text(b, "id")))
+            });
             rows.into()
         }
         "messages.waiting" => {
@@ -457,7 +488,9 @@ fn join(op: &str, input: &Map<String, Value>, all: Vec<Value>, several: bool) ->
             for name in ["started_at", "uptime_seconds"] {
                 whole[name] = first[name].clone();
             }
-            for name in ["disk_total_bytes", "disk_free_bytes", "container_memory_bytes", "container_memory_limit_bytes"] {
+            for name in
+                ["disk_total_bytes", "disk_free_bytes", "container_memory_bytes", "container_memory_limit_bytes"]
+            {
                 if let Some(value) = first["system"].get(name) {
                     whole["system"][name] = value.clone();
                 }
@@ -652,12 +685,14 @@ mod tests {
         let missing = json!([{ "id": "a", "ok": false, "error": "There is no device \"a\"." }]);
         let stopped = json!([{ "id": "a", "ok": true }]);
         for order in [vec![missing.clone(), stopped.clone()], vec![stopped, missing]] {
-            assert_eq!(joined("devices.stop_many", json!({ "devices": ["a"] }), order), json!([{ "id": "a", "ok": true }]));
+            assert_eq!(
+                joined("devices.stop_many", json!({ "devices": ["a"] }), order),
+                json!([{ "id": "a", "ok": true }])
+            );
         }
-        let page = |seq: &[i64], next: Value| {
-            json!({ "entries": seq.iter().map(|s| json!({ "seq": s, "who": "x" })).collect::<Vec<_>>(), "next_before": next })
-        };
-        let whole = joined("server.audit", json!({ "limit": 2 }), vec![page(&[9, 3], json!(3)), page(&[7, 5], json!(5))]);
+        let page = |seq: &[i64], next: Value| json!({ "entries": seq.iter().map(|s| json!({ "seq": s, "who": "x" })).collect::<Vec<_>>(), "next_before": next });
+        let whole =
+            joined("server.audit", json!({ "limit": 2 }), vec![page(&[9, 3], json!(3)), page(&[7, 5], json!(5))]);
         assert_eq!(whole, json!({ "entries": [{ "who": "x" }, { "who": "x" }], "next_before": 7 }));
     }
 

@@ -151,7 +151,7 @@ impl Core {
         Ok(true)
     }
 
-    async fn hear(&self, device: &str, news: News) -> anyhow::Result<()> {
+    async fn hear_news(&self, device: &str, news: News) -> anyhow::Result<()> {
         let event = match news {
             News::Ack { id, refused } => LinkEvent::Ack { id, refused },
             News::Receipt { id, chat, from, lid, mark, at } => {
@@ -182,7 +182,7 @@ pub(super) async fn news(
     Json(news): Json<News>,
 ) -> Result<Json<Value>, ApiError> {
     core.line(&device)?;
-    core.hear(&device, news).await.map(|()| Json(true.into())).map_err(broken)
+    core.hear_news(&device, news).await.map(|()| Json(true.into())).map_err(broken)
 }
 
 /// Whether a number of this shard can carry the important messages of another one.

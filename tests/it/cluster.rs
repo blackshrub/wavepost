@@ -102,7 +102,8 @@ impl Machine {
 
     async fn numbers(&self) -> Vec<String> {
         let all = self.get("/v1/devices").await;
-        let mut all: Vec<String> = all.as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap().to_owned()).collect();
+        let mut all: Vec<String> =
+            all.as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap().to_owned()).collect();
         // Those of the same second have no order.
         all.sort();
         all
@@ -164,8 +165,15 @@ async fn two_machines_answer_as_one_gateway() {
         let unclear = door.try_it(Method::POST, "/send/message", &text).await.unwrap();
         assert_eq!(unclear.0, StatusCode::BAD_REQUEST, "{unclear:?}");
     }
+    // The list of another gateway names the numbers of all machines, too.
+    for door in [&a, &b] {
+        let theirs = door.get("/instance/fetchInstances").await;
+        let names = theirs.as_array().unwrap().iter().filter_map(|i| i["name"].as_str());
+        assert_eq!(names.collect::<BTreeSet<_>>(), BTreeSet::from(["one", "two", "three", "four"]), "{theirs}");
+    }
     let found = a.get("/v1/messages?query=hello&limit=100").await;
-    let from: BTreeSet<&str> = found["messages"].as_array().unwrap().iter().filter_map(|m| m["device_id"].as_str()).collect();
+    let from: BTreeSet<&str> =
+        found["messages"].as_array().unwrap().iter().filter_map(|m| m["device_id"].as_str()).collect();
     assert_eq!(from.len(), 4, "{found}");
 
     let mut heard = BTreeSet::new();

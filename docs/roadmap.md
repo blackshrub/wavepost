@@ -49,6 +49,7 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 - [x] An update that goes back by itself when the new version does not start
 - [x] When WhatsApp changes, a running gateway follows by itself, and goes back when its numbers do not connect again
 - [x] A second server that takes over
+- [x] One gateway on several machines, where the others take the numbers of one that is lost
 - [x] Rules for how long messages, events and files stay
 - [x] A path in front of every address, for a server behind a shared proxy
 - [x] Log of who did what, and metrics
@@ -59,7 +60,7 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 - [x] A person approves what an agent wants to send
 - [x] Limits per key: chats, messages a day, hours
 - [x] Events over MCP, small answers
-- [ ] Voice notes as text, made on your own server, so agents and search can use them
+- [x] Voice notes as text, made on your own server, so agents and search can use them
 - [ ] A mark on messages written by another robot, so two of them do not answer each other
 
 ## Privacy
@@ -82,4 +83,4 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 
 - [ ] Our own journal in place of SQLite for messages, queue and webhooks
 - [ ] Trials of HTTP server, allocator, JSON and session store on our workload
-- [ ] `bench` and the kill test as commands that anyone can run, for other gateways too
+- [x] `bench` and the kill test as commands that anyone can run, for other gateways too

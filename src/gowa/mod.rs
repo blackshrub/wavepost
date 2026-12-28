@@ -109,6 +109,12 @@ impl Ask {
         self.registry.call(op, self.core.clone(), self.caller.clone(), key, fields).await
     }
 
+    /// The numbers that live in this program. On several machines the door joins the lists of all.
+    pub async fn own_devices(&self) -> Result<Vec<Value>, ApiError> {
+        let op = self.registry.find("devices.list").ok_or_else(|| anyhow::anyhow!("no operation devices.list"))?;
+        self.registry.run(op, self.core.clone(), self.caller.clone(), None, Map::new(), true).await.map(rows)
+    }
+
     /// The device this request is about, for the few answers that need more than an operation gives.
     pub fn device(&self) -> Result<String, ApiError> {
         self.core.device_for(&self.caller, self.device.as_deref())

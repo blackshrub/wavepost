@@ -1050,9 +1050,9 @@ pub(crate) fn quick_text(c: &Connection, device: &str, chat: &str, text: &str) -
 
 pub(crate) struct Due {
     pub(crate) out: Outgoing,
-    attempts: i64,
-    seq: i64,
-    claimed_at: i64,
+    pub(crate) attempts: i64,
+    pub(crate) seq: i64,
+    pub(crate) claimed_at: i64,
 }
 
 enum Plan {

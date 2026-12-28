@@ -96,12 +96,26 @@ enum To {
     Each,
     /// All of them have to hear it.
     All,
+    /// Each lists its own numbers in the words of another gateway, and the lists become one.
+    Join,
     First,
 }
 
 /// Paths of other gateways where the number stands in a header, in the query or in the body.
 const NAMELESS: [&str; 14] = [
-    "app", "call", "chat", "chats", "group", "instance", "labels", "message", "newsletter", "send", "user", "ws", "api",
+    "app",
+    "call",
+    "chat",
+    "chats",
+    "group",
+    "instance",
+    "labels",
+    "message",
+    "newsletter",
+    "send",
+    "user",
+    "ws",
+    "api",
     "openwa",
 ];
 
@@ -110,8 +124,9 @@ const NAMES: [&str; 4] = ["device_id", "device", "session", "instanceName"];
 
 /// Paths of Evolution API end with the name of the number.
 fn ends_with_name(first: &str, second: &str) -> bool {
-    static PATHS: LazyLock<HashSet<(&str, &str)>> =
-        LazyLock::new(|| crate::evolution_api::named().filter_map(|path| path.trim_start_matches('/').split_once('/')).collect());
+    static PATHS: LazyLock<HashSet<(&str, &str)>> = LazyLock::new(|| {
+        crate::evolution_api::named().filter_map(|path| path.trim_start_matches('/').split_once('/')).collect()
+    });
     PATHS.contains(&(first, second))
 }
 
@@ -142,7 +157,10 @@ fn to(method: &Method, path: &str, query: &str, headers: &HeaderMap) -> To {
         _ => {}
     }
     let own = parts[0] == "v1";
-    if !own && let Some(name) = headers.get("x-device-id").and_then(|v| v.to_str().ok()).map(str::trim).filter(|n| !n.is_empty()) {
+    if !own
+        && let Some(name) =
+            headers.get("x-device-id").and_then(|v| v.to_str().ok()).map(str::trim).filter(|n| !n.is_empty())
+    {
         return of(name);
     }
     let query: Vec<(String, String)> = serde_urlencoded::from_str(query).unwrap_or_default();
@@ -152,7 +170,8 @@ fn to(method: &Method, path: &str, query: &str, headers: &HeaderMap) -> To {
     match parts.as_slice() {
         // The name of a session of WAHA, or one of its actions.
         ["api", _, _, ..] => of(parts[1]),
-        ["app", "info" | "metrics"] | ["instance", "fetchInstances"] | ["api" | "openwa", "sessions" | "health"] => To::First,
+        ["instance", "fetchInstances"] | ["api", "sessions"] | ["openwa", "api", "sessions"] => To::Join,
+        ["app", "info" | "metrics"] | ["api", "health"] | ["openwa", "api", "health"] => To::First,
         [first, ..] if NAMELESS.contains(first) => To::Body,
         _ => To::First,
     }
@@ -263,7 +282,13 @@ fn wait() -> Response {
 
 impl Cluster {
     /// Passes a request on to a shard, and waits for one that is on its way.
-    async fn pass(&self, shard: u16, head: &request::Parts, load: &mut Load, mut socket: Option<hyper::upgrade::OnUpgrade>) -> Response {
+    async fn pass(
+        &self,
+        shard: u16,
+        head: &request::Parts,
+        load: &mut Load,
+        mut socket: Option<hyper::upgrade::OnUpgrade>,
+    ) -> Response {
         let begun = Instant::now();
         let mut changed = self.changed.subscribe();
         loop {
@@ -353,8 +378,12 @@ impl Cluster {
     }
 
     /// The shard of a number. For a name that nobody knows here the other machines are asked once more.
+    fn known(&self, name: &str) -> Option<u16> {
+        self.map.read().names.get(name).map(|(shard, _)| *shard)
+    }
+
     async fn find(&self, name: &str) -> Option<u16> {
-        let known = || self.map.read().names.get(name).map(|(shard, _)| *shard);
+        let known = || self.known(name);
         if let Some(shard) = known() {
             return Some(shard);
         }
@@ -425,8 +454,7 @@ impl Cluster {
     }
 
     /// Tells all shards, and answers with what went wrong or with the first that took it.
-    async fn all(&self, head: &request::Parts, load: &Load) -> Response {
-        let Load::Whole(bytes) = load else { return fault(413, "TOO_LARGE", "This request is too large.") };
+    async fn all(&self, head: &request::Parts, bytes: &Bytes) -> Response {
         let one = |shard| async move { self.pass(shard, head, &mut Load::Whole(bytes.clone()), None).await };
         let answers = futures_util::future::join_all((1..=self.shards).map(one)).await;
         let rank = |a: &Response| match a.status().as_u16() {
@@ -435,6 +463,36 @@ impl Cluster {
             _ => 2,
         };
         answers.into_iter().min_by_key(rank).unwrap_or_else(wait)
+    }
+
+    /// One list from the lists of all shards. The page somebody asked for is cut from the whole.
+    async fn join(&self, mut head: request::Parts) -> Response {
+        let query = head.uri.query().unwrap_or_default();
+        let (page, rest): (Vec<(String, String)>, Vec<_>) = serde_urlencoded::from_str::<Vec<_>>(query)
+            .unwrap_or_default()
+            .into_iter()
+            .partition(|(name, _): &(String, String)| ["offset", "limit"].contains(&name.as_str()));
+        let path = format!("{}?{}", head.uri.path(), serde_urlencoded::to_string(rest).unwrap_or_default());
+        if let Ok(uri) = path.trim_end_matches('?').parse() {
+            head.uri = uri;
+        }
+        head.headers.remove(header::ACCEPT_ENCODING);
+        let head = &head;
+        let one = |shard| async move { self.pass(shard, head, &mut Load::Whole(Bytes::new()), None).await };
+        let mut rows: Vec<serde_json::Value> = Vec::new();
+        for answer in futures_util::future::join_all((1..=self.shards).map(one)).await {
+            if !answer.status().is_success() {
+                return answer;
+            }
+            let Ok(bytes) = axum::body::to_bytes(answer.into_body(), READ).await else { return wait() };
+            match serde_json::from_slice(&bytes) {
+                Ok(serde_json::Value::Array(some)) => rows.extend(some),
+                _ => return fault(502, "SHARD_ANSWER", "A part of the cluster gave no list."),
+            }
+        }
+        let at = |name: &str| page.iter().find(|(n, _)| n == name).and_then(|(_, v)| v.parse::<usize>().ok());
+        let rows = rows.into_iter().skip(at("offset").unwrap_or(0)).take(at("limit").unwrap_or(usize::MAX));
+        axum::Json(rows.collect::<Vec<_>>()).into_response()
     }
 }
 
@@ -473,8 +531,16 @@ async fn enter(State(cluster): State<Arc<Cluster>>, mut request: Request) -> Res
         Err(answer) => return answer,
     };
     let new = way == To::New;
-    if let (true, Load::Whole(body)) = (new || way == To::Body, &load) {
-        way = match named(&head.headers, body, new) {
+    // Read before anything waits, because a body cannot be shared between threads.
+    let name = match &load {
+        // WAHA calls the session `name` where it stops one.
+        Load::Whole(body) if new || way == To::Body => {
+            Some(named(&head.headers, body, new || below.starts_with("/api/sessions/")))
+        }
+        _ => None,
+    };
+    if let Some(name) = name {
+        way = match name {
             Some(name) if !new || cluster.find(&name).await.is_some() => To::Of(name),
             _ if new => To::Fewest,
             _ => To::Body,
@@ -489,11 +555,21 @@ async fn enter(State(cluster): State<Arc<Cluster>>, mut request: Request) -> Res
         To::Fewest => cluster.fewest(),
         To::Body | To::New => match cluster.only() {
             Some(shard) => shard,
+            // A request to WAHA that names no session means the one called `default`.
+            None if below.starts_with("/api/")
+                && let Some(shard) = cluster.known("default") =>
+            {
+                shard
+            }
             None => cluster.means(&head).await.unwrap_or(1),
         },
         To::First => 1,
         To::Each => return cluster.each(&head, &mut load).await,
-        To::All => return cluster.all(&head, &load).await,
+        To::Join => return cluster.join(head).await,
+        To::All => match load {
+            Load::Whole(bytes) => return cluster.all(&head, &bytes).await,
+            Load::Once(_) => return fault(413, "TOO_LARGE", "This request is too large."),
+        },
     };
     let answer = cluster.pass(shard, &head, &mut load, socket).await;
     // Whoever made a number may use it at once, also through another machine.
@@ -631,14 +707,17 @@ mod tests {
             ("GET /v1/media/abc", To::Each),
             ("POST /message/sendText/shop", of("shop")),
             ("POST /message/ABC/revoke", To::Body),
-            ("GET /instance/fetchInstances", To::First),
+            ("GET /instance/fetchInstances", To::Join),
             ("POST /send/message?device_id=shop", of("shop")),
             ("POST /send/message", To::Body),
             ("POST /api/sendText", To::Body),
             ("GET /api/shop/chats", of("shop")),
             ("GET /api/sessions/shop", of("shop")),
-            ("GET /api/sessions", To::First),
+            ("GET /api/sessions", To::Join),
             ("POST /api/sessions/start", To::New),
+            ("POST /api/sessions/stop", To::Body),
+            ("GET /openwa/api/sessions?limit=5", To::Join),
+            ("GET /openwa/api/health", To::First),
             ("POST /openwa/api/sessions/shop/start", of("shop")),
             ("POST /in/abc", To::Each),
             ("POST /cloud/webhook", To::All),

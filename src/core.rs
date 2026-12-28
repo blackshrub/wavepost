@@ -576,7 +576,9 @@ impl Core {
         let lines = self.lines.read();
         match (lines.len(), lines.keys().next()) {
             (1, Some(only)) if crate::cluster::others() == 0 => Ok(only.clone()),
-            (0, _) if crate::cluster::others() == 0 => Err(ApiError::new(404, "DEVICE_NOT_FOUND", "No device yet. Create one with POST /devices.")),
+            (0, _) if crate::cluster::others() == 0 => {
+                Err(ApiError::new(404, "DEVICE_NOT_FOUND", "No device yet. Create one with POST /devices."))
+            }
             _ => Err(ApiError::new(400, "DEVICE_ID_REQUIRED", "Name the device in the X-Device-Id header.")),
         }
     }

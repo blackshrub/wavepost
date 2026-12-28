@@ -80,7 +80,9 @@ pub(crate) fn place(mut place: crate::bucket::Place) -> crate::bucket::Place {
 
 pub(crate) fn is_token(headers: &HeaderMap, token: &str) -> bool {
     // The hashes are compared, so the time says nothing about the token.
-    headers.get(TOKEN).is_some_and(|given| crate::bucket::hash_of(given.as_bytes()) == crate::bucket::hash_of(token.as_bytes()))
+    headers
+        .get(TOKEN)
+        .is_some_and(|given| crate::bucket::hash_of(given.as_bytes()) == crate::bucket::hash_of(token.as_bytes()))
 }
 
 /// What the parent told this shard to expect from it.
@@ -181,7 +183,6 @@ pub(crate) struct Cluster {
     pub shards: u16,
     pub token: String,
     base: String,
-    key: String,
     first: First,
     root: Arc<Stand>,
     here: Mutex<BTreeMap<u16, Here>>,
@@ -214,15 +215,19 @@ fn plan(shards: u16, machines: &BTreeMap<String, (bool, BTreeSet<u16>)>) -> Vec<
         if held.values().any(|h| h.contains(&shard)) {
             continue;
         }
-        let Some((id, has)) = held.iter_mut().min_by_key(|(id, has)| (has.len(), (*id).clone())) else { break };
+        let Some((id, has)) = held.iter_mut().min_by_key(|(id, has)| (has.len(), id.to_string())) else { break };
         has.insert(shard);
         let from = machines.iter().find(|(_, (_, held))| held.contains(&shard)).map(|(id, _)| id.clone());
         moves.push(Move { shard, from, to: (*id).clone() });
     }
     // Only what has a place moves for the balance.
     while moves.is_empty() || moves.iter().all(|m| m.from.is_some()) {
-        let Some(rich) = held.iter().max_by_key(|(id, has)| (has.len(), (*id).clone())).map(|(id, _)| *id) else { break };
-        let Some(poor) = held.iter().min_by_key(|(id, has)| (has.len(), (*id).clone())).map(|(id, _)| *id) else { break };
+        let Some(rich) = held.iter().max_by_key(|(id, has)| (has.len(), id.to_string())).map(|(id, _)| *id) else {
+            break;
+        };
+        let Some(poor) = held.iter().min_by_key(|(id, has)| (has.len(), id.to_string())).map(|(id, _)| *id) else {
+            break;
+        };
         let shard = held[rich].iter().copied().filter(|s| moves.iter().all(|m| m.shard != *s)).max();
         let (Some(shard), true) = (shard, held[rich].len() >= held[poor].len() + 2) else { break };
         held.get_mut(rich).map(|h| h.remove(&shard));
@@ -273,7 +278,13 @@ fn write_secret(path: &Path, text: &str) -> Result<()> {
 
 impl Cluster {
     /// Meets the others in the bucket. The first machine decides how many shards there are and makes the API key.
-    pub async fn open(data: &Path, address: String, listen: &str, secrets: [String; 2], base: String) -> Result<Arc<Self>> {
+    pub async fn open(
+        data: &Path,
+        address: String,
+        listen: &str,
+        secrets: [String; 2],
+        base: String,
+    ) -> Result<Arc<Self>> {
         let own_key = secrets[0].clone();
         let root = Stand::of_cluster(data)?;
         root.conditions().await?;
@@ -296,7 +307,6 @@ impl Cluster {
             data: data.to_owned(),
             shards: first.shards,
             base,
-            key: first.files.get("api-key").cloned().unwrap_or_default(),
             first,
             root,
             here: Mutex::default(),
@@ -317,10 +327,8 @@ impl Cluster {
     /// Adds this machine to the list in the bucket and reads who else is on it.
     async fn meet(&self) -> Result<()> {
         let own = self.address.clone();
-        let all: BTreeSet<String> = self
-            .root
-            .change("machines", move |all: &mut BTreeSet<String>| all.insert(own.clone()))
-            .await?;
+        let all: BTreeSet<String> =
+            self.root.change("machines", move |all: &mut BTreeSet<String>| all.insert(own.clone())).await?;
         self.machines.lock().extend(all);
         Ok(())
     }
@@ -429,7 +437,8 @@ impl Cluster {
         }
         // A shard between two machines is on no list, and its numbers are still known.
         let old = self.map.read().clone();
-        for shard in (1..=self.shards).filter(|s| !map.numbers.contains_key(s)) {
+        let away: Vec<u16> = (1..=self.shards).filter(|s| !map.numbers.contains_key(s)).collect();
+        for shard in away {
             map.numbers.extend(old.numbers.get(&shard).map(|n| (shard, *n)));
             let gone = old.names.iter().filter(|(_, (of, _))| *of == shard);
             map.names.extend(gone.map(|(name, to)| (name.clone(), to.clone())));
@@ -452,17 +461,22 @@ impl Cluster {
             let Some(one) = here.get_mut(&shard) else { continue };
             if let Some(names) = names {
                 if !one.ready {
-                    tracing::info!(shard, numbers = names.numbers, "is ready after {:.1} s", one.since.elapsed().as_secs_f32());
+                    tracing::info!(
+                        shard,
+                        numbers = names.numbers,
+                        "is ready after {:.1} s",
+                        one.since.elapsed().as_secs_f32()
+                    );
                 }
                 (one.ready, one.names) = (true, names);
-            } else if let Ok(Some(ended)) = one.child.try_wait() {
-                if one.since.elapsed() > Duration::from_secs(2) {
-                    tracing::warn!(shard, %ended, "ended by itself and starts again");
-                    here.remove(&shard);
-                    drop(here);
-                    if let Err(e) = self.start(shard) {
-                        tracing::error!(shard, error = format!("{e:#}"), "did not start");
-                    }
+            } else if let Ok(Some(ended)) = one.child.try_wait()
+                && one.since.elapsed() > Duration::from_secs(2)
+            {
+                tracing::warn!(shard, %ended, "ended by itself and starts again");
+                here.remove(&shard);
+                drop(here);
+                if let Err(e) = self.start(shard) {
+                    tracing::error!(shard, error = format!("{e:#}"), "did not start");
                 }
             }
         }
@@ -471,7 +485,16 @@ impl Cluster {
 
     async fn names_of(&self, port: u16, others: usize) -> Option<Names> {
         let to = format!("http://127.0.0.1:{port}{}/inside/names", self.base);
-        let answer = self.door.plain.get(to).query(&[("others", others)]).header(TOKEN, &self.token).timeout(SILENT).send().await.ok()?;
+        let answer = self
+            .door
+            .plain
+            .get(to)
+            .query(&[("others", others)])
+            .header(TOKEN, &self.token)
+            .timeout(SILENT)
+            .send()
+            .await
+            .ok()?;
         answer.error_for_status().ok()?.json().await.ok()
     }
 
@@ -480,7 +503,15 @@ impl Cluster {
         let known = self.machines.lock().clone();
         let ask = known.into_iter().filter(|a| *a != self.address).map(|address| async move {
             let to = format!("http://{address}/inside/state");
-            let ask = self.door.plain.get(to).query(&[("look", look)]).header(TOKEN, &self.token).timeout(EVERY * 2).send().await;
+            let ask = self
+                .door
+                .plain
+                .get(to)
+                .query(&[("look", look)])
+                .header(TOKEN, &self.token)
+                .timeout(EVERY * 2)
+                .send()
+                .await;
             ask.ok()?.error_for_status().ok()?.json::<State>().await.ok()
         });
         for state in futures_util::future::join_all(ask).await.into_iter().flatten().filter(|s| s.id != self.id) {
@@ -512,8 +543,7 @@ impl Cluster {
             let here = self.clone();
             tokio::spawn(async move { here.end(shard).await });
         }
-        let machines =
-            living.iter().map(|s| (s.id.clone(), (s.leaving, s.shards.keys().copied().collect()))).collect();
+        let machines = living.iter().map(|s| (s.id.clone(), (s.leaving, s.shards.keys().copied().collect()))).collect();
         let settled = living.iter().all(|s| s.shards.values().all(|a| a.ready));
         for one in plan(self.shards, &machines).into_iter().filter(|m| m.to == self.id) {
             // For the balance alone nothing moves while something else is on its way.

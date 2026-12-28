@@ -8,7 +8,7 @@ use super::event;
 use super::send::online;
 use super::{Answer, Ask, address, object, word, wrong};
 use crate::core::{ApiError, Core, Login, now};
-use crate::gowa::{known, rows};
+use crate::gowa::known;
 use crate::ops::Scope;
 use crate::rules::DeviceSettings;
 use crate::webhook::{Form, Webhook, Wish, own, rfc3339};
@@ -216,7 +216,7 @@ pub(super) async fn list(ask: Ask) -> Answer {
     let wanted = ask.text("instanceId").or_else(|| ask.text("instanceName"));
     let number = ask.text("number").map(|n| address(&n));
     let user = |d: &Value| word(&d["jid"]).split('@').next().unwrap_or_default().to_owned();
-    let mut found = rows(ask.call("devices.list", json!({})).await?);
+    let mut found = ask.own_devices().await?;
     found.retain(|d| wanted.as_ref().is_none_or(|w| d["id"] == **w) && number.as_ref().is_none_or(|n| user(d) == *n));
     if let Some(name) = wanted.filter(|_| found.is_empty()) {
         return Err(ApiError::new(404, "INSTANCE_NOT_FOUND", format!("Instance \"{name}\" not found")));

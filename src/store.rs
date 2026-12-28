@@ -462,7 +462,7 @@ impl Store {
             conn.execute_batch(QUESTIONS_BEFORE_A_MAILING)?;
         }
         conn.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             crate::story::SCHEMA,
             crate::receipts::SCHEMA,
             crate::limits::SCHEMA,

@@ -6,8 +6,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use axum::Json;
-use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::body::Body;
+use axum::extract::{DefaultBodyLimit, Path, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
@@ -116,8 +116,7 @@ fn write(c: &Connection, new: &Shared) -> rusqlite::Result<()> {
             let marks = names.iter().map(place).collect::<Vec<_>>().join(", ");
             let list = names.iter().map(|n| format!("\"{n}\"")).collect::<Vec<_>>().join(", ");
             let set = names.iter().map(|n| format!("\"{n}\" = excluded.\"{n}\"")).collect::<Vec<_>>().join(", ");
-            let sql =
-                format!("INSERT INTO {table} ({list}) VALUES ({marks}) ON CONFLICT ({key}) DO UPDATE SET {set}");
+            let sql = format!("INSERT INTO {table} ({list}) VALUES ({marks}) ON CONFLICT ({key}) DO UPDATE SET {set}");
             c.execute(&sql, params_from_iter(names.iter().map(|n| to_cell(&row[*n]))))?;
         }
     }
@@ -135,12 +134,14 @@ pub struct Names {
 }
 
 impl Core {
-    async fn names(&self) -> Result<Names, ApiError> {
+    async fn own_names(&self) -> Result<Names, ApiError> {
         let found = self
             .store
             .read(|c| {
-                let ids: Vec<String> =
-                    c.prepare_cached("SELECT id FROM devices")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+                let ids: Vec<String> = c
+                    .prepare_cached("SELECT id FROM devices")?
+                    .query_map([], |r| r.get(0))?
+                    .collect::<Result<_, _>>()?;
                 let numbers = ids.len();
                 Ok(Names {
                     names: ids.into_iter().map(|id| (id.clone(), id)).collect(),
@@ -240,7 +241,7 @@ pub(crate) fn router(core: Arc<Core>, token: String) -> axum::Router {
         if let Some(others) = other.others {
             super::OTHERS.store(others, std::sync::atomic::Ordering::Relaxed);
         }
-        core.names().await.map(Json)
+        core.own_names().await.map(Json)
     };
     let look = async |State(core): State<Arc<Core>>| -> Result<Json<Shared>, ApiError> {
         // The secret of the links is made at the first link, and then every shard would have its own.
@@ -270,7 +271,7 @@ pub(crate) fn router(core: Arc<Core>, token: String) -> axum::Router {
 }
 
 /// An answer in the form of the gateway.
-pub(super) fn fault(status: u16, code: &str, text: impl Into<String>) -> Response {
+pub(super) fn fault(status: u16, code: &'static str, text: impl Into<String>) -> Response {
     crate::ops::rest::failure(&ApiError::new(status, code, text.into()))
 }
 
@@ -305,7 +306,8 @@ mod tests {
         let sent = serde_json::from_value(serde_json::to_value(&new).unwrap()).unwrap();
         other.write(move |c| write(c, &sent)).await.unwrap();
         assert_eq!(new.mark, other.read(read).await.unwrap().mark);
-        let used = other.read(|c| c.query_row("SELECT at FROM key_uses WHERE key_id = 'k'", [], |r| r.get(0))).await;
-        assert_eq!(used.unwrap(), 7_i64, "a changed key keeps what this shard knows about it");
+        let used =
+            other.read(|c| c.query_row("SELECT at FROM key_uses WHERE key_id = 'k'", [], |r| r.get::<_, i64>(0))).await;
+        assert_eq!(used.unwrap(), 7, "a changed key keeps what this shard knows about it");
     }
 }

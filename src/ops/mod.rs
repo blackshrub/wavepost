@@ -374,9 +374,7 @@ impl Registry {
         match cluster::whole::way(op, &core, &caller, &input) {
             None => self.run(op, core, caller, idempotency_key, input, true).await,
             // Boxed, because it comes back here for a number that nobody has.
-            Some(way) => {
-                Box::pin(cluster::whole::call(self, op, core, caller, idempotency_key, input, way)).await
-            }
+            Some(way) => Box::pin(cluster::whole::call(self, op, core, caller, idempotency_key, input, way)).await,
         }
     }
 

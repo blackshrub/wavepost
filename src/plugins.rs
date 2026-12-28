@@ -4,7 +4,7 @@
 
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
-use std::sync::{Arc, LazyLock, OnceLock, Weak};
+use std::sync::{Arc, OnceLock, Weak};
 use std::time::{Duration, Instant};
 
 use futures_util::StreamExt;
@@ -22,7 +22,7 @@ use tokio::sync::{Notify, mpsc, oneshot};
 use crate::core::{ApiError, Core, now};
 use crate::events::{Event, Filter};
 use crate::guard;
-use crate::ops::{Caller, Registry, Scope};
+use crate::ops::{ALL, Caller, Scope};
 use crate::system::thread_time;
 
 /// `paused` is empty when the owner did it, and otherwise says why WavePost did. Events up to `since` are not for it.
