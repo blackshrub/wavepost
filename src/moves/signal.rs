@@ -123,10 +123,10 @@ struct GroupChain {
 
 /// A protobuf message in the making.
 #[derive(Default)]
-struct Message(Vec<u8>);
+pub(super) struct Message(pub(super) Vec<u8>);
 
 impl Message {
-    fn varint(&mut self, mut n: u64) {
+    pub(super) fn varint(&mut self, mut n: u64) {
         while n > 127 {
             self.0.push(n as u8 | 128);
             n >>= 7;
@@ -134,13 +134,13 @@ impl Message {
         self.0.push(n as u8);
     }
 
-    fn number(mut self, field: u32, n: u32) -> Self {
+    pub(super) fn number(mut self, field: u32, n: u32) -> Self {
         self.varint(u64::from(field << 3));
         self.varint(n.into());
         self
     }
 
-    fn bytes(mut self, field: u32, bytes: &[u8]) -> Self {
+    pub(super) fn bytes(mut self, field: u32, bytes: &[u8]) -> Self {
         self.varint(u64::from(field << 3 | 2));
         self.varint(bytes.len() as u64);
         self.0.extend_from_slice(bytes);
