@@ -113,6 +113,82 @@ impl Engine for Sqlite {
     }
 }
 
+// ---- PostgreSQL, a server beside the program. `synchronous_commit` stays on, so a write is on disk when it is confirmed.
+
+struct Postgres {
+    writer: Mutex<postgres::Client>,
+    readers: Mutex<Vec<(postgres::Client, [postgres::Statement; 2])>>,
+}
+
+impl Postgres {
+    fn connect() -> postgres::Client {
+        postgres::Client::connect(&std::env::var("POSTGRES_URL").expect("POSTGRES_URL"), postgres::NoTls).unwrap()
+    }
+    fn open(dir: &Path) -> Self {
+        let mut c = Self::connect();
+        let known = dir.join("known");
+        if !known.exists() {
+            c.batch_execute("DROP TABLE IF EXISTS m; CREATE TABLE m (seq BIGINT PRIMARY KEY, id TEXT NOT NULL UNIQUE, chat TEXT NOT NULL,
+                state SMALLINT NOT NULL, body BYTEA NOT NULL); CREATE INDEX m_chat ON m (chat, seq DESC);").unwrap();
+            std::fs::write(known, "").unwrap();
+        }
+        Self { writer: c.into(), readers: Mutex::default() }
+    }
+    fn read<T>(&self, f: impl FnOnce(&mut postgres::Client, &[postgres::Statement; 2]) -> T) -> T {
+        let known = self.readers.lock().unwrap().pop();
+        let (mut c, asked) = known.unwrap_or_else(|| {
+            let mut c = Self::connect();
+            let one = c.prepare("SELECT state, body FROM m WHERE id = $1").unwrap();
+            let page = c.prepare("SELECT state, body FROM m WHERE chat = $1 ORDER BY seq DESC LIMIT $2").unwrap();
+            (c, [one, page])
+        });
+        let out = f(&mut c, &asked);
+        self.readers.lock().unwrap().push((c, asked));
+        out
+    }
+}
+
+impl Engine for Postgres {
+    /// One question for all new messages and one for all new states, so a group of writes costs two answers and not hundreds.
+    fn commit(&self, ops: &[Op]) {
+        let (mut seqs, mut ids, mut chats, mut bodies, mut moved, mut states) = (vec![], vec![], vec![], vec![], vec![], vec![]);
+        for op in ops {
+            match op {
+                Op::Insert { seq, id, chat, body } => {
+                    seqs.push(i64::from(*seq));
+                    ids.push(id.as_str());
+                    chats.push(chat.as_str());
+                    bodies.push(body.as_slice());
+                }
+                Op::State { seq, state } => {
+                    moved.push(i64::from(*seq));
+                    states.push(i16::from(*state));
+                }
+            }
+        }
+        let mut c = self.writer.lock().unwrap();
+        let mut t = c.transaction().unwrap();
+        if !seqs.is_empty() {
+            let q = "INSERT INTO m SELECT s, i, c, 0, b FROM unnest($1::bigint[], $2::text[], $3::text[], $4::bytea[]) AS n (s, i, c, b)";
+            t.execute(q, &[&seqs, &ids, &chats, &bodies]).unwrap();
+        }
+        if !moved.is_empty() {
+            let q = "UPDATE m SET state = greatest(state, n.s) FROM unnest($1::bigint[], $2::smallint[]) AS n (q, s) WHERE seq = n.q";
+            t.execute(q, &[&moved, &states]).unwrap();
+        }
+        t.commit().unwrap();
+    }
+    fn get(&self, id: &str) -> Option<(u8, Vec<u8>)> {
+        self.read(|c, asked| c.query_opt(&asked[0], &[&id]).unwrap().map(|r| (r.get::<_, i16>(0) as u8, r.get(1))))
+    }
+    fn page(&self, chat: &str, limit: usize) -> usize {
+        self.read(|c, asked| {
+            let rows = c.query(&asked[1], &[&chat, &(limit as i64)]).unwrap();
+            rows.iter().inspect(|r| drop(std::hint::black_box((r.get::<_, i16>(0), r.get::<_, Vec<u8>>(1))))).count()
+        })
+    }
+}
+
 // ---- key-value engines share one layout: message, id, chat and state each in their own table
 
 fn chat_key(chat: &str, seq: u32) -> Vec<u8> {
@@ -414,6 +490,7 @@ fn open(name: &str, dir: &Path) -> Box<dyn Engine> {
     match name {
         "journal" => Box::new(Journal::open(dir).unwrap()),
         "sqlite" => Box::new(Sqlite::open(dir)),
+        "postgres" => Box::new(Postgres::open(dir)),
         "redb" => Box::new(Redb::open(dir)),
         "fjall" => Box::new(Fjall::open(dir)),
         "lmdb" => Box::new(Lmdb::open(dir)),
@@ -427,6 +504,8 @@ fn main() {
     let mut names: Vec<String> = args.collect();
     if names.is_empty() {
         names = ["journal", "sqlite", "redb", "fjall", "lmdb"].map(String::from).to_vec();
+        // The URL of a server that keeps its data on the disk to test.
+        names.extend(std::env::var("POSTGRES_URL").is_ok().then(|| "postgres".into()));
     }
     const LOADED: u32 = 100_000;
     println!("engine   | 1 client: writes/s  p50 us  p99 us | 64 clients: writes/s  p50 us  p99 us p99.9 us cpu us/write | get/s     pages/s | load s  reopen ms  MB on disk");

@@ -16,5 +16,6 @@ hashbrown = "0.17.2"
 heed = "0.22"
 libc = "0.2.192"
 memmap2 = "0.9.12"
+postgres = "0.19"
 redb = "5.0.1"
 rusqlite = { version = "0.43", features = ["bundled"] }
