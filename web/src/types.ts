@@ -109,7 +109,7 @@ export type FlowEndpoint = { address: string; at_meta: string | null; forward_ur
 export type FlowEndpointWish = { forward_url?: string | null; private_key?: string | null };
 export type Follower = { id: string; name: string | null; role: string | null };
 export type Font = "system" | "bold" | "script" | "handwritten" | "serif" | "heavy" | "typewriter";
-export type Form = "wavepost" | "evolution_api" | "waha" | "openwa";
+export type Form = "wavepost" | "evolution_api" | "waha" | "openwa" | "wuzapi" | "wuzapi_json";
 export type Found = { messages: Array<Message>; names: Record<string, string>; next_before: number | null; total: number | null };
 export type Found2 = { found: boolean; id: string | null; is_business: boolean; needs_key: boolean; phone: string | null };
 export type FromChannel = { channel: string; name: string; server_id: number };
@@ -781,7 +781,7 @@ export type Operations = {
   'POST /webhooks': { in: {  } & { accept_invalid_certificate?: boolean; chats?: Array<Address>; collect_seconds?: number; device?: string; embed_files_mb?: number; embed_raw?: boolean; event_in_address?: boolean; events?: Array<string>; form?: Form; headers?: Record<string, string>; kinds?: Array<string>; once?: boolean; pause_after_failures?: number; paused?: boolean; retries?: number | null; retry_same_wait?: boolean; retry_wait_seconds?: number | null; secret?: string | null; skip_channels?: boolean; skip_direct?: boolean; skip_groups?: boolean; skip_own?: boolean; skip_statuses?: boolean; until?: number | null; url?: string }; out: Webhook };
   'DELETE /webhooks/{id}': { in: { id: string }; out: Done };
   'GET /webhooks/{id}': { in: { id: string }; out: Webhook };
-  'PATCH /webhooks/{id}': { in: { id: string } & { accept_invalid_certificate?: boolean; chats?: Array<string>; collect_seconds?: number; embed_files_mb?: number; embed_raw?: boolean; event_in_address?: boolean; events?: Array<string>; form?: "wavepost" | "evolution_api" | "waha" | "openwa"; headers?: Record<string, string>; kinds?: Array<string>; once?: boolean; pause_after_failures?: number; paused?: boolean; retries?: number | null; retry_same_wait?: boolean; retry_wait_seconds?: number | null; secret?: string | null; skip_channels?: boolean; skip_direct?: boolean; skip_groups?: boolean; skip_own?: boolean; skip_statuses?: boolean; until?: number | null; url?: string }; out: Webhook };
+  'PATCH /webhooks/{id}': { in: { id: string } & { accept_invalid_certificate?: boolean; chats?: Array<string>; collect_seconds?: number; embed_files_mb?: number; embed_raw?: boolean; event_in_address?: boolean; events?: Array<string>; form?: "wavepost" | "evolution_api" | "waha" | "openwa" | "wuzapi" | "wuzapi_json"; headers?: Record<string, string>; kinds?: Array<string>; once?: boolean; pause_after_failures?: number; paused?: boolean; retries?: number | null; retry_same_wait?: boolean; retry_wait_seconds?: number | null; secret?: string | null; skip_channels?: boolean; skip_direct?: boolean; skip_groups?: boolean; skip_own?: boolean; skip_statuses?: boolean; until?: number | null; url?: string }; out: Webhook };
   'GET /webhooks/{id}/deliveries': { in: { id: string; before?: number | null; delivery?: number | null; limit?: number | null; state?: string | null }; out: Array<Delivery> };
   'POST /webhooks/{id}/resend': { in: { id: string } & { events?: Array<string>; since?: number | null; until?: number | null }; out: Resent };
   'POST /webhooks/{id}/test': { in: { id: string }; out: Tested };

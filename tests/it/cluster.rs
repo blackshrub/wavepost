@@ -200,6 +200,18 @@ async fn two_machines_answer_as_one_gateway() {
             door.ask(Method::POST, &format!("/openwa/api/sessions/{id}/messages/send-text"), openwa).await;
         }
     }
+    // WuzAPI's users: the token alone finds the machine, and a name is taken everywhere.
+    let user = json!({ "name": "Five wide", "token": "token-of-five" });
+    a.ask(Method::POST, "/admin/users", user.clone()).await;
+    assert_eq!(b.try_it(Method::POST, "/admin/users", &user).await.unwrap().0, StatusCode::CONFLICT);
+    for door in [&a, &b] {
+        let all = door.get("/admin/users").await;
+        assert_eq!((all["success"].as_bool(), all["data"].as_array().unwrap().len()), (Some(true), 5), "{all}");
+        let status = door.http.get(format!("http://127.0.0.1:{}/session/status", door.port));
+        let status: Value = status.header("token", "token-of-five").send().await.unwrap().json().await.unwrap();
+        assert_eq!(status["data"]["name"], "Five-wide", "{status}");
+    }
+    b.ask(Method::DELETE, "/admin/users/Five-wide", Value::Null).await;
     let found = a.get("/v1/messages?query=hello&limit=100").await;
     let from: BTreeSet<&str> =
         found["messages"].as_array().unwrap().iter().filter_map(|m| m["device_id"].as_str()).collect();

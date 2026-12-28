@@ -288,6 +288,66 @@ pub fn read(message: &[u8]) -> Option<Value> {
     read_form(MESSAGE, message, 0)
 }
 
+/// A name the way whatsmeow writes it: its short words stand in capitals.
+fn go_name(name: &str) -> String {
+    if matches!(name, "url" | "id" | "jid" | "ptt") {
+        return name.to_ascii_uppercase();
+    }
+    let mut out = String::with_capacity(name.len());
+    let mut from = 0;
+    let ends = name.char_indices().skip(1).filter(|(_, c)| c.is_ascii_uppercase()).map(|(at, _)| at);
+    for end in ends.chain([name.len()]) {
+        out.push_str(match &name[from..end] {
+            "Id" => "ID",
+            "Ids" => "IDs",
+            "Url" => "URL",
+            "Urls" => "URLs",
+            "Jid" => "JID",
+            "Jids" => "JIDs",
+            "Json" => "JSON",
+            "Sha256" => "SHA256",
+            "Ms" => "MS",
+            "Ts" => "TS",
+            "Iv" => "IV",
+            "Cdn" => "CDN",
+            "Mms" => "MMS",
+            "jpeg" => "JPEG",
+            other => other,
+        });
+        from = end;
+    }
+    out
+}
+
+fn go_form(form: &str, value: &Value) -> Value {
+    let (Some(form), Some(fields)) = (FORMS.forms.get(form), value.as_object()) else { return value.clone() };
+    let one = |field: &Field, value: &Value| match field.kind {
+        1 | 2 | 8 | 9 | 12 => value.clone(),
+        11 => go_form(field.form, value),
+        14 => {
+            let words = FORMS.words.get(field.form).map(Vec::as_slice).unwrap_or_default();
+            let number = value.as_str().and_then(|word| words.iter().find(|w| w.1 == word)).map(|w| w.0);
+            number.map_or_else(|| value.clone(), Value::from)
+        }
+        4 | 6 => whole(value).map_or_else(|| value.clone(), |n| Value::from(n as u64)),
+        _ => whole(value).map_or_else(|| value.clone(), Value::from),
+    };
+    let told = fields.iter().map(|(name, value)| {
+        let told = match (form.names.get(name.as_str()).map(|i| &form.fields[*i]), value) {
+            (Some(field), Value::Array(all)) if field.many => all.iter().map(|v| one(field, v)).collect(),
+            (Some(field), value) => one(field, value),
+            (None, value) => value.clone(),
+        };
+        (go_name(name), told)
+    });
+    Value::Object(told.collect())
+}
+
+/// A message of `read` the way programs around whatsmeow write it: other names, and numbers in place of words.
+pub fn go(message: &Value) -> Value {
+    go_form(MESSAGE, message)
+}
+
 #[cfg(test)]
 mod tests {
     use serde_json::json;
@@ -335,5 +395,21 @@ mod tests {
         let text = said(json!({ "buttonsMessage": { "buttons": [{ "buttonId": 1 }] } }));
         assert_eq!(text, "message.buttonsMessage.buttons[0].buttonId: this has to be a text.");
         assert!(read(b"\x0a\xff").is_none() && read(&[0xff; 12]).is_none());
+    }
+
+    #[test]
+    fn programs_around_whatsmeow_get_their_own_names() {
+        let told = go(&json!({
+            "imageMessage": { "url": "https://x", "fileSha256": "AA==", "fileLength": "9007199254740993", "jpegThumbnail": "AA==",
+                              "contextInfo": { "stanzaId": "3EB0", "mentionedJid": ["a"], "remoteJid": "b" } },
+            "protocolMessage": { "key": { "remoteJid": "c", "fromMe": true, "id": "3EB1" }, "type": "MESSAGE_EDIT" },
+        }));
+        let picture = json!({ "URL": "https://x", "fileSHA256": "AA==", "fileLength": 9_007_199_254_740_993u64, "JPEGThumbnail": "AA==",
+                              "contextInfo": { "stanzaID": "3EB0", "mentionedJID": ["a"], "remoteJID": "b" } });
+        assert_eq!(told["imageMessage"], picture);
+        assert_eq!(
+            told["protocolMessage"],
+            json!({ "key": { "remoteJID": "c", "fromMe": true, "ID": "3EB1" }, "type": 14 })
+        );
     }
 }

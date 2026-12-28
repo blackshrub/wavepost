@@ -229,6 +229,11 @@ async fn file(State(core): State<Arc<Core>>, Path(id): Path<String>) -> Response
     answer.into_response()
 }
 
+/// A key that another shard made, changed or took away.
+async fn key(State(core): State<Arc<Core>>, Json(deed): Json<crate::access::Deed>) -> Json<Result<(), Value>> {
+    Json(core.access.does(&core.store, deed).await.map_err(|e| whole::fault_of(&e)))
+}
+
 /// The only number that the key of this request may use. The door asks for a request that names none.
 async fn means(State(core): State<Arc<Core>>, headers: HeaderMap) -> String {
     let caller = core.access.caller(&headers);
@@ -261,6 +266,7 @@ pub(crate) fn router(core: Arc<Core>, token: String) -> axum::Router {
         .route("/inside/names", get(names))
         .route("/inside/shared", get(look).put(take).layer(DefaultBodyLimit::max(MOST)))
         .route("/inside/op", post(run).layer(DefaultBodyLimit::max(MOST)))
+        .route("/inside/key", post(key))
         .route("/inside/events", get(events))
         .route("/inside/file/{id}", get(file))
         .route("/inside/means", get(means))

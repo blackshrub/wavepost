@@ -808,6 +808,13 @@ impl Core {
         }
     }
 
+    /// The file behind the keys that stand in a message, which need not be stored here.
+    pub(crate) async fn file_behind(&self, device: &str, message: &Value) -> Result<std::path::PathBuf, ApiError> {
+        let raw = crate::form::write(message).map_err(|why| ApiError::new(400, "VALIDATION_ERROR", why))?;
+        let id = self.fetch(device, &raw, None).await?;
+        self.media.path(&id).ok_or_else(|| ApiError::new(404, "MEDIA_NOT_FOUND", "The file is gone."))
+    }
+
     /// The file of a message in a channel, which need not be stored here.
     pub async fn channel_file(&self, device: &str, channel: Address, server_id: u64) -> Result<Media, ApiError> {
         let found = self.act(device, ChannelRaw { channel, server_id }).await?;

@@ -14,36 +14,14 @@ use super::gowa::{self, NUMBER, seconds, words};
 use super::{Copy, Number, Old, Stores, counted, maybe};
 use crate::engine::moved::{Earlier, earlier};
 use crate::engine::{Past, PastChat};
-use crate::webhook::Wish;
+use crate::webhook::{Form, Wish};
+use crate::wuzapi;
 
 /// The newest migration of its own tables that a test moves.
 const TESTED: i64 = 18;
 
 /// Its own tables, which lie beside the keys when it uses a server.
 pub(super) const TABLES: &[&str] = &["message_history", "migrations", "users"];
-
-/// Its events, with ours that say the same.
-const EVENTS: [(&str, &str); 19] = [
-    ("Message", "message*"),
-    ("Receipt", "message.ack"),
-    ("ReadReceipt", "message.ack"),
-    ("PollVote", "message.poll_vote"),
-    ("DeleteForMe", "message.deleted"),
-    ("GroupInfo", "group.*"),
-    ("JoinedGroup", "group.joined"),
-    ("Connected", "device.connected"),
-    ("Disconnected", "device.disconnected"),
-    ("LoggedOut", "device.logged_out"),
-    ("ClientOutdated", "device.outdated"),
-    ("TemporaryBan", "device.temporary_ban"),
-    ("QR", "device.qr"),
-    ("QRTimeout", "device.qr_expired"),
-    ("CallOffer", "call.offer"),
-    ("CallAccept", "call.accept"),
-    ("CallReject", "call.reject"),
-    ("CallTerminate", "call.terminate"),
-    ("HistorySync", "history.received"),
-];
 
 struct User {
     id: String,
@@ -78,19 +56,21 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
             ("its users", Some(own), "migrations", "id", TESTED),
         ],
     )?;
-    let mut left = vec![
-        "Its paths and the form of its webhooks. Requests and events use the ones of WavePost.".to_owned(),
-        "The admin token. WavePost has logins of its own.".to_owned(),
-    ];
+    let mut left =
+        vec!["The admin token. Make a key with the permission `admin` and send that one in its place.".to_owned()];
     // On a server it writes some times without a zone, on its own clock.
     let clock = env.get("TZ").filter(|_| own.server).and_then(|name| TimeZone::get(name).ok());
-    let numbers =
-        numbers(keys, own, clock.unwrap_or(TimeZone::UTC), &mut left).with_context(|| match newer.is_empty() {
+    let json = env.get("WEBHOOK_FORMAT").is_some_and(|f| f == "json");
+    let form = wuzapi::session::form(json);
+    let numbers = numbers(keys, own, clock.unwrap_or(TimeZone::UTC), form, &mut left).with_context(|| {
+        match newer.is_empty() {
             true => format!("could not read {}", keys.name),
             false => format!("{} Look for an update of WavePost", newer.join(" ")),
-        })?;
+        }
+    })?;
     let all = env.get("WUZAPI_GLOBAL_WEBHOOK").filter(|url| !url.trim().is_empty());
-    let settings = all.map(|url| ("WAVEPOST_WEBHOOK", url.clone())).into_iter().collect();
+    let all = all.map(|url| ("WAVEPOST_WEBHOOK", url.clone()));
+    let settings = all.into_iter().chain(json.then(|| ("WAVEPOST_WUZAPI_FORMAT", "json".into()))).collect();
     Ok(Some(Old { name: "WuzAPI", numbers, settings, left, newer, ..Old::default() }))
 }
 
@@ -111,7 +91,7 @@ fn users(db: &Copy) -> Result<Vec<User>> {
     })
 }
 
-fn numbers(keys: &Copy, own: &Copy, clock: TimeZone, left: &mut Vec<String>) -> Result<Vec<Number>> {
+fn numbers(keys: &Copy, own: &Copy, clock: TimeZone, form: Form, left: &mut Vec<String>) -> Result<Vec<Number>> {
     let (hidden, mut users) = (gowa::hidden(keys)?, users(own)?);
     let (mut numbers, mut unused, mut special) = (Vec::new(), 0, 0);
     let (mut names, mut tokens) = (HashSet::new(), HashSet::new());
@@ -135,7 +115,7 @@ fn numbers(keys: &Copy, own: &Copy, clock: TimeZone, left: &mut Vec<String>) -> 
         if token.is_none() {
             left.push(format!("The token of {id}, because it is empty or another user has the same."));
         }
-        let webhook = user.webhook.clone().map(|url| webhook(url, &user.events, id, left));
+        let webhook = user.webhook.clone().map(|url| webhook(url, &user.events, form, id, left));
         let (messages, others) = history(own, &user.id, &phone, keys_of.lid.as_deref(), &hidden, &clock)?;
         special += others;
         let mut chats = BTreeMap::new();
@@ -160,6 +140,8 @@ fn numbers(keys: &Copy, own: &Copy, clock: TimeZone, left: &mut Vec<String>) -> 
             proxy: user.proxy,
             past,
             token,
+            address: Some(String::new()),
+            old_id: Some(user.id),
             ..Number::default()
         });
     }
@@ -172,13 +154,10 @@ fn numbers(keys: &Copy, own: &Copy, clock: TimeZone, left: &mut Vec<String>) -> 
     Ok(numbers)
 }
 
-fn webhook(url: String, wanted: &[String], id: &str, left: &mut Vec<String>) -> Wish {
-    let all = wanted.iter().any(|w| w == "All");
-    let ours = |theirs: &String| EVENTS.iter().find(|e| e.0 == theirs).map(|e| e.1.to_owned());
-    let mut events: Vec<String> = wanted.iter().filter(|_| !all).filter_map(ours).collect();
-    events.dedup();
-    let none: Vec<&str> = wanted.iter().filter(|w| !all && ours(w).is_none()).map(String::as_str).collect();
-    if !none.is_empty() {
+fn webhook(url: String, wanted: &[String], form: Form, id: &str, left: &mut Vec<String>) -> Wish {
+    let none: Vec<&str> =
+        wanted.iter().map(String::as_str).filter(|w| *w != "All" && !wuzapi::event::is_event(w)).collect();
+    if !none.is_empty() && !wanted.iter().any(|w| w == "All") {
         left.push(format!("These events of the webhook of {id}: {}.", none.join(", ")));
     }
     if url.starts_with("https:") {
@@ -186,8 +165,7 @@ fn webhook(url: String, wanted: &[String], id: &str, left: &mut Vec<String>) -> 
             "The certificate of the webhook of {id} is checked from now on. For a receiver with one of its own, turn on accept_invalid_certificate."
         ));
     }
-    // Without a chosen event it sends nothing there. For us an empty list means every event.
-    Wish { url, paused: events.is_empty() && !all, events, ..Wish::default() }
+    wuzapi::session::wished(url, wanted, form)
 }
 
 /// The messages it kept for one user, with edits and deletions done, and how many of a kind we do not take.
@@ -310,7 +288,7 @@ pub(crate) mod tests {
             let (shop, office) = (&old.numbers[0], &old.numbers[1]);
             let hook = shop.webhook.as_ref().unwrap();
             assert_eq!((hook.url.as_str(), hook.paused), ("https://example.com/hook", false));
-            assert_eq!(hook.events, ["message*", "message.ack"]);
+            assert_eq!((hook.form, hook.events.join(" ").as_str()), (Form::Wuzapi, "Message ReadReceipt Presence"));
             assert_eq!(office.proxy.as_deref(), Some("http://proxy.example.com:3128"));
             assert_eq!((shop.past.chats.len(), shop.past.messages.len()), (2, 4));
             assert!(shop.past.people.iter().any(|p| p.saved_name.as_deref() == Some("The office")));
@@ -318,7 +296,6 @@ pub(crate) mod tests {
             for part in [
                 "signs the webhook of shop",
                 "certificate of the webhook of shop",
-                "Presence",
                 "1 message of its history",
                 "1 linked device",
             ] {

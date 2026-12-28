@@ -34,7 +34,7 @@ pub(crate) struct Ask {
     registry: Arc<Registry>,
     pub caller: Caller,
     pub device: Option<String>,
-    key: Option<String>,
+    pub key: Option<String>,
     /// From the start of a call, for its files and recording.
     call_token: Option<String>,
     /// The address the client used, for links in answers.

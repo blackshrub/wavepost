@@ -115,7 +115,7 @@ enum To {
 }
 
 /// Paths of other gateways where the number stands in a header, in the query or in the body.
-const NAMELESS: [&str; 14] = [
+const NAMELESS: [&str; 15] = [
     "app",
     "call",
     "chat",
@@ -130,6 +130,7 @@ const NAMELESS: [&str; 14] = [
     "ws",
     "api",
     "openwa",
+    "wuzapi",
 ];
 
 /// The names in the query that stand for a number.
@@ -157,6 +158,8 @@ fn to(method: &Method, path: &str, query: &str, headers: &HeaderMap) -> To {
         ["devices"] | ["instance", "create"] | ["api", "sessions"] | ["openwa", "api", "sessions"] if creates => {
             return To::New;
         }
+        ["wuzapi", "admin", "users"] => return if creates { To::New } else { To::Join },
+        ["wuzapi", "admin", "users", name, ..] => return of(name),
         ["api", "sessions", "start"] if creates => return To::New,
         ["api", "sessions", "stop" | "logout"] => return To::Body,
         ["api", "sessions", name, ..] | ["openwa", "api", "sessions", name, ..] => return of(name),
@@ -512,6 +515,8 @@ impl Cluster {
         let head = &head;
         let one = |shard| async move { self.pass(shard, head, &mut Load::Whole(Bytes::new()), None).await };
         let mut rows: Vec<serde_json::Value> = Vec::new();
+        // WuzAPI puts its list into an answer with more around it.
+        let mut around = None;
         for answer in futures_util::future::join_all((1..=self.shards).map(one)).await {
             if !answer.status().is_success() {
                 return answer;
@@ -519,18 +524,32 @@ impl Cluster {
             let Ok(bytes) = axum::body::to_bytes(answer.into_body(), READ).await else { return wait() };
             match serde_json::from_slice(&bytes) {
                 Ok(serde_json::Value::Array(some)) => rows.extend(some),
+                Ok(mut one) if one["data"].is_array() => {
+                    if let serde_json::Value::Array(some) = one["data"].take() {
+                        rows.extend(some);
+                    }
+                    around = Some(one);
+                }
                 _ => return fault(502, "SHARD_ANSWER", "A part of the cluster gave no list."),
             }
         }
         let at = |name: &str| page.iter().find(|(n, _)| n == name).and_then(|(_, v)| v.parse::<usize>().ok());
         let rows = rows.into_iter().skip(at("offset").unwrap_or(0)).take(at("limit").unwrap_or(usize::MAX));
-        axum::Json(rows.collect::<Vec<_>>()).into_response()
+        let rows: serde_json::Value = rows.collect();
+        match around {
+            Some(mut whole) => {
+                whole["data"] = rows;
+                axum::Json(whole).into_response()
+            }
+            None => axum::Json(rows).into_response(),
+        }
     }
 }
 
 /// Everything that comes from outside.
 async fn enter(State(cluster): State<Arc<Cluster>>, mut request: Request) -> Response {
     let base = cluster.base.clone();
+    crate::wuzapi::theirs(&mut request, &base);
     let path = request.uri().path().to_owned();
     let below = path.strip_prefix(base.as_str()).unwrap_or(&path);
     if below == "/health" || path == "/health" {
@@ -571,7 +590,9 @@ async fn enter(State(cluster): State<Arc<Cluster>>, mut request: Request) -> Res
     let name = match &load {
         // WAHA calls the session `name` where it stops one.
         Load::Whole(body) if new || way == To::Body => {
-            Some(named(&head.headers, body, new || below.starts_with("/api/sessions/")))
+            let name = named(&head.headers, body, new || below.starts_with("/api/sessions/"));
+            // A user of WuzAPI may be called what no device can, and is looked for as the device it becomes.
+            Some(if below.starts_with("/wuzapi/") { name.map(|n| crate::wuzapi::admin::plain(&n)) } else { name })
         }
         _ => None,
     };
@@ -768,6 +789,10 @@ mod tests {
             ("POST /api/sessions/stop", To::Body),
             ("GET /openwa/api/sessions?limit=5", To::Join),
             ("GET /openwa/api/health", To::First),
+            ("POST /wuzapi/admin/users", To::New),
+            ("GET /wuzapi/admin/users", To::Join),
+            ("DELETE /wuzapi/admin/users/shop/full", of("shop")),
+            ("POST /wuzapi/chat/send/text", To::Body),
             ("POST /openwa/api/sessions/shop/start", of("shop")),
             ("POST /in/abc", To::Each),
             ("POST /cloud/webhook", To::All),

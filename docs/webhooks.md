@@ -38,7 +38,7 @@ Each webhook takes what it needs:
 | `embed_raw` | Puts the message as WhatsApp sent it into the event, in `payload.raw`, the same JSON that `messages.raw` gives |
 | `collect_seconds` | Waits this long after a message for more of the same chat and gives them in one event, in `payload.messages`. For people who write one thought in five messages |
 | `headers` | Extra headers, for a receiver that wants a login |
-| `form` | `evolution_api` sends every event the way [Evolution API](evolution-api.md) does, with its names in `events`. `waha` does the same for [WAHA](waha.md), and `openwa` for [OpenWA](openwa.md). For a receiver that was written for one of them |
+| `form` | `evolution_api` sends every event the way [Evolution API](evolution-api.md) does, with its names in `events`. `waha` does the same for [WAHA](waha.md), `openwa` for [OpenWA](openwa.md), and `wuzapi` or `wuzapi_json` for [WuzAPI](wuzapi.md). For a receiver that was written for one of them |
 | `event_in_address` | Puts the name of the event behind the address, such as `/hook/messages-upsert`. Only in that form |
 | `retries` | How many times an event is sent again when the receiver does not take it, from 0 to 100. Ten times when you leave it out |
 | `retry_wait_seconds`, `retry_same_wait` | Seconds before the second try, from 1 to 28800. Each later wait is twice as long, up to eight hours, or always the same |

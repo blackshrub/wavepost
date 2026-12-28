@@ -12,6 +12,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WAVEPOST_DATA` | `data` | The folder everything is kept in |
 | `WAVEPOST_WEBHOOK` | none | Where events go: a web address or [a queue server](webhooks.md#into-a-queue), more than one with commas between them |
 | `WAVEPOST_WEBHOOK_EVENTS` | all | Only these events. A name that is no event is reported in the log with the right one |
+| `WAVEPOST_WUZAPI_FORMAT` | `form` | `json` sends new webhooks of [WuzAPI](wuzapi.md) as JSON instead of a form. `WEBHOOK_FORMAT` works too |
 | `WAVEPOST_WEBHOOK_SECRET` | made at first start | Signs every webhook |
 | `WAVEPOST_SEAL_KEY` | none | Seals the secrets in the database, such as the keys of webhooks, the tokens of Chatwoot and Meta, and the passwords of proxies. 12 characters or more. [What to know before you set it](install.md#seal-the-secrets) |
 | `WAVEPOST_BASIC_AUTH` | none | `name:password` logins, for programs that cannot send a key. Several with commas between them: `ana:secret,budi:other` |

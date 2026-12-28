@@ -29,6 +29,7 @@ use crate::openwa::event as openwa;
 use crate::ops::types::Address;
 use crate::queue::{self, Queues};
 use crate::waha::event as waha;
+use crate::wuzapi::event as wuzapi;
 
 const WAITS: [i64; 10] = [5, 15, 60, 300, 900, 3600, 7200, 14400, 28800, 28800];
 /// Receivers served at the same time.
@@ -107,7 +108,8 @@ pub struct Wish {
     pub paused: bool,
     /// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a
     /// change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such
-    /// as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+    /// as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json`
+    /// for WuzAPI and names such as `ReadReceipt`.
     pub form: Form,
     /// Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
     pub event_in_address: bool,
@@ -122,6 +124,10 @@ pub enum Form {
     EvolutionApi,
     Waha,
     Openwa,
+    /// As a form with the field `jsonData`, which is what WuzAPI sends unless it was told otherwise.
+    Wuzapi,
+    /// As JSON, which WuzAPI sends with `WEBHOOK_FORMAT=json`.
+    WuzapiJson,
 }
 
 impl Wish {
@@ -320,6 +326,7 @@ fn matches(wish: &Wish, event: &str, payload: &Value) -> bool {
             Form::EvolutionApi => evolution_api::wants(&wish.events, event),
             Form::Waha => waha::wants(&wish.events, event),
             Form::Openwa => openwa::wants(&wish.events, event),
+            Form::Wuzapi | Form::WuzapiJson => wuzapi::wants(&wish.events, event),
         }
         && (wish.chats.is_empty() || wish.chats.iter().any(|c| c.0 == chat))
         && !(wish.skip_groups && chat.ends_with("@g.us"))
@@ -678,9 +685,10 @@ async fn post(
     let secret = wish.secret.as_deref().unwrap_or(server_secret);
     // WAHA counts in milliseconds.
     let at = (now() * if wish.form == Form::Waha { 1000 } else { 1 }).to_string();
+    let kind = if wish.form == Form::Wuzapi { "application/x-www-form-urlencoded" } else { "application/json" };
     let mut request = http
         .post(url)
-        .header("Content-Type", "application/json")
+        .header("Content-Type", kind)
         .header("X-Hub-Signature-256", sign(secret, &[parcel.body.as_bytes()]))
         .header("X-Webhook-Request-Id", &parcel.request_id)
         .header("X-Webhook-Attempt", (parcel.attempts + 1).to_string())
@@ -702,6 +710,12 @@ async fn post(
         if let Some(secret) = &wish.secret {
             request = request.header("X-OpenWA-Signature", sign(secret, &[parcel.body.as_bytes()]));
         }
+    }
+    if matches!(wish.form, Form::Wuzapi | Form::WuzapiJson)
+        && let Some(secret) = &wish.secret
+    {
+        let signed = sign(secret, &[parcel.body.as_bytes()]);
+        request = request.header("x-hmac-signature", signed.trim_start_matches("sha256="));
     }
     for (name, value) in &wish.headers {
         request = request.header(name, value);
@@ -947,6 +961,10 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
         Form::EvolutionApi if evolution_api::is_event(name) => None,
         Form::Waha if waha::is_event(name) => None,
         Form::Openwa if openwa::is_event(name) => None,
+        Form::Wuzapi | Form::WuzapiJson if wuzapi::is_event(name) => None,
+        Form::Wuzapi | Form::WuzapiJson => {
+            Some(format!("WuzAPI has no event \"{name}\", or none that WavePost can send."))
+        }
         Form::Openwa => Some(format!("OpenWA has no event \"{name}\", or none that WavePost can send.")),
         Form::Waha => Some(format!("WAHA has no event \"{name}\", or none that WavePost can send.")),
         Form::EvolutionApi => Some(format!("Evolution API has no event \"{name}\", or none that WavePost can send.")),
@@ -1056,6 +1074,7 @@ impl Core {
             Form::EvolutionApi => evolution_api::told(self, wish, url, &parcel.body),
             Form::Waha => waha::told(self, wish, url, &parcel.body),
             Form::Openwa => openwa::told(self, wish, url, &parcel.body),
+            Form::Wuzapi | Form::WuzapiJson => wuzapi::told(self, wish, url, &parcel.body),
         };
         let mut last = (None, None);
         for (address, body) in told {

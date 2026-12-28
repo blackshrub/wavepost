@@ -76,6 +76,8 @@ pub struct Settings {
     pub webhook_url: Option<String>,
     pub webhook_secret: String,
     pub webhook_events: Option<String>,
+    /// New webhooks in the form of WuzAPI are JSON and not a form.
+    pub wuzapi_json: bool,
     /// A connection with Chatwoot, for the device that is named or for the only one there is.
     pub chatwoot: crate::chatwoot::FromEnvironment,
     pub new_chats_per_minute: i64,
@@ -1137,6 +1139,11 @@ impl Core {
             Err(_) => ApiError::new(504, "WA_NO_ANSWER", "WhatsApp did not answer in time. Try again."),
         };
         Err(self.no_code(&line).await.map_or(refused, |why| ApiError::new(409, "DEVICE_NOT_READY", why)))
+    }
+
+    /// The code that waits to be scanned for this device.
+    pub(crate) fn waiting_qr(&self, id: &str) -> Option<Qr> {
+        self.lines.read().get(id)?.qr.lock().clone().filter(|q| q.expires_at > now())
     }
 
     pub fn qr_by_token(&self, token: &str) -> Option<Qr> {

@@ -131,6 +131,7 @@ const KNOWN: &[&str] = &[
     "WAVEPOST_WEBHOOK",
     "WAVEPOST_WEBHOOK_EVENTS",
     "WAVEPOST_WEBHOOK_SECRET",
+    "WAVEPOST_WUZAPI_FORMAT",
 ];
 
 /// A setting that has a value, and where it comes from.
@@ -400,6 +401,7 @@ pub fn server(demo: bool, key: &str, webhook_secret: &str) -> Result<Settings> {
         webhook_url: env(&["WAVEPOST_WEBHOOK", "WHATSAPP_WEBHOOK"]),
         webhook_secret: webhook_secret.to_owned(),
         webhook_events: env(&["WAVEPOST_WEBHOOK_EVENTS", "WHATSAPP_WEBHOOK_EVENTS"]),
+        wuzapi_json: env(&["WAVEPOST_WUZAPI_FORMAT", "WEBHOOK_FORMAT"]).as_deref() == Some("json"),
         chatwoot: chatwoot()?,
         new_chats_per_minute: number("WAVEPOST_NEW_CHATS_PER_MINUTE", "")?.unwrap_or(6),
         new_chats_per_day: number("WAVEPOST_NEW_CHATS_PER_DAY", "")?,

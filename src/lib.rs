@@ -91,3 +91,4 @@ pub mod update;
 mod waha;
 pub mod web;
 pub mod webhook;
+mod wuzapi;

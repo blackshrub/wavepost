@@ -45,7 +45,17 @@ type App = State<Arc<Core>>;
 
 pub fn router(core: Arc<Core>) -> Router {
     let base = core.settings.base_path.clone();
-    let (counted, seen, prefix) = (core.clone(), core.clone(), base.clone());
+    let below = base.clone();
+    // Before a route is looked for: an app of WuzAPI says only with its token that it means one of WuzAPI's.
+    let theirs = middleware::from_fn(move |mut request: Request, next: Next| {
+        crate::wuzapi::theirs(&mut request, &below);
+        next.run(request)
+    });
+    Router::new().fallback_service(whole(core, &base)).layer(theirs)
+}
+
+fn whole(core: Arc<Core>, base: &str) -> Router {
+    let (counted, seen, prefix) = (core.clone(), core.clone(), base.to_owned());
     let all = routes(core).layer(middleware::from_fn(move |request: Request, next: Next| {
         let (core, prefix) = (seen.clone(), prefix.clone());
         async move { careful(&core, &prefix, request, next).await }
@@ -57,7 +67,7 @@ pub fn router(core: Arc<Core>) -> Router {
         None => all,
     };
     // A proxy or a container asks for the state without knowing the path.
-    if base.is_empty() { all } else { Router::new().route("/health", get(async || "OK")).nest(&base, all) }
+    if base.is_empty() { all } else { Router::new().route("/health", get(async || "OK")).nest(base, all) }
 }
 
 const REQUEST: HeaderName = HeaderName::from_static("x-request-id");
@@ -141,7 +151,8 @@ fn routes(core: Arc<Core>) -> Router {
         .merge(crate::gowa::router(registry.clone(), core.clone()))
         .merge(crate::evolution_api::router(registry.clone(), core.clone()))
         .merge(crate::waha::router(registry.clone(), core.clone()))
-        .merge(crate::openwa::router(registry, core.clone()))
+        .merge(crate::openwa::router(registry.clone(), core.clone()))
+        .merge(crate::wuzapi::router(registry, core.clone()))
         .route_layer(middleware::from_fn(move |mut request: Request, next: Next| {
             let core = guarded.clone();
             async move {
@@ -174,7 +185,8 @@ fn routes(core: Arc<Core>) -> Router {
                 let (path, sent) = (request.uri().path(), request.headers());
                 let theirs = crate::evolution_api::unauthorized(path, sent);
                 let theirs = theirs.or_else(|| crate::waha::unauthorized(path, sent));
-                if let Some(answer) = theirs.or_else(|| crate::openwa::unauthorized(path, sent)) {
+                let theirs = theirs.or_else(|| crate::openwa::unauthorized(path, sent));
+                if let Some(answer) = theirs.or_else(|| crate::wuzapi::unauthorized(path)) {
                     return answer;
                 }
                 let refusal = core.access.refusal(request.headers());

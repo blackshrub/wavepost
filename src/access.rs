@@ -211,6 +211,14 @@ pub struct NewKey {
     pub secret: String,
 }
 
+/// What happens to a key.
+#[derive(Serialize, Deserialize)]
+pub(crate) enum Deed {
+    Keep(Hash, Key),
+    Change(Key),
+    Revoke(String),
+}
+
 impl Key {
     /// What the token of another gateway could do for its own number, and no more.
     pub(crate) fn of_device(device: &str) -> Self {
@@ -399,6 +407,11 @@ impl Access {
         self.known.write().insert(hash, known);
     }
 
+    /// Whether a key has this secret already.
+    pub(crate) fn is_taken(&self, secret: &str) -> bool {
+        self.known.read().contains_key(&hash(secret))
+    }
+
     fn find(&self, secret: &str) -> Option<Caller> {
         self.behind(&hash(secret)).map(|(caller, _)| caller)
     }
@@ -556,7 +569,36 @@ impl Access {
 
     /// Stores a key under a secret that exists already, such as the token of another gateway.
     pub async fn keep(&self, store: &Store, new: Key, secret: &str) -> Result<(), ApiError> {
-        let (hash, row) = (hash(secret), new.clone());
+        self.does(store, Deed::Keep(hash(secret), new)).await
+    }
+
+    /// Gives a key other settings. Its secret stays, and what was open for it closes, so that nothing goes on with the old ones.
+    pub async fn change(&self, store: &Store, key: Key) -> Result<Key, ApiError> {
+        self.does(store, Deed::Change(key.clone())).await?;
+        Ok(key)
+    }
+
+    pub async fn revoke(&self, store: &Store, id: String) -> Result<(), ApiError> {
+        self.does(store, Deed::Revoke(id)).await
+    }
+
+    /// Whoever makes a number also makes its key, and may be any shard. The first one writes it down, because the others
+    /// take over what that one has and would lose a key of their own.
+    pub(crate) async fn does(&self, store: &Store, deed: Deed) -> Result<(), ApiError> {
+        if crate::cluster::shard().is_some_and(|n| n != 1) {
+            return crate::cluster::whole::first("key", &deed).await;
+        }
+        match deed {
+            Deed::Keep(hash, key) => self.write(store, hash, key).await?,
+            Deed::Change(key) => self.rewrite(store, key).await?,
+            Deed::Revoke(id) => self.strike(store, id).await?,
+        }
+        crate::cluster::whole::shared_changed().await;
+        Ok(())
+    }
+
+    async fn write(&self, store: &Store, hash: Hash, new: Key) -> Result<(), ApiError> {
+        let row = new.clone();
         store
             .write(move |c| {
                 let list = |v: serde_json::Result<String>| v.unwrap_or_else(|_| "[]".into());
@@ -576,12 +618,10 @@ impl Access {
             })
             .await?;
         self.learn(hash, &new);
-        crate::cluster::whole::shared_changed().await;
         Ok(())
     }
 
-    /// Gives a key other settings. Its secret stays, and what was open for it closes, so that nothing goes on with the old ones.
-    pub async fn change(&self, store: &Store, key: Key) -> Result<Key, ApiError> {
+    async fn rewrite(&self, store: &Store, key: Key) -> Result<(), ApiError> {
         let row = key.clone();
         let found = store
             .write(move |c| {
@@ -597,11 +637,10 @@ impl Access {
             })
             .await?;
         self.learn(found.ok_or_else(|| missing(&key.id))?, &key);
-        crate::cluster::whole::shared_changed().await;
-        Ok(key)
+        Ok(())
     }
 
-    pub async fn revoke(&self, store: &Store, id: String) -> Result<(), ApiError> {
+    async fn strike(&self, store: &Store, id: String) -> Result<(), ApiError> {
         let row = id.clone();
         let gone = store
             .write(move |c| {
@@ -616,7 +655,6 @@ impl Access {
             }
             stays
         });
-        crate::cluster::whole::shared_changed().await;
         gone.map(drop).ok_or_else(|| missing(&id))
     }
 }

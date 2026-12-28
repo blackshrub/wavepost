@@ -2221,7 +2221,7 @@ class Follower(TypedDict):
 Font: TypeAlias = Literal["system", "bold", "script", "handwritten", "serif", "heavy", "typewriter"]
 
 
-Form: TypeAlias = Literal["wavepost", "evolution_api", "waha", "openwa"]
+Form: TypeAlias = Union["Literal[\"wavepost\", \"evolution_api\", \"waha\", \"openwa\"]", "Literal[\"wuzapi\"]", "Literal[\"wuzapi_json\"]"]
 "The form of the events of a webhook."
 
 
@@ -7983,7 +7983,7 @@ class _WebhookRequired(TypedDict):
     events: List[str]
     "Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself."
     form: Form
-    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`."
+    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`."
     has_secret: bool
     headers: Dict[str, str]
     "Extra headers for the receiver, such as an authorization."
@@ -8090,7 +8090,7 @@ class Wish(TypedDict, total=False):
     events: List[str]
     "Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself."
     form: Form
-    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`."
+    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`."
     headers: Dict[str, str]
     "Extra headers for the receiver, such as an authorization."
     kinds: List[str]

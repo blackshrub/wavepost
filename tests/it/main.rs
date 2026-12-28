@@ -65,3 +65,4 @@ mod story;
 mod takeover;
 mod update;
 mod waha;
+mod wuzapi;

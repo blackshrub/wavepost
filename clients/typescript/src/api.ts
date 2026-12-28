@@ -1740,7 +1740,7 @@ export type Follower = {
 };
 export type Font = "system" | "bold" | "script" | "handwritten" | "serif" | "heavy" | "typewriter";
 /** The form of the events of a webhook. */
-export type Form = "wavepost" | "evolution_api" | "waha" | "openwa";
+export type Form = "wavepost" | "evolution_api" | "waha" | "openwa" | "wuzapi" | "wuzapi_json";
 export type Found = {
   messages: Array<Message>;
   /** The names that are known of the chats and senders in this answer. */
@@ -6490,7 +6490,7 @@ export type Webhook = {
   event_in_address: boolean;
   /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
   events: Array<string>;
-  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
+  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
   form: Form;
   /** Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own. */
   from_environment?: boolean;
@@ -6578,7 +6578,7 @@ export type Wish = {
   event_in_address?: boolean;
   /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
   events?: Array<string>;
-  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
+  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
   form?: Form;
   /** Extra headers for the receiver, such as an authorization. */
   headers?: Record<string, string>;
@@ -9921,7 +9921,7 @@ export interface Api {
       event_in_address?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
-      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
+      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
       form?: Form;
       /** Extra headers for the receiver, such as an authorization. */
       headers?: Record<string, string>;
@@ -13316,7 +13316,7 @@ export interface Api {
       event_in_address?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
-      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
+      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
       form?: Form;
       /** Extra headers for the receiver, such as an authorization. */
       headers?: Record<string, string>;
@@ -13419,8 +13419,8 @@ export interface Api {
       event_in_address?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
-      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
-      form?: "wavepost" | "evolution_api" | "waha" | "openwa";
+      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
+      form?: "wavepost" | "evolution_api" | "waha" | "openwa" | "wuzapi" | "wuzapi_json";
       /** Extra headers for the receiver, such as an authorization. */
       headers?: Record<string, string>;
       /** Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected. */

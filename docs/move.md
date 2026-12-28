@@ -6,7 +6,7 @@ would come along before it changes anything.
 | Coming from | Numbers without a new QR code | Your app |
 | --- | --- | --- |
 | GOWA, with SQLite or PostgreSQL | Today | Change the address. All 150 of its paths answer here with the same fields |
-| WuzAPI, with SQLite or PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
+| WuzAPI, with SQLite or PostgreSQL | Today | Change only the address in your app. Tokens, webhooks and user ids stay, and [its most used paths](wuzapi.md) answer here |
 | Evolution API, with PostgreSQL | Today | Change only the address in your app. Tokens, webhooks and settings stay, and [its most used paths](evolution-api.md) answer here |
 | Evolution Go | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
 | WAHA, with the engine NOWEB or GOWS | Today | Change only the address in your app. Session keys, webhooks and metadata stay, and [its most used paths](waha.md) answer here |

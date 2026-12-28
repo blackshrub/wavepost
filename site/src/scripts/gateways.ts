@@ -2,6 +2,7 @@
 import evolution from '../../../tests/it/evolution_api/contract.json';
 import openwa from '../../../tests/it/openwa/contract.json';
 import waha from '../../../tests/it/waha/contract.json';
+import wuzapi from '../../../tests/it/wuzapi/contract.json';
 import gowa from '../../../tests/it/gowa/contract.json';
 import checks from '../../../scripts/routes.mjs?raw';
 import operations from '../../public/operations.json';
@@ -15,7 +16,7 @@ const ORDER = ['evolution-api', 'waha', 'openwa', 'gowa', 'wuzapi', 'evolution-g
 const OPEN = ['/health', '/metrics', '/v1/events', '/v1/openapi.json', '/dashboard/'];
 /** Routes of others that WavePost answers under their own address, each called by a test. */
 const routes = (all: { method: string; path: string }[]) => new Set(all.map(({ method, path }) => `${method} ${path}`));
-const SAME: Record<string, Set<string>> = { 'evolution-api': routes(evolution), openwa: routes(openwa), waha: routes(waha) };
+const SAME: Record<string, Set<string>> = { 'evolution-api': routes(evolution), openwa: routes(openwa), waha: routes(waha), wuzapi: routes(wuzapi) };
 const MOVES = checks.match(/const MOVES = \[(.*?)\]/)![1];
 const ENGINES: Record<string, string> = JSON.parse(checks.match(/const ENGINES = (\{.*?\});/)![1]);
 

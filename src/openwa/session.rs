@@ -11,7 +11,7 @@ use crate::waha::session::{keep as keep_address, kept};
 use crate::webhook::{Form, Webhook, Wish, rfc3339};
 
 /// The id its clients use for a number that was moved here. Another one is called as the device itself.
-pub(super) fn id_of(core: &Core, device: &str) -> String {
+pub(crate) fn id_of(core: &Core, device: &str) -> String {
     let sql = "SELECT old_id FROM instances WHERE device_id = ?1";
     let read = |r: &rusqlite::Row| r.get::<_, Option<String>>(0);
     let found = core.store.read_now(|c| c.prepare_cached(sql)?.query_row([device], read).optional());
@@ -19,7 +19,7 @@ pub(super) fn id_of(core: &Core, device: &str) -> String {
 }
 
 /// The device behind such an id.
-pub(super) fn device_of(core: &Core, id: &str) -> String {
+pub(crate) fn device_of(core: &Core, id: &str) -> String {
     let sql = "SELECT device_id FROM instances WHERE old_id = ?1";
     let found = core.store.read_now(|c| c.prepare_cached(sql)?.query_row([id], |r| r.get(0)).optional());
     found.ok().flatten().unwrap_or_else(|| id.to_owned())

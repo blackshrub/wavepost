@@ -114,7 +114,7 @@ namespace WavePost;
  * @phpstan-type FlowEndpointWish array{forward_url?: string|null, private_key?: string|null}
  * @phpstan-type Follower array{id: string, name: string|null, role: string|null}
  * @phpstan-type Font 'system'|'bold'|'script'|'handwritten'|'serif'|'heavy'|'typewriter'
- * @phpstan-type Form 'wavepost'|'evolution_api'|'waha'|'openwa'
+ * @phpstan-type Form 'wavepost'|'evolution_api'|'waha'|'openwa'|'wuzapi'|'wuzapi_json'
  * @phpstan-type Found array{messages: list<Message>, names: array<string, string>, next_before: int|null, total: int|null}
  * @phpstan-type Found2 array{found: bool, id: string|null, is_business: bool, needs_key: bool, phone: string|null}
  * @phpstan-type FromChannel array{channel: string, name: string, server_id: int}

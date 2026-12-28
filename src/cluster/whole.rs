@@ -133,12 +133,21 @@ pub(super) fn fault_of(e: &ApiError) -> Value {
 }
 
 async fn ask(to: &str, asked: &Asked) -> Result<Value, ApiError> {
-    let body = serde_json::to_value(asked).map_err(anyhow::Error::from)?;
-    let answer = send(reqwest::Method::POST, to, "op", Some(&body)).await?;
+    tell_one(to, "op", asked).await
+}
+
+/// Only the first shard may do this, and it says how it went.
+pub(crate) async fn first(what: &str, body: &impl Serialize) -> Result<(), ApiError> {
+    tell_one("1", what, body).await
+}
+
+async fn tell_one<A: serde::de::DeserializeOwned>(to: &str, what: &str, body: &impl Serialize) -> Result<A, ApiError> {
+    let body = serde_json::to_value(body).map_err(anyhow::Error::from)?;
+    let answer = send(reqwest::Method::POST, to, what, Some(&body)).await?;
     if !answer.status().is_success() {
         return Err(away(answer.status()));
     }
-    match answer.json::<Result<Value, Fault>>().await.map_err(away)? {
+    match answer.json::<Result<A, Fault>>().await.map_err(away)? {
         Ok(value) => Ok(value),
         Err(e) => Err(ApiError::new(e.status, word(e.code), e.message)),
     }

@@ -2066,7 +2066,7 @@ type Follower struct {
 // One of system, bold, script, handwritten, serif, heavy, typewriter.
 type Font = string
 
-// The form of the events of a webhook. One of wavepost, evolution_api, waha, openwa.
+// The form of the events of a webhook. One of wavepost, evolution_api, waha, openwa, wuzapi, wuzapi_json.
 type Form = string
 
 type Found struct {
@@ -7354,7 +7354,7 @@ type Webhook struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
 	Form Form `json:"form"`
 
 	// Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own.
@@ -7486,7 +7486,7 @@ type Wish struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
 	Form *Form `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
@@ -12202,7 +12202,7 @@ type DevicesSetWebhook struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
 	Form *Form `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
@@ -16973,7 +16973,7 @@ type WebhooksCreate struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
 	Form *Form `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
@@ -17113,7 +17113,7 @@ type WebhooksUpdate struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. One of wavepost, evolution_api, waha, openwa.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. One of wavepost, evolution_api, waha, openwa, wuzapi, wuzapi_json.
 	Form *string `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.

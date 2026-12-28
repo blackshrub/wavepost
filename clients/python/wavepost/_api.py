@@ -2004,7 +2004,7 @@ class DevicesApi(Methods):
         embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
         event_in_address: Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
-        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
@@ -4487,7 +4487,7 @@ class WebhooksApi(Methods):
         embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
         event_in_address: Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
-        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
@@ -4563,7 +4563,7 @@ class WebhooksApi(Methods):
         """
         return self._gateway.call("POST", "/v1/webhooks/{id}/test", locals())
 
-    def update(self, *, id: str, accept_invalid_certificate: bool = UNSET, chats: List[str] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, event_in_address: bool = UNSET, events: List[str] = UNSET, form: Literal["wavepost", "evolution_api", "waha", "openwa"] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
+    def update(self, *, id: str, accept_invalid_certificate: bool = UNSET, chats: List[str] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, event_in_address: bool = UNSET, events: List[str] = UNSET, form: Literal["wavepost", "evolution_api", "waha", "openwa"] | Literal["wuzapi"] | Literal["wuzapi_json"] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
         """Change a webhook. Only the fields you send change. A new url clears the secret and headers unless you send them too.
 
         accept_invalid_certificate: Accept a certificate that cannot be verified. Only for a receiver on your own network.
@@ -4573,7 +4573,7 @@ class WebhooksApi(Methods):
         embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
         event_in_address: Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
-        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.

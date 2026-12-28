@@ -58,7 +58,7 @@ assert.doesNotMatch(task(moved), /openwa/);
 const beside = fit(read('"POST /api/sessions/a/messages/send-text HTTP/1.1" 201\n"GET /api/sessions/a/chats HTTP/1.1" 200').values(), all);
 assert.match(task(beside), /Put \/openwa behind the new address\./);
 const wuz = fit(read('"POST /chat/send/text HTTP/1.1" 200\n"POST /session/connect HTTP/1.1" 200').values(), all);
-assert.match(task(wuz), /- POST \/chat\/send\/text -> POST \/v1\/devices\/\{device\}\/messages\/text/);
+assert.match(task(wuz), /stay as they are\.[^:]*:\n- POST \/chat\/send\/text\n/);
 const mixed = fit(read('"POST /message/sendText/x HTTP/1.1" 201\n"POST /chat/archiveChat/x HTTP/1.1" 201').values(), all);
 assert.match(show(mixed), /Both kinds of request have a place in WavePost, 1 of them as they are\./);
 assert.equal(example.sure, true);

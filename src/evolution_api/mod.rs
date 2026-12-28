@@ -102,7 +102,7 @@ fn all() -> Vec<Route> {
 }
 
 /// Whose number or chat this is, written in any of the ways Evolution API takes.
-fn address(text: &str) -> String {
+pub(crate) fn address(text: &str) -> String {
     let text = text.trim();
     let (user, server) = text.split_once('@').map_or((text, None), |(user, server)| (user, Some(server)));
     let user = user.split(':').next().unwrap_or_default();
