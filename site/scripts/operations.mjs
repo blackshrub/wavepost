@@ -43,10 +43,11 @@ const OWN = {
   blasts_preview: { recipients: [{ to: ANA, variables: { name: 'Ana' } }, { to: '6281200000002', variables: { name: 'Ben' } }] },
   bots_create: { service: { type: 'practice' } }, rules_create: { words: ['price'], reply: { type: 'text', text: 'From Rp 45.000. Shall I send the list?' } },
   schedules_create: { content: { type: 'text', text: 'Your table is booked for tomorrow.' } }, media_convert: { file: SOUND, to: 'voice' }, chats_change_all: { change: 'clear' },
-  incoming_create: { content: { type: 'text', text: 'Order {{number}} is ready.' } }, incoming_test: { number: 1042 }, bots_start: { text: 'What does a cake cost?' }, cloud_connect: { phone_number_id: '106540352242922' },
+  incoming_create: { content: { type: 'text', text: 'Order {{number}} is ready.' } }, incoming_test: { fields: { number: 1042 } }, bots_start: { text: 'What does a cake cost?' }, cloud_connect: { phone_number_id: '106540352242922' },
   status_post_text: { audience: [ANA] }, status_post_image: { audience: [ANA] }, status_post_video: { file: FILM, audience: [ANA] }, status_post_voice: { file: SOUND, audience: [ANA] }, status_send_more: { audience: ['6281200000002'] },
   business_add_product: { name: 'Black forest cake', pictures: [PICTURE], price: 285000, currency: 'IDR' }, business_change_product: { name: 'Carrot cake' },
   messages_send_group_invite: { group: '120363000000000001@g.us' }, groups_join_private: { group: '120363000000000001@g.us', admin: ANA, expires_at: LATER }, privacy_change: { value: 'contacts' }, relay_connect: { url: 'https://example.com/whatsapp', number: '6281200000009' },
+  messages_practice: { from: ANA, name: 'Ana', content: { type: 'text', text: 'Is the cake ready?' } },
   relay_receive: { from: ANA, content: { type: 'text', text: 'Is the cake ready?' } }, relay_status: { state: 'read', ids: ['3EB0C767D26A1B3F5C'] },
 };
 // What has to be there before an operation can work on it. The page makes it first, by itself.
