@@ -152,7 +152,8 @@ function form() {
   for (const f of op!.in) if (f.name !== 'device') parts.push(row(f, places, f.name === op!.into ? 'Left empty, Send makes one first' : ''));
   const front = op!.fields.filter((f) => f.required || (op!.body && f.name in op!.body) || (body && f.name in body));
   // The person first, then what they get.
-  front.sort((a, b) => Number(isWho(b)) - Number(isWho(a)));
+  const first = (f: Field) => (isWho(f) ? 0 : ['question', 'text', 'name', 'csv', 'title', 'url', 'file'].includes(f.name) ? 1 : 2);
+  front.sort((a, b) => first(a) - first(b));
   const rest = op!.fields.filter((f) => !front.includes(f));
   body ??= op!.fields.length ? {} : undefined;
   for (const f of front) parts.push(row(f, body!));
@@ -171,7 +172,7 @@ const isWho = (f: Field) => ['to', 'from', 'phone'].includes(f.name) && f.type =
 
 function row(f: Field, into: Record<string, any>, hint = ''): HTMLElement {
   const id = `field-${f.name}`;
-  const name = f.name.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
+  const name = ['url', 'csv', 'id'].includes(f.name) ? f.name.toUpperCase() : f.name.replaceAll('_', ' ').replace(/^./, (c) => c.toUpperCase());
   const label = make('label', { htmlFor: id }, name);
   const about = make('small', {}, ...marked(f.about.replace(/\s+/g, ' ')));
   const set = (value: unknown) => {
@@ -194,6 +195,12 @@ function row(f: Field, into: Record<string, any>, hint = ''): HTMLElement {
     return make('div', { className: 'field' }, label, select, about);
   }
   if (now?.base64 || (f.name === 'file' && f.type === 'object')) return make('div', { className: 'field' }, make('b', {}, name), file(now, set));
+  if (f.name === 'content' && now?.type === 'text' && Object.keys(now).length === 2) {
+    // A plain text inside: people write words, and the JSON view shows how they are packed.
+    const box = make('textarea', { id, value: now.text, rows: 2, oninput: () => set({ type: 'text', text: box.value }) });
+    label.textContent = 'Text';
+    return make('div', { className: 'field' }, label, box);
+  }
   if (/object|list/.test(f.type)) {
     const plain = f.type === 'list of string' && (now === undefined || now.every((one: string) => !one.includes(',')));
     const box = make('textarea', { id, className: plain ? '' : 'raw', rows: 1, value: now === undefined ? '' : plain ? now.join(', ') : JSON.stringify(now, null, 2), placeholder: plain ? 'One, two, three' : f.type.startsWith('list') ? '[ ]' : '{ }' });
@@ -391,7 +398,7 @@ function drawRow(one: Row, fresh = false) {
     dot.disabled = !stop;
     dot.classList.toggle('up', !!stop && !bad);
     dot.classList.toggle('no', !!bad);
-    dot.lastElementChild!.textContent = stop ? (bad ? 'refused' : span(stop.ms)) : '';
+    dot.lastElementChild!.textContent = stop ? (bad ? 'refused' : stop.ms ? span(stop.ms) : '') : '';
     dot.ariaLabel = stop ? `${bad ? 'refused' : state} after ${span(stop.ms)}. Show what your server is told` : `${state}: not yet`;
     if (stop) at = i + 1;
   });
@@ -452,9 +459,13 @@ function told(event: Told) {
 }
 async function meetMessage(id: string) {
   if (rows.some((r) => r.id === id)) return;
-  const { status, body: message } = await call('GET', `/v1/devices/{device}/messages/${id}`);
-  if (status >= 300 || !message.from_me) return;
-  begin({ id, at: message.created_at * 1000, from: 'us', chat: digits(message.chat), content: message.content, stops: { queued: { ms: 0, told: [message] } } });
+  const { status, body: story } = await call('GET', `/v1/devices/{device}/messages/${id}/story`);
+  if (status >= 300 || !story.message.from_me) return;
+  // The story counts on the clock of the server, so its last step says when this one began.
+  const at = Date.now() - (story.steps.at(-1)?.after_ms ?? 0);
+  begin({ id, at, from: 'us', chat: digits(story.message.chat), content: story.message.content, stops: { queued: { ms: 0, told: [story.message] } } });
+  const one = rows.find((r) => r.id === id);
+  if (one) for (const step of story.steps) reach(one, step.state, { event: 'message.state', ids: [id], data: { state: step.state, error: story.message.error ?? undefined } }, step.after_ms);
 }
 function reach(one: Row, state: string, event: any, ms = Date.now() - one.at) {
   const now = ORDER.indexOf(state);

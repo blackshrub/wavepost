@@ -117,7 +117,7 @@ const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_'
   .log { --cols: 74px minmax(0, 1fr) minmax(0, 1.25fr); grid-area: log; display: flex; flex-direction: column; border-top: 1px solid var(--wp-line); }
   .log header { display: grid; grid-template-columns: 74px minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; padding: 0 20px; border-bottom: 1px solid var(--wp-line); background: var(--wp-ground); }
   .log h2 { font-size: 1rem; } .log h2 button { padding: 0; border: 0; background: none; font: inherit; pointer-events: none; }
-  .log header p { grid-column: 2; grid-row: 1; padding-left: 14px; overflow: hidden; color: var(--wp-text-2); font-size: 0.875rem; text-overflow: ellipsis; } .log header .small { grid-column: 2; grid-row: 1; justify-self: end; margin: 5px 24px 5px 0; } .log header p { padding-right: 190px; }
+  .log header p { grid-column: 2; grid-row: 1; padding: 6px 160px 6px 14px; white-space: nowrap; overflow: hidden; color: var(--wp-text-2); font-size: 0.875rem; text-overflow: ellipsis; } .log header .small { grid-column: 2; grid-row: 1; justify-self: end; margin: 5px 24px 5px 0; } .log header p { padding-right: 190px; }
   .log header ol, .way { display: grid; grid-template-columns: repeat(5, 1fr); } .log header ol { grid-column: 3; grid-row: 1; font-size: 0.875rem; font-weight: 600; text-align: center; }
   .log.cut header { background: var(--wp-attention-soft); }
   #rows { flex: 1; overflow-y: auto; padding: 0 20px; overscroll-behavior: contain; scrollbar-width: thin; }
@@ -133,7 +133,11 @@ const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_'
   .steps { display: none; }
 
   @media (max-width: 1180px) and (min-width: 861px) { .desk { --side: 280px; grid-template-columns: 224px minmax(0, 1fr) var(--side); } .field { grid-template-columns: 90px minmax(0, 1fr); } }
+  #line button { min-height: 0; padding: 0; border: 0; background: none; color: var(--wp-link, inherit); font-weight: 600; text-decoration: underline; }
+  /* A low window: the form needs its room more than the list, which still shows two messages. */
+  @media (max-height: 780px) and (min-width: 861px) { .desk { grid-template-rows: minmax(0, 1.7fr) minmax(0, 1fr) 134px; } }
   @media (max-width: 860px) {
+    #rows .way { margin-right: 30px; }
     .desk { display: flex; flex-direction: column; } .steps { order: -1; display: grid; grid-template-columns: repeat(3, 1fr); flex: none; border-bottom: 1px solid var(--wp-line); }
     .steps button { min-height: 46px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--wp-text-2); font-weight: 600; } .steps [aria-selected='true'] { border-color: light-dark(#ff7230, #ff8a4c); color: var(--wp-text); }
     .ask, .answer, .side { flex: 1; } .desk:not([data-step='ask']) .ask, .desk:not([data-step='answer']) .answer, .desk:not([data-step='side']) .side { display: none; } .answer { border-top: 0; } .side { border-left: 0; }
