@@ -1,11 +1,11 @@
 {
-  "measured": "25 and 26 December 2026",
+  "measured": "25 and 28 December 2026",
   "rounds": 5,
   "rows": [
-    {"name": "WavePost", "rest": 21.1, "ready": 421, "needs": ""},
-    {"name": "WuzAPI", "rest": 27.1, "ready": 599, "needs": ""},
-    {"name": "waxum", "rest": 31, "ready": 592, "needs": ""},
-    {"name": "GOWA", "rest": 34.7, "ready": 595, "needs": ""},
+    {"name": "WavePost", "rest": 28, "ready": 480, "needs": ""},
+    {"name": "WuzAPI", "rest": 27, "ready": 540, "needs": ""},
+    {"name": "waxum", "rest": 31.2, "ready": 566, "needs": ""},
+    {"name": "GOWA", "rest": 33.9, "ready": 616, "needs": ""},
     {"name": "Evolution Go", "rest": 90.2, "ready": 5164, "needs": "PostgreSQL, and a registration online"},
     {"name": "WPPConnect Server", "rest": 148.1, "ready": 2248, "needs": "a browser for each number", "browser": 488.8},
     {"name": "OpenWA", "rest": 182.6, "ready": 4641, "needs": "a browser for each number, unless you change the engine"},

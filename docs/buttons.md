@@ -87,8 +87,8 @@ message it belongs to. Compare the `id`, because the text changes with your word
 ## When every phone has to show it
 
 WhatsApp gives buttons and lists to businesses on its official API first. It decides for each version of its app whether it draws them for
-a linked device, and changes that without notice. On an iPhone with the WhatsApp of December 2026 we saw reply, link, call and copy buttons,
-also in a group, and a carousel. A Pix button did not show there; the number was not in Brazil. Three ways do not depend on it:
+a linked device, and changes that without notice. On an iPhone with the WhatsApp of December 2026 we saw reply, link, call and copy buttons
+and lists, also in a group, and a carousel. A Pix button did not show there; the number was not in Brazil. Three ways do not depend on it:
 
 - **Numbers in the text.** "Reply 1 to book, 2 for another time." WavePost's bots do this by themselves.
 - **A poll.** `POST .../messages/poll` with one choice. Every phone shows it, and `message.poll_vote` brings the answer.

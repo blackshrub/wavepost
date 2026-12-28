@@ -8,7 +8,7 @@ const last = field.rows.at(-1)!;
 const slowest = Math.max(...field.rows.map((r) => r.ready));
 ---
 <section class="wrap" id="compare">
-  <h2>The lightest of nine, and the first to answer</h2>
+  <h2>The first of nine to answer</h2>
   <p class="lead">
     We started nine self-hosted gateways the way their own documentation says, on one server. WavePost runs in {mb(own.rest)} and answers
     after {time(own.ready)}. The heaviest takes {Math.round((last.browser ?? last.rest) / own.rest)} times the memory once its browser is

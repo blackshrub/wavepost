@@ -32,7 +32,7 @@ What none of the eight does comes on top. Only WavePost finishes a send after a 
 
 ## 10,000 messages. 100 crashes. 0 lost.
 
-WavePost is also the lightest of the nine, and the first to answer after a start. We tried to break it:
+WavePost is also the first of the nine to answer after a start. We tried to break it:
 
 | What we did to it | What it lost |
 | --- | --- |
@@ -53,8 +53,8 @@ We read the source of the eight other gateways and measured all nine on one mach
 | | WavePost | The other eight |
 | --- | --- | --- |
 | The server dies during a send | **The message goes out** | Seven lose it, one marks it as failed |
-| Memory at rest | **21 MB, the lightest** | 27 to 574 MB |
-| First answer after a start | **0.42 s, the fastest** | 0.59 to 26.7 s |
+| Memory at rest | **28 MB** | 27 to 574 MB |
+| First answer after a start | **0.48 s, the fastest** | 0.54 to 26.7 s |
 | Moving in from another gateway | **No new QR code**, today from GOWA, WuzAPI and Evolution Go | A new QR code for every number |
 | Testing without a phone | **Practice people who read, answer, stay silent or refuse** | None |
 | Your app was offline | **The live stream goes on after the last event you saw** | The stream starts at now, or there is none |
@@ -283,12 +283,12 @@ A backup is an [age](https://age-encryption.org) file with a `tar.gz` inside, so
 waiting to go out when it was made is not sent by itself after a restore, because the old server may have sent it since. Every
 conversation starts with new keys, so no phone takes a message for a repeat and drops it.
 
-## The lightest of nine, and the first to answer
+## The first of nine to answer, in 28 MB
 
-<p align="center"><picture><source media="(max-width: 600px)" srcset="docs/images/numbers-narrow.svg"><img src="docs/images/numbers.svg" width="100%" alt="Memory before a number is linked: WavePost 21 MB, WuzAPI 27, waxum 31, GOWA 35, Evolution Go with PostgreSQL 90, WPPConnect Server 148, OpenWA 183, Evolution API with PostgreSQL and Redis 310, WAHA with its GOWS engine 528, WAHA as it comes 574"></picture></p>
+<p align="center"><picture><source media="(max-width: 600px)" srcset="docs/images/numbers-narrow.svg"><img src="docs/images/numbers.svg" width="100%" alt="Memory before a number is linked: WavePost 28 MB, WuzAPI 27, waxum 31, GOWA 34, Evolution Go with PostgreSQL 90, WPPConnect Server 148, OpenWA 183, Evolution API with PostgreSQL and Redis 310, WAHA with its GOWS engine 528, WAHA as it comes 574"></picture></p>
 
-Nine gateways, five starts each, on the same busy machine, each with the database it needs. WavePost is ready 0.42 seconds after the start.
-The slowest takes 27. Under load WavePost answers more than 112,000 requests a second, 99 of 100 within 1.2 milliseconds, and stays at 22 MB. Every value and all features side by side
+Nine gateways, five starts each, on the same busy machine, each with the database it needs. WavePost is ready 0.48 seconds after the start.
+The slowest takes 27. Under load, measured with version 1.1.0, WavePost answered more than 112,000 requests a second, 99 of 100 within 1.2 milliseconds. Every value and all features side by side
 are in [docs/comparison.md](docs/comparison.md). Run it yourself with `bench/gateways/field.mjs`.
 
 **The next step is our own storage engine.** In the trial it confirmed 27,043 writes per second, 2.6 times the best of four well-known

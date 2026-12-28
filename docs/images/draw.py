@@ -151,10 +151,10 @@ def journey_narrow():
 
 # Name, MB at rest, MB with one browser open. From bench/gateways/field.json.
 FIELD = [
-    ("WavePost", 21.1, 0),
-    ("WuzAPI", 27.1, 0),
-    ("waxum", 31, 0),
-    ("GOWA", 34.7, 0),
+    ("WavePost", 28, 0),
+    ("WuzAPI", 27, 0),
+    ("waxum", 31.2, 0),
+    ("GOWA", 33.9, 0),
     ("Evolution Go, PostgreSQL", 90.2, 0),
     ("WPPConnect Server", 148.1, 488.8),
     ("OpenWA", 182.6, 0),

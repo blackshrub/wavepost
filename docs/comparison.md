@@ -1,8 +1,9 @@
 # WavePost against eight other gateways
 
-WavePost is the lightest of nine self-hosted WhatsApp gateways, the first to answer after a start, and the only one that finishes a plain
+WavePost is the first of nine self-hosted WhatsApp gateways to answer after a start, and the only one that finishes a plain
 send after a crash. This page is the proof. The facts about the others were read in their source code on 25 and 26 December 2026, and
-the numbers were measured on one machine with a script you can run. [Every route of seven of them](routes.md) stands next to ours. Something out of date? Open an issue and it gets corrected.
+the numbers were measured on one machine with a script you can run, those of the four lightest again on
+28 December. [Every route of seven of them](routes.md) stands next to ours. Something out of date? Open an issue and it gets corrected.
 
 ## Only in WavePost
 
@@ -63,10 +64,10 @@ settings of its quick start, together with the database it needs. No number was 
 
 | Gateway | Memory at rest | With one browser open | First answer after | Download |
 | --- | ---: | ---: | ---: | ---: |
-| **WavePost** | **21 MB** | none needed | **0.42 s** | 108 MB |
-| WuzAPI | 27 MB | none needed | 0.60 s | 243 MB |
-| waxum | 31 MB | none needed | 0.59 s | 80 MB |
-| GOWA | 35 MB | none needed | 0.59 s | 101 MB |
+| **WavePost** | **28 MB** | none needed | **0.48 s** | 115 MB |
+| WuzAPI | 27 MB | none needed | 0.54 s | 243 MB |
+| waxum | 31 MB | none needed | 0.57 s | 80 MB |
+| GOWA | 34 MB | none needed | 0.62 s | 101 MB |
 | Evolution Go with PostgreSQL | 90 MB | none needed | 5.2 s | 206 MB |
 | WPPConnect Server | 148 MB | 489 MB | 2.2 s | 1,080 MB |
 | OpenWA | 183 MB | not measured | 4.6 s | 597 MB |
@@ -74,7 +75,9 @@ settings of its quick start, together with the database it needs. No number was 
 | WAHA, engine GOWS | 528 MB | none needed | 7.8 s | 757 MB |
 | WAHA as it comes | 574 MB | 939 MB | 7.4 s | 1,070 MB |
 
-- WavePost ran from the published image of version 1.1.0.
+- WavePost ran from the image of version 1.3.0. Version 1.2.0 took about 6 MB less.
+- The first answers of the four quickest lie close together, so on 28 December each started 24 more times on a busier hour. The middle was
+  0.58 s for WavePost, 0.68 s for WuzAPI, 0.71 s for waxum and 0.74 s for GOWA.
 - The first answer is the list of devices, asked with a login. The two Evolution gateways refuse every request with
   `503 LICENSE_REQUIRED` until the server is registered online, so for them that refusal is the first answer.
 - Memory is the share of every process the gateway needs, 20 seconds after the first answer. Pages that two processes use count once.
@@ -88,7 +91,8 @@ Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every 
 
 ## How many numbers fit
 
-Measured on 27 December 2026 with a build of 1.3.0 on a rented server (Intel Xeon Gold 6336Y, Ubuntu 24.04), all numbers in one program.
+Measured on 27 December 2026 with an earlier build of 1.3.0 on a rented server (Intel Xeon Gold 6336Y, Ubuntu 24.04), all numbers in one
+program. Another system counts a little differently, so the first row is not the one of the table above.
 Practice numbers go through the same queue, database and webhooks as real ones:
 
 | Practice numbers | Memory | One processor core, at rest | One core, 10 messages a second |
@@ -99,7 +103,7 @@ Practice numbers go through the same queue, database and webhooks as real ones:
 | 1,000 | 46 MB | 1.0% | 2.7% |
 
 A practice number has no connection to WhatsApp. A real one adds an encrypted connection and the keys of the people it writes with, so plan
-with more. The real number we test with, one linked phone in a gateway of its own, held 21 MB of memory after five and a half hours, the
+with more. The real number we test with, one linked phone in a gateway of its own, held 21 MB of memory after five and a half hours with an earlier build, the
 gateway included. We have not run a thousand real numbers.
 
 To plan a server: 1 GB of memory and one core is a good start for the first hundred numbers. Look at the memory after a week with your own
