@@ -20,7 +20,7 @@ class BlastsApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/blasts/{id}/cancel", locals())
 
-    def create(self, *, device: str, content: Content, name: str, check_numbers: bool = UNSET, csv: str | None = UNSET, interval_seconds: int | None = UNSET, recipients: List[Person] = UNSET, skip_blasts: List[str] = UNSET, starts_at: int | None = UNSET, idempotency_key: str | None = None) -> Blast:
+    def create(self, *, device: str, content: Content, name: str, check_numbers: bool = UNSET, csv: str | None = UNSET, follow_up: str | None = UNSET, interval_seconds: int | None = UNSET, labels: List[str] = UNSET, recipients: List[Person] = UNSET, sheet: SheetTab | None = UNSET, skip_blasts: List[str] = UNSET, starts_at: int | None = UNSET, idempotency_key: str | None = None) -> Blast:
         """Send one message to many people with a pause between them. Only write to people who agreed to it.
 
         device: The id of a device, or `default` for the only one there is.
@@ -28,8 +28,11 @@ class BlastsApi(Methods):
         name: What you call the blast in lists.
         check_numbers: Leave out numbers that are not on WhatsApp instead of trying them.
         csv: A table with a header line. The column `phone` is needed, every other column fills the place of its name.
+        follow_up: The follow-up that starts for each person who got the message. Its first wait begins then.
         interval_seconds: The pause between two people, 1 to 86400. 5 when left out. Some variation is added.
+        labels: Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the name you know them by.
         recipients: The people, or use `csv`.
+        sheet: Or a tab of a Google Sheet that is connected with a webhook. It is read once, now.
         skip_blasts: Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one.
         starts_at: Unix time in seconds. Starts now when left out.
         """
@@ -59,7 +62,7 @@ class BlastsApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/blasts/{id}/pause", locals())
 
-    def preview(self, *, device: str, content: Content, name: str, check_numbers: bool = UNSET, csv: str | None = UNSET, interval_seconds: int | None = UNSET, recipients: List[Person] = UNSET, skip_blasts: List[str] = UNSET, starts_at: int | None = UNSET, idempotency_key: str | None = None) -> Preview:
+    def preview(self, *, device: str, content: Content, name: str, check_numbers: bool = UNSET, csv: str | None = UNSET, follow_up: str | None = UNSET, interval_seconds: int | None = UNSET, labels: List[str] = UNSET, recipients: List[Person] = UNSET, sheet: SheetTab | None = UNSET, skip_blasts: List[str] = UNSET, starts_at: int | None = UNSET, idempotency_key: str | None = None) -> Preview:
         """Check a list of people and see the first messages, without sending anything.
 
         device: The id of a device, or `default` for the only one there is.
@@ -67,8 +70,11 @@ class BlastsApi(Methods):
         name: What you call the blast in lists.
         check_numbers: Leave out numbers that are not on WhatsApp instead of trying them.
         csv: A table with a header line. The column `phone` is needed, every other column fills the place of its name.
+        follow_up: The follow-up that starts for each person who got the message. Its first wait begins then.
         interval_seconds: The pause between two people, 1 to 86400. 5 when left out. Some variation is added.
+        labels: Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the name you know them by.
         recipients: The people, or use `csv`.
+        sheet: Or a tab of a Google Sheet that is connected with a webhook. It is read once, now.
         skip_blasts: Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one.
         starts_at: Unix time in seconds. Starts now when left out.
         """
@@ -1435,6 +1441,29 @@ class CloudApi(Methods):
         return self._gateway.call("POST", "/v1/devices/{device}/cloud/verify-code", locals())
 
 
+class CodesApi(Methods):
+    def check(self, *, device: str, code: str, to: Address, idempotency_key: str | None = None) -> CodeChecked:
+        """Ask whether a person typed the right login code. It works once, and five wrong tries end it.
+
+        device: The id of a device, or `default` for the only one there is.
+        code: What the person typed. Spaces do not matter.
+        to: The phone number the code went to.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/codes/check", locals())
+
+    def send(self, *, device: str, to: Address, app: str | None = UNSET, digits: int | None = UNSET, minutes: int | None = UNSET, text: str | None = UNSET, idempotency_key: str | None = None) -> CodeSent:
+        """Send a login code. WavePost makes it, and your app never has to keep it.
+
+        device: The id of a device, or `default` for the only one there is.
+        to: The phone number with its country code.
+        app: The name of your app, for the text.
+        digits: How many digits, 4 to 8. 6 when left out.
+        minutes: How long it works, 1 to 60 minutes. 5 when left out.
+        text: Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/codes", locals())
+
+
 class CommunitiesApi(Methods):
     def add(self, *, device: str, community: str, participants: List[str], idempotency_key: str | None = None) -> List[Change]:
         """Add people to a community. They land in its announcement group.
@@ -2004,7 +2033,7 @@ class DevicesApi(Methods):
         embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
         event_in_address: Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
-        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
+        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
@@ -2107,6 +2136,78 @@ class EventsApi(Methods):
         wait_seconds: Wait up to this long, 1 to 50 seconds, when nothing has happened yet. The answer comes with the first event.
         """
         return self._gateway.call("GET", "/v1/events/log", locals())
+
+
+class FollowUpsApi(Methods):
+    def create(self, *, device: str, name: str, steps: List[FollowUpStep], idempotency_key: str | None = None) -> FollowUp:
+        """Write a follow-up: a few messages that go out one after the other until the person answers.
+
+        device: The id of a device, or `default` for the only one there is.
+        name: What you call the follow-up in lists.
+        steps: 1 to 20 messages, in their order.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/follow-ups", locals())
+
+    def delete(self, *, device: str, id: str, idempotency_key: str | None = None) -> Done:
+        """Delete a follow-up. Nobody gets the rest of it.
+
+        device: The id of a device, or `default` for the only one there is.
+        id: The id of the follow-up, from `follow_ups.list`.
+        """
+        return self._gateway.call("DELETE", "/v1/devices/{device}/follow-ups/{id}", locals())
+
+    def get(self, *, device: str, id: str) -> FollowUp:
+        """Read one follow-up.
+
+        device: The id of a device, or `default` for the only one there is.
+        id: The id of the follow-up, from `follow_ups.list`.
+        """
+        return self._gateway.call("GET", "/v1/devices/{device}/follow-ups/{id}", locals())
+
+    def list(self, *, device: str) -> List[FollowUp]:
+        """List the follow-ups with how many people answered.
+
+        device: The id of a device, or `default` for the only one there is.
+        """
+        return self._gateway.call("GET", "/v1/devices/{device}/follow-ups", locals())
+
+    def people(self, *, device: str, id: str, before: int | None = UNSET, limit: int | None = UNSET, status: str | None = UNSET) -> List[FollowUpPerson]:
+        """List the people of a follow-up and where each one stands, newest first.
+
+        device: The id of a device, or `default` for the only one there is.
+        id: The id of the follow-up, from `follow_ups.list`.
+        before: The `n` of the last one you have, for the next page.
+        limit: 1 to 500, 100 when left out.
+        status: Only people in this state: `waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`.
+        """
+        return self._gateway.call("GET", "/v1/devices/{device}/follow-ups/{id}/people", locals())
+
+    def start(self, *, device: str, id: str, people: List[FollowUpsStartPeopleItem], idempotency_key: str | None = None) -> FollowUpStarted:
+        """Start a follow-up for one or more people. It ends for each as soon as they answer.
+
+        device: The id of a device, or `default` for the only one there is.
+        id: The id of the follow-up, from `follow_ups.list`.
+        people: 1 to 10,000 people. `{{name}}` is filled in by itself for somebody you know by name.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/follow-ups/{id}/start", locals())
+
+    def stop(self, *, device: str, id: str, to: List[str] | None = UNSET, idempotency_key: str | None = None) -> Ended:
+        """End a follow-up for some people, or for everyone who still waits.
+
+        device: The id of a device, or `default` for the only one there is.
+        id: The id of the follow-up, from `follow_ups.list`.
+        to: The people it ends for. Everyone who still waits when left out.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/follow-ups/{id}/stop", locals())
+
+    def update(self, *, device: str, id: str, name: str = UNSET, steps: List[FollowUpsUpdateStepsItem] = UNSET, idempotency_key: str | None = None) -> FollowUp:
+        """Change a follow-up. People in the middle of it go on with the new messages.
+
+        device: The id of a device, or `default` for the only one there is.
+        name: What you call the follow-up in lists.
+        steps: 1 to 20 messages, in their order.
+        """
+        return self._gateway.call("PATCH", "/v1/devices/{device}/follow-ups/{id}", locals())
 
 
 class GroupsApi(Methods):
@@ -2370,16 +2471,17 @@ class GroupsApi(Methods):
 
 
 class IncomingApi(Methods):
-    def create(self, *, device: str, content: Content, to: str, name: str | None = UNSET, once_by: str | None = UNSET, only_when: Dict[str, str] = UNSET, secret: str | None = UNSET, signature_header: str | None = UNSET, idempotency_key: str | None = None) -> Incoming:
+    def create(self, *, device: str, content: Content, to: str, important: bool = UNSET, name: str | None = UNSET, once_by: str | None = UNSET, only_when: Dict[str, str] = UNSET, secret: str | None = UNSET, signature_header: str | None = UNSET, idempotency_key: str | None = None) -> Incoming:
         """Get an address that a shop, a form or a monitor calls. What it sends, as JSON or a form, becomes a message.
 
         device: The id of a device, or `default` for the only one there is.
         content: The message, with places in any of its texts.
         to: Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group.
+        important: It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted.
         name: What you call it in lists.
         once_by: What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept.
         only_when: Sends only when each of these fields has this value, such as `{"status": "paid"}`.
-        secret: Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64.
+        secret: Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it.
         signature_header: The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`.
         """
         return self._gateway.call("POST", "/v1/devices/{device}/incoming", locals())
@@ -2424,15 +2526,16 @@ class IncomingApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/incoming/{id}/test", locals())
 
-    def update(self, *, device: str, id: str, content: IncomingUpdateContentText | IncomingUpdateContentLink | IncomingUpdateContentImage | IncomingUpdateContentVideo | IncomingUpdateContentGif | IncomingUpdateContentVideoNote | IncomingUpdateContentVoice | IncomingUpdateContentAudio | IncomingUpdateContentDocument | IncomingUpdateContentSticker | IncomingUpdateContentLocation | IncomingUpdateContentLiveLocation | IncomingUpdateContentContacts | IncomingUpdateContentPoll | IncomingUpdateContentQuiz | IncomingUpdateContentEvent | IncomingUpdateContentList | IncomingUpdateContentButtons | IncomingUpdateContentCarousel | IncomingUpdateContentProduct | IncomingUpdateContentProducts | IncomingUpdateContentCatalog | IncomingUpdateContentOrder | IncomingUpdateContentBill | IncomingUpdateContentOrderStatus | IncomingUpdateContentInvoice | IncomingUpdateContentPaymentRequest | IncomingUpdateContentScheduledCall | IncomingUpdateContentChannelInvite | IncomingUpdateContentRaw | IncomingUpdateContentGroupInvite | IncomingUpdateContentChannelAdminInvite | IncomingUpdateContentAlbum | IncomingUpdateContentPhoneRequest | IncomingUpdateContentLocationRequest | IncomingUpdateContentTemplate | IncomingUpdateContentFlow | IncomingUpdateContentOther | IncomingUpdateContentUnreadable | IncomingUpdateContentChoice = UNSET, name: str | None = UNSET, once_by: str | None = UNSET, only_when: Dict[str, str] = UNSET, secret: str | None = UNSET, signature_header: str | None = UNSET, to: str = UNSET, idempotency_key: str | None = None) -> Incoming:
+    def update(self, *, device: str, id: str, content: IncomingUpdateContentText | IncomingUpdateContentLink | IncomingUpdateContentImage | IncomingUpdateContentVideo | IncomingUpdateContentGif | IncomingUpdateContentVideoNote | IncomingUpdateContentVoice | IncomingUpdateContentAudio | IncomingUpdateContentDocument | IncomingUpdateContentSticker | IncomingUpdateContentLocation | IncomingUpdateContentLiveLocation | IncomingUpdateContentContacts | IncomingUpdateContentPoll | IncomingUpdateContentQuiz | IncomingUpdateContentEvent | IncomingUpdateContentList | IncomingUpdateContentButtons | IncomingUpdateContentCarousel | IncomingUpdateContentProduct | IncomingUpdateContentProducts | IncomingUpdateContentCatalog | IncomingUpdateContentOrder | IncomingUpdateContentBill | IncomingUpdateContentOrderStatus | IncomingUpdateContentInvoice | IncomingUpdateContentPaymentRequest | IncomingUpdateContentScheduledCall | IncomingUpdateContentChannelInvite | IncomingUpdateContentRaw | IncomingUpdateContentGroupInvite | IncomingUpdateContentChannelAdminInvite | IncomingUpdateContentAlbum | IncomingUpdateContentPhoneRequest | IncomingUpdateContentLocationRequest | IncomingUpdateContentTemplate | IncomingUpdateContentFlow | IncomingUpdateContentOther | IncomingUpdateContentUnreadable | IncomingUpdateContentChoice = UNSET, important: bool = UNSET, name: str | None = UNSET, once_by: str | None = UNSET, only_when: Dict[str, str] = UNSET, secret: str | None = UNSET, signature_header: str | None = UNSET, to: str = UNSET, idempotency_key: str | None = None) -> Incoming:
         """Change an incoming webhook. Its address stays, and only the fields you send change.
 
         device: The id of a device, or `default` for the only one there is.
         content: The message, with places in any of its texts.
+        important: It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted.
         name: What you call it in lists.
         once_by: What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept.
         only_when: Sends only when each of these fields has this value, such as `{"status": "paid"}`.
-        secret: Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64.
+        secret: Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it.
         signature_header: The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`.
         to: Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group.
         """
@@ -4135,13 +4238,14 @@ class RelayApi(Methods):
 
 
 class RulesApi(Methods):
-    def create(self, *, device: str, chats: Where = UNSET, cooldown_seconds: int | None = UNSET, first_only: bool = UNSET, forward_to: Address | None = UNSET, from_: List[Address] = UNSET, go_on: bool = UNSET, hours: Hours | None = UNSET, kinds: List[str] = UNSET, label: str | None = UNSET, mark_read: bool = UNSET, match: Match = UNSET, most_answers_per_hour: int | None = UNSET, name: str = UNSET, paused: bool = UNSET, quote: bool = UNSET, react: str | None = UNSET, reply: Content | None = UNSET, typing_seconds: int = UNSET, words: List[str] = UNSET, idempotency_key: str | None = None) -> Rule:
+    def create(self, *, device: str, chats: Where = UNSET, cooldown_seconds: int | None = UNSET, first_only: bool = UNSET, follow_up: str | None = UNSET, forward_to: Address | None = UNSET, from_: List[Address] = UNSET, go_on: bool = UNSET, hours: Hours | None = UNSET, kinds: List[str] = UNSET, label: str | None = UNSET, mark_read: bool = UNSET, match: Match = UNSET, most_answers_per_hour: int | None = UNSET, name: str = UNSET, paused: bool = UNSET, quote: bool = UNSET, react: str | None = UNSET, reply: Content | None = UNSET, typing_seconds: int = UNSET, words: List[str] = UNSET, idempotency_key: str | None = None) -> Rule:
         """Answer, react, label or forward by itself when a message fits.
 
         device: The id of a device, or `default` for the only one there is.
         chats: Where the rule counts: `direct` for chats with one person, `groups` or `everywhere`.
         cooldown_seconds: The same person sets this rule off once in this time. 60 when left out, so two robots cannot chat for ever.
         first_only: Only the first message a person ever sends, for a welcome.
+        follow_up: Start this follow-up for the person. Nothing changes for somebody who is in the middle of it.
         from_: Only messages from these people.
         go_on: Try the rules after this one too.
         kinds: Only messages of these kinds, such as `voice` or `image`. Every kind when left out.
@@ -4191,13 +4295,14 @@ class RulesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/rules/test", locals())
 
-    def update(self, *, device: str, id: str, chats: Literal["direct", "groups", "everywhere"] = UNSET, cooldown_seconds: int | None = UNSET, first_only: bool = UNSET, forward_to: str | None = UNSET, from_: List[str] = UNSET, go_on: bool = UNSET, hours: RulesUpdateHours | None = UNSET, kinds: List[str] = UNSET, label: str | None = UNSET, mark_read: bool = UNSET, match: Literal["starts_with"] | Literal["contains"] | Literal["exact"] | Literal["pattern"] = UNSET, most_answers_per_hour: int | None = UNSET, name: str = UNSET, paused: bool = UNSET, quote: bool = UNSET, react: str | None = UNSET, reply: RulesUpdateReplyText | RulesUpdateReplyLink | RulesUpdateReplyImage | RulesUpdateReplyVideo | RulesUpdateReplyGif | RulesUpdateReplyVideoNote | RulesUpdateReplyVoice | RulesUpdateReplyAudio | RulesUpdateReplyDocument | RulesUpdateReplySticker | RulesUpdateReplyLocation | RulesUpdateReplyLiveLocation | RulesUpdateReplyContacts | RulesUpdateReplyPoll | RulesUpdateReplyQuiz | RulesUpdateReplyEvent | RulesUpdateReplyList | RulesUpdateReplyButtons | RulesUpdateReplyCarousel | RulesUpdateReplyProduct | RulesUpdateReplyProducts | RulesUpdateReplyCatalog | RulesUpdateReplyOrder | RulesUpdateReplyBill | RulesUpdateReplyOrderStatus | RulesUpdateReplyInvoice | RulesUpdateReplyPaymentRequest | RulesUpdateReplyScheduledCall | RulesUpdateReplyChannelInvite | RulesUpdateReplyRaw | RulesUpdateReplyGroupInvite | RulesUpdateReplyChannelAdminInvite | RulesUpdateReplyAlbum | RulesUpdateReplyPhoneRequest | RulesUpdateReplyLocationRequest | RulesUpdateReplyTemplate | RulesUpdateReplyFlow | RulesUpdateReplyOther | RulesUpdateReplyUnreadable | RulesUpdateReplyChoice | None = UNSET, typing_seconds: int = UNSET, words: List[str] = UNSET, idempotency_key: str | None = None) -> Rule:
+    def update(self, *, device: str, id: str, chats: Literal["direct", "groups", "everywhere"] = UNSET, cooldown_seconds: int | None = UNSET, first_only: bool = UNSET, follow_up: str | None = UNSET, forward_to: str | None = UNSET, from_: List[str] = UNSET, go_on: bool = UNSET, hours: RulesUpdateHours | None = UNSET, kinds: List[str] = UNSET, label: str | None = UNSET, mark_read: bool = UNSET, match: Literal["starts_with"] | Literal["contains"] | Literal["exact"] | Literal["pattern"] = UNSET, most_answers_per_hour: int | None = UNSET, name: str = UNSET, paused: bool = UNSET, quote: bool = UNSET, react: str | None = UNSET, reply: RulesUpdateReplyText | RulesUpdateReplyLink | RulesUpdateReplyImage | RulesUpdateReplyVideo | RulesUpdateReplyGif | RulesUpdateReplyVideoNote | RulesUpdateReplyVoice | RulesUpdateReplyAudio | RulesUpdateReplyDocument | RulesUpdateReplySticker | RulesUpdateReplyLocation | RulesUpdateReplyLiveLocation | RulesUpdateReplyContacts | RulesUpdateReplyPoll | RulesUpdateReplyQuiz | RulesUpdateReplyEvent | RulesUpdateReplyList | RulesUpdateReplyButtons | RulesUpdateReplyCarousel | RulesUpdateReplyProduct | RulesUpdateReplyProducts | RulesUpdateReplyCatalog | RulesUpdateReplyOrder | RulesUpdateReplyBill | RulesUpdateReplyOrderStatus | RulesUpdateReplyInvoice | RulesUpdateReplyPaymentRequest | RulesUpdateReplyScheduledCall | RulesUpdateReplyChannelInvite | RulesUpdateReplyRaw | RulesUpdateReplyGroupInvite | RulesUpdateReplyChannelAdminInvite | RulesUpdateReplyAlbum | RulesUpdateReplyPhoneRequest | RulesUpdateReplyLocationRequest | RulesUpdateReplyTemplate | RulesUpdateReplyFlow | RulesUpdateReplyOther | RulesUpdateReplyUnreadable | RulesUpdateReplyChoice | None = UNSET, typing_seconds: int = UNSET, words: List[str] = UNSET, idempotency_key: str | None = None) -> Rule:
         """Change a rule. Only the fields you send change.
 
         device: The id of a device, or `default` for the only one there is.
         chats: Where the rule counts: `direct` for chats with one person, `groups` or `everywhere`.
         cooldown_seconds: The same person sets this rule off once in this time. 60 when left out, so two robots cannot chat for ever.
         first_only: Only the first message a person ever sends, for a welcome.
+        follow_up: Start this follow-up for the person. Nothing changes for somebody who is in the middle of it.
         forward_to: A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
         from_: Only messages from these people.
         go_on: Try the rules after this one too.
@@ -4487,7 +4592,7 @@ class WebhooksApi(Methods):
         embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
         event_in_address: Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
-        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
+        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
@@ -4556,6 +4661,10 @@ class WebhooksApi(Methods):
         """
         return self._gateway.call("POST", "/v1/webhooks/{id}/resend", locals())
 
+    def sheet_script(self, *, idempotency_key: str | None = None) -> SheetScript:
+        """Make the script for a Google Sheet, with a new key in it. The key is the secret of its webhook."""
+        return self._gateway.call("POST", "/v1/webhooks/google-sheets-script", locals())
+
     def test(self, *, id: str, idempotency_key: str | None = None) -> Tested:
         """Send a sample event now and read what the receiver answered.
 
@@ -4563,7 +4672,7 @@ class WebhooksApi(Methods):
         """
         return self._gateway.call("POST", "/v1/webhooks/{id}/test", locals())
 
-    def update(self, *, id: str, accept_invalid_certificate: bool = UNSET, chats: List[str] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, event_in_address: bool = UNSET, events: List[str] = UNSET, form: Literal["wavepost", "evolution_api", "waha", "openwa"] | Literal["wuzapi"] | Literal["wuzapi_json"] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
+    def update(self, *, id: str, accept_invalid_certificate: bool = UNSET, chats: List[str] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, event_in_address: bool = UNSET, events: List[str] = UNSET, form: Literal["wavepost", "evolution_api", "waha", "openwa"] | Literal["wuzapi"] | Literal["wuzapi_json"] | Literal["google_sheets"] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
         """Change a webhook. Only the fields you send change. A new url clears the secret and headers unless you send them too.
 
         accept_invalid_certificate: Accept a certificate that cannot be verified. Only for a receiver on your own network.
@@ -4573,7 +4682,7 @@ class WebhooksApi(Methods):
         embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
         event_in_address: Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
-        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
+        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
@@ -4630,10 +4739,12 @@ class Api:
         self.chats = ChatsApi(gateway)
         self.chatwoot = ChatwootApi(gateway)
         self.cloud = CloudApi(gateway)
+        self.codes = CodesApi(gateway)
         self.communities = CommunitiesApi(gateway)
         self.contacts = ContactsApi(gateway)
         self.devices = DevicesApi(gateway)
         self.events = EventsApi(gateway)
+        self.follow_ups = FollowUpsApi(gateway)
         self.groups = GroupsApi(gateway)
         self.incoming = IncomingApi(gateway)
         self.keys = KeysApi(gateway)

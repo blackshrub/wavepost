@@ -5362,7 +5362,7 @@
    "state": "done",
    "answer": "A test asks SQLite for the plan of every question the lists make and fails when one reads a whole table or everything of a number. The queue, failed messages and due deliveries each have a small index of their own, and only a few connections for reading stay open after a burst.",
    "tests": [
-    "no_list_reads_a_whole_table"
+    "no_list_reads_a_whole_table_or_plans_twice"
    ],
    "issues": {
     "evo": [
@@ -8170,7 +8170,7 @@
    "state": "done",
    "answer": "A page of the messages of a number is read in its order from one index. With 300,000 messages of one number the first page takes 3 ms, a page far back 18 ms and a search for a common word about 30 ms.",
    "tests": [
-    "no_list_reads_a_whole_table"
+    "no_list_reads_a_whole_table_or_plans_twice"
    ],
    "issues": {
     "waha": [

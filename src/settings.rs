@@ -497,6 +497,7 @@ pub(crate) fn set(data: &Path, name: &str, value: &str) -> Result<()> {
     write(data, &all)
 }
 
+#[cfg(unix)]
 pub(crate) fn file(data: &Path) -> std::path::PathBuf {
     data.join(FILE)
 }

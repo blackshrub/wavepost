@@ -11,6 +11,7 @@ use WavePost\{File, Gateway, NotGiven, Types};
  * @phpstan-import-type Person from Types
  * @phpstan-import-type Preview from Types
  * @phpstan-import-type Recipient from Types
+ * @phpstan-import-type SheetTab from Types
  */
 final class Blasts
 {
@@ -38,13 +39,16 @@ final class Blasts
      * @param string $name What you call the blast in lists.
      * @param bool|NotGiven $check_numbers Leave out numbers that are not on WhatsApp instead of trying them.
      * @param string|null|NotGiven $csv A table with a header line. The column `phone` is needed, every other column fills the place of its name.
+     * @param string|null|NotGiven $follow_up The follow-up that starts for each person who got the message. Its first wait begins then.
      * @param int|null|NotGiven $interval_seconds The pause between two people, 1 to 86400. 5 when left out. Some variation is added.
+     * @param list<string>|NotGiven $labels Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the name you know them by.
      * @param list<Person>|NotGiven $recipients The people, or use `csv`.
+     * @param SheetTab|null|NotGiven $sheet Or a tab of a Google Sheet that is connected with a webhook. It is read once, now.
      * @param list<string>|NotGiven $skip_blasts Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one.
      * @param int|null|NotGiven $starts_at Unix time in seconds. Starts now when left out.
      * @return Blast
      */
-    public function create(string $device, array $content, string $name, bool|NotGiven $check_numbers = NotGiven::Value, string|null|NotGiven $csv = NotGiven::Value, int|null|NotGiven $interval_seconds = NotGiven::Value, array|NotGiven $recipients = NotGiven::Value, array|NotGiven $skip_blasts = NotGiven::Value, int|null|NotGiven $starts_at = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function create(string $device, array $content, string $name, bool|NotGiven $check_numbers = NotGiven::Value, string|null|NotGiven $csv = NotGiven::Value, string|null|NotGiven $follow_up = NotGiven::Value, int|null|NotGiven $interval_seconds = NotGiven::Value, array|NotGiven $labels = NotGiven::Value, array|NotGiven $recipients = NotGiven::Value, array|null|NotGiven $sheet = NotGiven::Value, array|NotGiven $skip_blasts = NotGiven::Value, int|null|NotGiven $starts_at = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/blasts', get_defined_vars());
     }
@@ -93,13 +97,16 @@ final class Blasts
      * @param string $name What you call the blast in lists.
      * @param bool|NotGiven $check_numbers Leave out numbers that are not on WhatsApp instead of trying them.
      * @param string|null|NotGiven $csv A table with a header line. The column `phone` is needed, every other column fills the place of its name.
+     * @param string|null|NotGiven $follow_up The follow-up that starts for each person who got the message. Its first wait begins then.
      * @param int|null|NotGiven $interval_seconds The pause between two people, 1 to 86400. 5 when left out. Some variation is added.
+     * @param list<string>|NotGiven $labels Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the name you know them by.
      * @param list<Person>|NotGiven $recipients The people, or use `csv`.
+     * @param SheetTab|null|NotGiven $sheet Or a tab of a Google Sheet that is connected with a webhook. It is read once, now.
      * @param list<string>|NotGiven $skip_blasts Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one.
      * @param int|null|NotGiven $starts_at Unix time in seconds. Starts now when left out.
      * @return Preview
      */
-    public function preview(string $device, array $content, string $name, bool|NotGiven $check_numbers = NotGiven::Value, string|null|NotGiven $csv = NotGiven::Value, int|null|NotGiven $interval_seconds = NotGiven::Value, array|NotGiven $recipients = NotGiven::Value, array|NotGiven $skip_blasts = NotGiven::Value, int|null|NotGiven $starts_at = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function preview(string $device, array $content, string $name, bool|NotGiven $check_numbers = NotGiven::Value, string|null|NotGiven $csv = NotGiven::Value, string|null|NotGiven $follow_up = NotGiven::Value, int|null|NotGiven $interval_seconds = NotGiven::Value, array|NotGiven $labels = NotGiven::Value, array|NotGiven $recipients = NotGiven::Value, array|null|NotGiven $sheet = NotGiven::Value, array|NotGiven $skip_blasts = NotGiven::Value, int|null|NotGiven $starts_at = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/blasts/preview', get_defined_vars());
     }

@@ -6,10 +6,11 @@ use std::collections::HashSet;
 use rusqlite::{OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
 
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, NewMessage, address, now};
+use crate::follow_up;
 use crate::ops::types::Address;
 use crate::ops::whatsapp::ContactCheck;
 use crate::template::{self, Variables};
@@ -48,6 +49,27 @@ pub struct NewBlast {
     /// Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one.
     #[serde(default)]
     pub skip_blasts: Vec<String>,
+    /// Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the
+    /// name you know them by.
+    #[serde(default)]
+    pub labels: Vec<String>,
+    /// Or a tab of a Google Sheet that is connected with a webhook. It is read once, now.
+    #[serde(default)]
+    pub sheet: Option<Tab>,
+    /// The follow-up that starts for each person who got the message. Its first wait begins then.
+    #[serde(default)]
+    pub follow_up: Option<String>,
+}
+
+/// A tab of a connected Google Sheet. Its first line names the columns, and one of them is `phone`.
+#[derive(Debug, Clone, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+#[schemars(rename = "SheetTab")]
+pub struct Tab {
+    /// The id of the webhook with the form `google_sheets`.
+    pub webhook: String,
+    /// The name of the tab.
+    pub tab: String,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -247,14 +269,32 @@ fn limited(until: i64) -> String {
 
 impl Core {
     async fn sort_out(&self, device: &str, new: &NewBlast) -> Result<Sorted, ApiError> {
-        let rows: Vec<Line> = match &new.csv {
-            Some(text) => read_csv(text)?,
-            None => {
+        let mut rows: Vec<Line> = match (&new.csv, &new.sheet) {
+            (Some(text), _) => read_csv(text)?,
+            (None, Some(from)) => {
+                // A webhook of another number may hold the customers of somebody else.
+                if self.webhook(&from.webhook)?.device.is_some_and(|d| d != device) {
+                    return Err(crate::webhook::missing(&from.webhook));
+                }
+                read_csv(&self.sheet(&from.webhook, &from.tab).await?)?
+            }
+            (None, None) => {
                 new.recipients.iter().enumerate().map(|(i, p)| (i + 1, p.to.clone(), p.variables.clone())).collect()
             }
         };
+        if !new.labels.is_empty() {
+            let mut known: HashSet<String> = rows.iter().filter_map(|(_, to, _)| address(to).ok()).collect();
+            let mut found = Vec::new();
+            for label in &new.labels {
+                let chats = self.labeled(device, label).await?;
+                // Somebody can have two of the labels and stand in the list as well.
+                found.extend(chats.into_iter().filter(|c| known.insert(c.clone())).map(|c| (c, Variables::new())));
+            }
+            follow_up::name_them(self, device, &mut found)?;
+            rows.extend(found.into_iter().enumerate().map(|(i, (to, with))| (i + 1, to, with)));
+        }
         if rows.is_empty() || rows.len() > MOST_PEOPLE {
-            let text = format!("Give 1 to {MOST_PEOPLE} people, in recipients or in csv.");
+            let text = format!("Give 1 to {MOST_PEOPLE} people, in recipients, csv, labels or sheet.");
             return Err(ApiError::new(400, "VALIDATION_ERROR", text));
         }
         let total = rows.len();
@@ -349,6 +389,9 @@ impl Core {
         if !(1..=86_400).contains(&pause) {
             return Err(bad("interval_seconds: 1 to 86400."));
         }
+        if let Some(id) = &new.follow_up {
+            self.follow_up(device, id)?;
+        }
         let sorted = self.sort_out(device, &new).await?;
         if let Some(first) = sorted.preview.errors.first() {
             let text = format!(
@@ -385,6 +428,12 @@ impl Core {
                 )?;
                 for (n, (to, variables)) in sorted.people.iter().enumerate() {
                     add.execute(params![id, n as i64 + 1, to, serde_json::to_string(variables).unwrap_or_default()])?;
+                }
+                if let Some(follow_up) = &new.follow_up {
+                    c.execute(
+                        "INSERT INTO blast_follow_ups (blast_id, follow_up_id) VALUES (?1, ?2)",
+                        [&id, follow_up],
+                    )?;
                 }
                 Ok(())
             })
@@ -597,7 +646,7 @@ impl Core {
             return self.stop_blast(device, id, why).await;
         }
         let key = failed.map_or_else(|| format!("blast:{id}:{n}"), |old| format!("blast:{id}:{n}:{old}"));
-        let result = self.send_one(device, (id, key), &chat, &variables, &content, check).await;
+        let result = self.send_one(device, key, &chat, &variables, &content, check, json!({ "blast": id })).await;
         let (status, message, error) = match result {
             Ok(Some(message)) => ("handed", Some(message), None),
             Ok(None) => ("skipped", None, Some("This number is not on WhatsApp, or opted out.".to_owned())),
@@ -608,6 +657,9 @@ impl Core {
             }
             Err(e) => ("failed", None, Some(e.message)),
         };
+        if let Some(message) = &message {
+            self.follow_blast(device, id, &chat, &variables, message).await?;
+        }
         // Up to a fifth more or less, because nobody writes like a clock.
         let wait = if status == "skipped" { 0 } else { spread(pause) };
         let row = id.to_owned();
@@ -626,19 +678,35 @@ impl Core {
         Ok(())
     }
 
+    async fn follow_blast(&self, device: &str, id: &str, to: &str, with: &str, last: &str) -> anyhow::Result<()> {
+        let sql = "SELECT follow_up_id FROM blast_follow_ups WHERE blast_id = ?1";
+        let follow_up: Option<String> =
+            self.store.read_now(|c| c.prepare_cached(sql)?.query_row([id], |r| r.get(0)).optional())?;
+        let Some(follow_up) = follow_up else { return Ok(()) };
+        let person = Person { to: to.into(), variables: serde_json::from_str(with).unwrap_or_default() };
+        // The blast goes on when somebody has deleted the follow-up in the meantime, or a group is in the list.
+        if let Err(e) = self.start_follow_up(device, &follow_up, vec![person], Some(last.into())).await {
+            tracing::warn!(device, blast = id, error = e.message, "a follow-up did not start");
+        }
+        Ok(())
+    }
+
     async fn stop_blast(&self, device: &str, id: &str, why: String) -> anyhow::Result<()> {
         self.mark_blast(id, "paused", Some(why.clone())).await?;
         self.device_event(device, "blast.paused", json!({ "id": id, "reason": why })).await
     }
 
-    async fn send_one(
+    /// Fills in one message and hands it over. Nothing comes back for somebody who opted out or is not on WhatsApp.
+    #[expect(clippy::too_many_arguments)]
+    pub(crate) async fn send_one(
         &self,
         device: &str,
-        (id, key): (&str, String),
+        key: String,
         chat: &str,
         variables: &str,
         content: &str,
         check: bool,
+        metadata: Value,
     ) -> Result<Option<String>, ApiError> {
         // Someone may have opted out after the blast was made.
         let sql = "SELECT EXISTS (SELECT 1 FROM opt_outs WHERE device_id = ?1 AND chat = ?2)";
@@ -662,7 +730,7 @@ impl Core {
             reply_to: None,
             idempotency_key: Some(key),
             send_at: None,
-            metadata: Some(json!({ "blast": id })),
+            metadata: Some(metadata),
         };
         self.send(message).await.map(|m| Some(m.id))
     }
@@ -711,7 +779,7 @@ pub struct OptOut {
     pub at: i64,
 }
 
-fn spread(pause: i64) -> i64 {
+pub(crate) fn spread(pause: i64) -> i64 {
     let part = pause / 5;
     if part == 0 { pause } else { pause - part + (uuid::Uuid::new_v4().as_u128() % (2 * part as u128 + 1)) as i64 }
 }

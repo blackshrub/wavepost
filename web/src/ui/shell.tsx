@@ -44,7 +44,14 @@ const PLACES: Place[] = [
       ['schedules', 'Schedules'],
     ],
   },
-  { word: 'Blasts', icon: 'blast', tabs: [['blasts', 'Blasts']] },
+  {
+    word: 'Blasts',
+    icon: 'blast',
+    tabs: [
+      ['blasts', 'Blasts'],
+      ['follow-ups', 'Follow-ups'],
+    ],
+  },
   {
     word: 'Replies and bots',
     icon: 'reply',

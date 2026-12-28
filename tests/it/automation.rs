@@ -25,6 +25,8 @@ pub async fn every_operation(api: &mut Api) {
     assert_eq!((&changed["url"], &changed["secret"]), (&json!("http://127.0.0.1:9/x"), &Value::Null));
     assert_eq!(api.call("webhooks.list", json!({})).await.as_array().unwrap().len(), 1);
     api.call("webhooks.get", json!({ "id": id })).await;
+    let sheet = api.call("webhooks.sheet_script", json!({})).await;
+    assert!(sheet["script"].as_str().unwrap().contains(sheet["secret"].as_str().unwrap()));
     let tried = api.call("webhooks.test", json!({ "id": id })).await;
     let tests = api.call("webhooks.deliveries", json!({ "id": id, "state": "failed" })).await;
     assert_eq!(

@@ -100,7 +100,7 @@ fn needed(c: &Connection) -> rusqlite::Result<HashSet<String>> {
     let mut found = HashSet::new();
     let mut sql = c.prepare_cached(
         "SELECT content FROM templates UNION ALL SELECT plan FROM schedules UNION ALL SELECT config FROM rules
-         UNION ALL SELECT unseal(wish) FROM incoming UNION ALL SELECT content FROM blasts UNION ALL SELECT settings FROM devices
+         UNION ALL SELECT unseal(wish) FROM incoming UNION ALL SELECT content FROM blasts UNION ALL SELECT wish FROM follow_ups UNION ALL SELECT settings FROM devices
          UNION ALL SELECT content FROM messages WHERE from_me = 1 AND state IN (0, 1) AND content IS NOT NULL
          UNION ALL SELECT body FROM deliveries WHERE next_at IS NOT NULL AND webhook_id = 'chatwoot'",
     )?;
@@ -411,6 +411,8 @@ impl Core {
                 gone("DELETE FROM bot_talks WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM bot_waiting WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM blast_people WHERE blast_id IN (SELECT id FROM blasts WHERE device_id = ?1) AND chat IN (?2, ?3, ?4)")?;
+                gone("DELETE FROM login_codes WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
+                gone("DELETE FROM follow_up_people WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
                 for table in ["chatwoot_messages", "chatwoot_jobs"] {
                     gone(&format!("DELETE FROM {table} WHERE device_id = ?1 AND conversation IN
                         (SELECT conversation FROM chatwoot_chats WHERE device_id = ?1 AND chat IN (?2, ?3, ?4))"))?;

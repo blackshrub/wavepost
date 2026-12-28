@@ -138,6 +138,7 @@ pub(crate) fn same_person(c: &Connection, device: &str, id: &str, lid: &str) -> 
         "UPDATE OR IGNORE votes SET voter = ?2 WHERE device_id = ?1 AND voter = ?3",
         "UPDATE calls SET caller = ?2 WHERE device_id = ?1 AND caller = ?3",
         "UPDATE OR IGNORE opt_outs SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
+        "UPDATE OR IGNORE follow_up_people SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
         "UPDATE OR IGNORE rule_uses SET chat = ?2 WHERE chat = ?3 AND rule_id IN (SELECT id FROM rules WHERE device_id = ?1)",
         "UPDATE OR IGNORE people_more SET id = ?2 WHERE device_id = ?1 AND id = ?3",
     ]
@@ -152,6 +153,7 @@ pub(crate) fn same_person(c: &Connection, device: &str, id: &str, lid: &str) -> 
         "DELETE FROM chats WHERE device_id = ?1 AND chat = ?2",
         "DELETE FROM messages WHERE device_id = ?1 AND chat = ?2",
         "DELETE FROM opt_outs WHERE device_id = ?1 AND chat = ?2",
+        "DELETE FROM follow_up_people WHERE device_id = ?1 AND chat = ?2",
         "DELETE FROM people_more WHERE device_id = ?1 AND id = ?2",
     ] {
         c.prepare_cached(sql)?.execute([device, lid])?;

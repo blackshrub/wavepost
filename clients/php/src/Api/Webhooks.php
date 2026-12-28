@@ -11,6 +11,7 @@ use WavePost\{File, Gateway, NotGiven, Types};
  * @phpstan-import-type Done from Types
  * @phpstan-import-type Form from Types
  * @phpstan-import-type Resent from Types
+ * @phpstan-import-type SheetScript from Types
  * @phpstan-import-type Tested from Types
  * @phpstan-import-type Webhook from Types
  */
@@ -31,7 +32,7 @@ final class Webhooks
      * @param bool|NotGiven $embed_raw Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
      * @param bool|NotGiven $event_in_address Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
      * @param list<string>|NotGiven $events Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
-     * @param Form|NotGiven $form Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
+     * @param Form|NotGiven $form Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
      * @param array<string, string>|NotGiven $headers Extra headers for the receiver, such as an authorization.
      * @param list<string>|NotGiven $kinds Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
      * @param bool|NotGiven $once Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
@@ -129,6 +130,16 @@ final class Webhooks
     }
 
     /**
+     * Make the script for a Google Sheet, with a new key in it. The key is the secret of its webhook.
+     *
+     * @return SheetScript
+     */
+    public function sheetScript(?string $idempotencyKey = null): array
+    {
+        return $this->gateway->call('POST', '/v1/webhooks/google-sheets-script', get_defined_vars());
+    }
+
+    /**
      * Send a sample event now and read what the receiver answered.
      *
      * @param string $id The id of the webhook, from `webhooks.list`.
@@ -150,7 +161,7 @@ final class Webhooks
      * @param bool|NotGiven $embed_raw Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
      * @param bool|NotGiven $event_in_address Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
      * @param list<string>|NotGiven $events Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
-     * @param 'wavepost'|'evolution_api'|'waha'|'openwa'|'wuzapi'|'wuzapi_json'|NotGiven $form Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
+     * @param 'wavepost'|'evolution_api'|'waha'|'openwa'|'wuzapi'|'wuzapi_json'|'google_sheets'|NotGiven $form Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
      * @param array<string, string>|NotGiven $headers Extra headers for the receiver, such as an authorization.
      * @param list<string>|NotGiven $kinds Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
      * @param bool|NotGiven $once Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.

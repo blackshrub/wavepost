@@ -204,3 +204,40 @@ async fn a_refused_number_names_its_field() {
     let (status, answer) = api.ask("owner", "POST", "/v1/devices/shop/incoming", wish).await;
     assert!(status == 400 && answer["error"]["message"].as_str().unwrap().starts_with("to: "), "{answer}");
 }
+
+/// The hook of Supabase that sends a login code, word for word as its page describes it.
+#[tokio::test]
+async fn supabase_sends_its_login_codes_here() {
+    let mut api = Api::linked().await;
+    let wish = json!({
+        "name": "Supabase", "to": "{{user.phone}}", "important": true, "secret": "v1,whsec_c2VjcmV0IG9mIHRoZSBob29r",
+        "content": { "type": "text", "text": "{{sms.otp}} is your code." },
+    });
+    let made = api.call("incoming.create", wish).await;
+    let body = json!({ "user": { "id": "u1", "phone": "6281234567890" }, "sms": { "otp": "561166" } }).to_string();
+    let at = wavepost::core::now();
+    let ask = async |body: &str| {
+        let mut mac = Hmac::<Sha256>::new_from_slice(b"secret of the hook").unwrap();
+        mac.update(
+            format!(
+                "msg_1.{at}.{}",
+                json!({ "user": { "id": "u1", "phone": "6281234567890" }, "sms": { "otp": "561166" } })
+            )
+            .as_bytes(),
+        );
+        let sign = base64::engine::general_purpose::STANDARD.encode(mac.finalize().into_bytes());
+        let asked = api.http.post(format!("{}{}", api.base, made["path"].as_str().unwrap()));
+        let asked = asked.header("webhook-id", "msg_1").header("webhook-timestamp", at.to_string());
+        let asked = asked.header("webhook-signature", format!("v1,{sign}")).header("content-type", JSON);
+        let answer = asked.body(body.to_owned()).send().await.unwrap();
+        (answer.status().as_u16(), answer.json::<Value>().await.unwrap())
+    };
+    let (status, answer) = ask(&body).await;
+    let (changed, _) = ask(&body.replace("561166", "000000")).await;
+    assert_eq!((status, changed), (200, 401), "{answer}");
+    let sent = api.call("messages.get", json!({ "id": answer["message"] })).await;
+    assert_eq!(
+        (&sent["chat"], &sent["text"]),
+        (&json!("6281234567890@s.whatsapp.net"), &json!("561166 is your code."))
+    );
+}

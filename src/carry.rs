@@ -25,6 +25,7 @@ const STAYS: &[&str] = &[
     "device_bucket_files",
     "events",
     "key_sends",
+    "login_codes",
     "link_pages",
     "mirror_waiting",
     "pictures",
@@ -36,6 +37,7 @@ const STAYS: &[&str] = &[
 /// Tables that name their device through another one: the table, its column, and where that points.
 const THROUGH: &[(&str, &str, &str)] = &[
     ("incoming_calls", "incoming_id", "incoming"),
+    ("blast_follow_ups", "blast_id", "blasts"),
     ("blast_people", "blast_id", "blasts"),
     ("rule_uses", "rule_id", "rules"),
 ];

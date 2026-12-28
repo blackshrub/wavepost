@@ -71,6 +71,11 @@ wrong password, a missing virtual host or an exchange that no queue listens to c
 event carries its own id, the same after a repeat, so your program can tell a second one. `scripts/try-queues.sh` starts the real servers in
 Docker and sends 200 events through each: 0.7 seconds with NATS, 1.3 with RabbitMQ, 2.3 with Kafka and 3.3 with SQS, one after the other.
 
+## Into a Google Sheet
+
+Every message becomes a row in a sheet of yours. In the dashboard open **Webhooks**, **Google Sheet**, or
+[set it up by hand](google-sheets.md).
+
 ## Incoming webhooks
 
 Your shop, form or monitor calls an address, and WavePost sends a WhatsApp message with what stood in the call.

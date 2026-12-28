@@ -311,7 +311,9 @@ async fn every_operation_answers() {
     crate::automation::every_operation(&mut api).await;
     crate::bots::every_operation(&mut api).await;
     crate::chatwoot::every_operation(&mut api).await;
+    crate::codes::every_operation(&mut api).await;
     crate::condition::every_operation(&mut api).await;
+    crate::follow_up::every_operation(&mut api).await;
     let hello = json!({ "from": friend, "name": "Ana", "content": { "type": "text", "text": "Are you open?" } });
     assert!(api.call("messages.practice", hello).await["id"].is_string());
     crate::people::connection(&mut api).await;

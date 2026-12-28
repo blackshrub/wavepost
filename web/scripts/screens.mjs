@@ -25,12 +25,15 @@ const SHEETS = [
   ['n/_/number', 'More for this number'],
   ['n/_/number', 'Connect Chatwoot'],
   ['n/_/blasts', 'New blast'],
+  ['n/_/follow-ups', 'New follow-up'],
+  ['n/_/follow-ups/_', 'Start for people'],
   ['n/_/schedules', 'New schedule'],
   ['n/_/replies', 'New reply'],
   ['n/_/replies', 'New text'],
   ['n/_/replies', 'See the answer'],
   ['n/_/calls', 'Call somebody'],
   ['webhooks', 'New webhook'],
+  ['webhooks', 'Google Sheet'],
   ['webhooks/_/_', 'Change'],
   ['webhooks/_/_', 'More for this webhook'],
   ['incoming', 'New incoming webhook'],
@@ -84,6 +87,12 @@ async function fill() {
     content: { type: 'text', text: 'We are open.' },
     recipients: [{ to: ana }, { to: budi }],
   });
+  const steps = [
+    { after_seconds: 0, content: { type: 'text', text: 'Hi {{name|there}}, here is the quote you asked for.' } },
+    { after_seconds: 172_800, content: { type: 'text', text: 'Did you have a chance to look at it?' } },
+  ];
+  const follow = await shop('follow-ups', { name: `After a quote for ${long}`, steps });
+  await shop(`follow-ups/${follow.id}/start`, { people: [{ to: ana }, { to: budi }, { to: none }] });
   const later = Math.floor(Date.now() / 1000) + 86_400;
   await shop('schedules', { name: long, to: ana, content: { type: 'text', text: 'See you tomorrow.' }, first_at: later, repeat: 'weekly' });
   await shop('rules', { name: long, words: ['price', 'how much', long.toLowerCase()], reply: { type: 'text', text: 'It is Rp 25.000.' } });

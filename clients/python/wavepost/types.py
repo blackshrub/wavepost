@@ -787,6 +787,26 @@ class CloudWish(_CloudWishRequired, total=False):
 CodeBy: TypeAlias = Literal["sms", "voice"]
 
 
+class _CodeCheckedRequired(TypedDict):
+    ok: bool
+    "True once. The same code never works a second time."
+    tries_left: int
+    "How often the person can still try this code."
+
+
+class CodeChecked(_CodeCheckedRequired, total=False):
+    reason: str | None
+    "`wrong`, `expired`, `too_many_tries` or `no_code`, when it is not right."
+
+
+class CodeSent(TypedDict):
+    again_at: int
+    "When this person can get another code."
+    expires_at: int
+    message_id: str
+    to: str
+
+
 class Collection(TypedDict):
     id: str | None
     more: bool
@@ -2063,6 +2083,11 @@ class Dossier(_DossierRequired, total=False):
     "Give it as `before` for the messages that come next. Missing at the end."
 
 
+class Ended(TypedDict):
+    ended: int
+    "How many people get no more of it."
+
+
 class Entry(TypedDict):
     about: str | None
     "What it was done to: the id of a message, a group, a webhook and so on."
@@ -2212,6 +2237,77 @@ class FlowEndpointWish(TypedDict, total=False):
     "Your own RSA key of 2048 bits or more, as `openssl genpkey` writes it. One is made here when left out, and then it never leaves this server."
 
 
+class FollowUp(TypedDict):
+    "A few messages that go to a person one after the other, until the person answers."
+
+    counts: FollowUpCounts
+    created_at: int
+    id: str
+    name: str
+    steps: List[FollowUpStepAnswer]
+    "1 to 20 messages, in their order."
+    updated_at: int
+
+
+class FollowUpCounts(TypedDict):
+    "How many people stand where."
+
+    answered: int
+    completed: int
+    "Got every message and did not answer."
+    failed: int
+    stopped: int
+    "Ended by you, or because the person wants no such messages."
+    total: int
+    waiting: int
+    "More messages will go to them."
+
+
+class _FollowUpPersonRequired(TypedDict):
+    chat: str
+    ended_at: int | None
+    error: str | None
+    message_id: str | None
+    n: int
+    "For the next page: `before`."
+    next_at: int | None
+    sent: int
+    "Messages they got."
+    started_at: int
+    status: str
+    "`waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`."
+
+
+class FollowUpPerson(_FollowUpPersonRequired, total=False):
+    "Where one person stands in a follow-up."
+
+    name: str | None
+    "Their name, when it is known."
+
+
+class FollowUpStarted(TypedDict):
+    already: int
+    "Were in the middle of it already. Nothing changed for them."
+    errors: List[RowError]
+    "Why it could not start for somebody, at most 100 of them."
+    opted_out: int
+    started: int
+
+
+class FollowUpStep(TypedDict):
+    after_seconds: int
+    "Seconds after the message before it, or after the start. 86400 is a day."
+    content: Content
+    "What to send. `{{name}}` becomes the value of the person."
+
+
+class FollowUpStepAnswer(TypedDict):
+    after_seconds: int
+    "Seconds after the message before it, or after the start. 86400 is a day."
+    content: ContentAnswer
+    "What to send. `{{name}}` becomes the value of the person."
+
+
 class Follower(TypedDict):
     id: str
     name: str | None
@@ -2221,7 +2317,7 @@ class Follower(TypedDict):
 Font: TypeAlias = Literal["system", "bold", "script", "handwritten", "serif", "heavy", "typewriter"]
 
 
-Form: TypeAlias = Union["Literal[\"wavepost\", \"evolution_api\", \"waha\", \"openwa\"]", "Literal[\"wuzapi\"]", "Literal[\"wuzapi_json\"]"]
+Form: TypeAlias = Union["Literal[\"wavepost\", \"evolution_api\", \"waha\", \"openwa\"]", "Literal[\"wuzapi\"]", "Literal[\"wuzapi_json\"]", "Literal[\"google_sheets\"]"]
 "The form of the events of a webhook."
 
 
@@ -2447,6 +2543,8 @@ class _IncomingRequired(TypedDict):
     device: str
     has_secret: bool
     id: str
+    important: bool
+    "It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted."
     last: LastCall | None
     "How the newest call went."
     name: str | None
@@ -2456,7 +2554,7 @@ class _IncomingRequired(TypedDict):
     only_when: Dict[str, str]
     "Sends only when each of these fields has this value, such as `{\"status\": \"paid\"}`."
     secret: str | None
-    "Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64."
+    "Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it."
     signature_header: str | None
     "The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`."
     to: str
@@ -2505,6 +2603,8 @@ class _IncomingWishRequired(TypedDict):
 class IncomingWish(_IncomingWishRequired, total=False):
     "What becomes of a call. The places are the names of its fields, such as `{{customer.phone}}` or `{{items.0.name}}`."
 
+    important: bool
+    "It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted."
     name: str | None
     "What you call it in lists."
     once_by: str | None
@@ -2512,7 +2612,7 @@ class IncomingWish(_IncomingWishRequired, total=False):
     only_when: Dict[str, str]
     "Sends only when each of these fields has this value, such as `{\"status\": \"paid\"}`."
     secret: str | None
-    "Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64."
+    "Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it."
     signature_header: str | None
     "The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`."
 
@@ -2911,10 +3011,16 @@ class NewBlast(_NewBlastRequired, total=False):
     "Leave out numbers that are not on WhatsApp instead of trying them."
     csv: str | None
     "A table with a header line. The column `phone` is needed, every other column fills the place of its name."
+    follow_up: str | None
+    "The follow-up that starts for each person who got the message. Its first wait begins then."
     interval_seconds: int | None
     "The pause between two people, 1 to 86400. 5 when left out. Some variation is added."
+    labels: List[str]
+    "Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the name you know them by."
     recipients: List[Person]
     "The people, or use `csv`."
+    sheet: SheetTab | None
+    "Or a tab of a Google Sheet that is connected with a webhook. It is read once, now."
     skip_blasts: List[str]
     "Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one."
     starts_at: int | None
@@ -3014,6 +3120,15 @@ class NewFlow(_NewFlowRequired, total=False):
     "Publish it at once. Its screens have to be free of errors for that."
 
 
+class NewFollowUp(TypedDict):
+    "A few messages that go to a person one after the other, until the person answers."
+
+    name: str
+    "What you call the follow-up in lists."
+    steps: List[FollowUpStep]
+    "1 to 20 messages, in their order."
+
+
 class NewId(TypedDict):
     id: str
 
@@ -3047,6 +3162,24 @@ class NewLinkPage(TypedDict, total=False):
     "Who asks for the number, such as the name of your company. The page shows it."
     tries: int | None
     "How many times somebody may ask for codes, from 1 to 20. 5 when you leave it out."
+
+
+class _NewLoginCodeRequired(TypedDict):
+    to: Address
+    "The phone number with its country code."
+
+
+class NewLoginCode(_NewLoginCodeRequired, total=False):
+    "A login code to send. WavePost makes the code itself."
+
+    app: str | None
+    "The name of your app, for the text."
+    digits: int | None
+    "How many digits, 4 to 8. 6 when left out."
+    minutes: int | None
+    "How long it works, 1 to 60 minutes. 5 when left out."
+    text: str | None
+    "Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too."
 
 
 class _NewOpeningRequired(TypedDict):
@@ -3897,7 +4030,7 @@ class RowError(TypedDict):
     "The line in the CSV, or the place in `recipients` counted from 1."
 
 
-Rule = TypedDict("Rule", {"chats": "Where", "cooldown_seconds": "int | None", "created_at": "int", "first_only": "bool", "forward_to": "Address | None", "from": "List[Address]", "go_on": "bool", "hits": "int", "hours": "HoursAnswer | None", "id": "str", "kinds": "List[str]", "label": "str | None", "last_at": "int | None", "mark_read": "bool", "match": "Match", "most_answers_per_hour": "int | None", "name": "str", "paused": "bool", "quote": "bool", "react": "str | None", "reply": "ContentAnswer | None", "typing_seconds": "int", "words": "List[str]"})
+Rule = TypedDict("Rule", {"chats": "Where", "cooldown_seconds": "int | None", "created_at": "int", "first_only": "bool", "follow_up": "str | None", "forward_to": "Address | None", "from": "List[Address]", "go_on": "bool", "hits": "int", "hours": "HoursAnswer | None", "id": "str", "kinds": "List[str]", "label": "str | None", "last_at": "int | None", "mark_read": "bool", "match": "Match", "most_answers_per_hour": "int | None", "name": "str", "paused": "bool", "quote": "bool", "react": "str | None", "reply": "ContentAnswer | None", "typing_seconds": "int", "words": "List[str]"})
 
 
 class Sample(TypedDict):
@@ -7564,6 +7697,22 @@ class Several(TypedDict, total=False):
     "The ids. Leave it out for every device that this key may use."
 
 
+class SheetScript(TypedDict):
+    script: str
+    "The text to paste under Extensions, Apps Script in the sheet."
+    secret: str
+    "For the field `secret` of the webhook with the form `google_sheets`."
+
+
+class SheetTab(TypedDict):
+    "A tab of a connected Google Sheet. Its first line names the columns, and one of them is `phone`."
+
+    tab: str
+    "The name of the tab."
+    webhook: str
+    "The id of the webhook with the form `google_sheets`."
+
+
 class _SignUpRequired(TypedDict):
     app_id: str
     "The id of your app at Meta."
@@ -7919,6 +8068,13 @@ class Try(TypedDict):
     took_ms: int
 
 
+class TryCode(TypedDict):
+    code: str
+    "What the person typed. Spaces do not matter."
+    to: Address
+    "The phone number the code went to."
+
+
 class _UnlinkedRequired(TypedDict):
     ok: bool
     still_on_phone: bool
@@ -7983,7 +8139,7 @@ class _WebhookRequired(TypedDict):
     events: List[str]
     "Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself."
     form: Form
-    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`."
+    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script."
     has_secret: bool
     headers: Dict[str, str]
     "Extra headers for the receiver, such as an authorization."
@@ -8090,7 +8246,7 @@ class Wish(TypedDict, total=False):
     events: List[str]
     "Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself."
     form: Form
-    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`."
+    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script."
     headers: Dict[str, str]
     "Extra headers for the receiver, such as an authorization."
     kinds: List[str]
@@ -8121,7 +8277,7 @@ class Wish(TypedDict, total=False):
     "Where to send the events. Several addresses are separated by commas. A queue server can stand here too: `amqp://user:password@host/vhost?queue=name` for RabbitMQ, `nats://host/subject`, `kafka://host/topic`, `sqs://key:secret@sqs.region.amazonaws.com/account/queue` or `pusher://key:secret@host/app`. Its password is shown as `***`, and stays as it is when you save it that way."
 
 
-Wish2 = TypedDict("Wish2", {"chats": "Where", "cooldown_seconds": "int | None", "first_only": "bool", "forward_to": "Address | None", "from": "List[Address]", "go_on": "bool", "hours": "Hours | None", "kinds": "List[str]", "label": "str | None", "mark_read": "bool", "match": "Match", "most_answers_per_hour": "int | None", "name": "str", "paused": "bool", "quote": "bool", "react": "str | None", "reply": "Content | None", "typing_seconds": "int", "words": "List[str]"}, total=False)
+Wish2 = TypedDict("Wish2", {"chats": "Where", "cooldown_seconds": "int | None", "first_only": "bool", "follow_up": "str | None", "forward_to": "Address | None", "from": "List[Address]", "go_on": "bool", "hours": "Hours | None", "kinds": "List[str]", "label": "str | None", "mark_read": "bool", "match": "Match", "most_answers_per_hour": "int | None", "name": "str", "paused": "bool", "quote": "bool", "react": "str | None", "reply": "Content | None", "typing_seconds": "int", "words": "List[str]"}, total=False)
 
 
 Wish3 = TypedDict("Wish3", {"chats": "Where", "choices": "Choices", "collect_seconds": "int", "end_mark": "str | None", "ends_after_minutes": "int", "except": "List[Address]", "gateway_url": "str | None", "goodbye": "str | None", "hours": "Hours | None", "listen": "Listen | None", "match": "Match", "most_answers_per_hour": "int", "name": "str", "nudge": "Nudge | None", "on_failure": "str | None", "only": "List[Address]", "only_when_named": "bool", "only_when_they_start": "bool", "pause_words": "List[str]", "paused": "bool", "person_mark": "str | None", "person_words": "List[str]", "quiet_minutes_after_person": "int", "reactions": "bool", "restart_after_minutes": "int", "resume_words": "List[str]", "service": "Service", "split": "bool", "stop_words": "List[str]", "typing": "bool", "typing_seconds": "int", "variables": "Dict[str, Any]", "words": "List[str]"}, total=False)
@@ -9646,6 +9802,80 @@ class DeviceTemporaryBanWebhook(_DeviceTemporaryBanWebhookRequired, total=False)
     device_jid: str
 
 
+class FollowUpAnsweredPayload(TypedDict):
+    chat_id: str
+    "The person"
+    id: str
+    "The follow-up"
+    sent: float
+    "How many messages they had by then"
+
+
+class _FollowUpAnsweredEventRequired(TypedDict):
+    id: int | None
+    event: Literal["follow_up.answered"]
+    device: str
+    at: int
+    data: FollowUpAnsweredPayload
+
+
+class FollowUpAnsweredEvent(_FollowUpAnsweredEventRequired, total=False):
+    "A person answered, so the rest of a follow-up stays unsent. A reaction and a vote count as answers too."
+
+    ids: List[str]
+
+
+class _FollowUpAnsweredWebhookRequired(TypedDict):
+    event: Literal["follow_up.answered"]
+    device_id: str
+    timestamp: str
+    payload: FollowUpAnsweredPayload
+
+
+class FollowUpAnsweredWebhook(_FollowUpAnsweredWebhookRequired, total=False):
+    "A person answered, so the rest of a follow-up stays unsent. A reaction and a vote count as answers too."
+
+    device_jid: str
+
+
+class FollowUpEndedPayload(TypedDict):
+    chat_id: str
+    "The person"
+    id: str
+    "The follow-up"
+    sent: float
+    "How many messages they got"
+    status: str
+    "`completed` after the last message, `failed` or `opted_out`"
+
+
+class _FollowUpEndedEventRequired(TypedDict):
+    id: int | None
+    event: Literal["follow_up.ended"]
+    device: str
+    at: int
+    data: FollowUpEndedPayload
+
+
+class FollowUpEndedEvent(_FollowUpEndedEventRequired, total=False):
+    "A follow-up ended for a person without an answer."
+
+    ids: List[str]
+
+
+class _FollowUpEndedWebhookRequired(TypedDict):
+    event: Literal["follow_up.ended"]
+    device_id: str
+    timestamp: str
+    payload: FollowUpEndedPayload
+
+
+class FollowUpEndedWebhook(_FollowUpEndedWebhookRequired, total=False):
+    "A follow-up ended for a person without an answer."
+
+    device_jid: str
+
+
 class _GroupInfoPayloadRequired(TypedDict):
     changes: List[Any]
     "What changed: `name`, `description`, `picture`, `locked`, `announce`, `join_approval`, `member_add_mode`, `ephemeral`, `invite_link`, `suspended` or `deleted`"
@@ -10683,14 +10913,14 @@ class PresenceWebhook(_PresenceWebhookRequired, total=False):
     device_jid: str
 
 
-EventName: TypeAlias = Literal["blast.completed", "blast.paused", "bot.ended", "bot.failed", "bot.paused", "bot.resumed", "bot.started", "call.accept", "call.connected", "call.ended", "call.logged", "call.offer", "call.recording", "call.reject", "call.terminate", "chat.changed", "chat_presence", "cloud.news", "community.groups", "contact.about", "contact.blocked", "contact.favorites", "contact.number_changed", "contact.opted_in", "contact.opted_out", "contact.phone_note", "contact.picture", "contact.unblocked", "device.connected", "device.created", "device.disconnected", "device.link_failed", "device.logged_out", "device.outdated", "device.passkey", "device.qr", "device.qr_expired", "device.reachout_timelock", "device.removed", "device.self_test", "device.temporary_ban", "group.info", "group.joined", "group.participants", "history.failed", "history.received", "label.association", "label.edit", "message", "message.ack", "message.deleted", "message.edited", "message.event_answer", "message.failed", "message.needs_approval", "message.pinned", "message.poll_vote", "message.reaction", "message.refused", "message.revoked", "message.sent", "message.starred", "message.unreadable", "newsletter.message", "presence"]
+EventName: TypeAlias = Literal["blast.completed", "blast.paused", "bot.ended", "bot.failed", "bot.paused", "bot.resumed", "bot.started", "call.accept", "call.connected", "call.ended", "call.logged", "call.offer", "call.recording", "call.reject", "call.terminate", "chat.changed", "chat_presence", "cloud.news", "community.groups", "contact.about", "contact.blocked", "contact.favorites", "contact.number_changed", "contact.opted_in", "contact.opted_out", "contact.phone_note", "contact.picture", "contact.unblocked", "device.connected", "device.created", "device.disconnected", "device.link_failed", "device.logged_out", "device.outdated", "device.passkey", "device.qr", "device.qr_expired", "device.reachout_timelock", "device.removed", "device.self_test", "device.temporary_ban", "follow_up.answered", "follow_up.ended", "group.info", "group.joined", "group.participants", "history.failed", "history.received", "label.association", "label.edit", "message", "message.ack", "message.deleted", "message.edited", "message.event_answer", "message.failed", "message.needs_approval", "message.pinned", "message.poll_vote", "message.reaction", "message.refused", "message.revoked", "message.sent", "message.starred", "message.unreadable", "newsletter.message", "presence"]
 
 
-Event: TypeAlias = Union["BlastCompletedEvent", "BlastPausedEvent", "BotEndedEvent", "BotFailedEvent", "BotPausedEvent", "BotResumedEvent", "BotStartedEvent", "CallAcceptEvent", "CallConnectedEvent", "CallEndedEvent", "CallLoggedEvent", "CallOfferEvent", "CallRecordingEvent", "CallRejectEvent", "CallTerminateEvent", "ChatChangedEvent", "ChatPresenceEvent", "CloudNewsEvent", "CommunityGroupsEvent", "ContactAboutEvent", "ContactBlockedEvent", "ContactFavoritesEvent", "ContactNumberChangedEvent", "ContactOptedInEvent", "ContactOptedOutEvent", "ContactPhoneNoteEvent", "ContactPictureEvent", "ContactUnblockedEvent", "DeviceConnectedEvent", "DeviceCreatedEvent", "DeviceDisconnectedEvent", "DeviceLinkFailedEvent", "DeviceLoggedOutEvent", "DeviceOutdatedEvent", "DevicePasskeyEvent", "DeviceQrEvent", "DeviceQrExpiredEvent", "DeviceReachoutTimelockEvent", "DeviceRemovedEvent", "DeviceSelfTestEvent", "DeviceTemporaryBanEvent", "GroupInfoEvent", "GroupJoinedEvent", "GroupParticipantsEvent", "HistoryFailedEvent", "HistoryReceivedEvent", "LabelAssociationEvent", "LabelEditEvent", "MessageEvent", "MessageAckEvent", "MessageDeletedEvent", "MessageEditedEvent", "MessageEventAnswerEvent", "MessageFailedEvent", "MessageNeedsApprovalEvent", "MessagePinnedEvent", "MessagePollVoteEvent", "MessageReactionEvent", "MessageRefusedEvent", "MessageRevokedEvent", "MessageSentEvent", "MessageStarredEvent", "MessageUnreadableEvent", "NewsletterMessageEvent", "PresenceEvent"]
+Event: TypeAlias = Union["BlastCompletedEvent", "BlastPausedEvent", "BotEndedEvent", "BotFailedEvent", "BotPausedEvent", "BotResumedEvent", "BotStartedEvent", "CallAcceptEvent", "CallConnectedEvent", "CallEndedEvent", "CallLoggedEvent", "CallOfferEvent", "CallRecordingEvent", "CallRejectEvent", "CallTerminateEvent", "ChatChangedEvent", "ChatPresenceEvent", "CloudNewsEvent", "CommunityGroupsEvent", "ContactAboutEvent", "ContactBlockedEvent", "ContactFavoritesEvent", "ContactNumberChangedEvent", "ContactOptedInEvent", "ContactOptedOutEvent", "ContactPhoneNoteEvent", "ContactPictureEvent", "ContactUnblockedEvent", "DeviceConnectedEvent", "DeviceCreatedEvent", "DeviceDisconnectedEvent", "DeviceLinkFailedEvent", "DeviceLoggedOutEvent", "DeviceOutdatedEvent", "DevicePasskeyEvent", "DeviceQrEvent", "DeviceQrExpiredEvent", "DeviceReachoutTimelockEvent", "DeviceRemovedEvent", "DeviceSelfTestEvent", "DeviceTemporaryBanEvent", "FollowUpAnsweredEvent", "FollowUpEndedEvent", "GroupInfoEvent", "GroupJoinedEvent", "GroupParticipantsEvent", "HistoryFailedEvent", "HistoryReceivedEvent", "LabelAssociationEvent", "LabelEditEvent", "MessageEvent", "MessageAckEvent", "MessageDeletedEvent", "MessageEditedEvent", "MessageEventAnswerEvent", "MessageFailedEvent", "MessageNeedsApprovalEvent", "MessagePinnedEvent", "MessagePollVoteEvent", "MessageReactionEvent", "MessageRefusedEvent", "MessageRevokedEvent", "MessageSentEvent", "MessageStarredEvent", "MessageUnreadableEvent", "NewsletterMessageEvent", "PresenceEvent"]
 "An event of the live stream or of the list. `id` is None when the event is not stored."
 
 
-WebhookEvent: TypeAlias = Union["BlastCompletedWebhook", "BlastPausedWebhook", "BotEndedWebhook", "BotFailedWebhook", "BotPausedWebhook", "BotResumedWebhook", "BotStartedWebhook", "CallAcceptWebhook", "CallConnectedWebhook", "CallEndedWebhook", "CallLoggedWebhook", "CallOfferWebhook", "CallRecordingWebhook", "CallRejectWebhook", "CallTerminateWebhook", "ChatChangedWebhook", "ChatPresenceWebhook", "CloudNewsWebhook", "CommunityGroupsWebhook", "ContactAboutWebhook", "ContactBlockedWebhook", "ContactFavoritesWebhook", "ContactNumberChangedWebhook", "ContactOptedInWebhook", "ContactOptedOutWebhook", "ContactPhoneNoteWebhook", "ContactPictureWebhook", "ContactUnblockedWebhook", "DeviceConnectedWebhook", "DeviceCreatedWebhook", "DeviceDisconnectedWebhook", "DeviceLinkFailedWebhook", "DeviceLoggedOutWebhook", "DeviceOutdatedWebhook", "DevicePasskeyWebhook", "DeviceQrWebhook", "DeviceQrExpiredWebhook", "DeviceReachoutTimelockWebhook", "DeviceRemovedWebhook", "DeviceSelfTestWebhook", "DeviceTemporaryBanWebhook", "GroupInfoWebhook", "GroupJoinedWebhook", "GroupParticipantsWebhook", "HistoryFailedWebhook", "HistoryReceivedWebhook", "LabelAssociationWebhook", "LabelEditWebhook", "MessageWebhook", "MessageAckWebhook", "MessageDeletedWebhook", "MessageEditedWebhook", "MessageEventAnswerWebhook", "MessageFailedWebhook", "MessageNeedsApprovalWebhook", "MessagePinnedWebhook", "MessagePollVoteWebhook", "MessageReactionWebhook", "MessageRefusedWebhook", "MessageRevokedWebhook", "MessageSentWebhook", "MessageStarredWebhook", "MessageUnreadableWebhook", "NewsletterMessageWebhook", "PresenceWebhook"]
+WebhookEvent: TypeAlias = Union["BlastCompletedWebhook", "BlastPausedWebhook", "BotEndedWebhook", "BotFailedWebhook", "BotPausedWebhook", "BotResumedWebhook", "BotStartedWebhook", "CallAcceptWebhook", "CallConnectedWebhook", "CallEndedWebhook", "CallLoggedWebhook", "CallOfferWebhook", "CallRecordingWebhook", "CallRejectWebhook", "CallTerminateWebhook", "ChatChangedWebhook", "ChatPresenceWebhook", "CloudNewsWebhook", "CommunityGroupsWebhook", "ContactAboutWebhook", "ContactBlockedWebhook", "ContactFavoritesWebhook", "ContactNumberChangedWebhook", "ContactOptedInWebhook", "ContactOptedOutWebhook", "ContactPhoneNoteWebhook", "ContactPictureWebhook", "ContactUnblockedWebhook", "DeviceConnectedWebhook", "DeviceCreatedWebhook", "DeviceDisconnectedWebhook", "DeviceLinkFailedWebhook", "DeviceLoggedOutWebhook", "DeviceOutdatedWebhook", "DevicePasskeyWebhook", "DeviceQrWebhook", "DeviceQrExpiredWebhook", "DeviceReachoutTimelockWebhook", "DeviceRemovedWebhook", "DeviceSelfTestWebhook", "DeviceTemporaryBanWebhook", "FollowUpAnsweredWebhook", "FollowUpEndedWebhook", "GroupInfoWebhook", "GroupJoinedWebhook", "GroupParticipantsWebhook", "HistoryFailedWebhook", "HistoryReceivedWebhook", "LabelAssociationWebhook", "LabelEditWebhook", "MessageWebhook", "MessageAckWebhook", "MessageDeletedWebhook", "MessageEditedWebhook", "MessageEventAnswerWebhook", "MessageFailedWebhook", "MessageNeedsApprovalWebhook", "MessagePinnedWebhook", "MessagePollVoteWebhook", "MessageReactionWebhook", "MessageRefusedWebhook", "MessageRevokedWebhook", "MessageSentWebhook", "MessageStarredWebhook", "MessageUnreadableWebhook", "NewsletterMessageWebhook", "PresenceWebhook"]
 "What a webhook receives."
 
 _BotsTestChangesHoursRequired = TypedDict("_BotsTestChangesHoursRequired", {"from": "str", "timezone": "str", "until": "str"})
@@ -11214,6 +11444,983 @@ class ChannelsSetPicturePicture(TypedDict, total=False):
     name: str | None
     "The file name people see."
     url: str | None
+
+
+class _FollowUpsStartPeopleItemRequired(TypedDict):
+    to: str
+
+
+class FollowUpsStartPeopleItem(_FollowUpsStartPeopleItemRequired, total=False):
+    variables: Dict[str, str]
+    "Values for the places in the message, such as `{\"name\": \"Ana\"}`."
+
+
+class _FollowUpsUpdateStepsItemContentTextRequired(TypedDict):
+    text: str
+    type: Literal["text"]
+
+
+class FollowUpsUpdateStepsItemContentText(_FollowUpsUpdateStepsItemContentTextRequired, total=False):
+    link_preview: bool
+    "Show a preview of the first link in the text."
+
+
+class FollowUpsUpdateStepsItemContentLinkPicture(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentLinkRequired(TypedDict):
+    type: Literal["link"]
+    url: str
+
+
+class FollowUpsUpdateStepsItemContentLink(_FollowUpsUpdateStepsItemContentLinkRequired, total=False):
+    description: str | None
+    picture: FollowUpsUpdateStepsItemContentLinkPicture | None
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    text: str | None
+    "Text above the link."
+    title: str | None
+
+
+class FollowUpsUpdateStepsItemContentImageFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentImageRequired(TypedDict):
+    file: FollowUpsUpdateStepsItemContentImageFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["image"]
+
+
+class FollowUpsUpdateStepsItemContentImage(_FollowUpsUpdateStepsItemContentImageRequired, total=False):
+    caption: str | None
+    compress: bool
+    "Shrink it to 1600 pixels first, like the phone app does."
+    view_once: bool
+
+
+class FollowUpsUpdateStepsItemContentVideoFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentVideoRequired(TypedDict):
+    file: FollowUpsUpdateStepsItemContentVideoFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["video"]
+
+
+class FollowUpsUpdateStepsItemContentVideo(_FollowUpsUpdateStepsItemContentVideoRequired, total=False):
+    caption: str | None
+    compress: bool
+    "Shrink it to 1280 pixels first, like the phone app does."
+    view_once: bool
+
+
+class FollowUpsUpdateStepsItemContentGifFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentGifRequired(TypedDict):
+    file: FollowUpsUpdateStepsItemContentGifFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["gif"]
+
+
+class FollowUpsUpdateStepsItemContentGif(_FollowUpsUpdateStepsItemContentGifRequired, total=False):
+    caption: str | None
+
+
+class FollowUpsUpdateStepsItemContentVideoNoteFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class FollowUpsUpdateStepsItemContentVideoNote(TypedDict):
+    file: FollowUpsUpdateStepsItemContentVideoNoteFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["video_note"]
+
+
+class FollowUpsUpdateStepsItemContentVoiceFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentVoiceRequired(TypedDict):
+    file: FollowUpsUpdateStepsItemContentVoiceFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["voice"]
+
+
+class FollowUpsUpdateStepsItemContentVoice(_FollowUpsUpdateStepsItemContentVoiceRequired, total=False):
+    view_once: bool
+
+
+class FollowUpsUpdateStepsItemContentAudioFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class FollowUpsUpdateStepsItemContentAudio(TypedDict):
+    file: FollowUpsUpdateStepsItemContentAudioFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["audio"]
+
+
+class FollowUpsUpdateStepsItemContentDocumentFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentDocumentRequired(TypedDict):
+    file: FollowUpsUpdateStepsItemContentDocumentFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["document"]
+
+
+class FollowUpsUpdateStepsItemContentDocument(_FollowUpsUpdateStepsItemContentDocumentRequired, total=False):
+    caption: str | None
+
+
+class FollowUpsUpdateStepsItemContentStickerFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class FollowUpsUpdateStepsItemContentSticker(TypedDict):
+    file: FollowUpsUpdateStepsItemContentStickerFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["sticker"]
+
+
+class FollowUpsUpdateStepsItemContentLocationPicture(TypedDict, total=False):
+    "Shown on the message in place of the map."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentLocationRequired(TypedDict):
+    latitude: float
+    longitude: float
+    type: Literal["location"]
+
+
+class FollowUpsUpdateStepsItemContentLocation(_FollowUpsUpdateStepsItemContentLocationRequired, total=False):
+    address: str | None
+    name: str | None
+    picture: FollowUpsUpdateStepsItemContentLocationPicture | None
+    "Shown on the message in place of the map."
+    url: str | None
+
+
+class FollowUpsUpdateStepsItemContentLiveLocationPicture(TypedDict, total=False):
+    "Shown on the message in place of the map."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentLiveLocationRequired(TypedDict):
+    latitude: float
+    longitude: float
+    type: Literal["live_location"]
+
+
+class FollowUpsUpdateStepsItemContentLiveLocation(_FollowUpsUpdateStepsItemContentLiveLocationRequired, total=False):
+    accuracy_meters: int | None
+    caption: str | None
+    heading: int | None
+    "Direction in degrees from north."
+    picture: FollowUpsUpdateStepsItemContentLiveLocationPicture | None
+    "Shown on the message in place of the map."
+    sequence: int
+    "Counts up with every update of the same live location."
+    speed: float | None
+    "Meters per second."
+
+
+class _FollowUpsUpdateStepsItemContentContactsContactsItemRequired(TypedDict):
+    name: str
+
+
+class FollowUpsUpdateStepsItemContentContactsContactsItem(_FollowUpsUpdateStepsItemContentContactsContactsItemRequired, total=False):
+    email: str | None
+    organization: str | None
+    phone: str | None
+    "Phone number with country code. The person can then be opened in WhatsApp with one tap."
+    url: str | None
+    vcard: str | None
+    "A complete vCard. It replaces the other fields."
+
+
+class FollowUpsUpdateStepsItemContentContacts(TypedDict):
+    contacts: List[FollowUpsUpdateStepsItemContentContactsContactsItem]
+    type: Literal["contacts"]
+
+
+class _FollowUpsUpdateStepsItemContentPollRequired(TypedDict):
+    options: List[str]
+    "2 to 12 answers."
+    question: str
+    type: Literal["poll"]
+
+
+class FollowUpsUpdateStepsItemContentPoll(_FollowUpsUpdateStepsItemContentPollRequired, total=False):
+    choices: int
+    "How many answers one person may pick. One when left out."
+    ends_at: int | None
+    "When the voting ends, in seconds since 1970. A vote after it does not count."
+    hidden_voters: bool
+    "The people in the chat do not see who voted for what. You still do."
+
+
+class FollowUpsUpdateStepsItemContentQuiz(TypedDict):
+    correct: str
+    "The right answer, written exactly like in `options`."
+    options: List[str]
+    question: str
+    type: Literal["quiz"]
+
+
+class _FollowUpsUpdateStepsItemContentEventPlaceRequired(TypedDict):
+    latitude: float
+    longitude: float
+
+
+class FollowUpsUpdateStepsItemContentEventPlace(_FollowUpsUpdateStepsItemContentEventPlaceRequired, total=False):
+    address: str | None
+    name: str | None
+
+
+class _FollowUpsUpdateStepsItemContentEventRequired(TypedDict):
+    name: str
+    starts_at: int
+    "Unix time in seconds."
+    type: Literal["event"]
+
+
+class FollowUpsUpdateStepsItemContentEvent(_FollowUpsUpdateStepsItemContentEventRequired, total=False):
+    canceled: bool
+    "Set when it was called off, which `messages.call_off` does."
+    description: str | None
+    ends_at: int | None
+    extra_guests: bool
+    "Let people bring guests."
+    join_link: str | None
+    place: FollowUpsUpdateStepsItemContentEventPlace | None
+
+
+class _FollowUpsUpdateStepsItemContentListSectionsItemRowsItemRequired(TypedDict):
+    id: str
+    "Comes back in the webhook when someone picks this row."
+    title: str
+
+
+class FollowUpsUpdateStepsItemContentListSectionsItemRowsItem(_FollowUpsUpdateStepsItemContentListSectionsItemRowsItemRequired, total=False):
+    description: str | None
+
+
+class _FollowUpsUpdateStepsItemContentListSectionsItemRequired(TypedDict):
+    rows: List[FollowUpsUpdateStepsItemContentListSectionsItemRowsItem]
+
+
+class FollowUpsUpdateStepsItemContentListSectionsItem(_FollowUpsUpdateStepsItemContentListSectionsItemRequired, total=False):
+    title: str
+
+
+class _FollowUpsUpdateStepsItemContentListRequired(TypedDict):
+    button: str
+    "The text on the button that opens the list."
+    sections: List[FollowUpsUpdateStepsItemContentListSectionsItem]
+    text: str
+    type: Literal["list"]
+
+
+class FollowUpsUpdateStepsItemContentList(_FollowUpsUpdateStepsItemContentListRequired, total=False):
+    footer: str | None
+    title: str | None
+
+
+class FollowUpsUpdateStepsItemContentButtonsButtonsItemReply(TypedDict):
+    "Answers with its text. `id` comes back in the webhook."
+
+    id: str
+    text: str
+    type: Literal["reply"]
+
+
+class FollowUpsUpdateStepsItemContentButtonsButtonsItemUrl(TypedDict):
+    "Opens a web page."
+
+    text: str
+    type: Literal["url"]
+    url: str
+
+
+class FollowUpsUpdateStepsItemContentButtonsButtonsItemCall(TypedDict):
+    "Calls a phone number."
+
+    phone: str
+    text: str
+    type: Literal["call"]
+
+
+class FollowUpsUpdateStepsItemContentButtonsButtonsItemCopy(TypedDict):
+    "Copies a code to the clipboard."
+
+    code: str
+    text: str
+    type: Literal["copy"]
+
+
+class FollowUpsUpdateStepsItemContentButtonsButtonsItemPix(TypedDict):
+    "Pays with Pix, which only phones in Brazil can. It copies the key, and WhatsApp allows no other button beside it."
+
+    key: str
+    key_type: Literal["cpf", "cnpj", "email", "phone"] | Literal["random"]
+    "What a Pix key is."
+    name: str
+    "Who gets the money, as people see it."
+    type: Literal["pix"]
+
+
+class FollowUpsUpdateStepsItemContentButtonsButtonsItemOther(TypedDict):
+    "Any other button of WhatsApp, by the name and the parameters it has in WhatsApp's protocol."
+
+    name: str
+    params: Any
+    type: Literal["other"]
+
+
+class FollowUpsUpdateStepsItemContentButtonsFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentButtonsRequired(TypedDict):
+    buttons: List[FollowUpsUpdateStepsItemContentButtonsButtonsItemReply | FollowUpsUpdateStepsItemContentButtonsButtonsItemUrl | FollowUpsUpdateStepsItemContentButtonsButtonsItemCall | FollowUpsUpdateStepsItemContentButtonsButtonsItemCopy | FollowUpsUpdateStepsItemContentButtonsButtonsItemPix | FollowUpsUpdateStepsItemContentButtonsButtonsItemOther]
+    text: str
+    type: Literal["buttons"]
+
+
+class FollowUpsUpdateStepsItemContentButtons(_FollowUpsUpdateStepsItemContentButtonsRequired, total=False):
+    file: FollowUpsUpdateStepsItemContentButtonsFile | None
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    footer: str | None
+    title: str | None
+
+
+class FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemReply(TypedDict):
+    "Answers with its text. `id` comes back in the webhook."
+
+    id: str
+    text: str
+    type: Literal["reply"]
+
+
+class FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemUrl(TypedDict):
+    "Opens a web page."
+
+    text: str
+    type: Literal["url"]
+    url: str
+
+
+class FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemCall(TypedDict):
+    "Calls a phone number."
+
+    phone: str
+    text: str
+    type: Literal["call"]
+
+
+class FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemCopy(TypedDict):
+    "Copies a code to the clipboard."
+
+    code: str
+    text: str
+    type: Literal["copy"]
+
+
+class FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemPix(TypedDict):
+    "Pays with Pix, which only phones in Brazil can. It copies the key, and WhatsApp allows no other button beside it."
+
+    key: str
+    key_type: Literal["cpf", "cnpj", "email", "phone"] | Literal["random"]
+    "What a Pix key is."
+    name: str
+    "Who gets the money, as people see it."
+    type: Literal["pix"]
+
+
+class FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemOther(TypedDict):
+    "Any other button of WhatsApp, by the name and the parameters it has in WhatsApp's protocol."
+
+    name: str
+    params: Any
+    type: Literal["other"]
+
+
+class FollowUpsUpdateStepsItemContentCarouselCardsItemFile(TypedDict, total=False):
+    "An image or a video."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentCarouselCardsItemRequired(TypedDict):
+    buttons: List[FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemReply | FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemUrl | FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemCall | FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemCopy | FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemPix | FollowUpsUpdateStepsItemContentCarouselCardsItemButtonsItemOther]
+    file: FollowUpsUpdateStepsItemContentCarouselCardsItemFile
+    "An image or a video."
+    text: str
+
+
+class FollowUpsUpdateStepsItemContentCarouselCardsItem(_FollowUpsUpdateStepsItemContentCarouselCardsItemRequired, total=False):
+    footer: str | None
+    title: str
+
+
+class _FollowUpsUpdateStepsItemContentCarouselRequired(TypedDict):
+    cards: List[FollowUpsUpdateStepsItemContentCarouselCardsItem]
+    "2 to 10 cards."
+    text: str
+    type: Literal["carousel"]
+
+
+class FollowUpsUpdateStepsItemContentCarousel(_FollowUpsUpdateStepsItemContentCarouselRequired, total=False):
+    footer: str | None
+
+
+class FollowUpsUpdateStepsItemContentProductFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentProductRequired(TypedDict):
+    owner: str
+    "The business that owns the catalog."
+    product_id: str
+    title: str
+    type: Literal["product"]
+
+
+class FollowUpsUpdateStepsItemContentProduct(_FollowUpsUpdateStepsItemContentProductRequired, total=False):
+    currency: str | None
+    "Three letters, such as `USD`."
+    description: str | None
+    file: FollowUpsUpdateStepsItemContentProductFile | None
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    footer: str | None
+    price: float | None
+    sale_price: float | None
+    "Lower than the price, which is then shown crossed out."
+    text: str | None
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentProductsSectionsItemRequired(TypedDict):
+    products: List[str]
+    "The ids of the products, from `business.products`."
+
+
+class FollowUpsUpdateStepsItemContentProductsSectionsItem(_FollowUpsUpdateStepsItemContentProductsSectionsItemRequired, total=False):
+    "Products of one catalog under one heading."
+
+    title: str
+
+
+class _FollowUpsUpdateStepsItemContentProductsRequired(TypedDict):
+    button: str
+    "The text on the button that opens the list."
+    owner: str
+    "The business that owns the catalog."
+    sections: List[FollowUpsUpdateStepsItemContentProductsSectionsItem]
+    "At most 30 products in all. The picture of the first one is on the message."
+    text: str
+    type: Literal["products"]
+
+
+class FollowUpsUpdateStepsItemContentProducts(_FollowUpsUpdateStepsItemContentProductsRequired, total=False):
+    footer: str | None
+    title: str | None
+
+
+class FollowUpsUpdateStepsItemContentCatalogFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentCatalogRequired(TypedDict):
+    owner: str
+    "The business that owns the catalog."
+    title: str
+    type: Literal["catalog"]
+
+
+class FollowUpsUpdateStepsItemContentCatalog(_FollowUpsUpdateStepsItemContentCatalogRequired, total=False):
+    description: str | None
+    file: FollowUpsUpdateStepsItemContentCatalogFile | None
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    footer: str | None
+    text: str | None
+
+
+class _FollowUpsUpdateStepsItemContentOrderRequired(TypedDict):
+    order: str
+    "The id of the order."
+    token: str
+    "Opens the order. WhatsApp makes it together with the id."
+    type: Literal["order"]
+
+
+class FollowUpsUpdateStepsItemContentOrder(_FollowUpsUpdateStepsItemContentOrderRequired, total=False):
+    currency: str | None
+    items: int | None
+    "How many products."
+    seller: str | None
+    "The business that sells them."
+    text: str | None
+    title: str | None
+    total_1000: int | None
+    "The total times 1000."
+
+
+class _FollowUpsUpdateStepsItemContentBillBillItemsItemRequired(TypedDict):
+    name: str
+    price: float
+    "For one piece."
+
+
+class FollowUpsUpdateStepsItemContentBillBillItemsItem(_FollowUpsUpdateStepsItemContentBillBillItemsItemRequired, total=False):
+    code: str | None
+    "Your own code of the product."
+    quantity: int
+    sale_price: float | None
+    "Lower than the price, which is then shown crossed out."
+
+
+class FollowUpsUpdateStepsItemContentBillBillPayItemPix(TypedDict):
+    "A Pix key. The person writes the amount."
+
+    key: str
+    key_type: Literal["cpf", "cnpj", "email", "phone"] | Literal["random"]
+    "What a Pix key is."
+    name: str
+    "Who gets the money, as people see it."
+    type: Literal["pix"]
+
+
+class FollowUpsUpdateStepsItemContentBillBillPayItemPixCode(TypedDict):
+    "A Pix code that holds the amount, made by your bank."
+
+    code: str
+    key: str
+    key_type: Literal["cpf", "cnpj", "email", "phone"] | Literal["random"]
+    "What a Pix key is."
+    name: str
+    type: Literal["pix_code"]
+
+
+class FollowUpsUpdateStepsItemContentBillBillPayItemLink(TypedDict):
+    "A web page where people pay."
+
+    type: Literal["link"]
+    url: str
+
+
+class FollowUpsUpdateStepsItemContentBillBillPayItemBoleto(TypedDict):
+    "The number of a Brazilian boleto."
+
+    number: str
+    type: Literal["boleto"]
+
+
+class FollowUpsUpdateStepsItemContentBillBillPayItemOther(TypedDict):
+    "Any other way, in WhatsApp's own form of `payment_settings`, such as a payment gateway in India."
+
+    settings: Any
+    type: Literal["other"]
+
+
+class _FollowUpsUpdateStepsItemContentBillBillRequired(TypedDict):
+    currency: str
+    "Three letters, such as `BRL`."
+    items: List[FollowUpsUpdateStepsItemContentBillBillItemsItem]
+    reference: str
+    "Your own number of the order. `messages.send_order_status` names it again."
+
+
+class FollowUpsUpdateStepsItemContentBillBill(_FollowUpsUpdateStepsItemContentBillBillRequired, total=False):
+    digital: bool
+    "Nothing has to be delivered."
+    discount: float | None
+    pay: List[FollowUpsUpdateStepsItemContentBillBillPayItemPix | FollowUpsUpdateStepsItemContentBillBillPayItemPixCode | FollowUpsUpdateStepsItemContentBillBillPayItemLink | FollowUpsUpdateStepsItemContentBillBillPayItemBoleto | FollowUpsUpdateStepsItemContentBillBillPayItemOther]
+    "The ways to pay. Without one the bill only shows what was ordered."
+    shipping: float | None
+    tax: float | None
+
+
+class FollowUpsUpdateStepsItemContentBillFile(TypedDict, total=False):
+    "An image above it."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentBillRequired(TypedDict):
+    bill: FollowUpsUpdateStepsItemContentBillBill
+    text: str
+    type: Literal["bill"]
+
+
+class FollowUpsUpdateStepsItemContentBill(_FollowUpsUpdateStepsItemContentBillRequired, total=False):
+    file: FollowUpsUpdateStepsItemContentBillFile | None
+    "An image above it."
+    footer: str | None
+
+
+class _FollowUpsUpdateStepsItemContentOrderStatusRequired(TypedDict):
+    reference: str
+    "The `reference` of the bill."
+    status: Literal["pending", "processing", "partially_shipped", "shipped", "completed", "canceled"]
+    "How far an order is."
+    text: str
+    type: Literal["order_status"]
+
+
+class FollowUpsUpdateStepsItemContentOrderStatus(_FollowUpsUpdateStepsItemContentOrderStatusRequired, total=False):
+    footer: str | None
+    note: str | None
+    "Why, such as the reason it was cancelled."
+
+
+class FollowUpsUpdateStepsItemContentInvoiceFile(TypedDict, total=False):
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentInvoiceRequired(TypedDict):
+    file: FollowUpsUpdateStepsItemContentInvoiceFile
+    "A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself."
+    type: Literal["invoice"]
+
+
+class FollowUpsUpdateStepsItemContentInvoice(_FollowUpsUpdateStepsItemContentInvoiceRequired, total=False):
+    note: str | None
+    token: str | None
+    "Your own number of the invoice."
+
+
+class _FollowUpsUpdateStepsItemContentPaymentRequestRequired(TypedDict):
+    amount: float
+    currency: str
+    "Three letters, such as `INR`."
+    type: Literal["payment_request"]
+
+
+class FollowUpsUpdateStepsItemContentPaymentRequest(_FollowUpsUpdateStepsItemContentPaymentRequestRequired, total=False):
+    expires_at: int | None
+    "Unix time in seconds."
+    note: str | None
+
+
+class _FollowUpsUpdateStepsItemContentScheduledCallRequired(TypedDict):
+    starts_at: int
+    "Unix time in seconds."
+    title: str
+    type: Literal["scheduled_call"]
+
+
+class FollowUpsUpdateStepsItemContentScheduledCall(_FollowUpsUpdateStepsItemContentScheduledCallRequired, total=False):
+    canceled: bool
+    "Set when it was called off, which `messages.call_off` does."
+    video: bool
+
+
+class FollowUpsUpdateStepsItemContentChannelInvitePicture(TypedDict, total=False):
+    "The picture on the card."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentChannelInviteRequired(TypedDict):
+    channel: str
+    "A phone number with country code, or a WhatsApp address such as `120363025@g.us`."
+    name: str
+    type: Literal["channel_invite"]
+
+
+class FollowUpsUpdateStepsItemContentChannelInvite(_FollowUpsUpdateStepsItemContentChannelInviteRequired, total=False):
+    caption: str | None
+    picture: FollowUpsUpdateStepsItemContentChannelInvitePicture | None
+    "The picture on the card."
+
+
+class FollowUpsUpdateStepsItemContentRaw(TypedDict):
+    message: Any
+    "Such as `{\"extendedTextMessage\": {\"text\": \"Hello\"}}`. Bytes are base64. It goes out as it is, without mentions or an answer added."
+    type: Literal["raw"]
+
+
+class _FollowUpsUpdateStepsItemContentGroupInviteRequired(TypedDict):
+    code: str
+    "The code at the end of the invite link, or the one a group operation returned for this person."
+    group: str
+    "A phone number with country code, or a WhatsApp address such as `120363025@g.us`."
+    name: str
+    type: Literal["group_invite"]
+
+
+class FollowUpsUpdateStepsItemContentGroupInvite(_FollowUpsUpdateStepsItemContentGroupInviteRequired, total=False):
+    caption: str | None
+    expires_at: int | None
+
+
+class _FollowUpsUpdateStepsItemContentChannelAdminInviteRequired(TypedDict):
+    channel: str
+    "A phone number with country code, or a WhatsApp address such as `120363025@g.us`."
+    name: str
+    type: Literal["channel_admin_invite"]
+
+
+class FollowUpsUpdateStepsItemContentChannelAdminInvite(_FollowUpsUpdateStepsItemContentChannelAdminInviteRequired, total=False):
+    caption: str | None
+    expires_at: int | None
+
+
+class FollowUpsUpdateStepsItemContentAlbumItemsItemFile(TypedDict, total=False):
+    "An image or a video."
+
+    base64: str | None
+    id: str | None
+    mime: str | None
+    "Found from the file itself when left out."
+    name: str | None
+    "The file name people see."
+    url: str | None
+
+
+class _FollowUpsUpdateStepsItemContentAlbumItemsItemRequired(TypedDict):
+    file: FollowUpsUpdateStepsItemContentAlbumItemsItemFile
+    "An image or a video."
+
+
+class FollowUpsUpdateStepsItemContentAlbumItemsItem(_FollowUpsUpdateStepsItemContentAlbumItemsItemRequired, total=False):
+    caption: str | None
+
+
+class FollowUpsUpdateStepsItemContentAlbum(TypedDict):
+    items: List[FollowUpsUpdateStepsItemContentAlbumItemsItem]
+    "2 to 30 images or videos."
+    type: Literal["album"]
+
+
+class FollowUpsUpdateStepsItemContentPhoneRequest(TypedDict):
+    type: Literal["phone_request"]
+
+
+class _FollowUpsUpdateStepsItemContentLocationRequestRequired(TypedDict):
+    text: str
+    type: Literal["location_request"]
+
+
+class FollowUpsUpdateStepsItemContentLocationRequest(_FollowUpsUpdateStepsItemContentLocationRequestRequired, total=False):
+    footer: str | None
+
+
+class _FollowUpsUpdateStepsItemContentTemplateRequired(TypedDict):
+    language: str
+    "The language of the template as Meta writes it, such as `id` or `en_US`."
+    name: str
+    type: Literal["template"]
+
+
+class FollowUpsUpdateStepsItemContentTemplate(_FollowUpsUpdateStepsItemContentTemplateRequired, total=False):
+    components: List[Any]
+    "What fills the blanks, in Meta's own form: `[{\"type\": \"body\", \"parameters\": [{\"type\": \"text\", \"text\": \"Ben\"}]}]`."
+
+
+class _FollowUpsUpdateStepsItemContentFlowRequired(TypedDict):
+    button: str
+    "The text on the button that opens the form."
+    flow: str
+    "The id of the flow, or its name."
+    text: str
+    type: Literal["flow"]
+
+
+class FollowUpsUpdateStepsItemContentFlow(_FollowUpsUpdateStepsItemContentFlowRequired, total=False):
+    data: Any
+    "What the first screen gets to show."
+    draft: bool
+    "Send a flow that is not published yet, to try it."
+    footer: str | None
+    screen: str | None
+    "The first screen. Without it, the endpoint of the flow is asked."
+    title: str | None
+    token: str | None
+    "Your own word for this one form. It comes back with the answers."
+
+
+class _FollowUpsUpdateStepsItemContentOtherRequired(TypedDict):
+    kind: str
+    type: Literal["other"]
+
+
+class FollowUpsUpdateStepsItemContentOther(_FollowUpsUpdateStepsItemContentOtherRequired, total=False):
+    "A message this version cannot describe. Its text, when it has one, is still there."
+
+    text: str | None
+
+
+class FollowUpsUpdateStepsItemContentUnreadable(TypedDict):
+    "A message that came without its words. `reason` is `waiting` when WhatsApp was asked to send it again, `view_once` when it can only be opened on the phone, `phone_only` for other messages that WhatsApp keeps to the phone, and `fault` when it broke WavePost. When the words come later, they take this place."
+
+    reason: str
+    type: Literal["unreadable"]
+
+
+class _FollowUpsUpdateStepsItemContentChoiceRequired(TypedDict):
+    id: str
+    text: str
+    type: Literal["choice"]
+
+
+_FollowUpsUpdateStepsItemContentChoiceOptional = TypedDict("_FollowUpsUpdateStepsItemContentChoiceOptional", {"description": "str | None", "from": "str"}, total=False)
+
+
+class FollowUpsUpdateStepsItemContentChoice(_FollowUpsUpdateStepsItemContentChoiceRequired, _FollowUpsUpdateStepsItemContentChoiceOptional):
+    pass
+
+
+class FollowUpsUpdateStepsItem(TypedDict):
+    after_seconds: int
+    "Seconds after the message before it, or after the start. 86400 is a day."
+    content: FollowUpsUpdateStepsItemContentText | FollowUpsUpdateStepsItemContentLink | FollowUpsUpdateStepsItemContentImage | FollowUpsUpdateStepsItemContentVideo | FollowUpsUpdateStepsItemContentGif | FollowUpsUpdateStepsItemContentVideoNote | FollowUpsUpdateStepsItemContentVoice | FollowUpsUpdateStepsItemContentAudio | FollowUpsUpdateStepsItemContentDocument | FollowUpsUpdateStepsItemContentSticker | FollowUpsUpdateStepsItemContentLocation | FollowUpsUpdateStepsItemContentLiveLocation | FollowUpsUpdateStepsItemContentContacts | FollowUpsUpdateStepsItemContentPoll | FollowUpsUpdateStepsItemContentQuiz | FollowUpsUpdateStepsItemContentEvent | FollowUpsUpdateStepsItemContentList | FollowUpsUpdateStepsItemContentButtons | FollowUpsUpdateStepsItemContentCarousel | FollowUpsUpdateStepsItemContentProduct | FollowUpsUpdateStepsItemContentProducts | FollowUpsUpdateStepsItemContentCatalog | FollowUpsUpdateStepsItemContentOrder | FollowUpsUpdateStepsItemContentBill | FollowUpsUpdateStepsItemContentOrderStatus | FollowUpsUpdateStepsItemContentInvoice | FollowUpsUpdateStepsItemContentPaymentRequest | FollowUpsUpdateStepsItemContentScheduledCall | FollowUpsUpdateStepsItemContentChannelInvite | FollowUpsUpdateStepsItemContentRaw | FollowUpsUpdateStepsItemContentGroupInvite | FollowUpsUpdateStepsItemContentChannelAdminInvite | FollowUpsUpdateStepsItemContentAlbum | FollowUpsUpdateStepsItemContentPhoneRequest | FollowUpsUpdateStepsItemContentLocationRequest | FollowUpsUpdateStepsItemContentTemplate | FollowUpsUpdateStepsItemContentFlow | FollowUpsUpdateStepsItemContentOther | FollowUpsUpdateStepsItemContentUnreadable | FollowUpsUpdateStepsItemContentChoice
+    "What to send. `{{name}}` becomes the value of the person."
 
 
 class GroupsSetPicturePicture(TypedDict, total=False):

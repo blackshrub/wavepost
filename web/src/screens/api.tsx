@@ -180,6 +180,14 @@ const SAMPLES: Record<string, unknown> = {
   'schedules.': { to: PERSON, first_at: TOMORROW, content: { type: 'text', text: 'Your order is ready' } },
   'blasts.': BLAST,
   'preview.': BLAST,
+  'follow_ups.': {
+    name: 'After a quote',
+    steps: [
+      { after_seconds: 0, content: { type: 'text', text: 'Hi {{name|there}}, here is your quote.' } },
+      { after_seconds: 172800, content: { type: 'text', text: 'Did you have a chance to look at it?' } },
+    ],
+  },
+  'codes.': { to: PERSON, app: 'Bakery' },
   'rules.': { words: ['price', 'cost'], reply: { type: 'text', text: 'Here is our price list: https://shop.example/prices' } },
 };
 /** Of a thing that needs no field at all, the first of these that it has. @as-is */

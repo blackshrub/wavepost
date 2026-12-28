@@ -14,10 +14,12 @@ namespace WavePost;
  * @property-read Api\Chats $chats
  * @property-read Api\Chatwoot $chatwoot
  * @property-read Api\Cloud $cloud
+ * @property-read Api\Codes $codes
  * @property-read Api\Communities $communities
  * @property-read Api\Contacts $contacts
  * @property-read Api\Devices $devices
  * @property-read Api\Events $events
+ * @property-read Api\FollowUps $followUps
  * @property-read Api\Groups $groups
  * @property-read Api\Incoming $incoming
  * @property-read Api\Keys $keys
@@ -42,7 +44,7 @@ namespace WavePost;
  */
 abstract class Api
 {
-    private const GROUPS = ['blasts' => Api\Blasts::class, 'bots' => Api\Bots::class, 'business' => Api\Business::class, 'calls' => Api\Calls::class, 'channels' => Api\Channels::class, 'chats' => Api\Chats::class, 'chatwoot' => Api\Chatwoot::class, 'cloud' => Api\Cloud::class, 'communities' => Api\Communities::class, 'contacts' => Api\Contacts::class, 'devices' => Api\Devices::class, 'events' => Api\Events::class, 'groups' => Api\Groups::class, 'incoming' => Api\Incoming::class, 'keys' => Api\Keys::class, 'labels' => Api\Labels::class, 'media' => Api\Media::class, 'messages' => Api\Messages::class, 'optOuts' => Api\OptOuts::class, 'plugins' => Api\Plugins::class, 'privacy' => Api\Privacy::class, 'profile' => Api\Profile::class, 'proxies' => Api\Proxies::class, 'quickReplies' => Api\QuickReplies::class, 'relay' => Api\Relay::class, 'rules' => Api\Rules::class, 'schedules' => Api\Schedules::class, 'server' => Api\Server::class, 'speech' => Api\Speech::class, 'status' => Api\Status::class, 'templates' => Api\Templates::class, 'webhooks' => Api\Webhooks::class, 'whatsapp' => Api\Whatsapp::class];
+    private const GROUPS = ['blasts' => Api\Blasts::class, 'bots' => Api\Bots::class, 'business' => Api\Business::class, 'calls' => Api\Calls::class, 'channels' => Api\Channels::class, 'chats' => Api\Chats::class, 'chatwoot' => Api\Chatwoot::class, 'cloud' => Api\Cloud::class, 'codes' => Api\Codes::class, 'communities' => Api\Communities::class, 'contacts' => Api\Contacts::class, 'devices' => Api\Devices::class, 'events' => Api\Events::class, 'followUps' => Api\FollowUps::class, 'groups' => Api\Groups::class, 'incoming' => Api\Incoming::class, 'keys' => Api\Keys::class, 'labels' => Api\Labels::class, 'media' => Api\Media::class, 'messages' => Api\Messages::class, 'optOuts' => Api\OptOuts::class, 'plugins' => Api\Plugins::class, 'privacy' => Api\Privacy::class, 'profile' => Api\Profile::class, 'proxies' => Api\Proxies::class, 'quickReplies' => Api\QuickReplies::class, 'relay' => Api\Relay::class, 'rules' => Api\Rules::class, 'schedules' => Api\Schedules::class, 'server' => Api\Server::class, 'speech' => Api\Speech::class, 'status' => Api\Status::class, 'templates' => Api\Templates::class, 'webhooks' => Api\Webhooks::class, 'whatsapp' => Api\Whatsapp::class];
 
     /** @var array<string, object> */
     private array $groups = [];

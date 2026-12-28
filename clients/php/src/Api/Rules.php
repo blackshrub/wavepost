@@ -28,6 +28,7 @@ final class Rules
      * @param Where|NotGiven $chats Where the rule counts: `direct` for chats with one person, `groups` or `everywhere`.
      * @param int|null|NotGiven $cooldown_seconds The same person sets this rule off once in this time. 60 when left out, so two robots cannot chat for ever.
      * @param bool|NotGiven $first_only Only the first message a person ever sends, for a welcome.
+     * @param string|null|NotGiven $follow_up Start this follow-up for the person. Nothing changes for somebody who is in the middle of it.
      * @param Address|null|NotGiven $forward_to
      * @param list<Address>|NotGiven $from Only messages from these people.
      * @param bool|NotGiven $go_on Try the rules after this one too.
@@ -46,7 +47,7 @@ final class Rules
      * @param list<string>|NotGiven $words Upper and lower case count as the same. Empty means every message.
      * @return Rule
      */
-    public function create(string $device, string|NotGiven $chats = NotGiven::Value, int|null|NotGiven $cooldown_seconds = NotGiven::Value, bool|NotGiven $first_only = NotGiven::Value, string|null|NotGiven $forward_to = NotGiven::Value, array|NotGiven $from = NotGiven::Value, bool|NotGiven $go_on = NotGiven::Value, array|null|NotGiven $hours = NotGiven::Value, array|NotGiven $kinds = NotGiven::Value, string|null|NotGiven $label = NotGiven::Value, bool|NotGiven $mark_read = NotGiven::Value, string|NotGiven $match = NotGiven::Value, int|null|NotGiven $most_answers_per_hour = NotGiven::Value, string|NotGiven $name = NotGiven::Value, bool|NotGiven $paused = NotGiven::Value, bool|NotGiven $quote = NotGiven::Value, string|null|NotGiven $react = NotGiven::Value, array|null|NotGiven $reply = NotGiven::Value, int|NotGiven $typing_seconds = NotGiven::Value, array|NotGiven $words = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function create(string $device, string|NotGiven $chats = NotGiven::Value, int|null|NotGiven $cooldown_seconds = NotGiven::Value, bool|NotGiven $first_only = NotGiven::Value, string|null|NotGiven $follow_up = NotGiven::Value, string|null|NotGiven $forward_to = NotGiven::Value, array|NotGiven $from = NotGiven::Value, bool|NotGiven $go_on = NotGiven::Value, array|null|NotGiven $hours = NotGiven::Value, array|NotGiven $kinds = NotGiven::Value, string|null|NotGiven $label = NotGiven::Value, bool|NotGiven $mark_read = NotGiven::Value, string|NotGiven $match = NotGiven::Value, int|null|NotGiven $most_answers_per_hour = NotGiven::Value, string|NotGiven $name = NotGiven::Value, bool|NotGiven $paused = NotGiven::Value, bool|NotGiven $quote = NotGiven::Value, string|null|NotGiven $react = NotGiven::Value, array|null|NotGiven $reply = NotGiven::Value, int|NotGiven $typing_seconds = NotGiven::Value, array|NotGiven $words = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/rules', get_defined_vars());
     }
@@ -107,6 +108,7 @@ final class Rules
      * @param 'direct'|'groups'|'everywhere'|NotGiven $chats Where the rule counts: `direct` for chats with one person, `groups` or `everywhere`.
      * @param int|null|NotGiven $cooldown_seconds The same person sets this rule off once in this time. 60 when left out, so two robots cannot chat for ever.
      * @param bool|NotGiven $first_only Only the first message a person ever sends, for a welcome.
+     * @param string|null|NotGiven $follow_up Start this follow-up for the person. Nothing changes for somebody who is in the middle of it.
      * @param string|null|NotGiven $forward_to A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
      * @param list<string>|NotGiven $from Only messages from these people.
      * @param bool|NotGiven $go_on Try the rules after this one too.
@@ -125,7 +127,7 @@ final class Rules
      * @param list<string>|NotGiven $words Upper and lower case count as the same. Empty means every message.
      * @return Rule
      */
-    public function update(string $device, string $id, string|NotGiven $chats = NotGiven::Value, int|null|NotGiven $cooldown_seconds = NotGiven::Value, bool|NotGiven $first_only = NotGiven::Value, string|null|NotGiven $forward_to = NotGiven::Value, array|NotGiven $from = NotGiven::Value, bool|NotGiven $go_on = NotGiven::Value, array|null|NotGiven $hours = NotGiven::Value, array|NotGiven $kinds = NotGiven::Value, string|null|NotGiven $label = NotGiven::Value, bool|NotGiven $mark_read = NotGiven::Value, string|NotGiven $match = NotGiven::Value, int|null|NotGiven $most_answers_per_hour = NotGiven::Value, string|NotGiven $name = NotGiven::Value, bool|NotGiven $paused = NotGiven::Value, bool|NotGiven $quote = NotGiven::Value, string|null|NotGiven $react = NotGiven::Value, array|null|NotGiven $reply = NotGiven::Value, int|NotGiven $typing_seconds = NotGiven::Value, array|NotGiven $words = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function update(string $device, string $id, string|NotGiven $chats = NotGiven::Value, int|null|NotGiven $cooldown_seconds = NotGiven::Value, bool|NotGiven $first_only = NotGiven::Value, string|null|NotGiven $follow_up = NotGiven::Value, string|null|NotGiven $forward_to = NotGiven::Value, array|NotGiven $from = NotGiven::Value, bool|NotGiven $go_on = NotGiven::Value, array|null|NotGiven $hours = NotGiven::Value, array|NotGiven $kinds = NotGiven::Value, string|null|NotGiven $label = NotGiven::Value, bool|NotGiven $mark_read = NotGiven::Value, string|NotGiven $match = NotGiven::Value, int|null|NotGiven $most_answers_per_hour = NotGiven::Value, string|NotGiven $name = NotGiven::Value, bool|NotGiven $paused = NotGiven::Value, bool|NotGiven $quote = NotGiven::Value, string|null|NotGiven $react = NotGiven::Value, array|null|NotGiven $reply = NotGiven::Value, int|NotGiven $typing_seconds = NotGiven::Value, array|NotGiven $words = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('PATCH', '/v1/devices/{device}/rules/{id}', get_defined_vars());
     }

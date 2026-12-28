@@ -802,6 +802,27 @@ A campaign stopped by itself.
 | `id` | text | The campaign |
 | `reason` | text | Why |
 
+### `follow_up.answered`
+
+A person answered, so the rest of a follow-up stays unsent. A reaction and a vote count as answers too.
+
+| Field | Kind | What it says |
+| --- | --- | --- |
+| `id` | text | The follow-up |
+| `chat_id` | text | The person |
+| `sent` | number | How many messages they had by then |
+
+### `follow_up.ended`
+
+A follow-up ended for a person without an answer.
+
+| Field | Kind | What it says |
+| --- | --- | --- |
+| `id` | text | The follow-up |
+| `chat_id` | text | The person |
+| `status` | text | `completed` after the last message, `failed` or `opted_out` |
+| `sent` | number | How many messages they got |
+
 ### `bot.started`
 
 A bot began to talk with somebody.

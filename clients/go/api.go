@@ -25,6 +25,8 @@ type API struct {
 
 	Cloud CloudAPI
 
+	Codes CodesAPI
+
 	Communities CommunitiesAPI
 
 	Contacts ContactsAPI
@@ -32,6 +34,8 @@ type API struct {
 	Devices DevicesAPI
 
 	Events EventsAPI
+
+	FollowUps FollowUpsAPI
 
 	Groups GroupsAPI
 
@@ -86,10 +90,12 @@ func newAPI(c *Client) API {
 		ChatsAPI{c},
 		ChatwootAPI{c},
 		CloudAPI{c},
+		CodesAPI{c},
 		CommunitiesAPI{c},
 		ContactsAPI{c},
 		DevicesAPI{c},
 		EventsAPI{c},
+		FollowUpsAPI{c},
 		GroupsAPI{c},
 		IncomingAPI{c},
 		KeysAPI{c},
@@ -863,6 +869,19 @@ func (g CloudAPI) VerifyCode(ctx context.Context, in CloudVerifyCode, options ..
 	return call[Done](ctx, g.c, "POST", "/v1/devices/{device}/cloud/verify-code", in, options)
 }
 
+// CodesAPI has the operations of the group codes.
+type CodesAPI struct{ c *Client }
+
+// Ask whether a person typed the right login code. It works once, and five wrong tries end it.
+func (g CodesAPI) Check(ctx context.Context, in CodesCheck, options ...Option) (CodeChecked, error) {
+	return call[CodeChecked](ctx, g.c, "POST", "/v1/devices/{device}/codes/check", in, options)
+}
+
+// Send a login code. WavePost makes it, and your app never has to keep it.
+func (g CodesAPI) Send(ctx context.Context, in CodesSend, options ...Option) (CodeSent, error) {
+	return call[CodeSent](ctx, g.c, "POST", "/v1/devices/{device}/codes", in, options)
+}
+
 // CommunitiesAPI has the operations of the group communities.
 type CommunitiesAPI struct{ c *Client }
 
@@ -1243,6 +1262,49 @@ type EventsAPI struct{ c *Client }
 // Read what happened since the last event you know, or wait for the next one. The live stream is at `/v1/events`.
 func (g EventsAPI) List(ctx context.Context, in EventsList, options ...Option) ([]Event, error) {
 	return call[[]Event](ctx, g.c, "GET", "/v1/events/log", in, options)
+}
+
+// FollowUpsAPI has the operations of the group follow_ups.
+type FollowUpsAPI struct{ c *Client }
+
+// Write a follow-up: a few messages that go out one after the other until the person answers.
+func (g FollowUpsAPI) Create(ctx context.Context, in FollowUpsCreate, options ...Option) (FollowUp, error) {
+	return call[FollowUp](ctx, g.c, "POST", "/v1/devices/{device}/follow-ups", in, options)
+}
+
+// Delete a follow-up. Nobody gets the rest of it.
+func (g FollowUpsAPI) Delete(ctx context.Context, in FollowUpsDelete, options ...Option) (Done, error) {
+	return call[Done](ctx, g.c, "DELETE", "/v1/devices/{device}/follow-ups/{id}", in, options)
+}
+
+// Read one follow-up.
+func (g FollowUpsAPI) Get(ctx context.Context, in FollowUpsGet, options ...Option) (FollowUp, error) {
+	return call[FollowUp](ctx, g.c, "GET", "/v1/devices/{device}/follow-ups/{id}", in, options)
+}
+
+// List the follow-ups with how many people answered.
+func (g FollowUpsAPI) List(ctx context.Context, in FollowUpsList, options ...Option) ([]FollowUp, error) {
+	return call[[]FollowUp](ctx, g.c, "GET", "/v1/devices/{device}/follow-ups", in, options)
+}
+
+// List the people of a follow-up and where each one stands, newest first.
+func (g FollowUpsAPI) People(ctx context.Context, in FollowUpsPeople, options ...Option) ([]FollowUpPerson, error) {
+	return call[[]FollowUpPerson](ctx, g.c, "GET", "/v1/devices/{device}/follow-ups/{id}/people", in, options)
+}
+
+// Start a follow-up for one or more people. It ends for each as soon as they answer.
+func (g FollowUpsAPI) Start(ctx context.Context, in FollowUpsStart, options ...Option) (FollowUpStarted, error) {
+	return call[FollowUpStarted](ctx, g.c, "POST", "/v1/devices/{device}/follow-ups/{id}/start", in, options)
+}
+
+// End a follow-up for some people, or for everyone who still waits.
+func (g FollowUpsAPI) Stop(ctx context.Context, in FollowUpsStop, options ...Option) (Ended, error) {
+	return call[Ended](ctx, g.c, "POST", "/v1/devices/{device}/follow-ups/{id}/stop", in, options)
+}
+
+// Change a follow-up. People in the middle of it go on with the new messages.
+func (g FollowUpsAPI) Update(ctx context.Context, in FollowUpsUpdate, options ...Option) (FollowUp, error) {
+	return call[FollowUp](ctx, g.c, "PATCH", "/v1/devices/{device}/follow-ups/{id}", in, options)
 }
 
 // GroupsAPI has the operations of the group groups.
@@ -2323,6 +2385,11 @@ func (g WebhooksAPI) Resend(ctx context.Context, in WebhooksResend, options ...O
 // Send everything again that a webhook did not accept yet, or everything that happened since a moment.
 func (g WebhooksAPI) ResendFailed(ctx context.Context, in WebhooksResendFailed, options ...Option) (Resent, error) {
 	return call[Resent](ctx, g.c, "POST", "/v1/webhooks/{id}/resend", in, options)
+}
+
+// Make the script for a Google Sheet, with a new key in it. The key is the secret of its webhook.
+func (g WebhooksAPI) SheetScript(ctx context.Context, options ...Option) (SheetScript, error) {
+	return call[SheetScript](ctx, g.c, "POST", "/v1/webhooks/google-sheets-script", nil, options)
 }
 
 // Send a sample event now and read what the receiver answered.

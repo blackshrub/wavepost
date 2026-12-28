@@ -69,13 +69,17 @@ pub struct Wish {
     /// What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept.
     #[serde(default)]
     pub once_by: Option<String>,
-    /// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64.
+    /// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts
+    /// with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it.
     #[serde(default)]
     pub secret: Option<String>,
     /// The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or
     /// `X-Hub-Signature-256`.
     #[serde(default)]
     pub signature_header: Option<String>,
+    /// It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted.
+    #[serde(default)]
+    pub important: bool,
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -165,6 +169,7 @@ impl Wish {
             return Err(wrong(format!("only_when: The name of a field has 1 to {NAME} characters.")));
         }
         match (&self.secret, &self.signature_header) {
+            (Some(secret), None) if standard(secret).is_some() => {}
             (Some(_), None) => return Err(wrong("signature_header: Name the header that has the signature.")),
             (None, Some(_)) => return Err(wrong("secret: Without it the signature cannot be checked.")),
             (_, Some(name)) if HeaderName::try_from(name).is_err() => {
@@ -189,6 +194,9 @@ impl Wish {
 
     /// Shopify, WooCommerce, GitHub and Typeform all sign the body like this and differ only in how they write it.
     fn proven(&self, headers: &HeaderMap, body: &[u8]) -> bool {
+        if let Some(key) = self.secret.as_deref().filter(|_| self.signature_header.is_none()).and_then(standard) {
+            return signed(&key, headers, body, now());
+        }
         let (Some(secret), Some(name)) = (&self.secret, &self.signature_header) else { return true };
         let Some(given) = headers.get(name).and_then(|v| v.to_str().ok()).map(str::trim) else { return false };
         let given = given.strip_prefix("sha256=").unwrap_or(given);
@@ -197,6 +205,27 @@ impl Wish {
         mac.update(body);
         mac.verify_slice(&given).is_ok()
     }
+}
+
+/// The key in a secret of the Standard Webhooks, which many services share.
+fn standard(secret: &str) -> Option<Vec<u8>> {
+    let text = secret.strip_prefix("v1,").unwrap_or(secret).strip_prefix("whsec_")?;
+    STANDARD.decode(text).ok().filter(|key| !key.is_empty())
+}
+
+/// Their signature covers the id and the time as well, so an old call cannot be sent again later.
+fn signed(key: &[u8], headers: &HeaderMap, body: &[u8], at: i64) -> bool {
+    let of = |name: &str| headers.get(name).and_then(|v| v.to_str().ok());
+    let (Some(id), Some(time), Some(all)) = (of("webhook-id"), of("webhook-timestamp"), of("webhook-signature")) else {
+        return false;
+    };
+    if time.parse::<i64>().map_or(true, |sent| sent.abs_diff(at) > 300) {
+        return false;
+    }
+    let mut mac = Hmac::<Sha256>::new_from_slice(key).expect("HMAC takes a key of any length");
+    [id.as_bytes(), b".", time.as_bytes(), b".", body].iter().for_each(|part| mac.update(part));
+    let given = all.split_whitespace().filter_map(|one| STANDARD.decode(one.strip_prefix("v1,")?).ok());
+    given.into_iter().any(|one| mac.clone().verify_slice(&one).is_ok())
 }
 
 /// Every value under its dotted name. Nothing below a name that no place can have, so that a small body with long
@@ -359,7 +388,7 @@ impl Core {
             device: one.device.clone(),
             chat: if template::has_places(&wish.to) { person(&to)? } else { to },
             content,
-            extras: Extras::default(),
+            extras: Extras { any_hour: wish.important, important: wish.important, ..Extras::default() },
             reply_to: None,
             // Hashed, because the value can be long, and can be about a person.
             idempotency_key: filled(once_by)
@@ -463,6 +492,24 @@ mod tests {
         flatten(String::new(), body, &mut found);
         let found: Vec<(&str, &str)> = found.iter().map(|(k, v)| (k.as_str(), v.as_str())).collect();
         assert_eq!(found, [("id", "7"), ("items.0.name", "Bag"), ("paid", "true")]);
+    }
+
+    #[test]
+    fn a_standard_signature_covers_the_time_and_the_body() {
+        // The example of the Standard Webhooks.
+        let key = standard("v1,whsec_MfKQ9r8GKYqrTwjUPD8ILPZIo2LaLaSw").unwrap();
+        let body = br#"{"test": 2432232314}"#;
+        let headers = |signature: &str| {
+            let all = [("webhook-id", "msg_p5jXN8AQM9LWM0D4loKWxJek"), ("webhook-timestamp", "1614265330")];
+            let all = all.into_iter().chain([("webhook-signature", signature)]);
+            all.map(|(k, v)| (HeaderName::try_from(k).unwrap(), v.parse().unwrap())).collect::<HeaderMap>()
+        };
+        let good = headers("v1,bm9ldHU5eTlhZXVmZXVr v1,g0hM9SsE+OTPJTGt/tmIKtSyZlE3uFJELVlNIOLJ1OE=");
+        assert!(signed(&key, &good, body, 1_614_265_330 + 299));
+        assert!(!signed(&key, &good, body, 1_614_265_330 + 301));
+        assert!(!signed(&key, &good, b"{}", 1_614_265_330));
+        assert!(!signed(&key, &headers("v1,"), body, 1_614_265_330));
+        assert!(standard("a secret of my own").is_none());
     }
 
     #[test]

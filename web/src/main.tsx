@@ -17,6 +17,7 @@ import { Shell } from './ui/shell';
 
 // The inbox comes with the page. The others are fetched when somebody opens them.
 const Outbox = lazy(() => import('./screens/outbox').then((m) => ({ default: m.Outbox })));
+const FollowUps = lazy(() => import('./screens/follow').then((m) => ({ default: m.FollowUps })));
 const Blasts = lazy(() => import('./screens/blasts').then((m) => ({ default: m.Blasts })));
 const Schedules = lazy(() => import('./screens/schedules').then((m) => ({ default: m.Schedules })));
 const Replies = lazy(() => import('./screens/replies').then((m) => ({ default: m.Replies })));
@@ -108,6 +109,9 @@ const App = () => {
                 </Match>
                 <Match when={parts()[2] === 'blasts'}>
                   <Blasts />
+                </Match>
+                <Match when={parts()[2] === 'follow-ups'}>
+                  <FollowUps />
                 </Match>
                 <Match when={parts()[2] === 'schedules'}>
                   <Schedules />

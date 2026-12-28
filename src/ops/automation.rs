@@ -8,10 +8,12 @@ use serde::{Deserialize, Serialize};
 use super::patch::{ForDevice, Id, Patch};
 use super::types::{Address, Destination};
 use super::{Context, DONE, Nothing, Op, Scope, Verb, op};
-use crate::blast::{Blast, NewBlast, OptOut, Recipient};
+use crate::blast::{Blast, NewBlast, OptOut, Person, Recipient};
+use crate::codes::NewLoginCode;
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, NewMessage};
 use crate::events::Filter;
+use crate::follow_up;
 use crate::incoming;
 use crate::rules::{self, DeviceSettings};
 use crate::schedule::{Plan, Schedule};
@@ -151,6 +153,14 @@ fn one_webhook(cx: &Context, id: &str) -> Result<Webhook, ApiError> {
     Ok(found)
 }
 
+#[derive(Debug, Serialize, JsonSchema)]
+struct SheetScript {
+    /// For the field `secret` of the webhook with the form `google_sheets`.
+    secret: String,
+    /// The text to paste under Extensions, Apps Script in the sheet.
+    script: String,
+}
+
 fn webhooks() -> Vec<Op> {
     use Scope::{Manage, Read};
     use Verb::{Delete, Get, Patch as Change, Post};
@@ -176,6 +186,17 @@ fn webhooks() -> Vec<Op> {
             },
         )
         .status(201),
+        op(
+            "webhooks.sheet_script",
+            Post,
+            "/webhooks/google-sheets-script",
+            Manage,
+            "Make the script for a Google Sheet, with a new key in it. The key is the secret of its webhook.",
+            |_, _: Nothing| async move {
+                let secret = uuid::Uuid::new_v4().simple().to_string();
+                Ok(SheetScript { script: crate::sheets::script(&secret), secret })
+            },
+        ),
         op("webhooks.get", Get, "/webhooks/{id}", Manage, "Read one webhook.", |cx, i: One| async move {
             one_webhook(&cx, &i.id)
         }),
@@ -611,6 +632,159 @@ fn blasts() -> Vec<Op> {
     ]
 }
 
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct FollowThem {
+    id: String,
+    /// 1 to 10,000 people. `{{name}}` is filled in by itself for somebody you know by name.
+    people: Vec<Person>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct EndFor {
+    id: String,
+    /// The people it ends for. Everyone who still waits when left out.
+    #[serde(default)]
+    to: Option<Vec<String>>,
+}
+
+#[derive(Debug, Serialize, JsonSchema)]
+struct Ended {
+    /// How many people get no more of it.
+    ended: usize,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ListFollowed {
+    id: String,
+    /// Only people in this state: `waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`.
+    #[serde(default)]
+    status: Option<String>,
+    /// The `n` of the last one you have, for the next page.
+    #[serde(default)]
+    before: Option<i64>,
+    /// 1 to 500, 100 when left out.
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+fn follow_ups() -> Vec<Op> {
+    use Scope::{Manage, Read, Send};
+    use Verb::{Delete, Get, Patch as Change, Post};
+    vec![
+        op(
+            "follow_ups.list",
+            Get,
+            "/devices/{device}/follow-ups",
+            Read,
+            "List the follow-ups with how many people answered.",
+            |cx, _: Nothing| async move { cx.core.follow_ups(&cx.device).await },
+        ),
+        op(
+            "follow_ups.create",
+            Post,
+            "/devices/{device}/follow-ups",
+            Manage,
+            "Write a follow-up: a few messages that go out one after the other until the person answers.",
+            |cx, i: follow_up::Wish| async move { cx.core.save_follow_up(&cx.device, None, i).await },
+        )
+        .status(201),
+        op(
+            "follow_ups.get",
+            Get,
+            "/devices/{device}/follow-ups/{id}",
+            Read,
+            "Read one follow-up.",
+            |cx, i: One| async move { cx.core.follow_up(&cx.device, &i.id) },
+        ),
+        op(
+            "follow_ups.update",
+            Change,
+            "/devices/{device}/follow-ups/{id}",
+            Manage,
+            "Change a follow-up. People in the middle of it go on with the new messages.",
+            |cx, i: Patch<follow_up::Wish, Id>| async move {
+                let id = i.beside.clone().unwrap_or_default();
+                let wish = i.apply(&cx.core.follow_up(&cx.device, &id)?.wish)?;
+                cx.core.save_follow_up(&cx.device, Some(id), wish).await
+            },
+        ),
+        op(
+            "follow_ups.delete",
+            Delete,
+            "/devices/{device}/follow-ups/{id}",
+            Manage,
+            "Delete a follow-up. Nobody gets the rest of it.",
+            |cx, i: One| async move {
+                cx.core.remove_follow_up(&cx.device, &i.id).await?;
+                Ok(DONE)
+            },
+        ),
+        op(
+            "follow_ups.start",
+            Post,
+            "/devices/{device}/follow-ups/{id}/start",
+            Send,
+            "Start a follow-up for one or more people. It ends for each as soon as they answer.",
+            |cx, i: FollowThem| async move { cx.core.start_follow_up(&cx.device, &i.id, i.people, None).await },
+        ),
+        op(
+            "follow_ups.stop",
+            Post,
+            "/devices/{device}/follow-ups/{id}/stop",
+            Send,
+            "End a follow-up for some people, or for everyone who still waits.",
+            |cx, i: EndFor| async move { Ok(Ended { ended: cx.core.stop_follow_up(&cx.device, &i.id, i.to).await? }) },
+        ),
+        op(
+            "follow_ups.people",
+            Get,
+            "/devices/{device}/follow-ups/{id}/people",
+            Read,
+            "List the people of a follow-up and where each one stands, newest first.",
+            |cx, i: ListFollowed| async move {
+                cx.core.follow_up_people(&cx.device, &i.id, i.status, i.before, i.limit.unwrap_or(100)).await
+            },
+        ),
+    ]
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct TryCode {
+    /// The phone number the code went to.
+    to: Address,
+    /// What the person typed. Spaces do not matter.
+    code: String,
+}
+
+fn codes() -> Vec<Op> {
+    use Verb::Post;
+    vec![
+        op(
+            "codes.send",
+            Post,
+            "/devices/{device}/codes",
+            Scope::Send,
+            "Send a login code. WavePost makes it, and your app never has to keep it.",
+            |cx, i: NewLoginCode| async move { cx.core.send_code(cx.caller.bound.clone(), &cx.device, i).await },
+        )
+        .keeps_limits()
+        .status(201),
+        op(
+            "codes.check",
+            Post,
+            "/devices/{device}/codes/check",
+            Scope::Send,
+            "Ask whether a person typed the right login code. It works once, and five wrong tries end it.",
+            |cx, i: TryCode| async move { cx.core.check_code(&cx.device, &i.to, &i.code).await },
+        )
+        .keeps_limits(),
+    ]
+}
+
 pub fn ops() -> Vec<Op> {
-    [webhooks(), settings_and_rules(), schedules(), blasts()].into_iter().flatten().collect()
+    [webhooks(), settings_and_rules(), schedules(), blasts(), follow_ups(), codes()].into_iter().flatten().collect()
 }

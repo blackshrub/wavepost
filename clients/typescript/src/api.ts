@@ -675,6 +675,21 @@ export type CloudWish = {
   version?: string | null;
 };
 export type CodeBy = "sms" | "voice";
+export type CodeChecked = {
+  /** True once. The same code never works a second time. */
+  ok: boolean;
+  /** `wrong`, `expired`, `too_many_tries` or `no_code`, when it is not right. */
+  reason?: string | null;
+  /** How often the person can still try this code. */
+  tries_left: number;
+};
+export type CodeSent = {
+  /** When this person can get another code. */
+  again_at: number;
+  expires_at: number;
+  message_id: string;
+  to: string;
+};
 export type Collection = {
   id: string | null;
   /** There may be more products than `products_limit` let through. */
@@ -1607,6 +1622,10 @@ export type Dossier = {
   reactions: Array<Mark>;
   votes: Array<Mark>;
 };
+export type Ended = {
+  /** How many people get no more of it. */
+  ended: number;
+};
 export type Entry = {
   /** What it was done to: the id of a message, a group, a webhook and so on. */
   about: string | null;
@@ -1733,6 +1752,65 @@ export type FlowEndpointWish = {
   /** Your own RSA key of 2048 bits or more, as `openssl genpkey` writes it. One is made here when left out, and then it never leaves this server. */
   private_key?: string | null;
 };
+/** A few messages that go to a person one after the other, until the person answers. */
+export type FollowUp = {
+  counts: FollowUpCounts;
+  created_at: number;
+  id: string;
+  name: string;
+  /** 1 to 20 messages, in their order. */
+  steps: Array<FollowUpStepAnswer>;
+  updated_at: number;
+};
+/** How many people stand where. */
+export type FollowUpCounts = {
+  answered: number;
+  /** Got every message and did not answer. */
+  completed: number;
+  failed: number;
+  /** Ended by you, or because the person wants no such messages. */
+  stopped: number;
+  total: number;
+  /** More messages will go to them. */
+  waiting: number;
+};
+/** Where one person stands in a follow-up. */
+export type FollowUpPerson = {
+  chat: string;
+  ended_at: number | null;
+  error: string | null;
+  message_id: string | null;
+  /** For the next page: `before`. */
+  n: number;
+  /** Their name, when it is known. */
+  name?: string | null;
+  next_at: number | null;
+  /** Messages they got. */
+  sent: number;
+  started_at: number;
+  /** `waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`. */
+  status: string;
+};
+export type FollowUpStarted = {
+  /** Were in the middle of it already. Nothing changed for them. */
+  already: number;
+  /** Why it could not start for somebody, at most 100 of them. */
+  errors: Array<RowError>;
+  opted_out: number;
+  started: number;
+};
+export type FollowUpStep = {
+  /** Seconds after the message before it, or after the start. 86400 is a day. */
+  after_seconds: number;
+  /** What to send. `{{name}}` becomes the value of the person. */
+  content: Content;
+};
+export type FollowUpStepAnswer = {
+  /** Seconds after the message before it, or after the start. 86400 is a day. */
+  after_seconds: number;
+  /** What to send. `{{name}}` becomes the value of the person. */
+  content: ContentAnswer;
+};
 export type Follower = {
   id: string;
   name: string | null;
@@ -1740,7 +1818,7 @@ export type Follower = {
 };
 export type Font = "system" | "bold" | "script" | "handwritten" | "serif" | "heavy" | "typewriter";
 /** The form of the events of a webhook. */
-export type Form = "wavepost" | "evolution_api" | "waha" | "openwa" | "wuzapi" | "wuzapi_json";
+export type Form = "wavepost" | "evolution_api" | "waha" | "openwa" | "wuzapi" | "wuzapi_json" | "google_sheets";
 export type Found = {
   messages: Array<Message>;
   /** The names that are known of the chats and senders in this answer. */
@@ -1939,6 +2017,8 @@ export type Incoming = {
   device: string;
   has_secret: boolean;
   id: string;
+  /** It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted. */
+  important: boolean;
   /** How the newest call went. */
   last: LastCall | null;
   /** What you call it in lists. */
@@ -1949,7 +2029,7 @@ export type Incoming = {
   only_when: Record<string, string>;
   /** Put the address of your gateway in front of it. Told only once, when it is made. */
   path?: string | null;
-  /** Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. */
+  /** Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it. */
   secret: string | null;
   /** The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`. */
   signature_header: string | null;
@@ -1980,13 +2060,15 @@ export type IncomingTried = {
 export type IncomingWish = {
   /** The message, with places in any of its texts. */
   content: Content;
+  /** It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted. */
+  important?: boolean;
   /** What you call it in lists. */
   name?: string | null;
   /** What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept. */
   once_by?: string | null;
   /** Sends only when each of these fields has this value, such as `{"status": "paid"}`. */
   only_when?: Record<string, string>;
-  /** Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. */
+  /** Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it. */
   secret?: string | null;
   /** The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`. */
   signature_header?: string | null;
@@ -2317,12 +2399,18 @@ export type NewBlast = {
   content: Content;
   /** A table with a header line. The column `phone` is needed, every other column fills the place of its name. */
   csv?: string | null;
+  /** The follow-up that starts for each person who got the message. Its first wait begins then. */
+  follow_up?: string | null;
   /** The pause between two people, 1 to 86400. 5 when left out. Some variation is added. */
   interval_seconds?: number | null;
+  /** Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the name you know them by. */
+  labels?: Array<string>;
   /** What you call the blast in lists. */
   name: string;
   /** The people, or use `csv`. */
   recipients?: Array<Person>;
+  /** Or a tab of a Google Sheet that is connected with a webhook. It is read once, now. */
+  sheet?: SheetTab | null;
   /** Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one. */
   skip_blasts?: Array<string>;
   /** Unix time in seconds. Starts now when left out. */
@@ -2401,6 +2489,13 @@ export type NewFlow = {
   /** Publish it at once. Its screens have to be free of errors for that. */
   publish?: boolean;
 };
+/** A few messages that go to a person one after the other, until the person answers. */
+export type NewFollowUp = {
+  /** What you call the follow-up in lists. */
+  name: string;
+  /** 1 to 20 messages, in their order. */
+  steps: Array<FollowUpStep>;
+};
 export type NewId = {
   id: string;
 };
@@ -2429,6 +2524,19 @@ export type NewLinkPage = {
   name?: string | null;
   /** How many times somebody may ask for codes, from 1 to 20. 5 when you leave it out. */
   tries?: number | null;
+};
+/** A login code to send. WavePost makes the code itself. */
+export type NewLoginCode = {
+  /** The name of your app, for the text. */
+  app?: string | null;
+  /** How many digits, 4 to 8. 6 when left out. */
+  digits?: number | null;
+  /** How long it works, 1 to 60 minutes. 5 when left out. */
+  minutes?: number | null;
+  /** Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too. */
+  text?: string | null;
+  /** The phone number with its country code. */
+  to: Address;
 };
 /** One time a business is open, as it is asked for. */
 export type NewOpening = {
@@ -3093,6 +3201,8 @@ export type Rule = {
   created_at: number;
   /** Only the first message a person ever sends, for a welcome. */
   first_only: boolean;
+  /** Start this follow-up for the person. Nothing changes for somebody who is in the middle of it. */
+  follow_up: string | null;
   forward_to: Address | null;
   /** Only messages from these people. */
   from: Array<Address>;
@@ -6169,6 +6279,19 @@ export type Several = {
   /** The ids. Leave it out for every device that this key may use. */
   devices?: Array<string> | null;
 };
+export type SheetScript = {
+  /** The text to paste under Extensions, Apps Script in the sheet. */
+  script: string;
+  /** For the field `secret` of the webhook with the form `google_sheets`. */
+  secret: string;
+};
+/** A tab of a connected Google Sheet. Its first line names the columns, and one of them is `phone`. */
+export type SheetTab = {
+  /** The name of the tab. */
+  tab: string;
+  /** The id of the webhook with the form `google_sheets`. */
+  webhook: string;
+};
 export type SignUp = {
   /** The id of your app at Meta. */
   app_id: string;
@@ -6437,6 +6560,12 @@ export type Try = {
   status: number | null;
   took_ms: number;
 };
+export type TryCode = {
+  /** What the person typed. Spaces do not matter. */
+  code: string;
+  /** The phone number the code went to. */
+  to: Address;
+};
 export type Unlinked = {
   ok: boolean;
   /** WhatsApp did not confirm the goodbye, because the device was offline for example. The phone goes on listing it. */
@@ -6490,7 +6619,7 @@ export type Webhook = {
   event_in_address: boolean;
   /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
   events: Array<string>;
-  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
+  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script. */
   form: Form;
   /** Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own. */
   from_environment?: boolean;
@@ -6578,7 +6707,7 @@ export type Wish = {
   event_in_address?: boolean;
   /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
   events?: Array<string>;
-  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
+  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script. */
   form?: Form;
   /** Extra headers for the receiver, such as an authorization. */
   headers?: Record<string, string>;
@@ -6617,6 +6746,8 @@ export type Wish2 = {
   cooldown_seconds?: number | null;
   /** Only the first message a person ever sends, for a welcome. */
   first_only?: boolean;
+  /** Start this follow-up for the person. Nothing changes for somebody who is in the middle of it. */
+  follow_up?: string | null;
   forward_to?: Address | null;
   /** Only messages from these people. */
   from?: Array<Address>;
@@ -7192,6 +7323,26 @@ export interface Events {
     expires_in_seconds: number;
     /** What it means */
     reason: string;
+  };
+  /** A person answered, so the rest of a follow-up stays unsent. A reaction and a vote count as answers too. */
+  "follow_up.answered": {
+    /** The person */
+    chat_id: string;
+    /** The follow-up */
+    id: string;
+    /** How many messages they had by then */
+    sent: number;
+  };
+  /** A follow-up ended for a person without an answer. */
+  "follow_up.ended": {
+    /** The person */
+    chat_id: string;
+    /** The follow-up */
+    id: string;
+    /** How many messages they got */
+    sent: number;
+    /** `completed` after the last message, `failed` or `opted_out` */
+    status: string;
   };
   /** Something about a group changed. Only that is told. */
   "group.info": {
@@ -9410,6 +9561,18 @@ export interface Api {
       device: string;
     } & VerifyCode, options?: Options): Promise<Done>;
   };
+  codes: {
+    /** Ask whether a person typed the right login code. It works once, and five wrong tries end it. */
+    check(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+    } & TryCode, options?: Options): Promise<CodeChecked>;
+    /** Send a login code. WavePost makes it, and your app never has to keep it. */
+    send(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+    } & NewLoginCode, options?: Options): Promise<CodeSent>;
+  };
   communities: {
     /** Add people to a community. They land in its announcement group. */
     add(input: {
@@ -9921,7 +10084,7 @@ export interface Api {
       event_in_address?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
-      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
+      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script. */
       form?: Form;
       /** Extra headers for the receiver, such as an authorization. */
       headers?: Record<string, string>;
@@ -10020,6 +10183,677 @@ export interface Api {
       /** Wait up to this long, 1 to 50 seconds, when nothing has happened yet. The answer comes with the first event. */
       wait_seconds?: number;
     }, options?: Options): Promise<Array<Event>>;
+  };
+  followUps: {
+    /** Write a follow-up: a few messages that go out one after the other until the person answers. */
+    create(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+    } & NewFollowUp, options?: Options): Promise<FollowUp>;
+    /** Delete a follow-up. Nobody gets the rest of it. */
+    delete(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The id of the follow-up, from `follow_ups.list`. */
+      id: string;
+    }, options?: Options): Promise<Done>;
+    /** Read one follow-up. */
+    get(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The id of the follow-up, from `follow_ups.list`. */
+      id: string;
+    }, options?: Options): Promise<FollowUp>;
+    /** List the follow-ups with how many people answered. */
+    list(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+    }, options?: Options): Promise<Array<FollowUp>>;
+    /** List the people of a follow-up and where each one stands, newest first. */
+    people(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The id of the follow-up, from `follow_ups.list`. */
+      id: string;
+      /** The `n` of the last one you have, for the next page. */
+      before?: number | null;
+      /** 1 to 500, 100 when left out. */
+      limit?: number | null;
+      /** Only people in this state: `waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`. */
+      status?: string | null;
+    }, options?: Options): Promise<Array<FollowUpPerson>>;
+    /** Start a follow-up for one or more people. It ends for each as soon as they answer. */
+    start(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The id of the follow-up, from `follow_ups.list`. */
+      id: string;
+    } & {
+      /** 1 to 10,000 people. `{{name}}` is filled in by itself for somebody you know by name. */
+      people: Array<{
+        to: string;
+        /** Values for the places in the message, such as `{"name": "Ana"}`. */
+        variables?: Record<string, string>;
+      }>;
+    }, options?: Options): Promise<FollowUpStarted>;
+    /** End a follow-up for some people, or for everyone who still waits. */
+    stop(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      /** The id of the follow-up, from `follow_ups.list`. */
+      id: string;
+    } & {
+      /** The people it ends for. Everyone who still waits when left out. */
+      to?: Array<string> | null;
+    }, options?: Options): Promise<Ended>;
+    /** Change a follow-up. People in the middle of it go on with the new messages. */
+    update(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+      id: string;
+    } & {
+      /** What you call the follow-up in lists. */
+      name?: string;
+      /** 1 to 20 messages, in their order. */
+      steps?: Array<{
+        /** Seconds after the message before it, or after the start. 86400 is a day. */
+        after_seconds: number;
+        /** What to send. `{{name}}` becomes the value of the person. */
+        content: {
+          /** Show a preview of the first link in the text. */
+          link_preview?: boolean;
+          text: string;
+          type: "text";
+        } | {
+          description?: string | null;
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          picture?: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          } | null;
+          /** Text above the link. */
+          text?: string | null;
+          title?: string | null;
+          type: "link";
+          url: string;
+        } | {
+          caption?: string | null;
+          /** Shrink it to 1600 pixels first, like the phone app does. */
+          compress?: boolean;
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          type: "image";
+          view_once?: boolean;
+        } | {
+          caption?: string | null;
+          /** Shrink it to 1280 pixels first, like the phone app does. */
+          compress?: boolean;
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          type: "video";
+          view_once?: boolean;
+        } | {
+          caption?: string | null;
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          type: "gif";
+        } | {
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          type: "video_note";
+        } | {
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          type: "voice";
+          view_once?: boolean;
+        } | {
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          type: "audio";
+        } | {
+          caption?: string | null;
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          type: "document";
+        } | {
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          type: "sticker";
+        } | {
+          address?: string | null;
+          latitude: number;
+          longitude: number;
+          name?: string | null;
+          /** Shown on the message in place of the map. */
+          picture?: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          } | null;
+          type: "location";
+          url?: string | null;
+        } | {
+          accuracy_meters?: number | null;
+          caption?: string | null;
+          /** Direction in degrees from north. */
+          heading?: number | null;
+          latitude: number;
+          longitude: number;
+          /** Shown on the message in place of the map. */
+          picture?: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          } | null;
+          /** Counts up with every update of the same live location. */
+          sequence?: number;
+          /** Meters per second. */
+          speed?: number | null;
+          type: "live_location";
+        } | {
+          contacts: Array<{
+            email?: string | null;
+            name: string;
+            organization?: string | null;
+            /** Phone number with country code. The person can then be opened in WhatsApp with one tap. */
+            phone?: string | null;
+            url?: string | null;
+            /** A complete vCard. It replaces the other fields. */
+            vcard?: string | null;
+          }>;
+          type: "contacts";
+        } | {
+          /** How many answers one person may pick. One when left out. */
+          choices?: number;
+          /** When the voting ends, in seconds since 1970. A vote after it does not count. */
+          ends_at?: number | null;
+          /** The people in the chat do not see who voted for what. You still do. */
+          hidden_voters?: boolean;
+          /** 2 to 12 answers. */
+          options: Array<string>;
+          question: string;
+          type: "poll";
+        } | {
+          /** The right answer, written exactly like in `options`. */
+          correct: string;
+          options: Array<string>;
+          question: string;
+          type: "quiz";
+        } | {
+          /** Set when it was called off, which `messages.call_off` does. */
+          canceled?: boolean;
+          description?: string | null;
+          ends_at?: number | null;
+          /** Let people bring guests. */
+          extra_guests?: boolean;
+          join_link?: string | null;
+          name: string;
+          place?: {
+            address?: string | null;
+            latitude: number;
+            longitude: number;
+            name?: string | null;
+          } | null;
+          /** Unix time in seconds. */
+          starts_at: number;
+          type: "event";
+        } | {
+          /** The text on the button that opens the list. */
+          button: string;
+          footer?: string | null;
+          sections: Array<{
+            rows: Array<{
+              description?: string | null;
+              /** Comes back in the webhook when someone picks this row. */
+              id: string;
+              title: string;
+            }>;
+            title?: string;
+          }>;
+          text: string;
+          title?: string | null;
+          type: "list";
+        } | {
+          buttons: Array<{
+            id: string;
+            text: string;
+            type: "reply";
+          } | {
+            text: string;
+            type: "url";
+            url: string;
+          } | {
+            phone: string;
+            text: string;
+            type: "call";
+          } | {
+            code: string;
+            text: string;
+            type: "copy";
+          } | {
+            key: string;
+            /** What a Pix key is. */
+            key_type: "cpf" | "cnpj" | "email" | "phone" | "random";
+            /** Who gets the money, as people see it. */
+            name: string;
+            type: "pix";
+          } | {
+            name: string;
+            params: unknown;
+            type: "other";
+          }>;
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file?: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          } | null;
+          footer?: string | null;
+          text: string;
+          title?: string | null;
+          type: "buttons";
+        } | {
+          /** 2 to 10 cards. */
+          cards: Array<{
+            buttons: Array<{
+              id: string;
+              text: string;
+              type: "reply";
+            } | {
+              text: string;
+              type: "url";
+              url: string;
+            } | {
+              phone: string;
+              text: string;
+              type: "call";
+            } | {
+              code: string;
+              text: string;
+              type: "copy";
+            } | {
+              key: string;
+              /** What a Pix key is. */
+              key_type: "cpf" | "cnpj" | "email" | "phone" | "random";
+              /** Who gets the money, as people see it. */
+              name: string;
+              type: "pix";
+            } | {
+              name: string;
+              params: unknown;
+              type: "other";
+            }>;
+            /** An image or a video. */
+            file: {
+              base64?: string | null;
+              id?: string | null;
+              /** Found from the file itself when left out. */
+              mime?: string | null;
+              /** The file name people see. */
+              name?: string | null;
+              url?: string | null;
+            };
+            footer?: string | null;
+            text: string;
+            title?: string;
+          }>;
+          footer?: string | null;
+          text: string;
+          type: "carousel";
+        } | {
+          /** Three letters, such as `USD`. */
+          currency?: string | null;
+          description?: string | null;
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file?: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          } | null;
+          footer?: string | null;
+          /** The business that owns the catalog. */
+          owner: string;
+          price?: number | null;
+          product_id: string;
+          /** Lower than the price, which is then shown crossed out. */
+          sale_price?: number | null;
+          text?: string | null;
+          title: string;
+          type: "product";
+          url?: string | null;
+        } | {
+          /** The text on the button that opens the list. */
+          button: string;
+          footer?: string | null;
+          /** The business that owns the catalog. */
+          owner: string;
+          /** At most 30 products in all. The picture of the first one is on the message. */
+          sections: Array<{
+            /** The ids of the products, from `business.products`. */
+            products: Array<string>;
+            title?: string;
+          }>;
+          text: string;
+          title?: string | null;
+          type: "products";
+        } | {
+          description?: string | null;
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file?: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          } | null;
+          footer?: string | null;
+          /** The business that owns the catalog. */
+          owner: string;
+          text?: string | null;
+          title: string;
+          type: "catalog";
+        } | {
+          currency?: string | null;
+          /** How many products. */
+          items?: number | null;
+          /** The id of the order. */
+          order: string;
+          /** The business that sells them. */
+          seller?: string | null;
+          text?: string | null;
+          title?: string | null;
+          /** Opens the order. WhatsApp makes it together with the id. */
+          token: string;
+          /** The total times 1000. */
+          total_1000?: number | null;
+          type: "order";
+        } | {
+          bill: {
+            /** Three letters, such as `BRL`. */
+            currency: string;
+            /** Nothing has to be delivered. */
+            digital?: boolean;
+            discount?: number | null;
+            items: Array<{
+              /** Your own code of the product. */
+              code?: string | null;
+              name: string;
+              /** For one piece. */
+              price: number;
+              quantity?: number;
+              /** Lower than the price, which is then shown crossed out. */
+              sale_price?: number | null;
+            }>;
+            /** The ways to pay. Without one the bill only shows what was ordered. */
+            pay?: Array<{
+              key: string;
+              /** What a Pix key is. */
+              key_type: "cpf" | "cnpj" | "email" | "phone" | "random";
+              /** Who gets the money, as people see it. */
+              name: string;
+              type: "pix";
+            } | {
+              code: string;
+              key: string;
+              /** What a Pix key is. */
+              key_type: "cpf" | "cnpj" | "email" | "phone" | "random";
+              name: string;
+              type: "pix_code";
+            } | {
+              type: "link";
+              url: string;
+            } | {
+              number: string;
+              type: "boleto";
+            } | {
+              settings: unknown;
+              type: "other";
+            }>;
+            /** Your own number of the order. `messages.send_order_status` names it again. */
+            reference: string;
+            shipping?: number | null;
+            tax?: number | null;
+          };
+          /** An image above it. */
+          file?: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          } | null;
+          footer?: string | null;
+          text: string;
+          type: "bill";
+        } | {
+          footer?: string | null;
+          /** Why, such as the reason it was cancelled. */
+          note?: string | null;
+          /** The `reference` of the bill. */
+          reference: string;
+          /** How far an order is. */
+          status: "pending" | "processing" | "partially_shipped" | "shipped" | "completed" | "canceled";
+          text: string;
+          type: "order_status";
+        } | {
+          /** A file: give `url`, `base64`, or the `id` of an earlier upload. In a multipart request, send the file itself. */
+          file: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          };
+          note?: string | null;
+          /** Your own number of the invoice. */
+          token?: string | null;
+          type: "invoice";
+        } | {
+          amount: number;
+          /** Three letters, such as `INR`. */
+          currency: string;
+          /** Unix time in seconds. */
+          expires_at?: number | null;
+          note?: string | null;
+          type: "payment_request";
+        } | {
+          /** Set when it was called off, which `messages.call_off` does. */
+          canceled?: boolean;
+          /** Unix time in seconds. */
+          starts_at: number;
+          title: string;
+          type: "scheduled_call";
+          video?: boolean;
+        } | {
+          caption?: string | null;
+          /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
+          channel: string;
+          name: string;
+          /** The picture on the card. */
+          picture?: {
+            base64?: string | null;
+            id?: string | null;
+            /** Found from the file itself when left out. */
+            mime?: string | null;
+            /** The file name people see. */
+            name?: string | null;
+            url?: string | null;
+          } | null;
+          type: "channel_invite";
+        } | {
+          /** Such as `{"extendedTextMessage": {"text": "Hello"}}`. Bytes are base64. It goes out as it is, without mentions or an answer added. */
+          message: unknown;
+          type: "raw";
+        } | {
+          caption?: string | null;
+          /** The code at the end of the invite link, or the one a group operation returned for this person. */
+          code: string;
+          expires_at?: number | null;
+          /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
+          group: string;
+          name: string;
+          type: "group_invite";
+        } | {
+          caption?: string | null;
+          /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
+          channel: string;
+          expires_at?: number | null;
+          name: string;
+          type: "channel_admin_invite";
+        } | {
+          /** 2 to 30 images or videos. */
+          items: Array<{
+            caption?: string | null;
+            /** An image or a video. */
+            file: {
+              base64?: string | null;
+              id?: string | null;
+              /** Found from the file itself when left out. */
+              mime?: string | null;
+              /** The file name people see. */
+              name?: string | null;
+              url?: string | null;
+            };
+          }>;
+          type: "album";
+        } | {
+          type: "phone_request";
+        } | {
+          footer?: string | null;
+          text: string;
+          type: "location_request";
+        } | {
+          /** What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`. */
+          components?: Array<unknown>;
+          /** The language of the template as Meta writes it, such as `id` or `en_US`. */
+          language: string;
+          name: string;
+          type: "template";
+        } | {
+          /** The text on the button that opens the form. */
+          button: string;
+          /** What the first screen gets to show. */
+          data?: unknown;
+          /** Send a flow that is not published yet, to try it. */
+          draft?: boolean;
+          /** The id of the flow, or its name. */
+          flow: string;
+          footer?: string | null;
+          /** The first screen. Without it, the endpoint of the flow is asked. */
+          screen?: string | null;
+          text: string;
+          title?: string | null;
+          /** Your own word for this one form. It comes back with the answers. */
+          token?: string | null;
+          type: "flow";
+        } | {
+          kind: string;
+          text?: string | null;
+          type: "other";
+        } | {
+          reason: string;
+          type: "unreadable";
+        } | {
+          description?: string | null;
+          /** Where it was picked: `list`, `buttons`, `template` or `interactive`. */
+          from?: string;
+          id: string;
+          text: string;
+          type: "choice";
+        };
+      }>;
+    }, options?: Options): Promise<FollowUp>;
   };
   groups: {
     /** Add people to a group. */
@@ -10931,13 +11765,15 @@ export interface Api {
         text: string;
         type: "choice";
       };
+      /** It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted. */
+      important?: boolean;
       /** What you call it in lists. */
       name?: string | null;
       /** What tells one call from another, such as `{{id}}`. The same value sends once, as long as its message is kept. */
       once_by?: string | null;
       /** Sends only when each of these fields has this value, such as `{"status": "paid"}`. */
       only_when?: Record<string, string>;
-      /** Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. */
+      /** Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it. */
       secret?: string | null;
       /** The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`. */
       signature_header?: string | null;
@@ -11888,6 +12724,8 @@ export interface Api {
       cooldown_seconds?: number | null;
       /** Only the first message a person ever sends, for a welcome. */
       first_only?: boolean;
+      /** Start this follow-up for the person. Nothing changes for somebody who is in the middle of it. */
+      follow_up?: string | null;
       /** A phone number with country code, or a WhatsApp address such as `120363025@g.us`. */
       forward_to?: string | null;
       /** Only messages from these people. */
@@ -13316,7 +14154,7 @@ export interface Api {
       event_in_address?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
-      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
+      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script. */
       form?: Form;
       /** Extra headers for the receiver, such as an authorization. */
       headers?: Record<string, string>;
@@ -13396,6 +14234,8 @@ export interface Api {
       /** Unix seconds. Now, when it is left out. */
       until?: number | null;
     }, options?: Options): Promise<Resent>;
+    /** Make the script for a Google Sheet, with a new key in it. The key is the secret of its webhook. */
+    sheetScript(input?: Record<string, never>, options?: Options): Promise<SheetScript>;
     /** Send a sample event now and read what the receiver answered. */
     test(input: {
       /** The id of the webhook, from `webhooks.list`. */
@@ -13419,8 +14259,8 @@ export interface Api {
       event_in_address?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
-      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. */
-      form?: "wavepost" | "evolution_api" | "waha" | "openwa" | "wuzapi" | "wuzapi_json";
+      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script. */
+      form?: "wavepost" | "evolution_api" | "waha" | "openwa" | "wuzapi" | "wuzapi_json" | "google_sheets";
       /** Extra headers for the receiver, such as an authorization. */
       headers?: Record<string, string>;
       /** Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected. */
@@ -13636,6 +14476,10 @@ export const operations: Record<string, Record<string, [verb: string, path: stri
     uploadMedia: ['POST', '/v1/devices/{device}/cloud/media'],
     verifyCode: ['POST', '/v1/devices/{device}/cloud/verify-code'],
   },
+  codes: {
+    check: ['POST', '/v1/devices/{device}/codes/check'],
+    send: ['POST', '/v1/devices/{device}/codes'],
+  },
   communities: {
     add: ['POST', '/v1/devices/{device}/communities/{community}/participants'],
     close: ['DELETE', '/v1/devices/{device}/communities/{community}'],
@@ -13717,6 +14561,16 @@ export const operations: Record<string, Record<string, [verb: string, path: stri
   },
   events: {
     list: ['GET', '/v1/events/log'],
+  },
+  followUps: {
+    create: ['POST', '/v1/devices/{device}/follow-ups'],
+    delete: ['DELETE', '/v1/devices/{device}/follow-ups/{id}'],
+    get: ['GET', '/v1/devices/{device}/follow-ups/{id}'],
+    list: ['GET', '/v1/devices/{device}/follow-ups'],
+    people: ['GET', '/v1/devices/{device}/follow-ups/{id}/people'],
+    start: ['POST', '/v1/devices/{device}/follow-ups/{id}/start'],
+    stop: ['POST', '/v1/devices/{device}/follow-ups/{id}/stop'],
+    update: ['PATCH', '/v1/devices/{device}/follow-ups/{id}'],
   },
   groups: {
     add: ['POST', '/v1/devices/{device}/groups/{group}/participants'],
@@ -13961,6 +14815,7 @@ export const operations: Record<string, Record<string, [verb: string, path: stri
     list: ['GET', '/v1/webhooks'],
     resend: ['POST', '/v1/deliveries/{id}/resend'],
     resendFailed: ['POST', '/v1/webhooks/{id}/resend'],
+    sheetScript: ['POST', '/v1/webhooks/google-sheets-script'],
     test: ['POST', '/v1/webhooks/{id}/test'],
     update: ['PATCH', '/v1/webhooks/{id}'],
   },

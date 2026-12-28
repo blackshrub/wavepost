@@ -14,6 +14,7 @@ use crate::cluster;
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, STATUS, now};
 use crate::engine::{Change, Inbound, Link, Sealed};
+use crate::follow_up;
 use crate::gowa;
 use crate::guard;
 use crate::health::Counts;
@@ -445,6 +446,22 @@ fn store_one(
     Ok(told)
 }
 
+/// Whoever answers gets no more of a follow-up, also when this number keeps nothing or the vote cannot be read.
+fn end_follow_ups(c: &Connection, hooks: &Webhooks, device: &str, m: &Inbound) -> rusqlite::Result<()> {
+    // A thumbs-up is an answer too.
+    let answers = match &m.change {
+        None | Some(Change::Vote { .. } | Change::Answer { .. }) => true,
+        Some(Change::Reaction { emoji, .. }) => !emoji.is_empty(),
+        Some(_) => false,
+    };
+    if answers && !m.from_me {
+        for ended in follow_up::answered(c, device, &m.chat, m.at)? {
+            webhook::enqueue(c, hooks, device, "follow_up.answered", &ended)?;
+        }
+    }
+    Ok(())
+}
+
 /// Tells about a vote that nobody here can read, so that a program can ask the person again.
 fn unopened(c: &Connection, hooks: &Webhooks, device: &str, m: &Inbound) -> rusqlite::Result<Option<Told>> {
     let (event, target, name) = match &m.change {
@@ -647,6 +664,7 @@ impl Core {
                     if ignored {
                         continue;
                     }
+                    end_follow_ups(c, &hooks, &row, m)?;
                     // What this number itself changes through an operation still counts.
                     if settings.only_send && !(m.from_me && m.change.is_some()) {
                         if m.change.is_none() && m.chat != STATUS {

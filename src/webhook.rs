@@ -37,7 +37,7 @@ const LANES: usize = 64;
 /// The receiver from the server's configuration. It serves devices without a webhook of their own.
 const CONFIGURED: &str = "server";
 /// The event of a test.
-const SAMPLE: &str = "test";
+pub(crate) const SAMPLE: &str = "test";
 /// Nothing more goes to this webhook.
 const STOP: &str = "UPDATE deliveries SET next_at = NULL, error = ?2 WHERE webhook_id = ?1 AND next_at IS NOT NULL";
 const REMOVED: &str = "The webhook or its address was removed.";
@@ -109,7 +109,8 @@ pub struct Wish {
     /// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a
     /// change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such
     /// as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json`
-    /// for WuzAPI and names such as `ReadReceipt`.
+    /// for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your
+    /// Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
     pub form: Form,
     /// Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
     pub event_in_address: bool,
@@ -128,6 +129,8 @@ pub enum Form {
     Wuzapi,
     /// As JSON, which WuzAPI sends with `WEBHOOK_FORMAT=json`.
     WuzapiJson,
+    /// Rows for the script in a Google Sheet. It takes the events `message` and `message.sent`, both without a wish.
+    GoogleSheets,
 }
 
 impl Wish {
@@ -299,12 +302,12 @@ pub fn no_event(wanted: &str) -> Option<String> {
         (Some(meant), _) => format!("There is no event \"{wanted}\". It is \"{meant}\"."),
         (None, false) => format!("There is no event \"{wanted}\". There are {}.", same.join(", ")),
         (None, true) => format!(
-            "There is no event \"{wanted}\". The first words are bot, blast, call, chat, contact, device, group, history, label, message, newsletter and presence, such as message.* for everything about a message."
+            "There is no event \"{wanted}\". The first words are bot, blast, call, chat, contact, device, follow_up, group, history, label, message, newsletter and presence, such as message.* for everything about a message."
         ),
     })
 }
 
-fn urls(list: &str) -> impl Iterator<Item = &str> {
+pub(crate) fn urls(list: &str) -> impl Iterator<Item = &str> {
     list.split(',').map(str::trim).filter(|u| !u.is_empty())
 }
 
@@ -327,6 +330,9 @@ fn matches(wish: &Wish, event: &str, payload: &Value) -> bool {
             Form::Waha => waha::wants(&wish.events, event),
             Form::Openwa => openwa::wants(&wish.events, event),
             Form::Wuzapi | Form::WuzapiJson => wuzapi::wants(&wish.events, event),
+            Form::GoogleSheets => {
+                matches!(event, "message" | "message.sent") && (wish.events.is_empty() || wish.events.iter().any(named))
+            }
         }
         && (wish.chats.is_empty() || wish.chats.iter().any(|c| c.0 == chat))
         && !(wish.skip_groups && chat.ends_with("@g.us"))
@@ -398,6 +404,12 @@ impl Webhooks {
 
     pub(crate) fn http(&self, any_certificate: bool) -> &reqwest::Client {
         self.clients[usize::from(any_certificate)].get_or_init(|| client(any_certificate, &self.guard))
+    }
+
+    /// The client for the address of a webhook, unless the address leads into the network of the server.
+    pub(crate) async fn http_for(&self, url: &str, wish: &Wish) -> Result<&reqwest::Client, String> {
+        self.guard.check(url).await?;
+        Ok(self.http(wish.accept_invalid_certificate))
     }
 
     /// One attempt to hand an event over. An error comes with the status when there is one.
@@ -474,7 +486,7 @@ impl Webhooks {
         self.all.read().iter().any(|w| w.id == id && what(&w.wish))
     }
 
-    fn wish(&self, id: &str) -> Option<Wish> {
+    pub(crate) fn wish(&self, id: &str) -> Option<Wish> {
         if id == CONFIGURED {
             return Some(self.server.clone()).filter(|w| !w.url.is_empty());
         }
@@ -931,7 +943,7 @@ fn fixed(id: &str) -> Result<(), ApiError> {
     if id == CONFIGURED { Err(ApiError::new(409, "FROM_ENVIRONMENT", text)) } else { Ok(()) }
 }
 
-fn missing(id: &str) -> ApiError {
+pub(crate) fn missing(id: &str) -> ApiError {
     ApiError::new(404, "WEBHOOK_NOT_FOUND", format!("There is no webhook \"{id}\"."))
 }
 
@@ -962,6 +974,8 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
         Form::Waha if waha::is_event(name) => None,
         Form::Openwa if openwa::is_event(name) => None,
         Form::Wuzapi | Form::WuzapiJson if wuzapi::is_event(name) => None,
+        Form::GoogleSheets => (!matches!(name.trim(), "message" | "message.sent" | "message*" | "message.*" | "*"))
+            .then(|| format!("a Google Sheet takes \"message\" and \"message.sent\", and not \"{name}\".")),
         Form::Wuzapi | Form::WuzapiJson => {
             Some(format!("WuzAPI has no event \"{name}\", or none that WavePost can send."))
         }
@@ -1071,6 +1085,7 @@ impl Core {
     async fn tell_receiver(&self, url: &str, wish: &Wish, mut parcel: Parcel) -> (Option<u16>, Option<String>) {
         let told = match wish.form {
             Form::Wavepost => return self.webhooks.hand_over(url, wish, &parcel).await,
+            Form::GoogleSheets => return self.tell_sheet(url, wish, &parcel.body).await,
             Form::EvolutionApi => evolution_api::told(self, wish, url, &parcel.body),
             Form::Waha => waha::told(self, wish, url, &parcel.body),
             Form::Openwa => openwa::told(self, wish, url, &parcel.body),
@@ -1091,7 +1106,7 @@ impl Core {
     /// holds it without both.
     async fn with_file(&self, device: &str, wish: &Wish, mut parcel: Parcel) -> Parcel {
         let whole = wish.embed_raw || wish.form != Form::Wavepost;
-        if wish.embed_files_mb == 0 && !whole {
+        if (wish.embed_files_mb == 0 && !whole) || wish.form == Form::GoogleSheets {
             return parcel;
         }
         let Ok(mut body) = serde_json::from_str::<Value>(&parcel.body) else { return parcel };
@@ -1445,5 +1460,9 @@ mod tests {
         assert!(!matches(&Wish { skip_groups: true, ..Wish::default() }, "message", &theirs));
         let one = Wish { chats: vec![Address("2@g.us".into())], ..Wish::default() };
         assert!(!matches(&one, "message", &theirs));
+        let sheet = Wish { form: Form::GoogleSheets, ..Wish::default() };
+        assert!(matches(&sheet, "message", &theirs) && matches(&sheet, "message.sent", &mine));
+        assert!(!matches(&sheet, "message.ack", &theirs));
+        assert!(!matches(&Wish { skip_own: true, ..sheet }, "message.sent", &mine));
     }
 }

@@ -6,7 +6,7 @@ import { draft, keep } from '../drafts';
 import { listen, onReturn, soon } from '../live';
 import { back, go, href } from '../route';
 import { id, may, device as number } from '../state';
-import type { Chat, Message } from '../types';
+import type { Chat, Message, SendAny } from '../types';
 import { Inside, Line } from '../ui/content';
 import { Icon } from '../ui/icons';
 import { copy, Dots, Empty, Face, Menu, sure, tell, Waiting, wrong } from '../ui/parts';
@@ -15,14 +15,12 @@ import { BotHere } from './bothere';
 import { type Extra, ExtraSheet } from './extras';
 import { Forward } from './forward';
 import { Person } from './person';
-import { Saved } from './saved';
+import { type Along, along, fillAll, GAP, type Kept, keptTexts, matching, QUICK, Quick, Saved, Shot } from './saved';
 import { StoryPanel } from './story';
 import { Closed, SendTemplate } from './templates';
 
 const PAGE = 50;
 const FACES = ['👍', '❤️', '😂', '😮', '😢', '🙏'];
-/** A place to fill in, as in `Hi {{name}}`. */
-const GAP = /\{\{\s*([^{}]+?)\s*\}\}/;
 
 export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed: () => void }) => {
   const device = id();
@@ -170,10 +168,23 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
   const send = async () => {
     const again = editing();
     if (again) return change(again);
+    if (slash() !== undefined) {
+      // Whoever is faster than the list sees it first.
+      const seen = kept();
+      if (!seen) await loading;
+      if (found().length) return seen && choose(found()[at()]);
+      setSlash();
+    }
     const text = field.value.trim();
     const chosen = files();
+    const going = whole();
     const answer = reply()?.id;
-    if (!text && !chosen.length) return;
+    if (!text && !chosen.length && !going) return;
+    const lacks = going?.asks.find((name) => !given.get(name.toLowerCase()));
+    if (lacks) {
+      field.form?.querySelector<HTMLInputElement>('.whole input:placeholder-shown')?.focus();
+      return tell(`Fill in ${lacks} first.`, { bad: true });
+    }
     const gap = gaps && GAP.exec(field.value);
     if (gap) {
       field.focus();
@@ -185,38 +196,52 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
     field.value = '';
     // It stays kept until the gateway has it, so a page that is closed on the way loses nothing.
     setFiles([]);
+    setWhole();
     setReply();
+    const names = [...chosen.map((f) => f.name), ...(going ? [going.what] : [])].join(', ');
+    // What is out already does not come back into the box when the rest fails.
+    let [words, rest] = [text, chosen];
     setSending((all) => [
       ...all,
       {
         key,
         at: Math.floor(Date.now() / 1000),
-        text: chosen.length ? `${chosen.map((f) => f.name).join(', ')}${text ? `\n${text}` : ''}` : text,
+        text: [names, text].filter(Boolean).join('\n'),
       },
     ]);
     box.scrollTop = 0;
     try {
       // Whoever writes here does it now, so it does not wait for the sending hours.
       const to = { device, to: p.chat, reply_to: answer, any_hour: true, by_person: true };
-      if (!chosen.length) await ask('POST /devices/{device}/messages/text', { ...to, text }, { key });
+      if (text && !chosen.length && !going?.body) {
+        await ask('POST /devices/{device}/messages/text', { ...to, text }, { key });
+        words = '';
+      }
       for (const [n, file] of chosen.entries()) {
         const kept = await upload(file);
         const type = file.type.split('/')[0];
-        const caption = n === 0 && text ? text : undefined;
+        const caption = n === 0 && text && !going?.body ? text : undefined;
         const one = { key: `${key}-${n}` };
         if (type === 'image' && !file.type.includes('svg'))
           await ask('POST /devices/{device}/messages/image', { ...to, file: kept, caption }, one);
         else if (type === 'video') await ask('POST /devices/{device}/messages/video', { ...to, file: kept, caption }, one);
         else if (type === 'audio') await ask('POST /devices/{device}/messages/audio', { ...to, file: kept }, one);
         else await ask('POST /devices/{device}/messages/document', { ...to, file: kept, caption }, one);
+        rest = chosen.slice(n + 1);
+        if (caption) words = '';
+      }
+      if (going) {
+        const content = { ...(fillAll(going.content, given) as object), ...(going.body && text ? { [going.body]: text } : {}) };
+        await ask('POST /devices/{device}/messages', { ...to, ...content } as { device: string } & SendAny, { key: `${key}-saved` });
       }
       keep(device, p.chat, field.value);
       await read();
       p.changed();
     } catch (e) {
       // Nothing that was written is lost, also not what came after it.
-      write([text, field.value].filter(Boolean).join('\n'));
-      if (chosen.length) setFiles(chosen);
+      write([words, field.value].filter(Boolean).join('\n'));
+      if (rest.length) setFiles(rest);
+      if (going) setWhole(going);
       wrong(e);
     } finally {
       setSending((all) => all.filter((s) => s.key !== key));
@@ -226,22 +251,84 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
   /** A gap of a saved text that nobody filled in must not reach a customer. */
   let gaps = false;
   const put = (text: string) => {
-    const before = field.value.trim();
-    write(before ? `${before}\n${text}` : text);
+    write([field.value.trim(), text].filter(Boolean).join('\n'));
     gaps = true;
     field.focus();
     const gap = GAP.exec(field.value);
     if (gap) field.setSelectionRange(gap.index, gap.index + gap[0].length);
   };
+  /** A saved text that is more than words. It goes out with what stands in the box. */
+  const [whole, setWhole] = createSignal<Along>();
+  /** What was filled in for its other places. */
+  const given = new Map<string, string>();
+  const take = (t: Kept) => {
+    if (editing() && !t.plain) stopEditing();
+    const known = new Map<string, string>();
+    if (!isGroup(p.chat)) {
+      if (about().name) known.set('name', about().name!);
+      if (!p.chat.endsWith('@lid')) known.set('phone', p.chat.split(/[:@]/)[0]);
+    }
+    const it = along(t, known);
+    if (!t.plain) {
+      given.clear();
+      setWhole(it);
+    }
+    put(it.text);
+  };
+  /** What stands behind the slash, while the saved texts are looked through. */
+  const [slash, setSlash] = createSignal<string>();
+  const [kept, setKept] = createSignal<Kept[]>();
+  const [at, setAt] = createSignal(0);
+  const found = createMemo(() => (slash() === undefined ? [] : matching(kept() ?? [], slash()!)));
+  let loading: Promise<unknown> | undefined;
+  let empty = true;
+  let shut = false;
+  const look = () => {
+    const text = field.value;
+    if (empty) shut = false;
+    if (editing() || !text.startsWith('/') || text.includes('\n')) {
+      shut = false;
+      return setSlash();
+    }
+    if (slash() === undefined) {
+      if (shut || !(empty || text === '/')) return;
+      // Without the list a slash is a slash.
+      loading = keptTexts().then(setKept, () => setKept((was) => was ?? []));
+    }
+    setAt(0);
+    setSlash(text.slice(1));
+  };
+  const hide = () => {
+    shut = true;
+    setSlash();
+    field.focus();
+  };
+  const choose = (t: Kept) => {
+    setSlash();
+    write('');
+    take(t);
+  };
   let told = 0;
   const typing = () => {
+    look();
     if (editing()) return;
     keep(device, p.chat, field.value);
+    if (found().length) return;
     if (Date.now() - told < 8000 || !field.value.trim()) return;
     told = Date.now();
     ask('POST /devices/{device}/chats/{chat}/typing', { device, chat: p.chat, state: 'typing' }, { quiet: true }).catch(() => {});
   };
   const press = (e: KeyboardEvent) => {
+    const many = found().length;
+    if (many && !e.isComposing && !e.shiftKey) {
+      const step = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? many - 1 : 0;
+      const does = step
+        ? () => setAt((at() + step) % many)
+        : e.key === 'Enter' || e.key === 'Tab'
+          ? () => choose(found()[at()])
+          : e.key === 'Escape' && hide;
+      if (does) return (e.preventDefault(), does());
+    }
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer: fine)').matches) {
       e.preventDefault();
       send();
@@ -573,6 +660,34 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                 </For>
               </ul>
             </Show>
+            <Show when={whole()}>
+              {(t) => (
+                <div class="over whole">
+                  <Shot of={t()} />
+                  <span class="words">
+                    <b>{kind(t().type)} goes along</b>
+                    <span class="cut quiet small">{t().what}</span>
+                  </span>
+                  <For each={t().asks}>
+                    {(name) => (
+                      <input
+                        class="in"
+                        placeholder={name}
+                        aria-label={name}
+                        value={given.get(name.toLowerCase()) ?? ''}
+                        onInput={(e) => given.set(name.toLowerCase(), e.currentTarget.value.trim())}
+                      />
+                    )}
+                  </For>
+                  <button type="button" class="icon" aria-label="Do not send it along" onClick={() => (setWhole(), field.focus())}>
+                    <Icon name="x" size={18} />
+                  </button>
+                </div>
+              )}
+            </Show>
+            <Show when={found().length}>
+              <Quick list={found()} at={at()} pick={choose} close={hide} />
+            </Show>
             <Menu label="Send something else" up button={() => <Icon name="plus" />}>
               <button type="button" onClick={() => pick.click()}>
                 <Icon name="clip" />
@@ -612,13 +727,22 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
               ref={pick}
               onChange={(e) => (add(e.currentTarget.files), (e.currentTarget.value = ''), field.focus())}
             />
+            {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: they stand there only while it is a combobox. */}
             <textarea
               ref={field}
               rows="1"
               dir="auto"
               placeholder="Write a message"
               aria-label="Write a message"
+              role={found().length ? 'combobox' : undefined}
+              aria-expanded={found().length ? true : undefined}
+              aria-autocomplete={found().length ? 'list' : undefined}
+              aria-controls={found().length ? QUICK : undefined}
+              aria-activedescendant={found().length ? `${QUICK}-${at()}` : undefined}
               onKeyDown={press}
+              onBeforeInput={() => {
+                empty = !field.value;
+              }}
               onInput={typing}
               onPaste={(e) => add(e.clipboardData?.files)}
             />
@@ -647,7 +771,7 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
         {(m) => <Forward message={m} onClose={() => setForward()} />}
       </Show>
       <Show when={saved()}>
-        <Saved onClose={() => setSaved(false)} put={put} />
+        <Saved onClose={() => setSaved(false)} now={whole() ? '' : field.value.trim()} pick={take} />
       </Show>
       <Show when={template()}>
         <SendTemplate chat={p.chat} onClose={() => setTemplate(false)} sent={() => (refresh(), p.changed())} />

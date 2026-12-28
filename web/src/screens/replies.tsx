@@ -1,8 +1,9 @@
 // Answers that go out by themselves, and texts that are kept to use again.
-import { createSignal, For, Show } from 'solid-js';
+import { createResource, createSignal, For, Show } from 'solid-js';
 import { ask, miss } from '../api';
+import { phrase } from '../phrase';
 import { id, may } from '../state';
-import type { Match, Rule, Template, Tried } from '../types';
+import type { Content, Match, Rule, Template, Tried } from '../types';
 import { Icon } from '../ui/icons';
 import { Act, copy, Empty, Field, Fold, Head, Menu, Sheet, sure, Tick, tell, wrong } from '../ui/parts';
 import { Listing, reading } from '../ui/reading';
@@ -34,6 +35,8 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
   const [hours, setHours] = createSignal(!!r?.hours);
   const [days, setDays] = createSignal<number[]>(r?.hours?.days ?? [1, 2, 3, 4, 5]);
   const [first, setFirst] = createSignal(!!r?.first_only);
+  const [then, setThen] = createSignal(r?.follow_up ?? '');
+  const [follows] = createResource(() => ask('GET /devices/{device}/follow-ups', { device: id() }, { quiet: true }).catch(() => []));
   const now = () =>
     [WHERE[chats()], first() && 'the first time only', hours() ? 'at certain hours' : 'at any hour'].filter(Boolean).join(', ');
   let form!: HTMLDivElement;
@@ -46,14 +49,15 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
           .map((w) => w.trim())
           .filter(Boolean);
     if (!every() && !words.length) throw miss('words', 'Write one word or more, or choose every message.');
-    if (!value('text')) throw miss('text', 'Write the answer.');
+    if (!value('text') && !then()) throw miss('text', 'Write the answer.');
     const wish = {
       name: value('name') || words[0] || 'Every message',
       words,
       match: every() ? (r?.match ?? 'contains') : (how() as Match),
       chats: chats(),
       kinds: every() ? (KINDS.find(([name]) => name === value('kind'))?.[1] ?? r?.kinds ?? []) : [],
-      reply: r?.reply && !('text' in r.reply) ? r.reply : { type: 'text' as const, text: value('text') },
+      reply: r?.reply && !('text' in r.reply) ? r.reply : value('text') ? { type: 'text' as const, text: value('text') } : null,
+      follow_up: then() || null,
       first_only: first(),
       cooldown_seconds: Number(value('cool')) * 60 || undefined,
       most_answers_per_hour: value('most') === '' ? null : Number(value('most')),
@@ -120,6 +124,20 @@ const RuleSheet = (p: { rule?: Rule; onClose: () => void; done: () => void }) =>
             {r ? textOf(r) : ''}
           </textarea>
         </Field>
+        <Show when={follows()?.length}>
+          <Field label="And then" hint="More messages follow until the person answers.">
+            <select class="in" name="then" onChange={(e) => setThen(e.currentTarget.value)}>
+              <option value="">Nothing more</option>
+              <For each={follows()}>
+                {(f) => (
+                  <option value={f.id} selected={f.id === then()}>
+                    {phrase('Start the follow-up {0}', f.name)}
+                  </option>
+                )}
+              </For>
+            </select>
+          </Field>
+        </Show>
         <div class="folds">
           <Fold title="More options" now={now()}>
             <Field label="Where">
@@ -182,8 +200,16 @@ const TemplateSheet = (p: { of?: Template; onClose: () => void; done: () => void
       .toLowerCase()
       .replace(/[^a-z0-9_-]+/g, '-');
     if (!it) throw miss('name', 'Give it a name.');
-    if (!text.value.trim()) throw miss('text', 'Write the text.');
-    await ask('PUT /templates/{id}', { id: it, content: { type: 'text', text: text.value } });
+    const was = p.of?.content;
+    // A file, a link or a poll stays what it is. Only its words change.
+    const caption = !!was && 'caption' in was;
+    if (!text.value.trim() && !caption) throw miss('text', 'Write the text.');
+    const content: Content = caption
+      ? { ...was, caption: text.value.trim() ? text.value : null }
+      : was && 'text' in was
+        ? { ...was, text: text.value }
+        : { type: 'text', text: text.value };
+    await ask('PUT /templates/{id}', { id: it, content });
     p.done();
     p.onClose();
     tell('Saved.');
@@ -343,7 +369,7 @@ export const Replies = () => {
                         : ''}
                     </p>
                     <p class="brief" dir="auto">
-                      {textOf(r) || (r.react ? `Reacts with ${r.react}` : 'Passes it on')}
+                      {textOf(r) || (r.react ? `Reacts with ${r.react}` : r.follow_up ? 'Starts a follow-up' : 'Passes it on')}
                     </p>
                     <p class="quiet small num">
                       {r.hits ? `Answered ${many(r.hits, 'time')}, last ${at(r.last_at ?? 0)}` : 'Has not answered yet'}
@@ -389,7 +415,7 @@ export const Replies = () => {
           <header class="head">
             <div>
               <h2>Saved texts</h2>
-              <p class="quiet">What you write often. In a chat they are behind the plus sign, and your programs send them by name.</p>
+              <p class="quiet">What you write often. Type / in the message box to use one. Your programs send them by name.</p>
             </div>
             <Show when={may('manage')}>
               <button type="button" class="btn" onClick={() => setWriting(true)}>

@@ -41,6 +41,8 @@ const NAMES = [
   'bot.started',
   'blast.completed',
   'blast.paused',
+  'follow_up.answered',
+  'follow_up.ended',
   'call.offer',
   'call.accept',
   'call.connected',

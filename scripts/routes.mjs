@@ -128,7 +128,7 @@ const untested = [...used].filter((name) => ops.has(name) && !tested.has(name)).
 const TOPICS = {
   devices: 'Numbers', messages: 'Messages', chats: 'Chats', contacts: 'Contacts', groups: 'Groups', communities: 'Communities',
   channels: 'Channels', status: 'Status', calls: 'Calls', labels: 'Labels', profile: 'Profile', privacy: 'Privacy',
-  business: 'Business and catalog', cloud: 'Official Cloud API', webhooks: 'Webhooks', events: 'Live events', blasts: 'Blasts',
+  business: 'Business and catalog', cloud: 'Official Cloud API', webhooks: 'Webhooks', events: 'Live events', blasts: 'Blasts', follow_ups: 'Follow-ups', codes: 'Login codes',
   schedules: 'Planned messages', templates: 'Templates', rules: 'Rules', bots: 'Bots', chatwoot: 'Chatwoot', media: 'Files',
   keys: 'Keys', proxies: 'Proxies', server: 'Server',
 };

@@ -2,7 +2,7 @@
 import type { CollectionEntry } from 'astro:content';
 const SHELF: [string, string[]][] = [
   ['Start', ['install', 'first-steps', 'send', 'whatsapp-api', 'features', 'practice', 'dashboard', 'keep-your-number', 'questions']],
-  ['Build', ['webhooks', 'events', 'n8n', 'bots', 'ai-agents', 'chatwoot', 'buttons', 'libraries', 'official-api', 'relay', 'plugins', 'passkey']],
+  ['Build', ['webhooks', 'events', 'follow-ups', 'login-codes', 'google-sheets', 'n8n', 'bots', 'ai-agents', 'chatwoot', 'buttons', 'libraries', 'official-api', 'relay', 'plugins', 'passkey']],
   ['Run', ['settings', 'reliability', 'several-machines', 'network', 'upkeep']],
   ['Move from another gateway', ['move', 'switch', 'switch/evolution-api', 'switch/evolution-go', 'parity', 'switch/openwa', 'switch/waha', 'switch/waxum', 'switch/wppconnect', 'switch/wuzapi']],
   ['Project', ['words', 'scenarios', 'complaints', 'roadmap']],
@@ -46,6 +46,9 @@ const NAMES: Record<string, string> = {
   questions: 'WhatsApp gateway: common questions',
   webhooks: 'WhatsApp webhooks that lose nothing',
   events: 'WhatsApp webhook events and their fields',
+  'follow-ups': 'WhatsApp follow-up messages that stop at an answer',
+  'login-codes': 'WhatsApp OTP: send and check login codes',
+  'google-sheets': 'WhatsApp to Google Sheets, and back',
   bots: 'WhatsApp bot with Typebot, Dify, n8n or OpenAI',
   'ai-agents': 'WhatsApp MCP server for AI agents, self-hosted',
   chatwoot: 'Chatwoot WhatsApp integration, self-hosted',
@@ -91,6 +94,9 @@ const ABOUT: Record<string, string> = {
   events: 'Every event WavePost sends, with its fields: messages, states, numbers, groups and calls. Read them by webhook, WebSocket or plain HTTP.',
   'first-steps': 'Link a WhatsApp number, send the first message and receive an answer, step by step with curl.',
   install: 'Install a WhatsApp gateway with one Docker command, or as a program for Linux, Windows and macOS. It needs no database and no second container.',
+  'follow-ups': 'Send a few WhatsApp messages one after the other, days apart. As soon as the person answers, the rest stays unsent.',
+  'login-codes': 'Send a WhatsApp login code and check it with two requests. The code works once, and nobody can guess it. Also for Supabase.',
+  'google-sheets': 'Every WhatsApp message becomes a row in your Google Sheet, and a tab with phone numbers becomes a blast. Set up in three steps.',
   move: 'Leave Evolution API, WAHA, OpenWA, GOWA, WuzAPI or Evolution Go and keep your WhatsApp numbers without a new QR code. See first what would come along.',
   practice: 'Test a WhatsApp app without a phone. Six practice people read, answer, stay silent, are switched off or refuse.',
   questions: 'Can my WhatsApp number be banned? Which library is inside? Does it send anything to you? Short answers about WavePost.',

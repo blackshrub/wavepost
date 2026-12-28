@@ -1000,6 +1000,28 @@ type CloudWish struct {
 // One of sms, voice.
 type CodeBy = string
 
+type CodeChecked struct {
+	// True once. The same code never works a second time.
+	Ok bool `json:"ok"`
+
+	// `wrong`, `expired`, `too_many_tries` or `no_code`, when it is not right.
+	Reason *string `json:"reason,omitempty"`
+
+	// How often the person can still try this code.
+	TriesLeft int64 `json:"tries_left"`
+}
+
+type CodeSent struct {
+	// When this person can get another code.
+	AgainAt int64 `json:"again_at"`
+
+	ExpiresAt int64 `json:"expires_at"`
+
+	MessageID string `json:"message_id"`
+
+	To string `json:"to"`
+}
+
 type Collection struct {
 	ID *string `json:"id"`
 
@@ -1868,6 +1890,11 @@ type Dossier struct {
 	Votes []Mark `json:"votes"`
 }
 
+type Ended struct {
+	// How many people get no more of it.
+	Ended int64 `json:"ended"`
+}
+
 type Entry struct {
 	// What it was done to: the id of a message, a group, a webhook and so on.
 	About *string `json:"about"`
@@ -2055,6 +2082,95 @@ type FlowEndpointWish struct {
 	PrivateKey *string `json:"private_key,omitempty"`
 }
 
+// A few messages that go to a person one after the other, until the person answers.
+type FollowUp struct {
+	Counts FollowUpCounts `json:"counts"`
+
+	CreatedAt int64 `json:"created_at"`
+
+	ID string `json:"id"`
+
+	Name string `json:"name"`
+
+	// 1 to 20 messages, in their order.
+	Steps []FollowUpStepAnswer `json:"steps"`
+
+	UpdatedAt int64 `json:"updated_at"`
+}
+
+// How many people stand where.
+type FollowUpCounts struct {
+	Answered int64 `json:"answered"`
+
+	// Got every message and did not answer.
+	Completed int64 `json:"completed"`
+
+	Failed int64 `json:"failed"`
+
+	// Ended by you, or because the person wants no such messages.
+	Stopped int64 `json:"stopped"`
+
+	Total int64 `json:"total"`
+
+	// More messages will go to them.
+	Waiting int64 `json:"waiting"`
+}
+
+// Where one person stands in a follow-up.
+type FollowUpPerson struct {
+	Chat string `json:"chat"`
+
+	EndedAt *int64 `json:"ended_at"`
+
+	Error *string `json:"error"`
+
+	MessageID *string `json:"message_id"`
+
+	// For the next page: `before`.
+	N int64 `json:"n"`
+
+	// Their name, when it is known.
+	Name *string `json:"name,omitempty"`
+
+	NextAt *int64 `json:"next_at"`
+
+	// Messages they got.
+	Sent int64 `json:"sent"`
+
+	StartedAt int64 `json:"started_at"`
+
+	// `waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`.
+	Status string `json:"status"`
+}
+
+type FollowUpStarted struct {
+	// Were in the middle of it already. Nothing changed for them.
+	Already int64 `json:"already"`
+
+	// Why it could not start for somebody, at most 100 of them.
+	Errors []RowError `json:"errors"`
+
+	OptedOut int64 `json:"opted_out"`
+
+	Started int64 `json:"started"`
+}
+
+type FollowUpStep struct {
+	// Seconds after the message before it, or after the start. 86400 is a day.
+	AfterSeconds int64 `json:"after_seconds"`
+
+	// What to send. `{{name}}` becomes the value of the person.
+	Content Content `json:"content"`
+}
+
+type FollowUpStepAnswer struct {
+	// Seconds after the message before it, or after the start. 86400 is a day.
+	AfterSeconds int64 `json:"after_seconds"`
+
+	// What to send. `{{name}}` becomes the value of the person.
+	Content ContentAnswer `json:"content"`
+}
+
 type Follower struct {
 	ID string `json:"id"`
 
@@ -2066,7 +2182,7 @@ type Follower struct {
 // One of system, bold, script, handwritten, serif, heavy, typewriter.
 type Font = string
 
-// The form of the events of a webhook. One of wavepost, evolution_api, waha, openwa, wuzapi, wuzapi_json.
+// The form of the events of a webhook. One of wavepost, evolution_api, waha, openwa, wuzapi, wuzapi_json, google_sheets.
 type Form = string
 
 type Found struct {
@@ -2366,6 +2482,9 @@ type Incoming struct {
 
 	ID string `json:"id"`
 
+	// It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted.
+	Important bool `json:"important"`
+
 	// How the newest call went.
 	Last *LastCall `json:"last"`
 
@@ -2381,7 +2500,7 @@ type Incoming struct {
 	// Put the address of your gateway in front of it. Told only once, when it is made.
 	Path *string `json:"path,omitempty"`
 
-	// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64.
+	// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it.
 	Secret *string `json:"secret"`
 
 	// The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`.
@@ -2424,6 +2543,9 @@ type IncomingWish struct {
 	// The message, with places in any of its texts.
 	Content Content `json:"content"`
 
+	// It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted.
+	Important *bool `json:"important,omitempty"`
+
 	// What you call it in lists.
 	Name *string `json:"name,omitempty"`
 
@@ -2433,7 +2555,7 @@ type IncomingWish struct {
 	// Sends only when each of these fields has this value, such as `{"status": "paid"}`.
 	OnlyWhen map[string]string `json:"only_when,omitempty"`
 
-	// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64.
+	// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it.
 	Secret *string `json:"secret,omitempty"`
 
 	// The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`.
@@ -2946,14 +3068,23 @@ type NewBlast struct {
 	// A table with a header line. The column `phone` is needed, every other column fills the place of its name.
 	Csv *string `json:"csv,omitempty"`
 
+	// The follow-up that starts for each person who got the message. Its first wait begins then.
+	FollowUp *string `json:"follow_up,omitempty"`
+
 	// The pause between two people, 1 to 86400. 5 when left out. Some variation is added.
 	IntervalSeconds *int64 `json:"interval_seconds,omitempty"`
+
+	// Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the name you know them by.
+	Labels []string `json:"labels,omitempty"`
 
 	// What you call the blast in lists.
 	Name string `json:"name"`
 
 	// The people, or use `csv`.
 	Recipients []Person `json:"recipients,omitempty"`
+
+	// Or a tab of a Google Sheet that is connected with a webhook. It is read once, now.
+	Sheet *SheetTab `json:"sheet,omitempty"`
 
 	// Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one.
 	SkipBlasts []string `json:"skip_blasts,omitempty"`
@@ -3069,6 +3200,15 @@ type NewFlow struct {
 	Publish *bool `json:"publish,omitempty"`
 }
 
+// A few messages that go to a person one after the other, until the person answers.
+type NewFollowUp struct {
+	// What you call the follow-up in lists.
+	Name string `json:"name"`
+
+	// 1 to 20 messages, in their order.
+	Steps []FollowUpStep `json:"steps"`
+}
+
 type NewId struct {
 	ID string `json:"id"`
 }
@@ -3111,6 +3251,24 @@ type NewLinkPage struct {
 
 	// How many times somebody may ask for codes, from 1 to 20. 5 when you leave it out.
 	Tries *int64 `json:"tries,omitempty"`
+}
+
+// A login code to send. WavePost makes the code itself.
+type NewLoginCode struct {
+	// The name of your app, for the text.
+	App *string `json:"app,omitempty"`
+
+	// How many digits, 4 to 8. 6 when left out.
+	Digits *int64 `json:"digits,omitempty"`
+
+	// How long it works, 1 to 60 minutes. 5 when left out.
+	Minutes *int64 `json:"minutes,omitempty"`
+
+	// Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too.
+	Text *string `json:"text,omitempty"`
+
+	// The phone number with its country code.
+	To Address `json:"to"`
 }
 
 // One time a business is open, as it is asked for.
@@ -4099,6 +4257,9 @@ type Rule struct {
 
 	// Only the first message a person ever sends, for a welcome.
 	FirstOnly bool `json:"first_only"`
+
+	// Start this follow-up for the person. Nothing changes for somebody who is in the middle of it.
+	FollowUp *string `json:"follow_up"`
 
 	ForwardTo *Address `json:"forward_to"`
 
@@ -6719,6 +6880,23 @@ type Several struct {
 	Devices []string `json:"devices,omitempty"`
 }
 
+type SheetScript struct {
+	// The text to paste under Extensions, Apps Script in the sheet.
+	Script string `json:"script"`
+
+	// For the field `secret` of the webhook with the form `google_sheets`.
+	Secret string `json:"secret"`
+}
+
+// A tab of a connected Google Sheet. Its first line names the columns, and one of them is `phone`.
+type SheetTab struct {
+	// The name of the tab.
+	Tab string `json:"tab"`
+
+	// The id of the webhook with the form `google_sheets`.
+	Webhook string `json:"webhook"`
+}
+
 type SignUp struct {
 	// The id of your app at Meta.
 	AppID string `json:"app_id"`
@@ -7278,6 +7456,14 @@ type Try struct {
 	TookMs int64 `json:"took_ms"`
 }
 
+type TryCode struct {
+	// What the person typed. Spaces do not matter.
+	Code string `json:"code"`
+
+	// The phone number the code went to.
+	To Address `json:"to"`
+}
+
 type Unlinked struct {
 	Ok bool `json:"ok"`
 
@@ -7354,7 +7540,7 @@ type Webhook struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
 	Form Form `json:"form"`
 
 	// Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own.
@@ -7486,7 +7672,7 @@ type Wish struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
 	Form *Form `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
@@ -7544,6 +7730,9 @@ type Wish2 struct {
 
 	// Only the first message a person ever sends, for a welcome.
 	FirstOnly *bool `json:"first_only,omitempty"`
+
+	// Start this follow-up for the person. Nothing changes for somebody who is in the middle of it.
+	FollowUp *string `json:"follow_up,omitempty"`
 
 	ForwardTo *Address `json:"forward_to,omitempty"`
 
@@ -8408,6 +8597,33 @@ type DeviceTemporaryBanPayload struct {
 	Reason string `json:"reason"`
 }
 
+// A person answered, so the rest of a follow-up stays unsent. A reaction and a vote count as answers too.
+type FollowUpAnsweredPayload struct {
+	// The person
+	ChatID string `json:"chat_id"`
+
+	// The follow-up
+	ID string `json:"id"`
+
+	// How many messages they had by then
+	Sent float64 `json:"sent"`
+}
+
+// A follow-up ended for a person without an answer.
+type FollowUpEndedPayload struct {
+	// The person
+	ChatID string `json:"chat_id"`
+
+	// The follow-up
+	ID string `json:"id"`
+
+	// How many messages they got
+	Sent float64 `json:"sent"`
+
+	// `completed` after the last message, `failed` or `opted_out`
+	Status string `json:"status"`
+}
+
 // Something about a group changed. Only that is told.
 type GroupInfoPayload struct {
 	// Whether only admins write
@@ -9209,14 +9425,23 @@ type BlastsCreate struct {
 	// A table with a header line. The column `phone` is needed, every other column fills the place of its name.
 	Csv *string `json:"csv,omitempty"`
 
+	// The follow-up that starts for each person who got the message. Its first wait begins then.
+	FollowUp *string `json:"follow_up,omitempty"`
+
 	// The pause between two people, 1 to 86400. 5 when left out. Some variation is added.
 	IntervalSeconds *int64 `json:"interval_seconds,omitempty"`
+
+	// Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the name you know them by.
+	Labels []string `json:"labels,omitempty"`
 
 	// What you call the blast in lists.
 	Name string `json:"name"`
 
 	// The people, or use `csv`.
 	Recipients []Person `json:"recipients,omitempty"`
+
+	// Or a tab of a Google Sheet that is connected with a webhook. It is read once, now.
+	Sheet *SheetTab `json:"sheet,omitempty"`
 
 	// Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one.
 	SkipBlasts []string `json:"skip_blasts,omitempty"`
@@ -9266,14 +9491,23 @@ type BlastsPreview struct {
 	// A table with a header line. The column `phone` is needed, every other column fills the place of its name.
 	Csv *string `json:"csv,omitempty"`
 
+	// The follow-up that starts for each person who got the message. Its first wait begins then.
+	FollowUp *string `json:"follow_up,omitempty"`
+
 	// The pause between two people, 1 to 86400. 5 when left out. Some variation is added.
 	IntervalSeconds *int64 `json:"interval_seconds,omitempty"`
+
+	// Everyone in the chats with one of these labels, by id or name, beside the people named here. `{{name}}` is the name you know them by.
+	Labels []string `json:"labels,omitempty"`
 
 	// What you call the blast in lists.
 	Name string `json:"name"`
 
 	// The people, or use `csv`.
 	Recipients []Person `json:"recipients,omitempty"`
+
+	// Or a tab of a Google Sheet that is connected with a webhook. It is read once, now.
+	Sheet *SheetTab `json:"sheet,omitempty"`
 
 	// Ids of earlier blasts. Whoever got one of them, or is still in its line, is left out of this one.
 	SkipBlasts []string `json:"skip_blasts,omitempty"`
@@ -11474,6 +11708,39 @@ type CloudVerifyCode struct {
 	Code string `json:"code"`
 }
 
+// CodesCheck is what Codes.Check takes.
+type CodesCheck struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// What the person typed. Spaces do not matter.
+	Code string `json:"code"`
+
+	// The phone number the code went to.
+	To Address `json:"to"`
+}
+
+// CodesSend is what Codes.Send takes.
+type CodesSend struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// The name of your app, for the text.
+	App *string `json:"app,omitempty"`
+
+	// How many digits, 4 to 8. 6 when left out.
+	Digits *int64 `json:"digits,omitempty"`
+
+	// How long it works, 1 to 60 minutes. 5 when left out.
+	Minutes *int64 `json:"minutes,omitempty"`
+
+	// Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too.
+	Text *string `json:"text,omitempty"`
+
+	// The phone number with its country code.
+	To Address `json:"to"`
+}
+
 // CommunitiesAdd is what Communities.Add takes.
 type CommunitiesAdd struct {
 	// The id of a device, or `default` for the only one there is.
@@ -12202,7 +12469,7 @@ type DevicesSetWebhook struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
 	Form *Form `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
@@ -12330,6 +12597,405 @@ type EventsList struct {
 
 	// Wait up to this long, 1 to 50 seconds, when nothing has happened yet. The answer comes with the first event.
 	WaitSeconds *int64 `json:"wait_seconds,omitempty"`
+}
+
+// FollowUpsCreate is what FollowUps.Create takes.
+type FollowUpsCreate struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// What you call the follow-up in lists.
+	Name string `json:"name"`
+
+	// 1 to 20 messages, in their order.
+	Steps []FollowUpStep `json:"steps"`
+}
+
+// FollowUpsDelete is what FollowUps.Delete takes.
+type FollowUpsDelete struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// The id of the follow-up, from `follow_ups.list`.
+	ID string `json:"id"`
+}
+
+// FollowUpsGet is what FollowUps.Get takes.
+type FollowUpsGet struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// The id of the follow-up, from `follow_ups.list`.
+	ID string `json:"id"`
+}
+
+// FollowUpsList is what FollowUps.List takes.
+type FollowUpsList struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+}
+
+// FollowUpsPeople is what FollowUps.People takes.
+type FollowUpsPeople struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// The id of the follow-up, from `follow_ups.list`.
+	ID string `json:"id"`
+
+	// The `n` of the last one you have, for the next page.
+	Before *int64 `json:"before,omitempty"`
+
+	// 1 to 500, 100 when left out.
+	Limit *int64 `json:"limit,omitempty"`
+
+	// Only people in this state: `waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`.
+	Status *string `json:"status,omitempty"`
+}
+
+// FollowUpsStart is what FollowUps.Start takes.
+type FollowUpsStart struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// The id of the follow-up, from `follow_ups.list`.
+	ID string `json:"id"`
+
+	// 1 to 10,000 people. `{{name}}` is filled in by itself for somebody you know by name.
+	People []Person `json:"people"`
+}
+
+// FollowUpsStop is what FollowUps.Stop takes.
+type FollowUpsStop struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// The id of the follow-up, from `follow_ups.list`.
+	ID string `json:"id"`
+
+	// The people it ends for. Everyone who still waits when left out.
+	To []string `json:"to,omitempty"`
+}
+
+// FollowUpsUpdate is what FollowUps.Update takes.
+type FollowUpsUpdate struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	ID string `json:"id"`
+
+	// What you call the follow-up in lists.
+	Name *string `json:"name,omitempty"`
+
+	// 1 to 20 messages, in their order.
+	Steps []FollowUpsUpdateStepsItem `json:"steps,omitempty"`
+}
+
+type FollowUpsUpdateStepsItem struct {
+	// Seconds after the message before it, or after the start. 86400 is a day.
+	AfterSeconds int64 `json:"after_seconds"`
+
+	// What to send. `{{name}}` becomes the value of the person.
+	Content FollowUpsUpdateStepsItemContent `json:"content"`
+}
+
+type FollowUpsUpdateStepsItemContent struct {
+	// Show a preview of the first link in the text.
+	LinkPreview *bool `json:"link_preview,omitempty"`
+
+	Text *string `json:"text,omitempty"`
+
+	// One of text, link, image, video, gif, video_note, voice, audio, document, sticker, location, live_location, contacts, poll, quiz, event, list, buttons, carousel, product, products, catalog, order, bill, order_status, invoice, payment_request, scheduled_call, channel_invite, raw, group_invite, channel_admin_invite, album, phone_request, location_request, template, flow, other, unreadable, choice.
+	Type string `json:"type"`
+
+	Description *string `json:"description,omitempty"`
+
+	Picture *FollowUpsUpdateStepsItemContentPicture `json:"picture,omitempty"`
+
+	Title *string `json:"title,omitempty"`
+
+	URL *string `json:"url,omitempty"`
+
+	Caption *string `json:"caption,omitempty"`
+
+	// Shrink it to 1280 pixels first, like the phone app does.
+	Compress *bool `json:"compress,omitempty"`
+
+	File *FollowUpsUpdateStepsItemContentPicture `json:"file,omitempty"`
+
+	ViewOnce *bool `json:"view_once,omitempty"`
+
+	Address *string `json:"address,omitempty"`
+
+	Latitude *float64 `json:"latitude,omitempty"`
+
+	Longitude *float64 `json:"longitude,omitempty"`
+
+	Name *string `json:"name,omitempty"`
+
+	AccuracyMeters *int64 `json:"accuracy_meters,omitempty"`
+
+	// Direction in degrees from north.
+	Heading *int64 `json:"heading,omitempty"`
+
+	// Counts up with every update of the same live location.
+	Sequence *int64 `json:"sequence,omitempty"`
+
+	// Meters per second.
+	Speed *float64 `json:"speed,omitempty"`
+
+	Contacts []ContactCard `json:"contacts,omitempty"`
+
+	// How many answers one person may pick. One when left out.
+	Choices *int64 `json:"choices,omitempty"`
+
+	EndsAt *int64 `json:"ends_at,omitempty"`
+
+	// The people in the chat do not see who voted for what. You still do.
+	HiddenVoters *bool `json:"hidden_voters,omitempty"`
+
+	Options []string `json:"options,omitempty"`
+
+	Question *string `json:"question,omitempty"`
+
+	// The right answer, written exactly like in `options`.
+	Correct *string `json:"correct,omitempty"`
+
+	// Set when it was called off, which `messages.call_off` does.
+	Canceled *bool `json:"canceled,omitempty"`
+
+	// Let people bring guests.
+	ExtraGuests *bool `json:"extra_guests,omitempty"`
+
+	JoinLink *string `json:"join_link,omitempty"`
+
+	Place *FollowUpsUpdateStepsItemContentPlace `json:"place,omitempty"`
+
+	// Unix time in seconds.
+	StartsAt *int64 `json:"starts_at,omitempty"`
+
+	// The text on the button that opens the form.
+	Button *string `json:"button,omitempty"`
+
+	Footer *string `json:"footer,omitempty"`
+
+	Sections any `json:"sections,omitempty"`
+
+	Buttons []FollowUpsUpdateStepsItemContentButtonsItem `json:"buttons,omitempty"`
+
+	// 2 to 10 cards.
+	Cards []FollowUpsUpdateStepsItemContentCardsItem `json:"cards,omitempty"`
+
+	Currency *string `json:"currency,omitempty"`
+
+	// The business that owns the catalog.
+	Owner *string `json:"owner,omitempty"`
+
+	Price *float64 `json:"price,omitempty"`
+
+	ProductID *string `json:"product_id,omitempty"`
+
+	// Lower than the price, which is then shown crossed out.
+	SalePrice *float64 `json:"sale_price,omitempty"`
+
+	Items any `json:"items,omitempty"`
+
+	// The id of the order.
+	Order *string `json:"order,omitempty"`
+
+	// The business that sells them.
+	Seller *string `json:"seller,omitempty"`
+
+	Token *string `json:"token,omitempty"`
+
+	// The total times 1000.
+	Total1000 *int64 `json:"total_1000,omitempty"`
+
+	Bill *FollowUpsUpdateStepsItemContentBill `json:"bill,omitempty"`
+
+	Note *string `json:"note,omitempty"`
+
+	// The `reference` of the bill.
+	Reference *string `json:"reference,omitempty"`
+
+	// How far an order is. One of pending, processing, partially_shipped, shipped, completed, canceled.
+	Status *string `json:"status,omitempty"`
+
+	Amount *float64 `json:"amount,omitempty"`
+
+	ExpiresAt *int64 `json:"expires_at,omitempty"`
+
+	Video *bool `json:"video,omitempty"`
+
+	// A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
+	Channel *string `json:"channel,omitempty"`
+
+	// Such as `{"extendedTextMessage": {"text": "Hello"}}`. Bytes are base64. It goes out as it is, without mentions or an answer added.
+	Message any `json:"message,omitempty"`
+
+	// The code at the end of the invite link, or the one a group operation returned for this person.
+	Code *string `json:"code,omitempty"`
+
+	// A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
+	Group *string `json:"group,omitempty"`
+
+	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
+	Components []any `json:"components,omitempty"`
+
+	// The language of the template as Meta writes it, such as `id` or `en_US`.
+	Language *string `json:"language,omitempty"`
+
+	// What the first screen gets to show.
+	Data any `json:"data,omitempty"`
+
+	// Send a flow that is not published yet, to try it.
+	Draft *bool `json:"draft,omitempty"`
+
+	// The id of the flow, or its name.
+	Flow *string `json:"flow,omitempty"`
+
+	// The first screen. Without it, the endpoint of the flow is asked.
+	Screen *string `json:"screen,omitempty"`
+
+	Kind *string `json:"kind,omitempty"`
+
+	Reason *string `json:"reason,omitempty"`
+
+	// Where it was picked: `list`, `buttons`, `template` or `interactive`.
+	From *string `json:"from,omitempty"`
+
+	ID *string `json:"id,omitempty"`
+}
+
+type FollowUpsUpdateStepsItemContentPicture struct {
+	Base64 *string `json:"base64,omitempty"`
+
+	ID *string `json:"id,omitempty"`
+
+	// Found from the file itself when left out.
+	Mime *string `json:"mime,omitempty"`
+
+	// The file name people see.
+	Name *string `json:"name,omitempty"`
+
+	URL *string `json:"url,omitempty"`
+}
+
+type FollowUpsUpdateStepsItemContentPlace struct {
+	Address *string `json:"address,omitempty"`
+
+	Latitude float64 `json:"latitude"`
+
+	Longitude float64 `json:"longitude"`
+
+	Name *string `json:"name,omitempty"`
+}
+
+type FollowUpsUpdateStepsItemContentSectionsItem struct {
+	Rows []ListRow `json:"rows"`
+
+	Title *string `json:"title,omitempty"`
+}
+
+type FollowUpsUpdateStepsItemContentButtonsItem struct {
+	ID *string `json:"id,omitempty"`
+
+	Text *string `json:"text,omitempty"`
+
+	// One of reply, url, call, copy, pix, other.
+	Type string `json:"type"`
+
+	URL *string `json:"url,omitempty"`
+
+	Phone *string `json:"phone,omitempty"`
+
+	Code *string `json:"code,omitempty"`
+
+	Key *string `json:"key,omitempty"`
+
+	// What a Pix key is. One of cpf, cnpj, email, phone, random.
+	KeyType *string `json:"key_type,omitempty"`
+
+	Name *string `json:"name,omitempty"`
+
+	Params any `json:"params,omitempty"`
+}
+
+type FollowUpsUpdateStepsItemContentCardsItem struct {
+	Buttons []FollowUpsUpdateStepsItemContentButtonsItem `json:"buttons"`
+
+	// An image or a video.
+	File FollowUpsUpdateStepsItemContentCardsItemFile `json:"file"`
+
+	Footer *string `json:"footer,omitempty"`
+
+	Text string `json:"text"`
+
+	Title *string `json:"title,omitempty"`
+}
+
+// An image or a video.
+type FollowUpsUpdateStepsItemContentCardsItemFile struct {
+	Base64 *string `json:"base64,omitempty"`
+
+	ID *string `json:"id,omitempty"`
+
+	// Found from the file itself when left out.
+	Mime *string `json:"mime,omitempty"`
+
+	// The file name people see.
+	Name *string `json:"name,omitempty"`
+
+	URL *string `json:"url,omitempty"`
+}
+
+type FollowUpsUpdateStepsItemContentItemsItem struct {
+	Caption *string `json:"caption,omitempty"`
+
+	// An image or a video.
+	File FollowUpsUpdateStepsItemContentCardsItemFile `json:"file"`
+}
+
+type FollowUpsUpdateStepsItemContentBill struct {
+	// Three letters, such as `BRL`.
+	Currency string `json:"currency"`
+
+	// Nothing has to be delivered.
+	Digital *bool `json:"digital,omitempty"`
+
+	Discount *float64 `json:"discount,omitempty"`
+
+	Items []BillLine `json:"items"`
+
+	// The ways to pay. Without one the bill only shows what was ordered.
+	Pay []FollowUpsUpdateStepsItemContentBillPayItem `json:"pay,omitempty"`
+
+	// Your own number of the order. `messages.send_order_status` names it again.
+	Reference string `json:"reference"`
+
+	Shipping *float64 `json:"shipping,omitempty"`
+
+	Tax *float64 `json:"tax,omitempty"`
+}
+
+type FollowUpsUpdateStepsItemContentBillPayItem struct {
+	Key *string `json:"key,omitempty"`
+
+	// What a Pix key is. One of cpf, cnpj, email, phone, random.
+	KeyType *string `json:"key_type,omitempty"`
+
+	Name *string `json:"name,omitempty"`
+
+	// One of pix, pix_code, link, boleto, other.
+	Type string `json:"type"`
+
+	Code *string `json:"code,omitempty"`
+
+	URL *string `json:"url,omitempty"`
+
+	Number *string `json:"number,omitempty"`
+
+	Settings any `json:"settings,omitempty"`
 }
 
 // GroupsAdd is what Groups.Add takes.
@@ -12698,6 +13364,9 @@ type IncomingCreate struct {
 	// The message, with places in any of its texts.
 	Content Content `json:"content"`
 
+	// It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted.
+	Important *bool `json:"important,omitempty"`
+
 	// What you call it in lists.
 	Name *string `json:"name,omitempty"`
 
@@ -12707,7 +13376,7 @@ type IncomingCreate struct {
 	// Sends only when each of these fields has this value, such as `{"status": "paid"}`.
 	OnlyWhen map[string]string `json:"only_when,omitempty"`
 
-	// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64.
+	// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it.
 	Secret *string `json:"secret,omitempty"`
 
 	// The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`.
@@ -12770,7 +13439,10 @@ type IncomingUpdate struct {
 	ID string `json:"id"`
 
 	// The message, with places in any of its texts.
-	Content *IncomingUpdateContent `json:"content,omitempty"`
+	Content *FollowUpsUpdateStepsItemContent `json:"content,omitempty"`
+
+	// It cannot wait, such as a login code: it goes out at night too, and another way while the number is restricted.
+	Important *bool `json:"important,omitempty"`
 
 	// What you call it in lists.
 	Name *string `json:"name,omitempty"`
@@ -12781,7 +13453,7 @@ type IncomingUpdate struct {
 	// Sends only when each of these fields has this value, such as `{"status": "paid"}`.
 	OnlyWhen map[string]string `json:"only_when,omitempty"`
 
-	// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64.
+	// Refuses every call that is not signed with it: HMAC-SHA256 of the body, in hex or base64. A secret that starts with `whsec_` or `v1,whsec_` needs no header, because Supabase, Clerk and others all sign the same way with it.
 	Secret *string `json:"secret,omitempty"`
 
 	// The header with the signature, such as `X-Shopify-Hmac-Sha256`, `X-WC-Webhook-Signature` or `X-Hub-Signature-256`.
@@ -12789,305 +13461,6 @@ type IncomingUpdate struct {
 
 	// Who gets the message: a phone number, a group, or a place such as `{{customer.phone}}`. A place gives a phone number with its country code, and never a group.
 	To *string `json:"to,omitempty"`
-}
-
-type IncomingUpdateContent struct {
-	// Show a preview of the first link in the text.
-	LinkPreview *bool `json:"link_preview,omitempty"`
-
-	Text *string `json:"text,omitempty"`
-
-	// One of text, link, image, video, gif, video_note, voice, audio, document, sticker, location, live_location, contacts, poll, quiz, event, list, buttons, carousel, product, products, catalog, order, bill, order_status, invoice, payment_request, scheduled_call, channel_invite, raw, group_invite, channel_admin_invite, album, phone_request, location_request, template, flow, other, unreadable, choice.
-	Type string `json:"type"`
-
-	Description *string `json:"description,omitempty"`
-
-	Picture *IncomingUpdateContentPicture `json:"picture,omitempty"`
-
-	Title *string `json:"title,omitempty"`
-
-	URL *string `json:"url,omitempty"`
-
-	Caption *string `json:"caption,omitempty"`
-
-	// Shrink it to 1280 pixels first, like the phone app does.
-	Compress *bool `json:"compress,omitempty"`
-
-	File *IncomingUpdateContentPicture `json:"file,omitempty"`
-
-	ViewOnce *bool `json:"view_once,omitempty"`
-
-	Address *string `json:"address,omitempty"`
-
-	Latitude *float64 `json:"latitude,omitempty"`
-
-	Longitude *float64 `json:"longitude,omitempty"`
-
-	Name *string `json:"name,omitempty"`
-
-	AccuracyMeters *int64 `json:"accuracy_meters,omitempty"`
-
-	// Direction in degrees from north.
-	Heading *int64 `json:"heading,omitempty"`
-
-	// Counts up with every update of the same live location.
-	Sequence *int64 `json:"sequence,omitempty"`
-
-	// Meters per second.
-	Speed *float64 `json:"speed,omitempty"`
-
-	Contacts []ContactCard `json:"contacts,omitempty"`
-
-	// How many answers one person may pick. One when left out.
-	Choices *int64 `json:"choices,omitempty"`
-
-	EndsAt *int64 `json:"ends_at,omitempty"`
-
-	// The people in the chat do not see who voted for what. You still do.
-	HiddenVoters *bool `json:"hidden_voters,omitempty"`
-
-	Options []string `json:"options,omitempty"`
-
-	Question *string `json:"question,omitempty"`
-
-	// The right answer, written exactly like in `options`.
-	Correct *string `json:"correct,omitempty"`
-
-	// Set when it was called off, which `messages.call_off` does.
-	Canceled *bool `json:"canceled,omitempty"`
-
-	// Let people bring guests.
-	ExtraGuests *bool `json:"extra_guests,omitempty"`
-
-	JoinLink *string `json:"join_link,omitempty"`
-
-	Place *IncomingUpdateContentPlace `json:"place,omitempty"`
-
-	// Unix time in seconds.
-	StartsAt *int64 `json:"starts_at,omitempty"`
-
-	// The text on the button that opens the form.
-	Button *string `json:"button,omitempty"`
-
-	Footer *string `json:"footer,omitempty"`
-
-	Sections any `json:"sections,omitempty"`
-
-	Buttons []IncomingUpdateContentButtonsItem `json:"buttons,omitempty"`
-
-	// 2 to 10 cards.
-	Cards []IncomingUpdateContentCardsItem `json:"cards,omitempty"`
-
-	Currency *string `json:"currency,omitempty"`
-
-	// The business that owns the catalog.
-	Owner *string `json:"owner,omitempty"`
-
-	Price *float64 `json:"price,omitempty"`
-
-	ProductID *string `json:"product_id,omitempty"`
-
-	// Lower than the price, which is then shown crossed out.
-	SalePrice *float64 `json:"sale_price,omitempty"`
-
-	Items any `json:"items,omitempty"`
-
-	// The id of the order.
-	Order *string `json:"order,omitempty"`
-
-	// The business that sells them.
-	Seller *string `json:"seller,omitempty"`
-
-	Token *string `json:"token,omitempty"`
-
-	// The total times 1000.
-	Total1000 *int64 `json:"total_1000,omitempty"`
-
-	Bill *IncomingUpdateContentBill `json:"bill,omitempty"`
-
-	Note *string `json:"note,omitempty"`
-
-	// The `reference` of the bill.
-	Reference *string `json:"reference,omitempty"`
-
-	// How far an order is. One of pending, processing, partially_shipped, shipped, completed, canceled.
-	Status *string `json:"status,omitempty"`
-
-	Amount *float64 `json:"amount,omitempty"`
-
-	ExpiresAt *int64 `json:"expires_at,omitempty"`
-
-	Video *bool `json:"video,omitempty"`
-
-	// A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
-	Channel *string `json:"channel,omitempty"`
-
-	// Such as `{"extendedTextMessage": {"text": "Hello"}}`. Bytes are base64. It goes out as it is, without mentions or an answer added.
-	Message any `json:"message,omitempty"`
-
-	// The code at the end of the invite link, or the one a group operation returned for this person.
-	Code *string `json:"code,omitempty"`
-
-	// A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
-	Group *string `json:"group,omitempty"`
-
-	// What fills the blanks, in Meta's own form: `[{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]`.
-	Components []any `json:"components,omitempty"`
-
-	// The language of the template as Meta writes it, such as `id` or `en_US`.
-	Language *string `json:"language,omitempty"`
-
-	// What the first screen gets to show.
-	Data any `json:"data,omitempty"`
-
-	// Send a flow that is not published yet, to try it.
-	Draft *bool `json:"draft,omitempty"`
-
-	// The id of the flow, or its name.
-	Flow *string `json:"flow,omitempty"`
-
-	// The first screen. Without it, the endpoint of the flow is asked.
-	Screen *string `json:"screen,omitempty"`
-
-	Kind *string `json:"kind,omitempty"`
-
-	Reason *string `json:"reason,omitempty"`
-
-	// Where it was picked: `list`, `buttons`, `template` or `interactive`.
-	From *string `json:"from,omitempty"`
-
-	ID *string `json:"id,omitempty"`
-}
-
-type IncomingUpdateContentPicture struct {
-	Base64 *string `json:"base64,omitempty"`
-
-	ID *string `json:"id,omitempty"`
-
-	// Found from the file itself when left out.
-	Mime *string `json:"mime,omitempty"`
-
-	// The file name people see.
-	Name *string `json:"name,omitempty"`
-
-	URL *string `json:"url,omitempty"`
-}
-
-type IncomingUpdateContentPlace struct {
-	Address *string `json:"address,omitempty"`
-
-	Latitude float64 `json:"latitude"`
-
-	Longitude float64 `json:"longitude"`
-
-	Name *string `json:"name,omitempty"`
-}
-
-type IncomingUpdateContentSectionsItem struct {
-	Rows []ListRow `json:"rows"`
-
-	Title *string `json:"title,omitempty"`
-}
-
-type IncomingUpdateContentButtonsItem struct {
-	ID *string `json:"id,omitempty"`
-
-	Text *string `json:"text,omitempty"`
-
-	// One of reply, url, call, copy, pix, other.
-	Type string `json:"type"`
-
-	URL *string `json:"url,omitempty"`
-
-	Phone *string `json:"phone,omitempty"`
-
-	Code *string `json:"code,omitempty"`
-
-	Key *string `json:"key,omitempty"`
-
-	// What a Pix key is. One of cpf, cnpj, email, phone, random.
-	KeyType *string `json:"key_type,omitempty"`
-
-	Name *string `json:"name,omitempty"`
-
-	Params any `json:"params,omitempty"`
-}
-
-type IncomingUpdateContentCardsItem struct {
-	Buttons []IncomingUpdateContentButtonsItem `json:"buttons"`
-
-	// An image or a video.
-	File IncomingUpdateContentCardsItemFile `json:"file"`
-
-	Footer *string `json:"footer,omitempty"`
-
-	Text string `json:"text"`
-
-	Title *string `json:"title,omitempty"`
-}
-
-// An image or a video.
-type IncomingUpdateContentCardsItemFile struct {
-	Base64 *string `json:"base64,omitempty"`
-
-	ID *string `json:"id,omitempty"`
-
-	// Found from the file itself when left out.
-	Mime *string `json:"mime,omitempty"`
-
-	// The file name people see.
-	Name *string `json:"name,omitempty"`
-
-	URL *string `json:"url,omitempty"`
-}
-
-type IncomingUpdateContentItemsItem struct {
-	Caption *string `json:"caption,omitempty"`
-
-	// An image or a video.
-	File IncomingUpdateContentCardsItemFile `json:"file"`
-}
-
-type IncomingUpdateContentBill struct {
-	// Three letters, such as `BRL`.
-	Currency string `json:"currency"`
-
-	// Nothing has to be delivered.
-	Digital *bool `json:"digital,omitempty"`
-
-	Discount *float64 `json:"discount,omitempty"`
-
-	Items []BillLine `json:"items"`
-
-	// The ways to pay. Without one the bill only shows what was ordered.
-	Pay []IncomingUpdateContentBillPayItem `json:"pay,omitempty"`
-
-	// Your own number of the order. `messages.send_order_status` names it again.
-	Reference string `json:"reference"`
-
-	Shipping *float64 `json:"shipping,omitempty"`
-
-	Tax *float64 `json:"tax,omitempty"`
-}
-
-type IncomingUpdateContentBillPayItem struct {
-	Key *string `json:"key,omitempty"`
-
-	// What a Pix key is. One of cpf, cnpj, email, phone, random.
-	KeyType *string `json:"key_type,omitempty"`
-
-	Name *string `json:"name,omitempty"`
-
-	// One of pix, pix_code, link, boleto, other.
-	Type string `json:"type"`
-
-	Code *string `json:"code,omitempty"`
-
-	URL *string `json:"url,omitempty"`
-
-	Number *string `json:"number,omitempty"`
-
-	Settings any `json:"settings,omitempty"`
 }
 
 // KeysChange is what Keys.Change takes.
@@ -16483,6 +16856,9 @@ type RulesCreate struct {
 	// Only the first message a person ever sends, for a welcome.
 	FirstOnly *bool `json:"first_only,omitempty"`
 
+	// Start this follow-up for the person. Nothing changes for somebody who is in the middle of it.
+	FollowUp *string `json:"follow_up,omitempty"`
+
 	ForwardTo *Address `json:"forward_to,omitempty"`
 
 	// Only messages from these people.
@@ -16582,6 +16958,9 @@ type RulesUpdate struct {
 	// Only the first message a person ever sends, for a welcome.
 	FirstOnly *bool `json:"first_only,omitempty"`
 
+	// Start this follow-up for the person. Nothing changes for somebody who is in the middle of it.
+	FollowUp *string `json:"follow_up,omitempty"`
+
 	// A phone number with country code, or a WhatsApp address such as `120363025@g.us`.
 	ForwardTo *string `json:"forward_to,omitempty"`
 
@@ -16622,7 +17001,7 @@ type RulesUpdate struct {
 	React *string `json:"react,omitempty"`
 
 	// `{{name}}`, `{{phone}}` and `{{text}}` are filled in.
-	Reply *IncomingUpdateContent `json:"reply,omitempty"`
+	Reply *FollowUpsUpdateStepsItemContent `json:"reply,omitempty"`
 
 	// Show "typing" for this long before the reply. At most 30.
 	TypingSeconds *int64 `json:"typing_seconds,omitempty"`
@@ -16923,7 +17302,7 @@ type TemplatesSave struct {
 	ID string `json:"id"`
 
 	// Any kind of message. Its texts may hold places such as `{{name}}`.
-	Content IncomingUpdateContent `json:"content"`
+	Content FollowUpsUpdateStepsItemContent `json:"content"`
 }
 
 // TemplatesSend is what Templates.Send takes.
@@ -16973,7 +17352,7 @@ type WebhooksCreate struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script.
 	Form *Form `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
@@ -17113,7 +17492,7 @@ type WebhooksUpdate struct {
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
 
-	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. One of wavepost, evolution_api, waha, openwa, wuzapi, wuzapi_json.
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, with `openwa` for OpenWA and names such as `message.received`, and with `wuzapi` or `wuzapi_json` for WuzAPI and names such as `ReadReceipt`. With `google_sheets` every message that came or went is a row in your Google Sheet: `url` is the address of the script in it and `secret` the key in that script. One of wavepost, evolution_api, waha, openwa, wuzapi, wuzapi_json, google_sheets.
 	Form *string `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
@@ -17317,6 +17696,12 @@ var payloads = map[string]func() any{
 
 	// DeviceTemporaryBanPayload
 	"device.temporary_ban": func() any { return new(DeviceTemporaryBanPayload) },
+
+	// FollowUpAnsweredPayload
+	"follow_up.answered": func() any { return new(FollowUpAnsweredPayload) },
+
+	// FollowUpEndedPayload
+	"follow_up.ended": func() any { return new(FollowUpEndedPayload) },
 
 	// GroupInfoPayload
 	"group.info": func() any { return new(GroupInfoPayload) },

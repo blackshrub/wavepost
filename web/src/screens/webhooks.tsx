@@ -1,5 +1,5 @@
 // Where the gateway tells your programs what happened, and how that went each time.
-import { createEffect, createMemo, createSignal, For, type JSX, on, Show } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, For, type JSX, on, Show } from 'solid-js';
 import { ask, miss } from '../api';
 import { phrase } from '../phrase';
 import { back, go, href, parts } from '../route';
@@ -310,6 +310,86 @@ const HookSheet = (p: { of?: Webhook; onClose: () => void; done: (w: Webhook) =>
             </Field>
           </Fold>
         </div>
+      </div>
+    </Sheet>
+  );
+};
+
+/** Three steps, because the sheet has to let WavePost in by itself: no login of Google is ever asked for here. */
+export const ConnectSheet = (p: { onClose: () => void; done: (w: Webhook) => unknown }) => {
+  const [made] = createResource(() => ask('POST /webhooks/google-sheets-script', {}).catch((e) => void wrong(e)));
+  let url!: HTMLInputElement;
+  let number: HTMLSelectElement | undefined;
+  let kept: Webhook | undefined;
+  const connect = async () => {
+    const address = url.value.trim();
+    if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(address))
+      throw miss('url', 'Paste the web app address. It begins with https://script.google.com and ends with /exec.');
+    const wish = { url: address, form: 'google_sheets' as const, secret: made()!.secret };
+    // A second try after a refusal changes the one that is there, so none is left over.
+    kept = kept
+      ? await ask('PATCH /webhooks/{id}', { id: kept.id, ...wish })
+      : await ask('POST /webhooks', { ...wish, device: number?.value || undefined });
+    const said = await ask('POST /webhooks/{id}/test', { id: kept.id });
+    if (said.error) throw miss('url', said.error);
+    tell('Connected. A test row stands in the sheet.');
+    await p.done(kept);
+    p.onClose();
+  };
+  return (
+    <Sheet
+      title="Connect a Google Sheet"
+      wide
+      onClose={p.onClose}
+      foot={
+        <Act class="go" disabled={!made()} run={connect}>
+          Connect and send a test row
+        </Act>
+      }
+    >
+      <div class="form">
+        <p class="quiet">Every message becomes a row, and a blast can take its people from a tab.</p>
+        <ol class="byhand">
+          <li>
+            <h3>Copy this script</h3>
+            <Show when={made()} fallback={<p class="quiet">One moment.</p>}>
+              {(m) => (
+                <div class="brief-code">
+                  <Code name="wavepost.gs" text={m().script} />
+                </div>
+              )}
+            </Show>
+          </li>
+          <li>
+            <h3>Put it into your sheet</h3>
+            <ul>
+              <li>
+                In the sheet open <b>Extensions</b>, <b>Apps Script</b>.
+              </li>
+              <li>Paste the script in place of what is there, and save.</li>
+              <li>
+                Choose <b>Deploy</b>, <b>New deployment</b>, <b>Web app</b>.
+              </li>
+              <li>
+                Execute as <b>Me</b>, access for <b>Anyone</b>. Without the key in the script nobody can use it.
+              </li>
+            </ul>
+          </li>
+          <li>
+            <h3>Paste the address that Google shows</h3>
+            <Field label="Web app address">
+              <input class="in" name="url" type="url" ref={url} placeholder="https://script.google.com/macros/s/…/exec" />
+            </Field>
+            <Show when={devices.length > 1}>
+              <Field label="Number">
+                <select class="in" name="device" ref={number}>
+                  <option value="">All numbers, also those that come later</option>
+                  <For each={devices}>{(d) => <option value={d.id}>{d.name ?? d.id}</option>}</For>
+                </select>
+              </Field>
+            </Show>
+          </li>
+        </ol>
       </div>
     </Sheet>
   );
@@ -712,6 +792,7 @@ export const Webhooks = () => (
 );
 const All = () => {
   const [editing, setEditing] = createSignal<Webhook | true>();
+  const [linking, setLinking] = createSignal(false);
   // Read again on the way back to the list, because the last answers have changed.
   const atList = createMemo(() => !parts()[1]);
   const list = reading<Webhook>(() => ask('GET /webhooks', {}, { quiet: true }), atList, atList);
@@ -726,6 +807,10 @@ const All = () => {
               title="Webhooks"
               about="The gateway calls your program when something happens. Each call is kept with its answer, so you can look and send it again."
             >
+              <button type="button" class="btn" onClick={() => setLinking(true)}>
+                <Icon name="table" size={18} />
+                Google Sheet
+              </button>
               <button type="button" class="btn go" onClick={() => setEditing(true)}>
                 <Icon name="plus" size={18} />
                 New webhook
@@ -745,8 +830,10 @@ const All = () => {
                     <li>
                       <a class="cells hook" href={href('webhooks', w.id)}>
                         <b class="cut">
-                          {host(w.url)}
-                          <span class="path">{path(w.url)}</span>
+                          <Show when={w.form !== 'google_sheets'} fallback="Google Sheet">
+                            {host(w.url)}
+                            <span class="path">{path(w.url)}</span>
+                          </Show>
                         </b>
                         <Show when={w.from_environment}>
                           <span class="tag">From the server</span>
@@ -784,6 +871,9 @@ const All = () => {
         }
       >
         {(w) => <One hook={w()} changed={() => void list.read()} edit={() => setEditing(w())} />}
+      </Show>
+      <Show when={linking()}>
+        <ConnectSheet onClose={() => setLinking(false)} done={(kept) => list.read().then(() => go(href('webhooks', kept.id)), wrong)} />
       </Show>
       <Show when={editing()} keyed>
         {(w) => (

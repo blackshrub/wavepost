@@ -6,7 +6,8 @@ use std::sync::{Arc, mpsc};
 
 use anyhow::{Context, Result, anyhow};
 use parking_lot::Mutex;
-use rusqlite::Connection;
+use rusqlite::config::DbConfig;
+use rusqlite::{Connection, ffi};
 use tokio::sync::oneshot;
 
 use crate::former;
@@ -14,6 +15,8 @@ use crate::guard;
 use crate::seal::{self, Seal};
 
 const MAX_GROUP: usize = 512;
+/// Questions a connection remembers the plan of. All that a busy number asks fit in.
+const PLANS: usize = 256;
 
 type Done = Box<dyn FnOnce(Result<(), String>) + Send>;
 type Job = Box<dyn FnOnce(&Connection) -> Done + Send>;
@@ -257,6 +260,10 @@ CREATE TABLE IF NOT EXISTS blast_resumes (
     blast_id TEXT PRIMARY KEY REFERENCES blasts(id) ON DELETE CASCADE,
     at INTEGER NOT NULL
 ) STRICT;
+CREATE TABLE IF NOT EXISTS blast_follow_ups (
+    blast_id TEXT PRIMARY KEY REFERENCES blasts(id) ON DELETE CASCADE,
+    follow_up_id TEXT NOT NULL
+) STRICT;
 CREATE INDEX IF NOT EXISTS blasts_due ON blasts (next_at) WHERE next_at IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS blasts_key ON blasts (device_id, request_key) WHERE request_key IS NOT NULL;
 CREATE TABLE IF NOT EXISTS blast_people (
@@ -365,11 +372,27 @@ CREATE TABLE IF NOT EXISTS key_uses (
 ) STRICT;
 ";
 
+/// SQLite counts the memory of the whole program behind one lock, and readers on many cores spend their time waiting for
+/// it. Nobody asks for the count. It can only be switched off before the first database is opened.
+pub fn count_no_memory() {
+    // SAFETY: this option takes one int, and the call is refused when SQLite works already.
+    let done = unsafe { ffi::sqlite3_config(ffi::SQLITE_CONFIG_MEMSTATUS, 0) };
+    debug_assert_eq!(done, ffi::SQLITE_OK);
+}
+
+/// A question keeps its plan. Without this SQLite looks at the values too and plans most questions anew each time, which
+/// took nine tenths of the work for a page of messages.
+fn keep_plans(conn: &Connection) -> rusqlite::Result<()> {
+    conn.set_db_config(DbConfig::SQLITE_DBCONFIG_ENABLE_QPSG, true)?;
+    conn.set_prepared_statement_cache_capacity(PLANS);
+    Ok(())
+}
+
 fn connect(path: &Path) -> rusqlite::Result<Connection> {
     let conn = Connection::open(path)?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")?;
-    conn.set_prepared_statement_cache_capacity(64);
+    keep_plans(&conn)?;
     Ok(conn)
 }
 
@@ -383,7 +406,7 @@ fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
     seal.teach(&conn)?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.pragma_update(None, "query_only", true)?;
-    conn.set_prepared_statement_cache_capacity(64);
+    keep_plans(&conn)?;
     Ok(conn)
 }
 
@@ -463,7 +486,7 @@ impl Store {
             conn.execute_batch(QUESTIONS_BEFORE_A_MAILING)?;
         }
         conn.execute_batch(&format!(
-            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             crate::story::SCHEMA,
             crate::receipts::SCHEMA,
             crate::limits::SCHEMA,
@@ -480,6 +503,8 @@ impl Store {
             crate::late_votes::SCHEMA,
             crate::audit::SCHEMA,
             crate::pool::SCHEMA,
+            crate::follow_up::SCHEMA,
+            crate::codes::SCHEMA,
             crate::own_bucket::SCHEMA,
             crate::cloud::SCHEMA,
             crate::relay::SCHEMA,

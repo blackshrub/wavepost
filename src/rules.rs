@@ -276,6 +276,8 @@ pub struct Wish {
     pub forward_to: Option<Address>,
     /// Put this label on the chat.
     pub label: Option<String>,
+    /// Start this follow-up for the person. Nothing changes for somebody who is in the middle of it.
+    pub follow_up: Option<String>,
     /// Show "typing" for this long before the reply. At most 30.
     pub typing_seconds: u64,
     /// The same person sets this rule off once in this time. 60 when left out, so two robots cannot chat for ever.
@@ -373,9 +375,10 @@ impl Wish {
             || self.react.is_some()
             || self.mark_read
             || self.forward_to.is_some()
-            || self.label.is_some();
+            || self.label.is_some()
+            || self.follow_up.is_some();
         if !acts {
-            return Err(bad("Say what to do: reply, react, mark_read, forward_to or label."));
+            return Err(bad("Say what to do: reply, react, mark_read, forward_to, label or follow_up."));
         }
         if self.how == Match::Pattern {
             for word in &self.words {
@@ -743,6 +746,10 @@ impl Core {
             let key = Key { chat: m.chat.clone(), id: m.id.clone(), sender: Some(m.sender.clone()), from_me: false };
             let server_id = m.origin.as_ref().and_then(|o| o.server_id);
             self.act(device, React { key, emoji: emoji.clone(), server_id }).await?;
+        }
+        if let Some(id) = wish.follow_up.as_ref().filter(|_| !m.chat.ends_with("@g.us")) {
+            let person = crate::blast::Person { to: m.chat.clone(), variables: places(m) };
+            self.start_follow_up(device, id, vec![person], None).await?;
         }
         if let Some(label) = &wish.label {
             self.act(device, LabelAdd { label: label.clone(), chat: Address(m.chat.clone()) }).await?;

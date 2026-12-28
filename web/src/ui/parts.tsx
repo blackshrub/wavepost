@@ -217,15 +217,26 @@ export const Sheet = (p: ParentProps<{ title: string; onClose: () => void; foot?
   const back = async () => {
     if (history.state?.window !== mine && !(await leave())) step();
   };
+  const unsaved = (e: Event) => begun && e.preventDefault();
   onMount(() => {
     box.showModal();
+    // The browser goes to the cross. With a mouse and keys the first field is better, on a phone it would open the keyboard.
+    if (document.activeElement?.closest('dialog > header')) {
+      const field = matchMedia('(pointer: fine)').matches && box.querySelector<HTMLElement>('.body :is(input, textarea, select):enabled');
+      const seen = field && field.checkVisibility() && field.getBoundingClientRect().bottom < innerHeight;
+      (seen ? field : box).focus({ preventScroll: true });
+    }
     step();
     addEventListener('popstate', back);
+    addEventListener('beforeunload', unsaved);
   });
   onCleanup(() => {
     gone = true;
     slideOut(box);
     removeEventListener('popstate', back);
+    removeEventListener('beforeunload', unsaved);
+    // What opened it may be gone with the old page, and then the keys would begin at the very top.
+    setTimeout(() => document.activeElement === document.body && document.getElementById('main')?.focus({ preventScroll: true }));
     // Later, because whoever saved may go to a new address right now, and that takes the place of this step.
     setTimeout(() => history.state?.window === mine && history.back());
   });
@@ -233,6 +244,8 @@ export const Sheet = (p: ParentProps<{ title: string; onClose: () => void; foot?
     <dialog
       class={p.wide ? 'sheet wide' : 'sheet'}
       ref={box}
+      // @ts-expect-error A window may take the focus itself, so that no field opens the keyboard of a phone.
+      tabindex={-1}
       onCancel={(e) => e.target === box && (e.preventDefault(), leave())}
       onKeyDown={(e) => e.key === 'Escape' && !box.querySelector(':popover-open') && (e.preventDefault(), leave())}
       onInput={() => {

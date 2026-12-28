@@ -1,4 +1,4 @@
-//! Messages for later and messages that repeat, and the one clock that starts them and the blasts.
+//! Messages for later and messages that repeat, and the one clock that starts them, the blasts and the follow-ups.
 
 use std::sync::Weak;
 use std::time::Duration;
@@ -374,7 +374,7 @@ impl Core {
     }
 }
 
-/// Starts what is due: schedules and blasts.
+/// Starts what is due: schedules, blasts and follow-ups.
 pub(crate) async fn run_clock(core: Weak<Core>) {
     loop {
         let Some(core) = core.upgrade() else { return };
@@ -383,8 +383,10 @@ pub(crate) async fn run_clock(core: Weak<Core>) {
                 core.run_schedule(device, due).await?;
             }
             core.run_blasts().await?;
+            let follow_up = core.run_follow_ups().await?;
             let next = "SELECT min(at) FROM (SELECT min(next_run_at) AS at FROM schedules UNION ALL SELECT min(next_at) FROM blasts)";
-            anyhow::Ok(core.store.read_now(|c| c.query_row(next, [], |r| r.get::<_, Option<i64>>(0)))?)
+            let other = core.store.read_now(|c| c.query_row(next, [], |r| r.get::<_, Option<i64>>(0)))?;
+            anyhow::Ok(other.into_iter().chain(follow_up).min())
         };
         let pause = match work.await {
             Ok(Some(at)) => Duration::from_secs((at - now()).clamp(0, 60) as u64).max(Duration::from_millis(100)),

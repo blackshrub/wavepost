@@ -1,4 +1,5 @@
-//! Texts with places to fill in, such as `Hi {{name}}`, in any field of a message.
+//! Texts with places to fill in, such as `Hi {{name}}`, in any field of a message. `{{name|friend}}` says what stands
+//! there when the name is not known.
 
 use std::collections::BTreeMap;
 
@@ -21,15 +22,24 @@ pub struct Template {
     pub updated_at: i64,
 }
 
-/// Each `{{name}}` in a text, as (start, end, name).
-fn places(text: &str) -> Vec<(usize, usize, &str)> {
+/// What stands in one `{{name|friend}}`.
+struct Place<'a> {
+    start: usize,
+    end: usize,
+    name: &'a str,
+    or: Option<&'a str>,
+}
+
+fn places(text: &str) -> Vec<Place<'_>> {
     let mut found = Vec::new();
     let mut from = 0;
     while let Some(start) = text[from..].find("{{").map(|i| i + from) {
         let Some(end) = text[start..].find("}}").map(|i| i + start) else { break };
-        let name = text[start + 2..end].trim();
+        let inside = &text[start + 2..end];
+        let (name, or) = inside.split_once('|').map_or((inside, None), |(name, or)| (name, Some(or.trim())));
+        let name = name.trim();
         if !name.is_empty() && name.len() <= 64 && !name.contains(['{', '\n']) {
-            found.push((start, end + 2, name));
+            found.push(Place { start, end: end + 2, name, or });
         }
         from = end + 2;
     }
@@ -60,7 +70,7 @@ fn value_of(content: &Content) -> Value {
 pub fn names(content: &Content) -> Vec<String> {
     let mut found = Vec::new();
     each_text(&mut value_of(content), &mut |text| {
-        for (_, _, name) in places(text) {
+        for Place { name, .. } in places(text) {
             if !found.iter().any(|n| n == name) {
                 found.push(name.to_owned());
             }
@@ -77,9 +87,9 @@ pub fn fill_text(text: &str, variables: &Value, phone: &str) -> String {
         own.or_else(|| name.eq_ignore_ascii_case("phone").then(|| phone.split('@').next().unwrap_or(phone)))
     };
     let (mut done, mut from) = (String::with_capacity(text.len()), 0);
-    for (start, end, name) in places(text) {
+    for Place { start, end, name, or } in places(text) {
         done.push_str(&text[from..start]);
-        done.push_str(given(name).unwrap_or(&text[start..end]));
+        done.push_str(given(name).or(or).unwrap_or(&text[start..end]));
         from = end;
     }
     done + &text[from..]
@@ -98,9 +108,11 @@ pub(crate) fn fill_all(all: &mut Value, with: &Variables) -> Result<(), ApiError
     each_text(all, &mut |text| {
         let mut done = String::with_capacity(text.len());
         let mut from = 0;
-        for (start, end, name) in places(text) {
+        for Place { start, end, name, or } in places(text) {
             done.push_str(&text[from..start]);
-            match value(with, name) {
+            // An empty cell of a table is a name that nobody knows.
+            let known = value(with, name).map(String::as_str);
+            match or.map_or(known, |or| known.filter(|v| !v.trim().is_empty()).or(Some(or))) {
                 Some(value) => done.push_str(value),
                 None if !missing.iter().any(|m| m == name) => missing.push(name.to_owned()),
                 None => {}
@@ -196,6 +208,11 @@ mod tests {
         let asked = text("Hi {{ name }}, {{code}} {{}} {{open");
         assert_eq!(names(&asked), ["name", "code"]);
         assert_eq!(fill(&asked, &with).unwrap().text(), Some("Hi Ana {{code}}, 7 {{}} {{open"));
+        let or = text("Hi {{ghost | friend}}, {{name|friend}}");
+        assert_eq!(names(&or), ["ghost", "name"]);
+        assert_eq!(fill(&or, &with).unwrap().text(), Some("Hi friend, Ana {{code}}"));
+        let empty = Variables::from([("name".into(), " ".into())]);
+        assert_eq!(fill(&text("{{name|friend}}{{name}}"), &empty).unwrap().text(), Some("friend "));
         assert!(fill(&text("{{ghost}}"), &with).unwrap_err().message.contains("ghost"));
     }
 }

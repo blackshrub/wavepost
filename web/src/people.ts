@@ -20,6 +20,15 @@ export const listed = (list: string) => {
   return new Set(lines.slice(1).flatMap((l) => digits(cellsOf(l, mark)[at] ?? '') || []));
 };
 
+/** The first line without a number, or with something beside it that is none. */
+export const unread = (list: string) => {
+  const lines = list.split('\n').flatMap((l) => l.trim() || []);
+  if (!lines.length || plain(list)) return lines.find((l) => !plain(l));
+  const mark = markOf(lines[0]);
+  const at = cellsOf(lines[0], mark).findIndex((c) => PHONE.test(c.toLowerCase()));
+  return at < 0 ? lines[0] : lines.slice(1).find((l) => !digits(cellsOf(l, mark)[at] ?? ''));
+};
+
 /** The list with these people below it, in the columns that it has. A list of bare numbers gets a head, so that names fit. */
 export const added = (list: string, people: Person[]) => {
   const there = listed(list);

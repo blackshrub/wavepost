@@ -11,8 +11,8 @@ use wavepost::core::now;
 use crate::common::Api;
 use crate::content::{received, words};
 
-/// Every question any gateway of these tests asked, with the file it went to.
-static ASKED: Mutex<BTreeMap<String, String>> = Mutex::new(BTreeMap::new());
+/// Every question any gateway of these tests asked, with the file it went to and how often its plan was made again.
+static ASKED: Mutex<BTreeMap<(String, String), c_int>> = Mutex::new(BTreeMap::new());
 
 unsafe extern "C" fn heard(_: c_uint, _: *mut c_void, statement: *mut c_void, _: *mut c_void) -> c_int {
     unsafe {
@@ -20,7 +20,10 @@ unsafe extern "C" fn heard(_: c_uint, _: *mut c_void, statement: *mut c_void, _:
         let text = CStr::from_ptr(ffi::sqlite3_sql(statement)).to_string_lossy().into_owned();
         let file = ffi::sqlite3_db_filename(ffi::sqlite3_db_handle(statement), c"main".as_ptr());
         let file = if file.is_null() { String::new() } else { CStr::from_ptr(file).to_string_lossy().into_owned() };
-        ASKED.lock().unwrap().insert(text, file);
+        let again = ffi::sqlite3_stmt_status(statement, ffi::SQLITE_STMTSTATUS_REPREPARE, 0);
+        let mut asked = ASKED.lock().unwrap();
+        let most = asked.entry((text, file)).or_default();
+        *most = again.max(*most);
     }
     0
 }
@@ -30,7 +33,7 @@ unsafe extern "C" fn listen(db: *mut ffi::sqlite3, _: *mut *mut c_char, _: *cons
 }
 
 #[tokio::test]
-async fn no_list_reads_a_whole_table() {
+async fn no_list_reads_a_whole_table_or_plans_twice() {
     unsafe { rusqlite::auto_extension::register_auto_extension(listen).unwrap() };
     let mut api = Api::linked().await;
     let friend = "6281234567890";
@@ -41,7 +44,7 @@ async fn no_list_reads_a_whole_table() {
     let mine = api.call("messages.send_text", text).await["id"].clone();
     let hook = api.call("webhooks.create", json!({ "url": "http://127.0.0.1:9/hook" })).await["id"].clone();
     let today = now();
-    let lists: [(&str, Value); 28] = [
+    let lists: [(&str, Value); 30] = [
         ("messages.list", json!({})),
         ("messages.list", json!({ "count": true })),
         ("messages.list", json!({ "chat": friend })),
@@ -70,20 +73,30 @@ async fn no_list_reads_a_whole_table() {
         ("devices.get", json!({})),
         ("devices.health", json!({})),
         ("server.metrics", json!({})),
+        ("blasts.list", json!({})),
+        ("follow_ups.list", json!({})),
     ];
     let count = lists.len();
-    for (name, input) in lists {
-        api.call(name, input).await;
+    for (name, input) in lists.iter().chain(&lists) {
+        api.call(name, input.clone()).await;
     }
     let file = api.folder().join("wavepost.db").canonicalize().unwrap();
-    let asked: Vec<String> = {
+    let asked: Vec<(String, c_int)> = {
         let all = ASKED.lock().unwrap();
-        all.iter().filter(|(_, f)| std::path::Path::new(f) == file).map(|(text, _)| text.clone()).collect()
+        let here = all.iter().filter(|((_, f), _)| std::path::Path::new(f) == file);
+        here.map(|((text, _), again)| (text.clone(), *again)).collect()
     };
     assert!(asked.len() > count, "{count} lists asked only {} questions", asked.len());
+    // Making a plan costs many times what the answer does.
+    // The search inside SQLite asks its own questions, and makes them again when a table is new.
+    let ours = asked.iter().filter(|(text, _)| !text.contains("'main'.'words_"));
+    let twice = ours.filter(|(_, again)| *again > 0).map(|(text, _)| text.as_str()).collect::<Vec<_>>();
+    assert!(twice.is_empty(), "{} of {} were planned again:\n{}", twice.len(), asked.len(), twice.join("\n"));
     let db = rusqlite::Connection::open(&file).unwrap();
     let mut slow = Vec::new();
-    for text in asked.iter().filter(|t| !t.starts_with("--") && !t.to_uppercase().starts_with("PRAGMA")) {
+    for text in
+        asked.iter().map(|(text, _)| text).filter(|t| !t.starts_with("--") && !t.to_uppercase().starts_with("PRAGMA"))
+    {
         let Ok(mut plan) = db.prepare(&format!("EXPLAIN QUERY PLAN {text}")) else { continue };
         let steps = plan.raw_query().mapped(|r| r.get::<_, String>(3)).flatten().collect::<Vec<_>>();
         // Everything of one number is as good as the whole table when there is one number.

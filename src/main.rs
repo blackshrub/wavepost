@@ -84,6 +84,7 @@ fn hand_over() {
 }
 
 fn main() -> Result<()> {
+    wavepost::store::count_no_memory();
     #[cfg(unix)]
     hand_over();
     match std::env::args().nth(1).as_deref() {

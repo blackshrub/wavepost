@@ -1,8 +1,8 @@
 // One message to many people who asked for it, with their own words in it.
-import { createMemo, createResource, createSignal, For, Show } from 'solid-js';
+import { createMemo, createResource, createSignal, For, lazy, Show, Suspense } from 'solid-js';
 import { ask, miss, upload } from '../api';
 import { added, listed, plain } from '../people';
-import { language } from '../phrase';
+import { language, phrase } from '../phrase';
 import { go, href, parts } from '../route';
 import { id, limited, may } from '../state';
 import type { Blast, Content, NewBlast, Preview, Recipient } from '../types';
@@ -14,6 +14,7 @@ import { count, inText, lasts, many, moment, phone } from '../words';
 import { local } from './extras';
 import { PickPeople } from './pick';
 
+const ConnectSheet = lazy(() => import('./webhooks').then((m) => ({ default: m.ConnectSheet })));
 const STATUS: Record<string, [string, string]> = {
   waiting: ['Planned', 'ask'],
   running: ['Sending', 'good'],
@@ -84,6 +85,22 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
   const [text, setText] = createSignal('');
   const [people, setPeople] = createSignal('');
   const [picking, setPicking] = createSignal(false);
+  const [from, setFrom] = createSignal<'list' | 'label' | 'sheet'>('list');
+  const [chosen, setChosen] = createSignal<string[]>([]);
+  const [hook, setHook] = createSignal('');
+  const [tab, setTab] = createSignal('');
+  const [linking, setLinking] = createSignal(false);
+  const [then, setThen] = createSignal('');
+  const quiet = { quiet: true };
+  const [labels] = createResource(() => ask('GET /devices/{device}/labels', { device: id() }, quiet).catch(() => []));
+  const [sheets, { refetch: lookAgain }] = createResource(() =>
+    ask('GET /webhooks', { device: id() }, quiet).then(
+      (all) => all.filter((w) => w.form === 'google_sheets' && (!w.device || w.device === id())),
+      () => [],
+    ),
+  );
+  const [follows] = createResource(() => ask('GET /devices/{device}/follow-ups', { device: id() }, quiet).catch(() => []));
+  const sheet = () => hook() || sheets()?.[0]?.id || '';
   const [picture, setPicture] = createSignal<File>();
   const [check, setCheck] = createSignal(true);
   const [pace, setPace] = createSignal('');
@@ -100,28 +117,43 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
   let kept: { id: string; name: string } | undefined;
   // A plain list of numbers is the first column of a CSV without a head.
   const csv = () => (plain(people()) ? `phone\n${people().trim()}` : people().trim());
-  const columns = createMemo(() =>
+  const heads = () =>
     csv()
       .split('\n')[0]
       .split(/[,;\t]/)
       .map((c) => c.trim().replace(/^"|"$/g, ''))
-      .filter((c) => /^\w[\w ]*$/.test(c) && !/^(phone|number|to|nomor)$/i.test(c)),
-  );
-  const wish = async (): Promise<Omit<NewBlast, 'device'>> => {
+      .filter((c) => /^\w[\w ]*$/.test(c) && !/^(phone|number|to|nomor)$/i.test(c));
+  const columns = createMemo(() => (from() === 'label' ? ['name|there'] : from() === 'sheet' ? [] : heads()));
+  /** Who gets it, from the place that is chosen. */
+  const who = () => {
+    if (from() === 'label') {
+      if (!chosen().length) throw miss('labels', 'Choose a label first.');
+      return { labels: chosen() };
+    }
+    if (from() === 'sheet') {
+      if (!sheet()) throw miss('tab', 'Connect a Google Sheet first.');
+      if (!tab().trim()) throw miss('tab', 'Write the name of the tab.');
+      return { sheet: { webhook: sheet(), tab: tab().trim() } };
+    }
     if (!csv()) throw miss('people', 'Add the people first.');
+    return { csv: csv() };
+  };
+  const wish = async (): Promise<Omit<NewBlast, 'device'>> => {
+    const people = who();
     if (!text().trim() && !picture()) throw miss('text', 'Write the message first.');
     if (picture() && !kept) kept = await upload(picture()!);
     const content: Content = kept ? { type: 'image', file: kept, caption: text() } : { type: 'text', text: text() };
     return {
       name: name.value.trim() || `Blast of ${new Date().toLocaleDateString(language ?? 'en', { day: 'numeric', month: 'long' })}`,
-      csv: csv(),
+      ...people,
       content,
+      follow_up: then() || undefined,
       check_numbers: check(),
       interval_seconds: Number(gap.value) || undefined,
       starts_at: later() && at?.value ? Math.floor(new Date(at.value).getTime() / 1000) : undefined,
     };
   };
-  const mark = () => `${csv()}|${text()}|${picture()?.name}|${check()}|${pace()}`;
+  const mark = () => `${from()}|${chosen()}|${sheet()}|${tab()}|${then()}|${csv()}|${text()}|${picture()?.name}|${check()}|${pace()}`;
   const look = async () => {
     const of = mark();
     setSeen({ of, is: await ask('POST /devices/{device}/blasts/preview', { device: id(), ...(await wish()) }) });
@@ -153,7 +185,7 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
           <Show
             when={fresh()}
             fallback={
-              <Act class="go" run={look}>
+              <Act class="go" run={look} disabled={from() === 'sheet' && !sheet()}>
                 Check it first
               </Act>
             }
@@ -170,40 +202,124 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
         }
       >
         <div class="form">
-          <Field
-            label="People"
-            hint={
-              <>
-                One number on each line, or a CSV with a head, such as <code>phone,name,day</code>. Every column can stand in the message.
-              </>
-            }
-          >
-            <textarea
-              class="in mono"
-              name="people"
-              ref={list}
-              rows="6"
-              value={people()}
-              placeholder={'phone,name\n447700900001,Ana\n447700900002,Ben'}
-              onInput={(e) => setPeople(e.currentTarget.value)}
-            />
-          </Field>
-          <div class="row">
-            <button type="button" class="btn" onClick={() => setPicking(true)}>
-              <Icon name="people" size={18} />
-              Pick from your chats
-            </button>
-            <label class="btn">
-              <Icon name="file" size={18} />
-              Take a CSV file
-              <input
-                type="file"
-                accept=".csv,text/csv,text/plain"
-                class="hidden"
-                onChange={async (e) => setPeople((await e.currentTarget.files?.[0]?.text()) ?? '')}
-              />
-            </label>
+          <div class="views" role="group" aria-label="Where the people come from">
+            <For
+              each={
+                [
+                  ['list', 'A list'],
+                  ['label', 'A label'],
+                  ['sheet', 'Google Sheet'],
+                ] as const
+              }
+            >
+              {([name, word]) => (
+                <button type="button" aria-pressed={from() === name} onClick={() => setFrom(name)}>
+                  {word}
+                </button>
+              )}
+            </For>
           </div>
+          <Show when={from() === 'label'}>
+            <Show
+              when={labels()?.length}
+              fallback={<Note>There is no label yet. Give one to a chat in the inbox, or in WhatsApp Business on the phone.</Note>}
+            >
+              <Field label="Everyone with this label">
+                <div class="row">
+                  <For each={labels()}>
+                    {(l) => (
+                      <button
+                        type="button"
+                        class="tag pick"
+                        name="labels"
+                        aria-pressed={chosen().includes(l.id)}
+                        onClick={() => setChosen(chosen().includes(l.id) ? chosen().filter((x) => x !== l.id) : [...chosen(), l.id])}
+                      >
+                        <Show when={chosen().includes(l.id)}>
+                          <Icon name="check" size={14} />
+                        </Show>
+                        {l.name} <span class="num">{count(l.chats.length)}</span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Field>
+            </Show>
+          </Show>
+          <Show when={from() === 'sheet'}>
+            <Show
+              when={sheets()?.length}
+              fallback={
+                <Note>
+                  No Google Sheet is connected yet. It takes three steps, and what you wrote here stays.{' '}
+                  <button type="button" class="link" onClick={() => setLinking(true)}>
+                    Connect one
+                  </button>
+                </Note>
+              }
+            >
+              <Show when={(sheets()?.length ?? 0) > 1}>
+                <Field label="Sheet">
+                  <select class="in" name="hook" onChange={(e) => setHook(e.currentTarget.value)}>
+                    <For each={sheets()}>
+                      {(w, n) => (
+                        <option value={w.id}>
+                          Google Sheet {n() + 1}, connected {inText(w.created_at)}
+                        </option>
+                      )}
+                    </For>
+                  </select>
+                </Field>
+              </Show>
+              <Field
+                label="Tab"
+                hint={
+                  <>
+                    Its first line names the columns, and one of them is <code>phone</code>. Every other column can stand in the message,
+                    such as <code>{'{{name}}'}</code>.
+                  </>
+                }
+              >
+                <input class="in" name="tab" value={tab()} placeholder="Customers" onInput={(e) => setTab(e.currentTarget.value)} />
+              </Field>
+            </Show>
+          </Show>
+          <Show when={from() === 'list'}>
+            <Field
+              label="People"
+              hint={
+                <>
+                  One number on each line, or a CSV with a head, such as <code>phone,name,day</code>. Every column can stand in the message.
+                </>
+              }
+            >
+              <textarea
+                class="in mono"
+                name="people"
+                ref={list}
+                rows="6"
+                value={people()}
+                placeholder={'phone,name\n447700900001,Ana\n447700900002,Ben'}
+                onInput={(e) => setPeople(e.currentTarget.value)}
+              />
+            </Field>
+            <div class="row">
+              <button type="button" class="btn" onClick={() => setPicking(true)}>
+                <Icon name="people" size={18} />
+                Pick from your chats
+              </button>
+              <label class="btn">
+                <Icon name="file" size={18} />
+                Take a CSV file
+                <input
+                  type="file"
+                  accept=".csv,text/csv,text/plain"
+                  class="hidden"
+                  onChange={async (e) => setPeople((await e.currentTarget.files?.[0]?.text()) ?? '')}
+                />
+              </label>
+            </div>
+          </Show>
           <Field label="Message">
             <textarea
               class="in"
@@ -226,7 +342,7 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
                   )}
                 >
                   <Icon name="plus" size={14} />
-                  {c}
+                  {c === 'name|there' ? 'Their name' : c}
                 </button>
               )}
             </For>
@@ -241,6 +357,14 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
               />
             </label>
           </div>
+          <Show when={follows()?.length}>
+            <Field label="And then" hint="For each person who got the message, until they answer.">
+              <select class="in" name="then" onChange={(e) => setThen(e.currentTarget.value)}>
+                <option value="">Nothing more</option>
+                <For each={follows()}>{(f) => <option value={f.id}>{phrase('Start the follow-up {0}', f.name)}</option>}</For>
+              </select>
+            </Field>
+          </Show>
           <Show when={limited()}>
             {(until) => (
               <Note kind="ask">
@@ -313,16 +437,19 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
                     <For each={is().errors.slice(0, 5)}>
                       {(e) => (
                         <li>
-                          Line {e.row}: {e.error}
+                          {from() === 'label' ? '' : `Line ${e.row}: `}
+                          {e.error}
                         </li>
                       )}
                     </For>
                   </ul>
-                  <div class="row">
-                    <Act icon="trash" run={() => tidy(is().errors.map((e) => e.row))}>
-                      Take {is().errors.length === 1 ? 'this line' : `these ${is().errors.length} lines`} out
-                    </Act>
-                  </div>
+                  <Show when={from() === 'list'}>
+                    <div class="row">
+                      <Act icon="trash" run={() => tidy(is().errors.map((e) => e.row))}>
+                        Take {is().errors.length === 1 ? 'this line' : `these ${is().errors.length} lines`} out
+                      </Act>
+                    </div>
+                  </Show>
                 </Show>
               </section>
             )}
@@ -331,6 +458,11 @@ const NewSheet = (p: { onClose: () => void; done: (blast: Blast) => void }) => {
         </div>
       </Sheet>
       {/* Beside the other window, not in it: a key pressed here is not for that one. */}
+      <Show when={linking()}>
+        <Suspense>
+          <ConnectSheet onClose={() => setLinking(false)} done={async () => void (await lookAgain())} />
+        </Suspense>
+      </Show>
       <Show when={picking()}>
         <PickPeople
           there={listed(people())}

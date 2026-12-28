@@ -20,6 +20,9 @@
 | Name | What it does |
 | --- | --- |
 | [**Smart Blasts**](#what-you-can-build-with-it) | A spreadsheet becomes one message for each person, with a preview, pauses and a result per name |
+| [**Follow-ups**](follow-ups.md) | A few messages, one after the other. They stop as soon as the person answers |
+| [**Login Codes**](login-codes.md) | WavePost makes the code, sends it and checks it. Also for Supabase |
+| [**Google Sheets**](google-sheets.md) | Every message becomes a row, and a tab becomes the list of a blast |
 | [**Double-Send Shield**](#what-you-can-build-with-it) | A request that comes twice is done once |
 | [**Form-to-Message**](webhooks.md#incoming-webhooks) | A shop or a form calls an address, and its data becomes a message |
 | [**Plugin Sandbox**](plugins.md) | Small programs in JavaScript that do only what you allow |
@@ -38,13 +41,15 @@
 
 ## What you can build with it
 
-428 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 403 of them are tools for AI agents too. Send an
+439 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 414 of them are tools for AI agents too. Send an
 `Idempotency-Key` with anything that writes, and a request that comes twice is done once.
 
 | Area | What is in it |
 | --- | --- |
 | **Messages** (55) | Text, files, albums, voice notes, stickers, polls, quizzes, events, buttons, lists, carousels, live location, products. Edit, react, forward, star, pin, take back, count votes, search. Send to a phone number or to an `@username`. A location with your own picture. Typing shown before a message, for as long as you ask. Approve or refuse what a key wants to send |
-| **Blasts and schedules** (14) | A CSV with `{{name}}` in the text, a preview before sending, a result for each person, a list of people who opted out. Repeats by day, week or month in your time zone. Sending hours for a number: first messages wait for the morning, answers go out at any time |
+| **Blasts and schedules** (14) | A CSV, a label or a [Google Sheet](google-sheets.md), with `{{name}}` in the text, a preview before sending, a result for each person, a list of people who opted out. Repeats by day, week or month in your time zone. Sending hours for a number: first messages wait for the morning, answers go out at any time |
+| **Follow-ups** (8) | [Messages one after the other](follow-ups.md) that stop when the person answers. Start one by hand, after a blast or from an automatic reply |
+| **Login codes** (2) | [Send a code and check it](login-codes.md). It works once, and nobody can guess for long |
 | **Bots** (13) | [Thirteen services](bots.md) answer the people who write, and step aside when a person does. Try one without WhatsApp, start one by the clock, take a chat over |
 | **Plugins** (7) | [One JavaScript file](plugins.md) that runs inside WavePost, hears the events it names and uses only the operations and devices you allow. Three come with it: away calendar, order status and forward to a group |
 | **Rules and templates** (11) | Automatic replies by words, by kind of message (a voice note gets its own answer), hours and person. They stop when another robot answers them. Try a text on them and see which one answers, and why the others do not |
@@ -54,7 +59,7 @@
 | **Contacts, chats, labels** (43) | Notes and your own fields on people, which come with every event. Who is blocked, who is online. One person under all their ids. Everything about one person in one answer or erased, as many days of old messages as you want when a number is linked, older ones on request, disappearing messages, unread, archive |
 | **The official API** (42) | [Numbers on Meta's Cloud API](official-api.md) beside your linked phones, with the same routes and events. Templates, flows, QR codes, statistics, and any other path of Meta's API |
 | **Your own way to people** (5) | [A program of yours carries the messages of a device](relay.md) in place of WhatsApp: the chat of a web page, SMS, anything. Bots, webhooks, blasts and Chatwoot work on it unchanged |
-| **Webhooks and events** (17) | [Addresses that turn an order or a form into a message](webhooks.md#incoming-webhooks). Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](webhooks.md#into-a-queue) |
+| **Webhooks and events** (18) | [Addresses that turn an order or a form into a message](webhooks.md#incoming-webhooks). Signed deliveries with a log. Send them again one by one, or everything since a moment. A live stream over WebSocket or HTTP that continues where you left. Or straight [into RabbitMQ, NATS, Kafka, SQS or Pusher](webhooks.md#into-a-queue) |
 | **Devices and keys** (33) | QR, code or passkey. A proxy per device. Health in words and a test message to the number itself. API keys limited to devices, to kinds of work, in time, to some chats, to a number of messages a day, to hours and to addresses |
 
 **Why did this message not arrive?** `GET /v1/devices/{device}/messages/{id}/story` answers with every step and its time, what your webhooks
