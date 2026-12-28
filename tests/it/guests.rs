@@ -60,6 +60,17 @@ async fn the_people_of_the_playground_have_habits() {
         },
         async {
             becomes(&api, &c, "6281200000463", "failed").await;
+            // The number may start no new chats then. Here that ends by itself, so nobody is stuck.
+            let path = format!("/v1/devices/{}", c.0);
+            let held = async || !api.ask(&c.1, "GET", &path, Value::Null).await.1["restricted_until"].is_null();
+            assert!(held().await);
+            for _ in 0..200 {
+                if !held().await {
+                    break;
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+            becomes(&api, &c, "6281200000100", "delivered").await;
         },
     );
 }

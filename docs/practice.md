@@ -79,7 +79,7 @@ curl -X POST localhost:3000/v1/devices/shop/messages/text -H "Authorization: Bea
 ```
 
 The answer above is shortened. Ask for the message again and `state` has moved on to `read`. Send to a number that ends in 463 to see how a
-refused message looks. The full description of the API is on your own server at `/v1/openapi.json`.
+refused message looks. For 15 seconds your practice number may start no other new chat then. The full description of the API is on your own server at `/v1/openapi.json`.
 
 [First steps](first-steps.md) goes on from here: a picture, a PDF, a receiver for your messages, a second number. In
 [TypeScript](../clients/typescript/README.md), [Python](../clients/python/README.md), [Go](../clients/go/README.md) and [PHP](../clients/php/README.md) every

@@ -96,7 +96,7 @@ function show() {
 
 function play() {
   const mine = ++turn;
-  again.textContent = 'Show the end';
+  again.textContent = 'Skip to the end';
   let [last, beat] = [performance.now(), 0];
   now = -RIDE;
   const step = (time: number) => {
@@ -122,7 +122,7 @@ function stop() {
   show();
 }
 
-again.onclick = () => (again.textContent === 'Show the end' ? stop() : play());
+again.onclick = () => (again.textContent === 'Skip to the end' ? stop() : play());
 measure();
 show();
 trip.classList.add('drawn');

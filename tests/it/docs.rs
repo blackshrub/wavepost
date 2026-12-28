@@ -42,7 +42,7 @@ docker() {
     *" cat $WAVEPOST_DATA/api-key") cat "$WAVEPOST_DATA/api-key" ;;
     "compose exec wavepost wavepost "*) shift 4; wavepost "$@" ;;
     "compose up -d"|"compose pull"|"compose logs wavepost") grep -q '^  wavepost:' "$REPO/compose.yaml" ;;
-    "run -d --name wavepost"*" $IMAGE"|"run -d --name wavepost"*" $IMAGE --demo"|"logs wavepost") ;;
+    "run -d --name wavepost"*" $IMAGE"|"run -d --name wavepost"*" $IMAGE --demo"|"run -p 127.0.0.1:3000:3000 $IMAGE --demo"|"logs wavepost") ;;
     "run --rm -it "*) while [ "$1" != "$IMAGE" ]; do shift; done; shift; wavepost "$@" ;;
     *) echo "no page may say: docker $*" >&2; return 1 ;;
   esac
@@ -202,10 +202,9 @@ async fn the_commands_of_the_readme_and_its_pages_work() {
     // One topic a page. Together they are one story, from the first start to the settings.
     let pages =
         ["reliability", "practice", "move", "features", "webhooks", "chatwoot", "bots", "ai-agents", "settings"];
-    let all: Vec<_> = pages.iter().flat_map(|name| blocks(&page(&format!("docs/{name}.md")))).collect();
-    for block in blocks(&page("README.md")) {
-        assert!(all.iter().any(|b| b.text == block.text), "no page of the docs tries this: {}", block.text);
-    }
+    let pages = pages.iter().map(|name| format!("docs/{name}.md"));
+    let all: Vec<_> =
+        std::iter::once("README.md".to_owned()).chain(pages).flat_map(|name| blocks(&page(&name))).collect();
     let place = Place::new().await;
     let out = place.run("the docs", &all).await;
     let json = |has: &str| -> Value {

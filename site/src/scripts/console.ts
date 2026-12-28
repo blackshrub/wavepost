@@ -52,6 +52,8 @@ let who = people[0].phone;
 let job: { job: Job; step: number; done: number } | undefined;
 let rows: Row[] = [];
 let cut = false;
+/** WhatsApp refused somebody, so for a moment no new chat begins. */
+let held = false;
 /** The newest id an answer gave, so that the next operation has something to work on. */
 const known: Record<string, string> = {};
 const KEEP = 'wavepost-console';
@@ -168,7 +170,7 @@ function form() {
   for (const f of op!.query.filter((f) => f.required)) parts.push(row(f, query));
   const asks = op!.query.filter((f) => !f.required);
   if (rest.length + asks.length) {
-    const more = make('details', {}, make('summary', {}, `More fields (${rest.length + asks.length})`));
+    const more = make('details', {}, make('summary', {}, `Optional fields (${rest.length + asks.length})`));
     // They are made when somebody opens the door, because some requests have forty.
     more.ontoggle = () => more.childElementCount === 1 && more.append(...rest.map((f) => row(f, body!)), ...asks.map((f) => row(f, query)));
     parts.push(more);
@@ -251,6 +253,13 @@ const sheets = { answer: { status: '', bad: false, body: '' as unknown }, hook: 
 let sheet: keyof typeof sheets = 'answer';
 /** The stop whose webhook is shown. */
 let picked = '';
+/** Fields without a value are half of most answers, so they stand behind a button. */
+let whole = false;
+function full(value: unknown): [unknown, number] {
+  let empty = 0;
+  const some = ([, one]: [string, unknown]) => one !== null || (empty++, false);
+  return [JSON.parse(JSON.stringify(value, (_, one) => (one && typeof one === 'object' && !Array.isArray(one) ? Object.fromEntries(Object.entries(one).filter(some)) : one))), empty];
+}
 function turn(to: keyof typeof sheets) {
   sheet = to;
   const { status, bad, body: value } = sheets[to];
@@ -262,7 +271,11 @@ function turn(to: keyof typeof sheets) {
     tab.tabIndex = on ? 0 : -1;
   }
   if (typeof value === 'string') answer.textContent = value;
-  else answer.innerHTML = paint(small(value));
+  else {
+    const [filled, empty] = full(small(value));
+    answer.innerHTML = paint(whole ? small(value) : filled);
+    if (empty) answer.append('\n', make('button', { type: 'button', onclick: () => ((whole = !whole), turn(sheet)) }, `${whole ? 'Hide' : 'Show'} ${empty} empty ${empty > 1 ? 'fields' : 'field'}`));
+  }
   answer.scrollTop = 0;
   drawStage();
 }
@@ -318,7 +331,7 @@ async function run() {
       const file = wire?.file?.base64 ? { ...got.body.content?.file, base64: wire.file.base64 } : got.body.content?.file;
       begin({ id: got.body.id, at, from: 'us', chat: digits(got.body.chat), content: { ...got.body.content, ...(file ? { file } : {}) }, stops: { queued: { ms: got.ms, told: [got.body] } } });
     }
-    say(`${got.status} in ${got.ms} ms${made ? '. There was none yet, so Send made one' : ''}`, !ok);
+    say(`${ok ? 'OK' : `Error ${got.status}`}, ${got.ms} ms${made ? '. There was none yet, so Send made one' : ''}`, !ok);
     show(got.body);
     const id = got.body?.id ?? got.body?.[0]?.id ?? got.body?.items?.[0]?.id;
     // An answer of `groups` names the {group} of the operations beside it, one of `messages` their {id}.
@@ -337,11 +350,14 @@ async function run() {
 const chats: Record<string, Word[]> = {};
 function faceOf(to: string): Face {
   if (to.endsWith('200') && person(to)) return 'off';
-  if (to.endsWith('404') && person(to)) return 'none';
   const last = rows.findLast((one) => one.chat === to && one.from === 'us');
+  if ((to.endsWith('404') && person(to)) || rows.findLast((one) => one.chat === to)?.bad) return 'none';
   if (last?.stops.delivered && !last.stops.read) return 'note';
   return chats[to]?.length ? 'chat' : 'lock';
 }
+/** Why nothing arrived: in a few words, and in a sentence for the screen of the phone. */
+const refusal = (chat: string) =>
+  chat.endsWith('404') ? ['Not on WhatsApp', 'Nobody uses WhatsApp on this number.'] : chat.endsWith('463') ? ['Refused by WhatsApp', 'WhatsApp refused the message.'] : ['Held back', 'Not sent, because your number may start no new chats for a moment.'];
 function meet(to: string) {
   who = person(to) ? to : who;
   const one = person(who)!;
@@ -349,7 +365,7 @@ function meet(to: string) {
   get('owner').replaceChildren(make('b', {}, `${one.name}'s phone`), ' ', make('span', {}, cut ? 'gets nothing while your number is cut off' : one.habit));
   for (const button of get('people').children) (button as HTMLElement).ariaPressed = String((button as HTMLElement).dataset.phone === who);
   const waits = rows.findLast((r) => r.chat === who && r.from === 'us');
-  phone.show(who, chats[who] ?? [], face, face === 'off' ? 'Switched off. WhatsApp keeps the message until it is on again.' : face === 'note' ? words(waits?.content) : '');
+  phone.show(who, chats[who] ?? [], face, face === 'off' ? 'Switched off. WhatsApp keeps the message until it is on again.' : face === 'note' ? words(waits?.content) : face === 'none' ? refusal(who)[1] : '');
   const box = reply.querySelector('input')!;
   box.placeholder = cut ? 'Your number is cut off' : `Write back as ${one.name}`;
   for (const part of reply.querySelectorAll<HTMLInputElement>('input, button')) part.disabled = cut;
@@ -440,7 +456,7 @@ function drawRow(one: Row, fresh = false) {
     item.dataset.id = one.id;
     const name = person(one.chat)?.name ?? (one.chat.length > 15 ? 'the group' : `+${one.chat}`);
     const what = one.from === 'line' ? [make('b', {}, one.content.text)] : [make('b', {}, one.from === 'us' ? `To ${name} ` : `${name} wrote `), words(one.content)];
-    const press = make('button', { type: 'button', onclick: () => (one.from === 'us' ? (stage(one), inspect(one, one.bad ? 'failed' : ORDER.findLast((state) => one.stops[state])!)) : inspect(one, '')) }, make('time', {}, one.recorded ? 'recorded' : new Date(one.at).toLocaleTimeString('en-GB')), make('span', {}, ...what));
+    const press = make('button', { type: 'button', onclick: () => (one.from === 'us' ? (stage(one), inspect(one, one.bad ? 'failed' : ORDER.findLast((state) => one.stops[state])!)) : inspect(one, '')) }, make('time', {}, one.recorded ? 'example' : new Date(one.at).toLocaleTimeString('en-GB')), make('span', {}, ...what));
     if (one.from === 'us') press.append(make('u', { ariaHidden: 'true' }, ...ORDER.map(() => make('i'))));
     item.append(press);
     list.prepend(item);
@@ -482,6 +498,7 @@ const listen = () =>
 function told(event: Told) {
   const ids = event.ids ?? event.data?.ids ?? (event.data?.id ? [event.data.id] : []);
   if (event.event === 'device.disconnected' || event.event === 'device.connected') return line(event);
+  if (event.event === 'device.reachout_timelock') return ((held = event.data.is_active), lineShown());
   if (event.event === 'message' && !event.data.is_from_me) {
     const from = digits(event.data.chat_id);
     const content = event.data.content ?? { text: event.data.body };
@@ -529,9 +546,9 @@ function reach(one: Row, state: string, event: any, ms = Date.now() - one.at) {
   if (state === 'delivered' && one.chat === who && !one.stops.read) phone.face('note', words(one.content));
   if (state === 'read') hear(one.chat, { id: one.id, mine: false, content: one.content });
   if (state === 'failed') {
-    say(one.chat.endsWith('404') ? 'Refused: nobody uses WhatsApp on this number' : 'Refused by WhatsApp. New chats are held back until it allows them', true);
-    if (one.chat === who) phone.face('none', one.chat.endsWith('404') ? 'Nobody uses WhatsApp on this number.' : 'Nothing arrived here.');
-    if (!one.chat.endsWith('404')) get('line').replaceChildren('Your number may not start new chats now. ', make('button', { type: 'button', onclick: fresh }, 'Use a fresh number'));
+    const why = refusal(one.chat);
+    say(why[0], true);
+    if (one.chat === who) phone.face('none', why[1]);
   }
   keep();
 }
@@ -556,7 +573,7 @@ function line(event: Told) {
 function lineShown() {
   desk.classList.toggle('cut', cut);
   get('cut').textContent = cut ? 'Connect again' : 'Cut the connection';
-  get('line').textContent = cut ? 'Connection cut. What you send now waits on the disk.' : 'Six invented people. Nothing here goes to WhatsApp.';
+  get('line').textContent = cut ? 'Connection cut. What you send now waits on the disk.' : held ? 'WhatsApp refused, so new chats wait for 15 seconds. With a real number it can be days.' : 'Six practice people. Nothing here goes to WhatsApp.';
   meet(who);
 }
 get('cut').onclick = async () => {
@@ -571,11 +588,6 @@ get('cut').onclick = async () => {
   }
   button.disabled = false;
 };
-async function fresh() {
-  sessionStorage.removeItem(KEEP);
-  await guest.sandbox(true);
-  location.reload();
-}
 
 /** Somebody else gets it: the phone changes, and the request with it. */
 function pick(to: string) {
@@ -658,7 +670,7 @@ function example() {
   const event = (state: string) => ({ id: null, event: 'message.state', device: 'shop', ids: [made.id], data: { state } });
   begin({ id: made.id, at: 0, from: 'us', chat: people[0].phone, content, recorded: true, stops: Object.fromEntries((steps as [string, number][]).map(([state, ms]) => [state, { ms, told: [state === 'queued' ? made : event(state)] }])) });
   chats[people[0].phone] = [{ id: made.id, mine: false, content }, { id: 'recorded', mine: true, content: { type: 'text', text: back } }];
-  say(`202 in ${steps[0][1]} ms, a recorded one`);
+  say(`Example, ${steps[0][1]} ms`);
   show(made);
 }
 

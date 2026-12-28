@@ -3,7 +3,7 @@
 | Name | What it does |
 | --- | --- |
 | [**Crash-Proof Queue**](reliability.md) | Every message is on the disk before it goes out. We killed WavePost 100 times during 10,000 messages, and none was lost |
-| [**Message Story**](words.md) | Each message shows its five stops with the time of each, and the reason when it stops |
+| [**Message Tracking**](words.md) | Each message shows its five stops with the time of each, and the reason when it stops |
 | [**Number Guard**](keep-your-number.md) | New chats are paced from the first start, and wait when WhatsApp says so |
 | [**No-Scan Move**](move.md) | Numbers, chats and keys of GOWA, WuzAPI and Evolution Go come along without a new QR code |
 | [**Practice People**](practice.md) | Six pretend people who read, answer, stay silent or refuse |
@@ -11,7 +11,7 @@
 | [**Bot Handover**](bots.md) | Thirteen kinds of bot answer, and step aside when a person does |
 | [**Team Inbox**](dashboard.md) | All chats in the browser, or in Chatwoot |
 | [**Zero-Loss Webhooks**](webhooks.md) | A call that fails is made again with the same id. We broke 6,422 of them, and no event was lost |
-| [**Dual Engine**](official-api.md) | Linked phones and numbers on Meta's Cloud API side by side, with the same requests |
+| [**Phone and Cloud**](official-api.md) | Linked phones and numbers on Meta's Cloud API side by side, with the same requests |
 | [**Safe Update**](install.md#update) | A signed release is tried on a copy of your data, and the old one comes back when it does not start |
 | [**One-File Server**](install.md) | One program and one folder. Nothing runs beside it |
 
@@ -24,15 +24,15 @@
 | [**Form-to-Message**](webhooks.md#incoming-webhooks) | A shop or a form calls an address, and its data becomes a message |
 | [**Plugin Sandbox**](plugins.md) | Small programs in JavaScript that do only what you allow |
 | [**Link Page**](#what-you-can-build-with-it) | A customer links their own number from a page you send them |
-| [**Narrow Keys**](ai-agents.md) | A key for one number, some chats, some hours or reading only |
-| [**Queue Bridge**](webhooks.md#into-a-queue) | Every event goes to the queue you run already |
-| [**Live Copy**](settings.md#a-copy-in-postgresql-or-mysql) | Messages stand in your PostgreSQL or MySQL as they come |
+| [**Limited Keys**](ai-agents.md) | A key for one number, some chats, some hours or reading only |
+| [**Kafka and RabbitMQ**](webhooks.md#into-a-queue) | Every event goes to the queue you run already, also NATS, SQS and Pusher |
+| [**Live Database Copy**](settings.md#a-copy-in-postgresql-or-mysql) | Messages stand in your PostgreSQL or MySQL as they come |
 | [**Standby Server**](several-machines.md#a-second-server-that-takes-over) | A second server goes on when the first one is lost |
 | [**Voice-to-Text**](settings.md#speech) | Voice notes and recorded calls as words |
 | [**Call Bridge**](#what-you-can-build-with-it) | Play a file, record both sides, or connect a voice program |
-| [**Courier Pin**](#what-you-can-build-with-it) | A live location that starts, moves and stops |
+| [**Live Location**](#what-you-can-build-with-it) | A live location that starts, moves and stops |
 | [**Old-Chat Import**](move.md#old-chats-from-an-android-phone) | The chats of an Android backup come into a number |
-| [**Any-Channel Relay**](relay.md) | SMS or the chat of your page, with the same bots and webhooks |
+| [**Other Channels**](relay.md) | A program of yours brings SMS or the chat of your page here, with the same bots and webhooks |
 | [**Own Brand**](dashboard.md#your-own-name-and-logo) | Your name, logo and colours on the dashboard |
 
 ## What you can build with it

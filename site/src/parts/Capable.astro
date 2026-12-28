@@ -1,6 +1,5 @@
 ---
 import { complaints, field, many, routes, runs, total, wishes } from '../scripts/facts';
-const left = field.reduce((sum, one) => sum + one.inside, 0);
 const ROW = 24;
 const GAP = 9;
 /** Dots in rows of 24: whole rows as one rectangle, the last one as another. */

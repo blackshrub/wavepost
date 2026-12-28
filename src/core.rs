@@ -1468,7 +1468,13 @@ impl Core {
                 let chat = self.known_as(device, chat).unwrap_or_default();
                 self.apply_echo(device, Echo::Chat(chat, ChatChange::Read(true))).await?;
             }
-            LinkEvent::Restricted { until, reason } => self.restrict(device, until, reason).await?,
+            LinkEvent::Restricted { until, reason } => {
+                // What WhatsApp said about new chats before this is old now.
+                if let Ok(line) = self.line(device) {
+                    line.new_chats.lock().0 = 0;
+                }
+                self.restrict(device, until, reason).await?;
+            }
             LinkEvent::Presence { who, online, last_seen } => {
                 let state = if online { "available" } else { "unavailable" };
                 let known = self.known_as(device, who.clone()).unwrap_or_default();

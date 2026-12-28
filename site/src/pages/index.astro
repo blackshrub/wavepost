@@ -1,30 +1,28 @@
 ---
 import Page from '../layouts/Page.astro';
 import Trip from '../parts/Trip.astro';
-import Send from '../parts/Send.astro';
+import Desk from '../parts/Desk.astro';
 import Capable from '../parts/Capable.astro';
-import Broken from '../parts/Broken.astro';
 import Start from '../parts/Start.astro';
 import Features from '../parts/Features.astro';
 import { total } from '../scripts/facts';
 
-const about = `Unofficial, free and on your own server. ${total} operations, and every message is followed from the queue to read, also when the server dies on the way. Try it on this page.`;
+const about = `Unofficial, free and on your own server. ${total} operations, and every message is followed from the queue to read, also when the server dies on the way. Try it without an account.`;
 ---
 <Page title="WavePost: the most capable WhatsApp gateway" about={about} at="/" field>
   <section class="first">
     <div class="wrap say">
-      <h1>The most capable WhatsApp gateway</h1>
+      <h1>Your message gets there.</h1>
       <p>
-        Your app sends WhatsApp messages from your own server. If it crashes on the way, they still arrive. Free and unofficial.
+        The most capable WhatsApp gateway for your own server. Your app sends, your team answers, and a crash loses nothing. Free and unofficial.
       </p>
-      <p class="acts"><a class="go" href="#send">Send a message here</a> <a href="#run">or run your own</a></p>
+      <p class="acts"><a class="go" href="/console">Send a message now</a> <a href="#run">or run your own</a></p>
     </div>
     <Trip />
   </section>
   <Features />
-  <Send />
+  <Desk />
   <Capable />
-  <Broken />
   <Start />
 </Page>
 <style>

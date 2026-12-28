@@ -298,7 +298,8 @@ def robot(x, y):
 def tile(name, words, about, art):
     body = '<clipPath id="tile"><rect width="440" height="300" rx="20"/></clipPath><g clip-path="url(#tile)">' + box(0, 0, 440, 300, "card", 0) + box(0, 0, 440, 200, "field", 0) + art + "</g>"
     body += text(words, 26, 246, 35, "text", 700, "head") + text(about, 26, 278, 20, "soft", 500)
-    svg(f"features/{name}.svg", 440, 300, body, f"{words}: {about}")
+    # The last 8 are air, so that rows of tiles do not touch.
+    svg(f"features/{name}.svg", 440, 308, body, f"{words}: {about}")
 
 
 def tiles():
@@ -313,16 +314,16 @@ def tiles():
     art = sea + line(path) + "".join(stop(x, y) for x, y in way)
     for (x, y), when in zip(way, ("13 ms", "16 ms", "0.5 s", "1.2 s", "2.3 s")):
         art += text(when, x, y - 26, 18, "onfield", 600, "mono", "middle")
-    tile("message-story", "Message Story", "every stop with its time", art)
+    tile("message-tracking", "Message Tracking", "every stop with its time", art)
 
     crowd = [(40 + c * 27, 58 + r * 28) for r in range(4) for c in range(5)]
     art = dots(*crowd) + box(190, 34, 14, 48, "edge", 7) + box(190, 118, 14, 48, "edge", 7) + dots((236, 100), (306, 100), (376, 100)) + line("M258 100h26M328 100h26", "quiet", 3)
-    tile("number-guard", "Number Guard", "new chats go out at a safe pace", art)
+    tile("number-guard", "Number Guard", "paces new chats to avoid a ban", art)
 
     cell = lambda x, y: box(x, y, 40, 40, "edge", 9) + box(x + 10, y + 10, 20, 20, "field", 4)
     art = cell(52, 50) + cell(110, 50) + cell(52, 108) + "".join(box(x, y, 13, 13, "edge", 3) for x, y in ((110, 108), (137, 108), (123, 122), (110, 135), (137, 135))) + line("M36 164L166 34", "card", 18) + line("M36 164L166 34", "edge", 6)
     art += line("M200 99h56M238 80l19 19l-19 19") + mark(294, 50, 98)
-    tile("no-scan-move", "No-Scan Move", "your numbers and chats come along", art)
+    tile("no-scan-move", "No-Scan Move", "switch without a new QR code", art)
 
     art = "".join(person(x, y, 31, l, c) for x, y, l, c in ((78, 62, "A", "paper"), (166, 62, "B", "paper"), (254, 62, "C", "paper"), (78, 140, "D", "more"), (166, 140, "E", "more"), (254, 140, "D", "more")))
     art += box(306, 40, 104, 44, "paper", 15) + box(322, 58, 62, 8, "ours", 4) + box(306, 120, 104, 40, "edge", 15) + dots((338, 140), (358, 140), (378, 140), size=5, colour="stop")
@@ -331,11 +332,11 @@ def tiles():
     cloud = "M60 158a25 25 0 0 1 3 -50a34 34 0 0 1 65 -7a29 29 0 0 1 5 57z"
     art = '<rect x="76" y="16" width="42" height="64" rx="10" class="paper"/><rect x="76" y="16" width="42" height="64" rx="10" class="edge-line" stroke-width="5"/>' + f'<g transform="translate(18 56) scale(.8)"><path d="{cloud}" class="paper"/>' + line(cloud, width=6) + "</g>"
     art += line("M138 48c70 0 60 52 130 52M152 152c60 0 50 -52 116 -52") + mark(286, 52, 96)
-    tile("dual-engine", "Dual Engine", "linked phones and Meta's own API", art)
+    tile("phone-and-cloud", "Phone and Cloud", "linked phones and Meta's official API", art)
 
     art = mark(36, 54, 92) + line("M148 100h92", "edge") + line("M262 66l-34 68M228 66l34 68", "edge", 7) + line("M245 158c-40 26 -96 18 -112 -10M133 148l-4 22M133 148l22 3", "quiet", 4) + line("M276 100h30M292 86l14 14l-14 14")
     art += box(326, 56, 84, 38, "edge", 10) + box(326, 104, 84, 38, "edge", 10) + dots((344, 75), (344, 123), size=5, colour="ours")
-    tile("zero-loss-webhooks", "Zero-Loss Webhooks", "6,422 broken calls, 0 events lost", art)
+    tile("zero-loss-webhooks", "Zero-Loss Webhooks", "6,422 failed tries, 0 events lost", art)
 
     art = robot(48, 60) + box(126, 48, 122, 48, "paper", 16) + box(144, 68, 80, 8, "ours", 4) + line("M150 128h92M224 112l18 16l-18 16", "quiet", 4) + person(368, 128, 34, "R", "paper") + box(268, 60, 62, 0, "paper", 0) + box(264, 108, 60, 40, "edge", 14) + box(278, 124, 32, 7, "paper", 3)
     tile("bot-handover", "Bot Handover", "the bot steps aside for a person", art)
@@ -344,7 +345,7 @@ def tiles():
     for i, (letter, long, own) in enumerate((("A", 150, "R"), ("B", 190, "S"), ("C", 120, "T"))):
         y = 24 + i * 54
         art += box(40, y, 360, 46, "paper", 12) + person(66, y + 23, 15, letter, "more") + box(94, y + 13, 70, 8, "ink", 4) + box(94, y + 27, long, 7, "more", 3) + person(372, y + 23, 15, own)
-    tile("team-inbox", "Team Inbox", "everybody answers from one number", art)
+    tile("team-inbox", "Team Inbox", "the whole team on one number", art)
 
     art = robot(42, 88) + box(122, 40, 278, 122, "paper", 18) + box(144, 64, 190, 9, "more", 4) + box(144, 84, 140, 9, "more", 4) + box(144, 112, 104, 34, "ours", 10) + line("M184 129l9 9l17 -18", "ink", 5) + box(260, 112, 104, 34, "more", 10) + line("M304 121l16 16M320 121l-16 16", "ink", 5)
     tile("ask-first-ai", "Ask-First AI", "agents wait for your yes", art)
@@ -355,7 +356,7 @@ def tiles():
 
     art = box(52, 74, 104, 54, "paper", 14) + text("1.3", 104, 111, 30, "ink", 700, "head", "middle") + box(284, 74, 104, 54, "edge", 14) + text("1.4", 336, 111, 30, "paper", 700, "head", "middle")
     art += line("M118 58c40 -34 150 -34 196 -4M314 54l-8 -22M314 54l-23 3") + line("M320 146c-46 34 -156 34 -200 4M120 150l8 22M120 150l23 -3", "quiet")
-    tile("safe-update", "Safe Update", "tries a copy first, and goes back", art)
+    tile("safe-update", "Safe Update", "goes back by itself if it fails", art)
 
 
 journey()

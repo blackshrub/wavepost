@@ -15,7 +15,7 @@ use serde_json::Value;
 
 use crate::content::Content;
 use crate::core::ApiError;
-use crate::ops::types::Key;
+use crate::ops::types::{Key, NewChatLimit};
 use crate::ops::whatsapp::Action;
 
 use super::moved::{Adopted, Keys};
@@ -50,6 +50,8 @@ pub const PEOPLE: [(&str, Habit, &str); 6] = [
 ];
 
 const ECHO: &str = "I read: ";
+/// Seconds without new chats after a refusal in the playground. Real numbers wait for days, and nobody tries things out that long.
+const PRACTICE_HOLD: i64 = 15;
 
 fn habit(chat: &str) -> Habit {
     let phone = chat.split('@').next().unwrap_or_default();
@@ -452,14 +454,23 @@ impl Link for FakeLink {
         }
         let refused = (habit == Habit::IsRefused).then(|| "463".to_owned());
         if refused.is_some() {
+            let hold = if self.lively { PRACTICE_HOLD } else { 5400 };
             let limit = &mut self.world.lock().new_chats;
-            (limit.held_back, limit.held_back_until) = (true, Some(crate::core::now() + 5400));
+            (limit.held_back, limit.held_back_until) = (true, Some(crate::core::now() + hold));
         }
         let accepted = refused.is_none();
         if accepted && !self.lively {
             self.sent.lock().push(message.clone());
         }
         self.sink.event(&self.device, LinkEvent::Ack { id: message.id.clone(), refused }).await;
+        if !accepted && self.lively {
+            let (sink, device, world) = (self.sink.clone(), self.device.clone(), self.world.clone());
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_secs(PRACTICE_HOLD.unsigned_abs())).await;
+                world.lock().new_chats = NewChatLimit::default();
+                sink.event(&device, LinkEvent::Restricted { until: None, reason: None }).await;
+            });
+        }
         let silent = self.no_eyes.load(Ordering::Relaxed) || self.lively && habit == Habit::IsOff;
         if accepted && !silent {
             let (sink, device, id, chat) =

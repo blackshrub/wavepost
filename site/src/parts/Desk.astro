@@ -1,0 +1,33 @@
+<section class="wrap" id="inbox">
+  <h2>One inbox for the whole team</h2>
+  <p class="lead">Your shop answers in the browser. Nobody has to write code.</p>
+  <p class="desk"><button type="button" class="go" id="dashboard">Open the dashboard</button> <span id="said" role="status">You are signed in for an hour, with practice people.</span></p>
+  <picture class="board">
+    <source media="(prefers-color-scheme: dark)" srcset="/dashboard-dark.webp" />
+    <img src="/dashboard.webp" width="1920" height="1200" loading="lazy" alt="The inbox of WavePost: the chats, one conversation with Ana, and beside it when each message was queued, sent, delivered and read" />
+  </picture>
+</section>
+<script>
+  import { call, openDashboard, sandbox } from '../scripts/sandbox';
+  const door = document.getElementById('dashboard') as HTMLButtonElement;
+  const ana = '6281200000001';
+  door.onclick = async () => {
+    door.disabled = true;
+    try {
+      // So that somebody waits for an answer in there. The same id comes in once, however often this is pressed.
+      await call('POST', '/v1/devices/{device}/messages/practice', { id: 'ANA-ASKS', from: ana, name: 'Ana', content: { type: 'text', text: 'Hi! Do you still have the chocolate cake for Saturday?' } });
+      await openDashboard(sandbox(), `${ana}@s.whatsapp.net`);
+    } catch (e) {
+      document.getElementById('said')!.textContent = (e as Error).message;
+    }
+    door.disabled = false;
+  };
+</script>
+<style>
+  section { padding-top: 128px; }
+  .desk { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin-top: 24px; color: var(--wp-text-2); }
+  .board img { display: block; width: 100%; height: auto; margin-top: 28px; border: 1px solid var(--wp-line); border-radius: var(--wp-radius-surface); }
+  @media (max-width: 860px) { section { padding-top: 88px; } }
+  /* The whole desk would be too small to read on a phone, so it shows the conversation alone. */
+  @media (max-width: 600px) { .board { display: block; overflow: hidden; aspect-ratio: 0.637; margin-top: 28px; border: 1px solid var(--wp-line); border-radius: var(--wp-radius-surface); } .board img { width: 280%; max-width: none; margin: -16.6% 0 0 -110.4%; border: 0; border-radius: 0; } }
+</style>
