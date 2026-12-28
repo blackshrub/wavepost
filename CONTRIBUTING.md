@@ -39,6 +39,9 @@ A test that fails now and then is a fault like any other. Before a release the w
 
 ## Good places to start
 
+- **You want a task that is ready to take.** Look at the issues for [newcomers](https://github.com/blackshrub/wavepost/labels/good%20first%20issue)
+  and at those where we [ask for help](https://github.com/blackshrub/wavepost/labels/help%20wanted). None of them is on [our roadmap](docs/roadmap.md), so
+  nobody here works on it at the same time.
 - **You run another gateway.** Write a reader in `src/moves/` for its folder. `src/moves/gowa.rs` is the example.
 - **You have a spare number.** Link it and tell us what differs from `--demo`.
 - **You like interfaces.** The dashboard is in `web/`. Say where you got stuck in it.

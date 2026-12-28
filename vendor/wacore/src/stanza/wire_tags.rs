@@ -1,4 +1,4 @@
-//! Auto-generated stanza and notification vocabulary (WhatsApp 2.3000.1060759078). DO NOT EDIT.
+//! Auto-generated stanza and notification vocabulary (WhatsApp 2.3000.1060908765). DO NOT EDIT.
 //!
 //! The tag a stanza arrives under, and the type of a `<notification>`.
 //!

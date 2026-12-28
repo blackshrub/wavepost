@@ -1,4 +1,4 @@
-//! Auto-generated protocol enums (WhatsApp 2.3000.1060759078). DO NOT EDIT.
+//! Auto-generated protocol enums (WhatsApp 2.3000.1060908765). DO NOT EDIT.
 //!
 //! Protocol enums generated from the whatspec enum catalog.
 //!
