@@ -51,8 +51,8 @@ Open the link it prints. Practice people are there already, so you need no phone
 | Server dies during a send | **The message goes out** | Seven lose it |
 | Changing gateway | **No new QR code** from Evolution API, GOWA, WuzAPI and Evolution Go | New QR code |
 | Testing without a phone | **Six practice people** | None |
-| First answer after a start | **0.48 s** | 0.54 to 26.7 s |
-| Memory at rest | **28 MB** | 27 to 574 MB |
+| First answer after a start | **0.14 s** | 0.13 to 15.2 s |
+| Memory at rest | **30 MB** | 28 to 580 MB |
 | Runs beside it | **Nothing** | Up to PostgreSQL, Redis and a browser |
 
 It covers [1,392 of their routes](docs/routes.md), [259 features](docs/switch/features.tsv) and [5,348 issues](docs/complaints.md). [How we measured](docs/comparison.md).

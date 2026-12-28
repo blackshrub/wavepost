@@ -1,16 +1,17 @@
 {
-  "measured": "25 and 28 December 2026",
+  "measured": "28 December 2026",
   "rounds": 5,
+  "many": 25,
   "rows": [
-    {"name": "WavePost", "rest": 28, "ready": 480, "needs": ""},
-    {"name": "WuzAPI", "rest": 27, "ready": 540, "needs": ""},
-    {"name": "waxum", "rest": 31.2, "ready": 566, "needs": ""},
-    {"name": "GOWA", "rest": 33.9, "ready": 616, "needs": ""},
-    {"name": "Evolution Go", "rest": 90.2, "ready": 5164, "needs": "PostgreSQL, and a registration online"},
-    {"name": "WPPConnect Server", "rest": 148.1, "ready": 2248, "needs": "a browser for each number", "browser": 488.8},
-    {"name": "OpenWA", "rest": 182.6, "ready": 4641, "needs": "a browser for each number, unless you change the engine"},
-    {"name": "Evolution API", "rest": 309.5, "ready": 26698, "needs": "PostgreSQL, Redis, and a registration online"},
-    {"name": "WAHA, engine GOWS", "rest": 528, "ready": 7822, "needs": ""},
-    {"name": "WAHA, as it comes", "rest": 574.1, "ready": 7438, "needs": "a browser for each number", "browser": 939.1}
+    {"name": "WavePost", "rest": 30, "ready": 139, "needs": ""},
+    {"name": "WuzAPI", "rest": 28, "ready": 138, "needs": ""},
+    {"name": "waxum", "rest": 32, "ready": 131, "needs": ""},
+    {"name": "GOWA", "rest": 44, "ready": 173, "needs": ""},
+    {"name": "Evolution Go", "rest": 92, "ready": 1558, "needs": "PostgreSQL, and a registration online"},
+    {"name": "WPPConnect Server", "rest": 115, "ready": 855, "needs": "a browser for each number", "browser": 459},
+    {"name": "OpenWA", "rest": 182, "ready": 1646, "needs": "a browser for each number, unless you change the engine"},
+    {"name": "Evolution API", "rest": 311, "ready": 15187, "needs": "PostgreSQL, Redis, and a registration online"},
+    {"name": "WAHA, engine GOWS", "rest": 537, "ready": 3706, "needs": ""},
+    {"name": "WAHA, as it comes", "rest": 580, "ready": 2736, "needs": "a browser for each number", "browser": 945}
   ]
 }
