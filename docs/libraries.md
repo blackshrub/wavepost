@@ -38,7 +38,7 @@ builds nothing. It takes a few seconds on a calm machine.
 
 The major versions are looked up for the libraries we ask for ourselves and for those the WhatsApp library asks for.
 
-The check runs before a release: `scripts/release.sh` starts it before anything is built. When it fails, or when a registry does not answer, no release is
+The check runs before a release: `scripts/release.sh` starts it first, beside the build from the source. When it fails, or when a registry does not answer, no release is
 made. It does not run on your server, and WavePost never asks these registries by itself.
 
 A notice can be about code that no build of ours contains. Then it goes into a short list at the top of the script, with the reason and a
