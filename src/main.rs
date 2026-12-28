@@ -243,6 +243,9 @@ async fn run() -> Result<bool> {
     wavepost::doctor::take_folder(&data)?;
     // Before any database is opened, because opening one can change its tables.
     let _alone = (!moving).then(|| wavepost::store::alone(&data)).transpose()?;
+    if let (false, Some(address)) = (moving, wavepost::cluster::wanted()?) {
+        return wavepost::cluster::run(&data, address, &listen, asked_to_stop()).await.map(|()| false);
+    }
     let stand = if moving { None } else { wavepost::stand::Stand::open(&data, leave)? };
     let mut early = stand.is_some().then(|| Box::pin(asked_to_stop()));
     if let (Some(stand), Some(stopped)) = (&stand, &mut early) {
@@ -333,12 +336,16 @@ async fn run() -> Result<bool> {
     }
     // An address that listens everywhere is not one to open.
     let place = listen.replace("0.0.0.0", "localhost").replace("[::]", "localhost");
-    if core.access.is_new() {
-        let code = core.access.link(&key);
-        tracing::info!("Open the dashboard with this link. It works once, within an hour:");
-        tracing::info!("{http}://{place}{}/dashboard/#start={code}", core.settings.base_path);
-    } else {
-        tracing::info!("Dashboard: {http}://{place}{}/dashboard/", core.settings.base_path);
+    // In a cluster the first shard answers for the dashboard, at the address of its machine.
+    let place = std::env::var("WAVEPOST_SHARD_PUBLIC").unwrap_or_else(|_| format!("{http}://{place}"));
+    if wavepost::cluster::shard().is_none_or(|n| n == 1) {
+        if core.access.is_new() {
+            let code = core.access.link(&key);
+            tracing::info!("Open the dashboard with this link. It works once, within an hour:");
+            tracing::info!("{place}{}/dashboard/#start={code}", core.settings.base_path);
+        } else {
+            tracing::info!("Dashboard: {place}{}/dashboard/", core.settings.base_path);
+        }
     }
     // Docker and systemd start a program again when it ends, but not when it hangs.
     let store = core.clone();
@@ -416,6 +423,16 @@ fn asked_to_stop() -> impl Future<Output = ()> {
     #[cfg(windows)]
     let asked = signals();
     async move {
+        if wavepost::cluster::shard().is_some() {
+            // Its parent closes this pipe. A signal is for the parent, although a terminal and systemd send it to both.
+            let (over, closed) = tokio::sync::oneshot::channel();
+            std::thread::spawn(move || {
+                let _ = std::io::copy(&mut std::io::stdin().lock(), &mut std::io::sink());
+                let _ = over.send(());
+            });
+            let _ = closed.await;
+            return;
+        }
         #[cfg(unix)]
         if let (Ok(mut terminate), Ok(mut interrupt)) = asked {
             tokio::select! {

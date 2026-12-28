@@ -20,6 +20,8 @@ hex = "0.4.3"
 hmac = "0.13.0"
 hayro = "0.10"
 image = { version = "0.25", default-features = false, features = ["gif", "jpeg", "png", "webp"] }
+hyper = { version = "1.13", features = ["client", "http1"] }
+hyper-util = { version = "0.1.22", default-features = false, features = ["client-legacy", "http1", "tokio"] }
 jiff = { version = "1.1.1", features = ["tzdb-bundle-always"] }
 md-5 = "0.11"
 opus = "0.4.0"

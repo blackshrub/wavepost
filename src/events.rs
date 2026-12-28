@@ -20,14 +20,14 @@ use crate::ops::Caller;
 const PASSING: [&str; 5] = ["device.link_page", "device.qr", "device.qr_expired", "device.removed", "message.state"];
 const PAGE: i64 = 500;
 
-#[derive(Debug, Clone, Serialize, JsonSchema)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 pub struct Event {
     /// Counts up. Nothing for events that are not stored, such as a new QR code.
     pub id: Option<i64>,
     pub event: String,
     pub device: String,
     pub at: i64,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub ids: Vec<String>,
     pub data: Value,
 }

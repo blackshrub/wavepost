@@ -95,7 +95,7 @@ pub struct Listen<'a> {
 impl Listen<'_> {
     pub async fn hear(&self, http: &reqwest::Client, bytes: &[u8], name: &str, mime: &str) -> Result<String, String> {
         if let Some(model) = inside::model(self.model) {
-            let heard = inside::hear(http, &crate::cli::data(), model, bytes, self.language).await;
+            let heard = inside::hear(http, &crate::cluster::whole(&crate::cli::data()), model, bytes, self.language).await;
             return heard.map_err(|e| format!("{e:#}"));
         }
         // The server goes by the ending, and WhatsApp's own is not known to all of them.

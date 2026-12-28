@@ -15,6 +15,7 @@ use tokio::sync::broadcast;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout, timeout_at};
 
+use crate::cluster;
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, Line, STATUS, Settings, now, recipient};
 use crate::engine::{Link, Outgoing, Quote, SendFailure};
@@ -462,8 +463,8 @@ impl Core {
                 let sql = format!(
                     "INSERT INTO messages (id, device_id, chat, from_me, kind, body, content, extras, reply_to, state,
                         idempotency_key, request_hash, metadata, send_at, not_before, created_at, updated_at,
-                        error_code, error)
-                     VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12, ?14, {BELOW}, ?13, ?15, ?16)
+                        error_code, error, seq)
+                     VALUES (?1, ?2, ?3, 1, ?4, ?5, ?6, ?7, ?8, 0, ?9, ?10, ?11, ?12, ?14, {BELOW}, ?13, ?15, ?16, ?17)
                      RETURNING {MESSAGE}"
                 );
                 let mut saved = None;
@@ -486,7 +487,8 @@ impl Core {
                             now(),
                             not_before,
                             why.map(|_| WAITS),
-                            why
+                            why,
+                            cluster::next_number(c, "messages")?
                         ],
                         message,
                     )?;
@@ -1026,10 +1028,10 @@ impl Core {
 pub(crate) fn quick_text(c: &Connection, device: &str, chat: &str, text: &str) -> rusqlite::Result<()> {
     let content = json!({ "type": "text", "text": text }).to_string();
     c.prepare_cached(
-        "INSERT INTO messages (device_id, id, chat, from_me, kind, body, content, extras, state, created_at, updated_at)
-         VALUES (?1, ?2, ?3, 1, 'text', ?4, ?5, '{\"any_hour\":true}', 0, ?6, ?6)",
+        "INSERT INTO messages (device_id, id, chat, from_me, kind, body, content, extras, state, created_at, updated_at, seq)
+         VALUES (?1, ?2, ?3, 1, 'text', ?4, ?5, '{\"any_hour\":true}', 0, ?6, ?6, ?7)",
     )?
-    .execute(params![device, new_message_id(), chat, text, content, now()])?;
+    .execute(params![device, new_message_id(), chat, text, content, now(), cluster::next_number(c, "messages")?])?;
     Ok(())
 }
 

@@ -24,7 +24,7 @@ pub mod words;
 use std::collections::HashMap;
 use std::future::Future;
 use std::net::IpAddr;
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
@@ -35,6 +35,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::audit::Entry;
+use crate::cluster;
 use crate::core::{ApiError, Core, now};
 use crate::limits::Bound;
 use crate::repeat::{Request, digest};
@@ -331,6 +332,9 @@ pub fn all() -> Registry {
     )
 }
 
+/// For what asks from inside, such as plugins.
+pub(crate) static ALL: LazyLock<Registry> = LazyLock::new(all);
+
 pub struct Registry {
     ops: Vec<Op>,
     names: HashMap<&'static str, usize>,
@@ -358,16 +362,35 @@ impl Registry {
         self.find(name).or_else(|| self.ops.iter().find(|op| !name.contains('.') && op.name.replace('.', "_") == name))
     }
 
-    /// The one door to every operation: permission, device, input, then the handler.
+    /// The one door to every operation. In a cluster it may run on another machine, or on all of them.
     pub async fn call(
         &self,
         op: &Op,
         core: Arc<Core>,
         caller: Caller,
         idempotency_key: Option<String>,
-        mut input: Map<String, Value>,
+        input: Map<String, Value>,
     ) -> Result<Value, ApiError> {
-        let entry = Entry::of(op, &caller, &input);
+        match cluster::whole::way(op, &core, &caller, &input) {
+            None => self.run(op, core, caller, idempotency_key, input, true).await,
+            // Boxed, because it comes back here for a number that nobody has.
+            Some(way) => {
+                Box::pin(cluster::whole::call(self, op, core, caller, idempotency_key, input, way)).await
+            }
+        }
+    }
+
+    /// Permission, device, input, then the handler. `noted` writes down who did it.
+    pub(crate) async fn run(
+        &self,
+        op: &Op,
+        core: Arc<Core>,
+        caller: Caller,
+        idempotency_key: Option<String>,
+        mut input: Map<String, Value>,
+        noted: bool,
+    ) -> Result<Value, ApiError> {
+        let entry = Entry::of(op, &caller, &input).filter(|_| noted);
         let mut device = String::new();
         let core_too = core.clone();
         let answer = async {

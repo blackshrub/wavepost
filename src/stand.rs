@@ -20,13 +20,15 @@ use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
 use futures_util::{StreamExt, TryStreamExt, stream};
 use rusqlite::{Connection, OpenFlags};
+use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::io::AsyncWriteExt;
 use uuid::Uuid;
 
 use crate::backup::{self, DATABASE, SESSIONS, Scratch};
-use crate::bucket::{Only, Remote, hash_of};
+use crate::bucket::{Only, Place, Remote, hash_of};
+use crate::cluster;
 use crate::core::now;
 use crate::former;
 use crate::sealed::{Opened, Sealer, WORK};
@@ -36,6 +38,8 @@ use crate::store::PASSING;
 const LEASE: &str = "takeover/lease.json";
 const KEY: &str = "takeover/key";
 const COPY: &str = "takeover/copy";
+/// Parts of a copy that came before this machine may use it.
+const PARTS_AHEAD: &str = "ahead";
 /// Says in the folder which holding of the lease it was filled in.
 const MARK: &str = "takeover.json";
 /// The key in the bucket is random and long, so guessing it needs no slowing down.
@@ -262,9 +266,29 @@ fn put_in_place(data: &Path, from: &Path, term: u64) -> Result<()> {
 impl Stand {
     /// Nothing when it is not switched on. `stop` ends this program at once.
     pub fn open(data: &Path, stop: fn()) -> Result<Option<Arc<Self>>> {
-        if env(&["WAVEPOST_STANDBY"]).is_none() || !settings::yes("WAVEPOST_STANDBY")? {
+        let switched = || Ok::<_, anyhow::Error>(env(&["WAVEPOST_STANDBY"]).is_some() && settings::yes("WAVEPOST_STANDBY")?);
+        if cluster::shard().is_none() && !switched()? {
             return Ok(None);
         }
+        Self::at(data, stop, cluster::place).map(Some)
+    }
+
+    /// What the machines of a cluster agree on in the bucket. It holds no lease.
+    pub(crate) fn of_cluster(data: &Path) -> Result<Arc<Self>> {
+        Self::at(data, || {}, |place| Place { prefix: cluster::prefix(&place.prefix, None), ..place })
+    }
+
+    /// The part of one shard in the bucket, for the parent that fetches ahead.
+    pub(crate) fn of_shard(data: &Path, shard: u16) -> Result<Arc<Self>> {
+        Self::at(data, || {}, |place| Place { prefix: cluster::prefix(&place.prefix, Some(shard)), ..place })
+    }
+
+    fn at(data: &Path, stop: fn(), part: impl FnOnce(Place) -> Place) -> Result<Arc<Self>> {
+        let what = if cluster::shard().is_some() || env(&["WAVEPOST_CLUSTER"]).is_some() {
+            "WAVEPOST_CLUSTER"
+        } else {
+            "WAVEPOST_STANDBY"
+        };
         let place = settings::bucket().unwrap_or_default();
         let password = env(&["WAVEPOST_BACKUP_PASSWORD"]).unwrap_or_default();
         let needed = [
@@ -276,13 +300,13 @@ impl Stand {
         let missing =
             |(name, value): &(&'static str, &String)| (value.is_empty() && env(&[name]).is_none()).then_some(*name);
         let missing: Vec<&str> = needed.iter().filter_map(missing).collect();
-        ensure!(missing.is_empty(), "WAVEPOST_STANDBY needs {} as well.", missing.join(" and "));
+        ensure!(missing.is_empty(), "{what} needs {} as well.", missing.join(" and "));
         ensure!(backup::strong(&password).is_ok(), "WAVEPOST_BACKUP_PASSWORD needs 12 characters or more.");
         // A test build may be faster, and a release never.
         let short = cfg!(debug_assertions).then(|| std::env::var("TRY_LEASE").ok()).flatten();
         let lasts = short.and_then(|ms| ms.parse().ok()).unwrap_or(30_000);
-        Ok(Some(Arc::new(Self {
-            remote: Remote::open(&place)?,
+        Ok(Arc::new(Self {
+            remote: Remote::open(&part(place))?,
             data: data.to_owned(),
             password,
             key: tokio::sync::OnceCell::new(),
@@ -293,11 +317,82 @@ impl Stand {
             good: parking_lot::Mutex::new(Instant::now()),
             over: AtomicBool::new(false),
             sender: tokio::sync::Mutex::default(),
-        })))
+        }))
+    }
+
+    /// What the first one wrote under this name, which is `mine` when there was nothing.
+    pub(crate) async fn agree<T: Serialize + DeserializeOwned>(&self, name: &str, mine: &T) -> Result<T> {
+        for _ in 0..2 {
+            if let Some((sealed, _)) = self.remote.read(name).await? {
+                return Ok(serde_json::from_slice(&unseal(&sealed, self.key().await?)?)?);
+            }
+            self.remote.set(name, seal(&serde_json::to_vec(mine)?, self.key().await?, LIGHT)?, Only::New).await?;
+        }
+        bail!("the bucket does not keep what it is given")
+    }
+
+    /// Changes what several machines write. `with` says whether it changed anything.
+    pub(crate) async fn change<T: Serialize + DeserializeOwned + Default>(
+        &self,
+        name: &str,
+        with: impl Fn(&mut T) -> bool,
+    ) -> Result<T> {
+        for _ in 0..20 {
+            let old = self.remote.read(name).await?;
+            let mut all = match &old {
+                Some((sealed, _)) => serde_json::from_slice(&unseal(sealed, self.key().await?)?)?,
+                None => T::default(),
+            };
+            if !with(&mut all) {
+                return Ok(all);
+            }
+            let only = old.as_ref().map_or(Only::New, |(_, tag)| Only::Same(tag));
+            if self.remote.set(name, seal(&serde_json::to_vec(&all)?, self.key().await?, LIGHT)?, only).await?.is_some() {
+                return Ok(all);
+            }
+        }
+        bail!("too many machines change {name} in the bucket at once")
+    }
+
+    /// A secret that only somebody with the key of the copy can work out.
+    pub(crate) async fn token(&self, what: &str) -> Result<String> {
+        Ok(hash_of(format!("{what} {}", self.key().await?).as_bytes()))
+    }
+
+    /// Fetches the parts of the copy that are there already, so that only the last ones are missing when this machine
+    /// takes over. They stay sealed.
+    pub(crate) async fn ahead(&self) -> Result<()> {
+        let Some((copy, _)) = self.copy().await? else { return Ok(()) };
+        let parts = self.data.join(PARTS_AHEAD);
+        std::fs::create_dir_all(&parts)?;
+        let named: Vec<String> = copy.databases.values().flat_map(|p| p.parts.clone()).collect();
+        let name = |part: &String| part.replace('/', "-");
+        for old in std::fs::read_dir(&parts)?.flatten() {
+            if !named.iter().any(|part| old.file_name() == *name(part)) {
+                let _ = std::fs::remove_file(old.path());
+            }
+        }
+        let get = |part: String| {
+            let to = parts.join(name(&part));
+            async move { if to.exists() { Ok(()) } else { self.part(&part, &to).await } }
+        };
+        stream::iter(named).map(get).buffer_unordered(8).try_collect().await
+    }
+
+    /// Brings one part to `to`, which is there only when all of it is.
+    async fn part(&self, part: &str, to: &Path) -> Result<()> {
+        let mut answer = self.remote.get(part).await?.with_context(|| format!("{part} is missing"))?;
+        let half = to.with_extension("half");
+        let mut file = tokio::fs::File::create(&half).await?;
+        while let Some(bytes) = answer.chunk().await? {
+            file.write_all(&bytes).await?;
+        }
+        file.flush().await?;
+        Ok(tokio::fs::rename(half, to).await?)
     }
 
     /// Two servers can only be kept apart by a bucket that refuses a write when something changed before it.
-    async fn conditions(&self) -> Result<()> {
+    pub(crate) async fn conditions(&self) -> Result<()> {
         const NEEDED: &str = "WAVEPOST_STANDBY needs a bucket that knows conditional writes (If-Match and If-None-Match), \
              and this one ignores them. Two servers could open the same number. Amazon S3, R2 and MinIO know them.";
         let name = format!("takeover/try-{}", Uuid::new_v4().simple());
@@ -389,10 +484,13 @@ impl Stand {
     /// once more.
     pub async fn wait(self: &Arc<Self>) -> Result<bool> {
         let (mut seen, mut tried, mut told, mut away) = (None, false, false, false);
+        let began = Instant::now();
         let term = loop {
             let look = async {
                 if !tried {
-                    self.conditions().await?;
+                    if cluster::shard().is_none() {
+                        self.conditions().await?;
+                    }
                     self.key().await?;
                     tried = true;
                 }
@@ -417,10 +515,14 @@ impl Stand {
                 }
                 Err(e) => return Err(e),
             }
-            tokio::time::sleep(self.lasts / 6).await;
+            // A shard comes from a machine that is just giving it away.
+            let soon = cluster::shard().is_some() && began.elapsed() < self.lasts / 2;
+            tokio::time::sleep(if soon { self.lasts / 100 } else { self.lasts / 6 }).await;
         };
         self.hold();
-        self.bring(term).await
+        let brought = self.bring(term).await;
+        let _ = std::fs::remove_dir_all(self.data.join(PARTS_AHEAD));
+        brought
     }
 
     /// Asks for more time until it ends in order. A thread of its own watches that, because it also has to work when
@@ -541,13 +643,11 @@ impl Stand {
         let key = self.key().await?;
         for (name, pages) in &copy.databases {
             let get = |part: String| async move {
-                let mut answer = self.remote.get(&part).await?.with_context(|| format!("{part} is missing"))?;
-                let path = to.join(part.replace('/', "-"));
-                let mut file = tokio::fs::File::create(&path).await?;
-                while let Some(bytes) = answer.chunk().await? {
-                    file.write_all(&bytes).await?;
+                let name = part.replace('/', "-");
+                let (path, ahead) = (to.join(&name), self.data.join(PARTS_AHEAD).join(&name));
+                if std::fs::rename(ahead, &path).is_err() {
+                    self.part(&part, &path).await?;
                 }
-                file.flush().await?;
                 Ok::<_, anyhow::Error>(path)
             };
             let parts: Vec<PathBuf> = stream::iter(pages.parts.clone()).map(get).buffered(8).try_collect().await?;

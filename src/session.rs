@@ -2,6 +2,7 @@
 //! scripts cannot read. A session ends with the key it was opened with.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use axum::extract::{Extension, State};
 use axum::http::{Extensions, HeaderMap, Method, Request, StatusCode, header};
@@ -14,7 +15,7 @@ use serde_json::json;
 
 use crate::access::{Access, Hash, hash};
 use crate::core::{ApiError, Core, now};
-use crate::ops::{Caller, Scope};
+use crate::ops::{ALL, Caller, Scope};
 use crate::store::Store;
 
 pub(crate) const SCHEMA: &str = "
@@ -73,8 +74,14 @@ pub(crate) fn random() -> String {
 
 impl Sessions {
     pub(crate) async fn open(&mut self, store: &Store) -> anyhow::Result<()> {
-        let folder = store.folder.canonicalize().unwrap_or_else(|_| store.folder.clone());
+        // Every shard has to know the login that the first one gave.
+        let folder = crate::cluster::whole(&store.folder);
+        let folder = folder.canonicalize().unwrap_or(folder);
         self.cookie = format!("wavepost_{}", hex::encode(&hash(&folder.to_string_lossy())[..4]));
+        self.load(store).await
+    }
+
+    pub(crate) async fn load(&self, store: &Store) -> anyhow::Result<()> {
         let rows: Vec<(Hash, Hash, i64)> = store
             .read(|c| {
                 c.prepare("SELECT hash, key_hash, expires_at FROM sessions WHERE expires_at > ?1")?
@@ -83,7 +90,7 @@ impl Sessions {
             })
             .await?;
         let session = |(hash, key, expires_at)| (hash, Session { key, expires_at });
-        self.open = RwLock::new(rows.into_iter().map(session).collect());
+        *self.open.write() = rows.into_iter().map(session).collect();
         let rows: Vec<(Hash, String)> = store
             .read(|c| {
                 c.prepare("SELECT key_hash, chosen FROM choices")?
@@ -92,7 +99,7 @@ impl Sessions {
             })
             .await?;
         let chosen = |(hash, text): (Hash, String)| Some((hash, serde_json::from_str(&text).ok()?));
-        self.chosen = RwLock::new(rows.into_iter().filter_map(chosen).collect());
+        *self.chosen.write() = rows.into_iter().filter_map(chosen).collect();
         Ok(())
     }
 
@@ -179,6 +186,7 @@ impl Access {
             })
             .await?;
         self.sessions.open.write().insert(id, Session { key, expires_at });
+        crate::cluster::whole::shared_changed().await;
         Ok((secret, expires_at))
     }
 }
@@ -231,13 +239,17 @@ pub(crate) async fn enter(
 
 /// Everything the first screen needs, in one answer.
 async fn about(
-    core: &Core,
+    core: &Arc<Core>,
     caller: &Caller,
     chosen: Chosen,
     headers: &HeaderMap,
 ) -> Result<serde_json::Value, ApiError> {
-    let devices = if caller.may(Scope::Read).is_ok() { core.devices().await? } else { Vec::new() };
-    let devices: Vec<_> = devices.into_iter().filter(|d| caller.may_use(&d.id).is_ok()).collect();
+    let devices = match ALL.find("devices.list") {
+        Some(op) if caller.may(Scope::Read).is_ok() => {
+            ALL.call(op, core.clone(), caller.clone(), None, Default::default()).await?
+        }
+        _ => json!([]),
+    };
     let people = crate::engine::fake::PEOPLE.iter().map(|(phone, _, about)| json!({ "phone": phone, "about": about }));
     Ok(json!({
         "name": caller.name,
@@ -297,6 +309,7 @@ pub(crate) async fn choose(
     let text = serde_json::to_string(&chosen).map_err(anyhow::Error::from)?;
     let sql = "INSERT INTO choices VALUES (?1, ?2) ON CONFLICT DO UPDATE SET chosen = excluded.chosen";
     core.store.write(move |c| c.execute(sql, params![key, text])).await?;
+    crate::cluster::whole::shared_changed().await;
     Ok(StatusCode::NO_CONTENT.into_response())
 }
 
@@ -304,6 +317,7 @@ pub(crate) async fn leave(State(core): State<std::sync::Arc<Core>>, headers: Hea
     if let Some(id) = core.access.sessions.named(&headers) {
         core.access.sessions.open.write().remove(&id);
         core.store.write(move |c| c.execute("DELETE FROM sessions WHERE hash = ?1", [id])).await?;
+        crate::cluster::whole::shared_changed().await;
     }
     Ok((cookie(&core, &headers, "", 0), StatusCode::NO_CONTENT).into_response())
 }

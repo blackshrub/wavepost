@@ -34,6 +34,9 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WAVEPOST_OPEN_REFERENCE` | `yes` | With `no`, the description of the API at `/v1/openapi.json` needs a key |
 | `WAVEPOST_BACKUP_KEY` | asked for | The 64-digit key of an Android backup, for `wavepost history` |
 | `WAVEPOST_BACKUP_PASSWORD` | asked for | The password of `wavepost backup` and `wavepost restore`, and of the copy that `WAVEPOST_STANDBY` keeps. Keep it outside this server too |
+| `WAVEPOST_CLUSTER` | `no` | `yes` on every machine of [one gateway on several machines](several-machines.md#one-gateway-on-several-machines), or the address the others reach this one at, such as `10.0.0.11`. Needs the settings of the bucket, from `WAVEPOST_S3_BUCKET` on, and `WAVEPOST_BACKUP_PASSWORD` |
+| `WAVEPOST_CLUSTER_SHARDS` | `8` | Into how many parts the numbers are divided, 1 to 99. It counts at the first start of the first machine and stays |
+| `WAVEPOST_STANDBY` | `no` | `yes` on two or more servers with the same bucket: one runs, and another takes over with the same numbers and messages when it is lost. Needs the settings of the bucket, from `WAVEPOST_S3_BUCKET` on, and `WAVEPOST_BACKUP_PASSWORD`. [How it works](several-machines.md#a-second-server-that-takes-over) |
 | `WAVEPOST_CA_FILE` | none | A PEM file with the certificates of your own authority. They count for webhooks, files, bots and everything else over HTTPS |
 | `WAVEPOST_KEY` | the file `api-key` | The key that `wavepost mcp` and `wavepost call` use. The gateway itself does not read it |
 | `WAVEPOST_THREADS` | up to 8 | Worker threads |
@@ -111,7 +114,6 @@ Kokoro-FastAPI, LocalAI or openedai-speech on your own machine:
 | `WAVEPOST_SPEECH_KEY` | Its key |
 | `WAVEPOST_SPEECH_MODEL` | The model that speaks. `tts-1` when left out |
 | `WAVEPOST_SPEECH_VOICE` | The voice. `alloy` when left out |
-| `WAVEPOST_STANDBY` | `no` | `yes` on two or more servers with the same bucket: one runs, and another takes over with the same numbers and messages when it is lost. Needs the settings of the bucket, from `WAVEPOST_S3_BUCKET` on, and `WAVEPOST_BACKUP_PASSWORD`. [How it works](several-machines.md#a-second-server-that-takes-over) |
 | `WAVEPOST_TRANSCRIPT_MODEL` | The model that listens. `inside` needs no server, see below. `whisper-1` when left out |
 
 ### Voice to text without a server

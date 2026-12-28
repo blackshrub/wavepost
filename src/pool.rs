@@ -168,6 +168,7 @@ impl Core {
             all.push(Shared { id: id.clone(), proxy, added_at: Some(at), most });
         }
         self.follow_proxies(before)?;
+        crate::cluster::whole::shared_changed().await;
         self.listed(&id)
     }
 
@@ -177,6 +178,7 @@ impl Core {
         let row = id.to_owned();
         self.store.write(move |c| c.execute("DELETE FROM proxies WHERE id = ?1", [row])).await?;
         self.proxies.write().retain(|s| s.id != id);
+        crate::cluster::whole::shared_changed().await;
         self.follow_proxies(before)
     }
 
@@ -203,12 +205,12 @@ impl Core {
     }
 
     /// Which way each connected number goes now.
-    fn ways(&self) -> Result<Vec<(String, Option<Proxy>)>, ApiError> {
+    pub(crate) fn ways(&self) -> Result<Vec<(String, Option<Proxy>)>, ApiError> {
         self.line_ids().into_iter().filter(|d| self.is_online(d)).map(|d| Ok((d.clone(), self.proxy(&d)?))).collect()
     }
 
     /// One after the other, so that a list of a hundred numbers does not come to WhatsApp at once.
-    fn follow_proxies(&self, before: Vec<(String, Option<Proxy>)>) -> Result<(), ApiError> {
+    pub(crate) fn follow_proxies(&self, before: Vec<(String, Option<Proxy>)>) -> Result<(), ApiError> {
         let mut moved = Vec::new();
         for (device, way) in before {
             if self.proxy(&device)? != way {

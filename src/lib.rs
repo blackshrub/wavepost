@@ -17,6 +17,7 @@ pub mod carry;
 pub mod chatwoot;
 pub mod cli;
 pub mod cloud;
+pub mod cluster;
 pub mod condition;
 pub mod content;
 mod convert;

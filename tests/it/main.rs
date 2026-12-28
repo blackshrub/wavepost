@@ -11,6 +11,8 @@ mod calls;
 mod chatwoot;
 mod choices;
 mod cloud;
+#[cfg(unix)]
+mod cluster;
 mod common;
 mod complaints;
 mod condition;

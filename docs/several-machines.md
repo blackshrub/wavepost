@@ -1,9 +1,54 @@
-# Kubernetes, Swarm and several gateways
+# Several machines, Kubernetes and Swarm
 
-**One data folder has one running gateway.** WhatsApp allows one connection for each link, so a second WavePost on the same folder is refused: it
-stops with `Another WavePost works with the data folder`, and the first one works on undisturbed. One gateway is therefore never spread over
-machines, and more copies do not make it faster. A cluster still helps, because it starts the gateway on another machine when one is lost. Many
-numbers are spread by running [several gateways](#many-numbers-over-several-gateways), each with its own folder and its own numbers.
+| You want | Take |
+| --- | --- |
+| One address and one key for all numbers, spread over your machines. When one fails, the others take its numbers | [One gateway on several machines](#one-gateway-on-several-machines) |
+| One server that works and one that waits for its turn | [A second server that takes over](#a-second-server-that-takes-over) |
+| One gateway that the cluster starts elsewhere when its machine is lost | [Kubernetes](#kubernetes) or [Docker Swarm](#docker-swarm) |
+
+WhatsApp allows one connection for each link, so a second WavePost on the same data folder is refused: it stops with `Another WavePost works with
+the data folder`, and the first one works on undisturbed. In all three ways each number is connected in one place at a time.
+
+## One gateway on several machines
+
+Every machine runs WavePost with the same settings. Your program talks to any of them, with the same key, and gets the same answers.
+
+```sh
+WAVEPOST_CLUSTER=yes            # or the address of this machine in your network, such as 10.0.0.11
+WAVEPOST_LISTEN=0.0.0.0:3000
+WAVEPOST_S3_BUCKET=my-wavepost
+WAVEPOST_S3_KEY_ID=...
+WAVEPOST_S3_SECRET=...
+WAVEPOST_BACKUP_PASSWORD=...    # seals what is in the bucket. Keep it somewhere else too
+```
+
+Start the first machine, then the others. They find each other in the bucket. Put a load balancer in front of port 3000 of all of them, with
+`/health` as its check.
+
+**How it works.** The numbers live in 8 shards. Each shard is a small gateway of its own, with its own folder and its own copy in the bucket, and
+the machines share the shards among themselves. A request may come in at any machine, which passes it on to the shard where the number lives. Lists,
+searches, statistics and live events come from all shards and are joined.
+
+| What happens | What you notice |
+| --- | --- |
+| A machine joins | Some shards move to it. Requests for their numbers wait a moment |
+| A machine is stopped in order | Its shards move first, and then it ends. Requests wait a moment and none is refused |
+| A machine crashes or is lost | Requests for its numbers wait until the others have them, after about 35 seconds. All other numbers go on |
+| The machines cannot reach each other, only the bucket | Each number still runs once, because the bucket decides. A request for a number elsewhere gets 503 `SHARD_AWAY` |
+
+A request waits up to 60 seconds for its shard. After that it gets 503 with `Retry-After`, and it is safe to send it again with the same
+`Idempotency-Key`.
+
+- **Port 3900 is for the machines only.** They talk to each other there without TLS and prove themselves with a token. Open it inside your own network
+  and nowhere else. With `WAVEPOST_CLUSTER=10.0.0.11:4000` it is another port.
+- **The number of shards stays as it was at the first start.** `WAVEPOST_CLUSTER_SHARDS` takes 1 to 99. More than one shard for each machine is needed,
+  so that there is something to share. Each needs about as much memory as a small gateway.
+- **A gateway you already have** becomes the first shard, with its numbers, messages and key. Start that machine first. Its numbers stay together in
+  that shard, and new ones go where the fewest are. To move a number, take it with `GET /v1/devices/{device}/export` and give it back with
+  `POST /v1/devices/import`.
+- **Settings and updates** belong to each machine. Change one machine after the other: its numbers are on the others meanwhile.
+- **A crash can lose** what a [second server](#a-second-server-that-takes-over) can lose, for the numbers of that machine only.
+- **Plugins** run in every shard and keep what they store there, so one plugin does not see the numbers of another shard.
 
 ## Kubernetes
 
@@ -159,7 +204,8 @@ a start the whole database goes up once. A large one is copied less often, so th
 
 ## Many numbers over several gateways
 
-Several gateways make sense when one machine is full, or when a restart should not stop all numbers at once. On Kubernetes, apply the same file in
+[One gateway on several machines](#one-gateway-on-several-machines) needs none of this. Gateways that know nothing of each other make sense when
+each belongs to somebody else, or when there is no bucket. On Kubernetes, apply the same file in
 another namespace: `kubectl apply -n wa2 -f wavepost.yaml`. Programs in the cluster reach it at `http://wavepost.wa2:3000`.
 
 On your own servers, one proxy can give each gateway a path. Start them with `WAVEPOST_BASE_PATH=/wa1` and `WAVEPOST_BASE_PATH=/wa2`, and let the

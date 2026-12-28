@@ -579,7 +579,6 @@ impl Host {
     }
 
     async fn call(&self, name: &str, mut input: Map<String, Value>) -> Result<Value, ApiError> {
-        static ALL: LazyLock<Registry> = LazyLock::new(crate::ops::all);
         let op = ALL.find_either(name).filter(|op| !op.is_file);
         let op =
             op.ok_or_else(|| ApiError::new(404, "ROUTE_NOT_FOUND", format!("There is no operation \"{name}\".")))?;

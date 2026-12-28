@@ -575,8 +575,8 @@ impl Core {
         }
         let lines = self.lines.read();
         match (lines.len(), lines.keys().next()) {
-            (1, Some(only)) => Ok(only.clone()),
-            (0, _) => Err(ApiError::new(404, "DEVICE_NOT_FOUND", "No device yet. Create one with POST /devices.")),
+            (1, Some(only)) if crate::cluster::others() == 0 => Ok(only.clone()),
+            (0, _) if crate::cluster::others() == 0 => Err(ApiError::new(404, "DEVICE_NOT_FOUND", "No device yet. Create one with POST /devices.")),
             _ => Err(ApiError::new(400, "DEVICE_ID_REQUIRED", "Name the device in the X-Device-Id header.")),
         }
     }
@@ -963,6 +963,7 @@ impl Core {
             self.save_webhook(webhook::own(&id), Some(id.clone()), webhook).await?;
         }
         self.device_event(&id, "device.created", json!({})).await?;
+        crate::cluster::whole::numbers_changed().await;
         self.device(&id).await
     }
 
@@ -1200,6 +1201,7 @@ impl Core {
         self.forget_webhooks_of(id);
         self.tell("device.removed", id, vec![], json!({}));
         self.engine.remove(line.session.load(Ordering::Relaxed)).await?;
+        crate::cluster::whole::numbers_changed().await;
         // Looking for who else uses a file reads every message that has one, and nobody has to wait for that.
         let core = self.arc();
         tokio::spawn(async move {

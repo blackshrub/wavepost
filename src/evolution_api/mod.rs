@@ -52,6 +52,11 @@ macro_rules! routes {
     };
 }
 
+/// Its paths that end with the name of a number, without that name.
+pub(crate) fn named() -> impl Iterator<Item = &'static str> {
+    all().into_iter().filter_map(|route| route.path.strip_suffix("/{instanceName}"))
+}
+
 fn all() -> Vec<Route> {
     routes! {
         POST "/instance/create" 201 instance::create;

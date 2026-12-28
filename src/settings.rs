@@ -82,6 +82,8 @@ const KNOWN: &[&str] = &[
     "WAVEPOST_BACKUP_PASSWORD",
     "WAVEPOST_BASE_PATH",
     "WAVEPOST_CALL_INSIDE",
+    "WAVEPOST_CLUSTER",
+    "WAVEPOST_CLUSTER_SHARDS",
     "WAVEPOST_BASIC_AUTH",
     "WAVEPOST_BRAND_HELP",
     "WAVEPOST_BRAND_LOGO",
@@ -224,6 +226,11 @@ pub fn load(data: &Path) -> Result<()> {
     Ok(())
 }
 
+/// What stands in the file and in files of its own, for a shard, which has another data folder.
+pub(crate) fn kept() -> BTreeMap<String, String> {
+    KEPT.get().cloned().unwrap_or_default()
+}
+
 /// Trusts the certificates that the owner named, before anything speaks HTTPS.
 pub fn certificates() -> Result<()> {
     env(&["WAVEPOST_CA_FILE"]).map_or(Ok(()), |file| crate::tls::trust(&file).map(drop))
@@ -326,7 +333,7 @@ pub fn change(data: &Path, changes: BTreeMap<String, Option<String>>) -> Result<
             None => all.remove(&name),
         };
     }
-    let kept = KEPT.get().cloned().unwrap_or_default();
+    let kept = kept();
     // What came from a file of its own is not in this one, and still counts at the next start.
     let from_files = kept.into_iter().filter(|(name, _)| former::var(&format!("{name}_FILE")).is_some());
     let next: BTreeMap<String, String> = all.clone().into_iter().chain(from_files).collect();
@@ -422,7 +429,7 @@ pub fn face(data: &Path) -> Result<crate::face::Face> {
         help: env(&["WAVEPOST_BRAND_HELP"]),
         language: env(&["WAVEPOST_LANGUAGE"]),
     };
-    crate::face::Face::new(wish, Some(data))
+    crate::face::Face::new(wish, Some(&crate::cluster::whole(data)))
 }
 
 /// The server that speaks and listens. A key alone means OpenAI itself, and listening also works without a server.

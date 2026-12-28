@@ -32,7 +32,9 @@ const AT_ONCE: usize = 500;
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
 pub struct Entry {
-    #[serde(skip)]
+    /// Only between the shards of a cluster.
+    #[serde(skip_serializing_if = "crate::cluster::is_alone")]
+    #[schemars(skip)]
     pub seq: i64,
     /// Unix seconds.
     pub at: i64,
@@ -119,11 +121,12 @@ impl Entry {
 }
 
 fn keep(c: &Connection, entries: &[Entry]) -> rusqlite::Result<()> {
-    let sql = "INSERT INTO audit (at, key_id, who, address, operation, device_id, about, result)
-        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)";
+    let sql = "INSERT INTO audit (at, key_id, who, address, operation, device_id, about, result, seq)
+        VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)";
     let mut row = c.prepare_cached(sql)?;
     for e in entries {
-        row.execute(params![e.at, e.key, e.who, e.address, e.operation, e.device, e.about, e.error])?;
+        let seq = crate::cluster::next_number(c, "audit")?;
+        row.execute(params![e.at, e.key, e.who, e.address, e.operation, e.device, e.about, e.error, seq])?;
     }
     c.prepare_cached("DELETE FROM audit WHERE seq IN (SELECT seq FROM audit WHERE at < ?1 LIMIT 1000)")?
         .execute([now() - DAYS * 86_400])?;

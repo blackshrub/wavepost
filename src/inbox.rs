@@ -10,6 +10,7 @@ use serde::Serialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
+use crate::cluster;
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, STATUS, now};
 use crate::engine::{Change, Inbound, Link, Sealed};
@@ -56,7 +57,8 @@ fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Op
     let new = c
         .prepare_cached(
             "INSERT OR IGNORE INTO messages (id, device_id, chat, sender, from_me, kind, body, content, extras, reply_to,
-                raw, state, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 2, ?12, ?12)",
+                raw, state, created_at, updated_at, seq)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, 2, ?12, ?12, ?13)",
         )?
         .execute(params![
             m.id,
@@ -70,7 +72,8 @@ fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Op
             text_of(&extras),
             m.reply_to,
             m.raw,
-            m.at
+            m.at,
+            cluster::next_number(c, "messages")?
         ])?;
     let known = matches!(m.content, Content::Unreadable { .. });
     let words = new == 0 && !known && c

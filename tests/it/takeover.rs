@@ -23,7 +23,7 @@ const LEASE: Duration = Duration::from_millis(3000);
 
 /// A bucket that keeps conditions, unless it is told to ignore them.
 #[derive(Default)]
-struct Bucket {
+pub struct Bucket {
     files: Mutex<HashMap<String, Vec<u8>>>,
     copies: Mutex<usize>,
     down: AtomicBool,
@@ -75,7 +75,7 @@ async fn serve(
     }
 }
 
-async fn bucket() -> (Arc<Bucket>, String) {
+pub async fn bucket() -> (Arc<Bucket>, String) {
     let here = Arc::new(Bucket::default());
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let at = format!("http://{}", socket.local_addr().unwrap());

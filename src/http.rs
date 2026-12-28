@@ -52,6 +52,10 @@ pub fn router(core: Arc<Core>) -> Router {
     }));
     let allowed = &counted.settings.cors;
     let all = if allowed.is_empty() { all } else { all.layer(others(allowed)) };
+    let all = match crate::cluster::token() {
+        Some(token) => all.merge(crate::cluster::shared::router(counted.clone(), token)),
+        None => all,
+    };
     // A proxy or a container asks for the state without knowing the path.
     if base.is_empty() { all } else { Router::new().route("/health", get(async || "OK")).nest(&base, all) }
 }
@@ -434,8 +438,18 @@ async fn events(
         core.line(device)?;
     }
     let last = headers.get("last-event-id").and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok());
-    let filter = Filter::of(q.events.as_deref(), q.device);
-    let stream = core.events(caller.clone(), filter, last.or(q.after));
+    // In a cluster the other shards tell theirs as well, unless it is about one number.
+    let others = crate::cluster::shard().filter(|_| q.device.is_none());
+    let after = if others.is_some() { crate::cluster::whole::earlier(last.or(q.after)) } else { last.or(q.after) };
+    let others = match others {
+        Some(_) => crate::cluster::whole::events(&caller, q.events.as_deref(), after).boxed(),
+        None => futures_util::stream::empty().boxed(),
+    };
+    let own = core.events(caller.clone(), Filter::of(q.events.as_deref(), q.device), after).map(Some);
+    // It ends when the own one does: that says the key is gone.
+    let own = own.chain(futures_util::stream::once(async { None }));
+    let stream = futures_util::stream::select(own, others.map(Some));
+    let stream = stream.take_while(|e| std::future::ready(e.is_some())).filter_map(std::future::ready);
     let Ok(socket) = socket else {
         let stream = stream.map(|e| {
             let event = Event::default().event(&e.event);

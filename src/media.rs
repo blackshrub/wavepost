@@ -239,9 +239,13 @@ impl MediaStore {
             }
             return Ok(Some(path));
         }
-        if !bucket.has(id).await? {
-            return Ok(None);
-        }
+        let elsewhere = if bucket.has(id).await? {
+            None
+        } else {
+            // In a cluster it may lie on another machine and be on its way to the bucket.
+            let Some(answer) = crate::cluster::whole::file(id).await else { return Ok(None) };
+            Some(answer)
+        };
         let failed = |e: anyhow::Error| {
             ApiError::new(
                 502,
@@ -249,7 +253,13 @@ impl MediaStore {
                 format!("The file did not come: {}.", format!("{e:#}").trim_end_matches('.')),
             )
         };
-        let Some(answer) = bucket.get(id).await.map_err(failed)? else { return Ok(None) };
+        let answer = match elsewhere {
+            Some(answer) => answer,
+            None => match bucket.get(id).await.map_err(failed)? {
+                Some(answer) => answer,
+                None => return Ok(None),
+            },
+        };
         let pieces = answer.bytes_stream().map(|piece| piece.map_err(|e| failed(e.into())));
         let got = self.receive(pieces).await?;
         if got != id {

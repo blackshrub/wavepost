@@ -164,12 +164,14 @@ impl Core {
                 )
             })
             .await?;
+        crate::cluster::whole::shared_changed().await;
         self.template(&id)
     }
 
     pub async fn remove_template(&self, id: String) -> Result<(), ApiError> {
         self.template(&id)?;
         self.store.write(move |c| c.execute("DELETE FROM templates WHERE id = ?1", [id])).await?;
+        crate::cluster::whole::shared_changed().await;
         Ok(())
     }
 }

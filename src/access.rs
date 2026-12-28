@@ -29,6 +29,8 @@ pub(crate) type Hash = [u8; 32];
 
 struct Known {
     id: Option<String>,
+    /// The key as it stands in the database, without when it was used. Nothing for the owner.
+    row: Option<serde_json::Value>,
     caller: Caller,
     /// The only networks it works from.
     places: Vec<Network>,
@@ -67,6 +69,13 @@ pub(crate) fn from(extensions: &Extensions, headers: &HeaderMap) -> Option<From>
     let said = headers.get_all("x-forwarded-for").into_iter().next_back().and_then(|v| v.to_str().ok());
     let named = said.and_then(|v| v.rsplit(',').next()?.trim().parse::<IpAddr>().ok()).filter(|_| near);
     Some(From { peer, named })
+}
+
+impl From {
+    /// Who it is, seen through the proxy.
+    pub(crate) fn address(&self) -> IpAddr {
+        self.named.unwrap_or(self.peer)
+    }
 }
 
 /// Different wrong secrets by address in the last minute. A program that sends the same wrong one again and again is
@@ -303,6 +312,11 @@ fn keep_more(c: &rusqlite::Connection, key: &Key) -> rusqlite::Result<()> {
     Ok(())
 }
 
+/// What makes a key another one.
+fn as_row(key: &Key) -> Option<serde_json::Value> {
+    serde_json::to_value(Key { last_used_at: None, ..key.clone() }).ok()
+}
+
 const KEY: &str = "hash, id, name, scopes, devices, created_at, expires_at";
 const USED: &str = "(SELECT at FROM key_uses WHERE key_id = keys.id)";
 
@@ -314,6 +328,7 @@ impl Access {
             let used = AtomicI64::new(0);
             let known = Known {
                 id: None,
+                row: None,
                 caller: Caller::owner(),
                 places: Vec::new(),
                 expires_at: None,
@@ -328,6 +343,23 @@ impl Access {
         }
         access.sessions.open(store).await?;
         Ok(access)
+    }
+
+    /// Reads the keys and logins once more, after another shard changed them. A key that stayed the same stays in
+    /// place, so the streams that it opened go on.
+    pub(crate) async fn again(&self, store: &Store) -> anyhow::Result<()> {
+        let rows = Self::rows(store).await?;
+        let same = |hash: &Hash, known: &Known| {
+            known.id.is_none() || rows.iter().any(|(new, key)| new == hash && as_row(key) == known.row)
+        };
+        self.known.write().retain(|hash, known| same(hash, known));
+        for (hash, key) in &rows {
+            let there = self.known.read().contains_key(hash);
+            if !there {
+                self.learn(*hash, key);
+            }
+        }
+        self.sessions.load(store).await
     }
 
     async fn rows(store: &Store) -> anyhow::Result<Vec<(Hash, Key)>> {
@@ -362,8 +394,8 @@ impl Access {
         let used = AtomicI64::new(key.last_used_at.unwrap_or(0));
         let places = key.addresses.iter().filter_map(|a| Network::read(a)).collect();
         let pace = key.requests_per_minute.map(|most| (most, Mutex::new((Instant::now(), 0))));
-        let (id, expires_at) = (Some(key.id.clone()), key.expires_at);
-        let known = Known { id, caller, places, expires_at, used, pace, _here: Some(here) };
+        let (id, row, expires_at) = (Some(key.id.clone()), as_row(key), key.expires_at);
+        let known = Known { id, row, caller, places, expires_at, used, pace, _here: Some(here) };
         self.known.write().insert(hash, known);
     }
 
@@ -389,6 +421,11 @@ impl Access {
     /// Who sends this. A login is known as a whole, and an API key also as the password of any user.
     pub fn caller(&self, headers: &HeaderMap) -> Option<Caller> {
         given(headers).find_map(|secret| self.find_any(&secret))
+    }
+
+    /// Somebody that another shard let in. Nobody for the owner's login.
+    pub(crate) fn caller_of(&self, id: Option<&str>) -> Option<Caller> {
+        self.known.read().values().find(|k| k.id.as_deref() == id).map(|k| k.caller.clone())
     }
 
     fn find_any(&self, secret: &str) -> Option<Caller> {
@@ -539,6 +576,7 @@ impl Access {
             })
             .await?;
         self.learn(hash, &new);
+        crate::cluster::whole::shared_changed().await;
         Ok(())
     }
 
@@ -559,6 +597,7 @@ impl Access {
             })
             .await?;
         self.learn(found.ok_or_else(|| missing(&key.id))?, &key);
+        crate::cluster::whole::shared_changed().await;
         Ok(key)
     }
 
@@ -577,6 +616,7 @@ impl Access {
             }
             stays
         });
+        crate::cluster::whole::shared_changed().await;
         gone.map(drop).ok_or_else(|| missing(&id))
     }
 }

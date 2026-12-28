@@ -18,6 +18,7 @@ use sha2::Sha256;
 use tokio::task::JoinSet;
 
 use crate::chatwoot::{Bridges, RECEIVER};
+use crate::cluster;
 use crate::core::{ApiError, Core, STATUS, Settings, now};
 use crate::events;
 use crate::evolution_api::event as evolution_api;
@@ -34,6 +35,8 @@ const LANES: usize = 64;
 const CONFIGURED: &str = "server";
 /// The event of a test.
 const SAMPLE: &str = "test";
+/// Nothing more goes to this webhook.
+const STOP: &str = "UPDATE deliveries SET next_at = NULL, error = ?2 WHERE webhook_id = ?1 AND next_at IS NOT NULL";
 const REMOVED: &str = "The webhook or its address was removed.";
 
 pub fn rfc3339(at: i64) -> String {
@@ -324,6 +327,33 @@ fn matches(wish: &Wish, event: &str, payload: &Value) -> bool {
 }
 
 impl Webhooks {
+    pub(crate) fn stored(c: &Connection) -> rusqlite::Result<Vec<Webhook>> {
+        stored(c, None)
+    }
+
+    /// Deliveries that wait go where a webhook of all numbers points now, after another shard changed it.
+    pub(crate) fn follow(c: &Connection, before: &[Webhook]) -> rusqlite::Result<()> {
+        let now = stored(c, None)?;
+        for old in before.iter().filter(|w| w.device.is_none()) {
+            match now.iter().find(|w| w.id == old.id) {
+                Some(new) if new.wish.url != old.wish.url => readdress(c, &old.id, &old.wish.url, &new.wish.url)?,
+                Some(_) => {}
+                None => drop(c.execute(STOP, params![old.id, REMOVED])?),
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes the webhooks as they stand in the database now. One that is paused stays so.
+    pub(crate) fn again(&self, mut new: Vec<Webhook>) {
+        let mut all = self.all.write();
+        for one in &mut new {
+            one.paused_by_failures =
+                all.iter().find(|old| old.id == one.id).and_then(|old| old.paused_by_failures.clone());
+        }
+        *all = new;
+    }
+
     pub fn open(c: &Connection, settings: &Settings) -> rusqlite::Result<Self> {
         let events = settings.webhook_events.iter().flat_map(|e| e.split(',')).map(|e| e.trim().to_owned());
         let server = Wish {
@@ -453,9 +483,10 @@ const WAITED_ENOUGH: &str = "UPDATE deliveries SET next_at = NULL,
 pub fn enqueue(c: &Connection, hooks: &Webhooks, device: &str, event: &str, payload: &Value) -> rusqlite::Result<()> {
     let at = now();
     // The last events of a device may come after it was removed, and nothing of it stays then.
-    let sql = "INSERT INTO events (device_id, event, data, at) SELECT ?1, ?2, ?3, ?4
+    let sql = "INSERT INTO events (seq, device_id, event, data, at) SELECT ?5, ?1, ?2, ?3, ?4
         WHERE EXISTS (SELECT 1 FROM devices WHERE id = ?1)";
-    if c.prepare_cached(sql)?.execute(params![device, event, payload.to_string(), at])? == 0 {
+    let seq = cluster::next_number(c, "events")?;
+    if c.prepare_cached(sql)?.execute(params![device, event, payload.to_string(), at, seq])? == 0 {
         return Ok(());
     }
     address(c, hooks, device, event, payload, at, None).map(drop)
@@ -523,8 +554,8 @@ pub fn address(
             "SELECT EXISTS (SELECT 1 FROM deliveries INDEXED BY deliveries_due WHERE webhook_id = ?1 AND next_at < ?2)";
         let waits = paused && c.prepare_cached(sql)?.query_row(params![webhook, NEVER], |r| r.get(0))?;
         c.prepare_cached(
-            "INSERT INTO deliveries (request_id, webhook_id, url, device_id, event, body, next_at, created_at)
-             VALUES (?1, ?2, seal(?3), ?4, ?5, ?6, ?7, ?8)",
+            "INSERT INTO deliveries (request_id, webhook_id, url, device_id, event, body, next_at, created_at, seq)
+             VALUES (?1, ?2, seal(?3), ?4, ?5, ?6, ?7, ?8, ?9)",
         )?
         .execute(params![
             uuid::Uuid::new_v4().to_string(),
@@ -534,7 +565,8 @@ pub fn address(
             event,
             body,
             if waits { NEVER } else { at_once + wait },
-            at_once
+            at_once,
+            cluster::next_number(c, "deliveries")?
         ])?;
     }
     Ok(count)
@@ -1134,12 +1166,16 @@ impl Core {
             .await?;
         self.webhooks.go_on(&id);
         self.hooks_due.notify_one();
+        let shared = device.is_none();
         {
             let mut all = self.webhooks.all.write();
             match all.iter_mut().find(|w| w.id == id) {
                 Some(known) => (known.has_secret, known.wish) = (wish.secret.is_some(), wish),
                 None => all.push(Webhook::new(id.clone(), device, wish, at)),
             }
+        }
+        if shared {
+            cluster::whole::shared_changed().await;
         }
         self.webhook(&id)
     }
@@ -1158,13 +1194,12 @@ impl Core {
         let row = id.to_owned();
         self.store
             .write(move |c| {
-                let waiting = "UPDATE deliveries SET next_at = NULL, error = ?2
-                    WHERE webhook_id = ?1 AND next_at IS NOT NULL";
-                c.execute(waiting, params![row, REMOVED])?;
+                c.execute(STOP, params![row, REMOVED])?;
                 c.execute("DELETE FROM webhooks WHERE id = ?1", [row])
             })
             .await?;
         self.webhooks.all.write().retain(|w| w.id != id);
+        cluster::whole::shared_changed().await;
         Ok(())
     }
 
@@ -1233,11 +1268,12 @@ impl Core {
         let kept = self.store.write(move |c| {
             let seq = c.query_row(
                 "INSERT INTO deliveries (request_id, webhook_id, url, device_id, event, body, attempts, done_at, status, error,
-                    took_ms, created_at)
-                 SELECT ?1, ?2, seal(?3), id, ?4, ?5, 1, ?6, ?7, ?8, ?9, ?10 FROM devices WHERE id = coalesce(?11, id)
+                    took_ms, created_at, seq)
+                 SELECT ?1, ?2, seal(?3), id, ?4, ?5, 1, ?6, ?7, ?8, ?9, ?10, ?12 FROM devices WHERE id = coalesce(?11, id)
                  ORDER BY created_at LIMIT 1 RETURNING seq",
                 params![
-                    parcel.request_id, row, first, SAMPLE, parcel.body, done, status, why, took_ms as i64, at, device
+                    parcel.request_id, row, first, SAMPLE, parcel.body, done, status, why, took_ms as i64, at, device,
+                    cluster::next_number(c, "deliveries")?
                 ],
                 |r| r.get::<_, i64>(0),
             );
