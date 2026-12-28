@@ -387,6 +387,16 @@ pub async fn keys(file: &Path) -> Result<Keys> {
     Ok(keys)
 }
 
+/// A record as it stands after the last message that may have gone out. The store writes ahead which counters it can use,
+/// so the record on disk can lag behind them, and a counter that is used twice makes the other side drop the message.
+fn settled_session(record: Vec<u8>) -> Vec<u8> {
+    SessionRecord::deserialize(&record).and_then(|all| all.serialize()).unwrap_or(record)
+}
+
+fn settled_writer(record: Vec<u8>) -> Vec<u8> {
+    SenderKeyRecord::deserialize(&record).and_then(|all| all.serialize()).unwrap_or(record)
+}
+
 type Rows = (i32, Keys, Vec<Vec<u8>>, Vec<String>);
 
 /// What the tables of such a file tell by themselves, the names of its sync keys and those of its collections.
@@ -400,11 +410,13 @@ fn rows(file: &Path) -> Result<Rows> {
     let mut keys = Keys::default();
     let peers = |all: Pairs| all.into_iter().filter_map(|(a, bytes)| Some((Peer::from_ours(&a)?, bytes))).collect();
     keys.sessions = peers(pairs("SELECT address, record FROM sessions")?);
+    keys.sessions.iter_mut().for_each(|(_, record)| *record = settled_session(std::mem::take(record)));
     keys.identities = peers(pairs("SELECT address, key FROM identities")?);
     for (name, record) in pairs("SELECT address, record FROM sender_keys")? {
         // The name of a group key is the group, a colon and the writer.
         let Some((group, writer)) = name.split_once(':') else { continue };
-        keys.sender_keys.extend(Peer::from_ours(writer).map(|writer| (group.to_owned(), writer, record)));
+        keys.sender_keys
+            .extend(Peer::from_ours(writer).map(|writer| (group.to_owned(), writer, settled_writer(record))));
     }
     let pre_keys: Vec<(u32, Vec<u8>, bool)> = c
         .prepare("SELECT id, key, uploaded FROM prekeys ORDER BY id")?

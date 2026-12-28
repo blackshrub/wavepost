@@ -6,6 +6,7 @@ use anyhow::{Context, Result, bail, ensure};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de};
+use whatsapp_rust::wacore::libsignal::engine::{CryptoProvider as _, RustCrypto};
 
 /// Bytes the way Go writes them: base64, or `null` for none.
 #[derive(Default)]
@@ -284,15 +285,21 @@ fn chain_back(from: &[u8]) -> Result<Chain> {
                 to.chain_key = Some(key);
             }
             4 => {
-                let mut key = MessageKey::default();
+                let (mut key, mut seed) = (MessageKey::default(), Bytes::default());
                 for (field, n, bytes) in fields(bytes)? {
                     match field {
                         1 => key.index = u32::try_from(n)?,
                         2 => key.cipher = some(bytes),
                         3 => key.mac = some(bytes),
                         4 => key.iv = some(bytes),
+                        100 => seed = some(bytes),
                         _ => {}
                     }
+                }
+                // The key of a message that has not come yet is kept here as what the others are made from.
+                if let (None, Some(seed)) = (&key.cipher.0, &seed.0) {
+                    let all = stretched::<80>(seed, b"WhisperMessageKeys")?;
+                    (key.cipher, key.mac, key.iv) = (some(&all[..32]), some(&all[32..64]), some(&all[64..]));
                 }
                 to.message_keys.get_or_insert_default().push(key);
             }
@@ -363,18 +370,15 @@ fn group_key(iteration: u32, seed: Bytes) -> Result<GroupKey> {
 
 /// What a message of a group is sealed with: the key and the start value.
 fn group_parts(seed: &[u8]) -> Result<(Bytes, Bytes)> {
-    use sha2::{Digest, Sha256};
-    // HKDF (RFC 5869) with HMAC-SHA256, whose keys here always have 32 bytes.
-    let hmac = |key: &[u8], text: &[u8]| {
-        let pad = |with: u8| (0..64).map(|n| key.get(n).copied().unwrap_or_default() ^ with).collect::<Vec<u8>>();
-        let inner = Sha256::digest([&pad(0x36)[..], text].concat());
-        Sha256::digest([&pad(0x5c)[..], &inner[..]].concat()).to_vec()
-    };
-    let key = hmac(&[0; 32], seed);
-    let first = hmac(&key, b"WhisperGroup\x01");
-    let second = hmac(&key, &[&first[..], b"WhisperGroup\x02"].concat());
-    let out = [first, second].concat();
-    Ok((some(&out[16..48]), some(&out[..16])))
+    let out = stretched::<48>(seed, b"WhisperGroup")?;
+    Ok((some(&out[16..]), some(&out[..16])))
+}
+
+/// Several keys out of one, the way Signal makes them.
+fn stretched<const N: usize>(seed: &[u8], label: &[u8]) -> Result<[u8; N]> {
+    let mut out = [0; N];
+    RustCrypto.hkdf_sha256_zero_salt(seed, label, &mut out).map_err(|e| anyhow::anyhow!("{e}"))?;
+    Ok(out)
 }
 
 /// The keys of one writer in one group the way whatsmeow keeps them.
