@@ -179,6 +179,72 @@ async fn what_we_cannot_read_stops_the_move() {
     assert!(moved());
 }
 
+/// A WAHA whose engine is a browser. Its keys cannot be read, and everything else can.
+pub fn browser(at: &Path) {
+    let session = at.join("webjs/shop");
+    std::fs::create_dir_all(&session).unwrap();
+    let config = json!({ "webhooks": [{ "url": "https://shop.example.com/waha", "events": ["message"] }],
+        "metadata": { "user.id": "7" } });
+    std::fs::write(session.join(".waha.session.config.json"), config.to_string()).unwrap();
+    let own = rusqlite::Connection::open(at.join("webjs/waha.sqlite3")).unwrap();
+    own.execute_batch(
+        r#"CREATE TABLE api_key (id TEXT PRIMARY KEY, "key" TEXT, "isActive" INTEGER, session TEXT, data TEXT);
+           INSERT INTO api_key VALUES ('1', 'open-shop', 1, 'shop', '{}');
+           CREATE TABLE me (id TEXT PRIMARY KEY, data TEXT);
+           INSERT INTO me VALUES ('shop', '{"id":"shop","me":{"id":"15550000001@c.us","pushName":"Shop"}}');"#,
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn a_number_from_a_browser_needs_one_code_and_nothing_else() {
+    let (old, scratch) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    browser(old.path());
+    // The move ends before the gateway starts, as it does for everybody.
+    let (data, whatsapp) = (tempfile::tempdir().unwrap(), Arc::new(Fake::default()));
+    let args = [old.path().to_str().unwrap().to_owned(), "--yes".into()];
+    wavepost::cli::moving(&args, data.path(), whatsapp.clone(), crate::common::settings()).await.unwrap();
+    let store = wavepost::store::Store::open(&data.path().join("wavepost.db")).unwrap();
+    let api = Api::over(data, store, whatsapp, crate::common::settings()).await;
+
+    // Its app goes on with the key and the name it had, and sees that a code waits.
+    let (status, session) = api.ask("open-shop", "GET", "/api/sessions/shop", json!(null)).await;
+    assert_eq!((status, &session["status"]), (200, &json!("SCAN_QR_CODE")), "{session}");
+    assert_eq!(session["config"]["metadata"], json!({ "user.id": "7" }), "{session}");
+    assert_eq!(session["config"]["webhooks"][0]["url"], "https://shop.example.com/waha", "{session}");
+    let (status, code) = api.ask("open-shop", "GET", "/api/shop/auth/qr?format=raw", json!(null)).await;
+    assert!(status == 200 && code["value"].is_string(), "{status} {code}");
+
+    let phone = json!({ "phone": "15550000001" });
+    let (status, answer) = api.ask("open-shop", "POST", "/v1/devices/shop/pair-code", phone).await;
+    assert_eq!(status, 200, "{answer}");
+    for _ in 0..500 {
+        if api.core.is_online("shop") {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    let (_, session) = api.ask("open-shop", "GET", "/api/sessions/shop", json!(null)).await;
+    assert_eq!((&session["status"], &session["me"]["id"]), (&json!("WORKING"), &json!("15550000001@c.us")));
+
+    // Whoever moves again hears that the number is here.
+    let mut again = wavepost::moves::read(old.path(), scratch.path()).unwrap();
+    again.numbers[0].id = "another-name".into();
+    assert_eq!(api.core.take(again.numbers.remove(0)).await.unwrap_err().code, "DEVICE_ALREADY_EXISTS");
+}
+
+#[tokio::test]
+async fn the_command_takes_numbers_of_a_browser_while_it_still_runs() {
+    let (old, data) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+    browser(old.path());
+    let _open = std::fs::File::open(old.path().join("webjs/waha.sqlite3")).unwrap();
+    let args = [old.path().to_str().unwrap().to_owned(), "--yes".into()];
+    wavepost::cli::moving(&args, data.path(), Arc::new(Fake::default()), Settings::default()).await.unwrap();
+    let db = rusqlite::Connection::open(data.path().join("wavepost.db")).unwrap();
+    let row = db.query_row("SELECT id, jid IS NULL FROM devices", [], |r| Ok((r.get(0)?, r.get(1)?))).unwrap();
+    assert_eq!(row, ("shop".to_owned(), true));
+}
+
 const BACKUP_KEY: &str = "0707070707070707070707070707070707070707070707070707070707070707";
 
 /// A backup as an Android phone makes one, of the number that ends in 01.

@@ -21,7 +21,7 @@
 
 How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
 
-**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.
+**One QR code for each number.** A browser keeps its keys to itself. `wavepost move` brings the names, webhooks and proxies from the folder of WPPConnect server. [How it goes](../move.md).
 
 ## Route by route
 

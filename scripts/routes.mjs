@@ -165,6 +165,8 @@ const GLANCE = ['Version', 'Runs beside it', 'Works without registering online',
 // Those that `wavepost move` reads, and the engines that keep keys it can read. See docs/move.md.
 const MOVES = ['evolution-api', 'evolution-go', 'wuzapi', 'waha', 'openwa'];
 const ENGINES = {"waha": "NOWEB or GOWS", "openwa": "Baileys"};
+// Nothing but a browser. Their numbers come with everything around them, and one QR code links each.
+const BROWSERS = ['wppconnect'];
 const glance = ({ id, name }) => {
   const at = heads.findIndex((head) => head.toLowerCase() === name.toLowerCase());
   const [ours, theirs] = ['WavePost', name].map((who) => measured.find(([row]) => row.toLowerCase().startsWith(who.toLowerCase())));
@@ -178,7 +180,9 @@ const glance = ({ id, name }) => {
   part += `| Memory at rest | ${theirs[1]} | ${ours[1]} |\n| First answer after a start | ${theirs[3]} | ${ours[3]} |\n`;
   part += `\nHow each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.\n\n`;
   return part + (MOVES.includes(id)
-    ? `**Your numbers move without a new QR code${ENGINES[id] ? ` when they run on ${ENGINES[id]}` : ''}.** \`wavepost move\` reads them from ${name}, with their chats, contacts and webhooks. [How it goes](../move.md).\n`
+    ? `**Your numbers move without a new QR code${ENGINES[id] ? ` when they run on ${ENGINES[id]}` : ''}.** \`wavepost move\` reads them from ${name}, with their chats, contacts and webhooks.${ENGINES[id] ? ' With an engine that runs a browser each number needs one QR code, and the rest comes along.' : ''} [How it goes](../move.md).\n`
+    : BROWSERS.includes(id)
+    ? `**One QR code for each number.** A browser keeps its keys to itself. \`wavepost move\` brings the names, webhooks and proxies from the folder of ${name}. [How it goes](../move.md).\n`
     : `**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.\n`);
 };
 

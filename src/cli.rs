@@ -34,8 +34,9 @@ const HELP: &str = "Moves the numbers of another gateway here, without a new QR 
   --stopped   The old gateway is stopped, and whoever still uses its database is another
               program.
 
-What the old gateway keeps is only read. It moves GOWA, WuzAPI and Evolution Go, with SQLite and
-with PostgreSQL, and Evolution API with PostgreSQL.
+What the old gateway keeps is only read. It moves GOWA, WuzAPI, Evolution Go, Evolution API, WAHA
+and OpenWA. When a gateway runs a browser, as WPPConnect Server does, each of its numbers needs one
+QR code here. Everything else comes along.
 
 `move back` returns a number to the gateway it came from, with its keys as they are now. Stop both
 programs first. It works for a gateway that keeps its keys in SQLite. The number stays here, stopped.";
@@ -111,7 +112,8 @@ fn show(old: &Old, out: &mut impl Write) -> Result<()> {
     for n in &old.numbers {
         let (chats, messages) = (grouped(n.past.chats.len()), grouped(n.past.messages.len()));
         let name: String = n.keys.name.chars().take(20).collect();
-        writeln!(out, "  {:<16} {name:<20} {chats:>7} {messages:>10}  yes", n.phone())?;
+        let how = if n.unlinked { "one QR code" } else { "yes" };
+        writeln!(out, "  {:<16} {name:<20} {chats:>7} {messages:>10}  {how}", n.called())?;
     }
     for n in &old.numbers {
         let (conversations, writers) = n.unreadable();
@@ -153,10 +155,19 @@ fn show(old: &Old, out: &mut impl Write) -> Result<()> {
         writeln!(out, "\nDoes not come along:")?;
         old.left.iter().try_for_each(|what| writeln!(out, "  - {what}"))?;
     }
-    writeln!(
-        out,
-        "\nThe old gateway keeps everything. Do not start a moved number there again by itself.\nTo return one to a gateway with SQLite, run: wavepost move back. Otherwise it needs a new QR code."
-    )?;
+    if old.numbers.iter().any(|n| !n.unlinked) {
+        writeln!(
+            out,
+            "\nThe old gateway keeps everything. Do not start a moved number there again by itself.\nTo return one to a gateway with SQLite, run: wavepost move back. Otherwise it needs a new QR code."
+        )?;
+    }
+    if old.numbers.iter().any(|n| n.unlinked) {
+        writeln!(
+            out,
+            "\nA browser keeps its keys to itself, so a number from there gets a link of its own here with one QR code.\nThe old link goes on until you stop {}.",
+            old.name
+        )?;
+    }
     let doubts = old.doubts();
     if !doubts.is_empty() {
         writeln!(out, "\nThis move could lose something:")?;
@@ -250,7 +261,9 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
     let container = old.place.container.as_ref();
     let open = old.place.folder.as_deref().and_then(moves::in_use) == Some(true);
     let busy = !old.busy.is_empty() && !flag("--stopped");
-    if container.is_some_and(|c| c.1) || open || busy {
+    // A number that gets a new link shares no keys with the old gateway, so that one may run until its code is scanned.
+    let shares = old.numbers.iter().any(|n| !n.unlinked);
+    if shares && (container.is_some_and(|c| c.1) || open || busy) {
         let how =
             container.map_or_else(|| "Stop its program or service.".into(), |c| format!("Run: docker stop {}", c.0));
         let why = format!("{} still runs. WhatsApp ends a link that two programs use at once.", old.name);
@@ -264,7 +277,7 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
         }
         bail!("nothing was moved");
     }
-    if container.is_none() && !old.place.servers.is_empty() {
+    if shares && container.is_none() && !old.place.servers.is_empty() {
         println!("\nA database does not always tell whether {} still runs. Stop it before you go on.", old.name);
     }
     if flag("--dry-run") {
@@ -289,13 +302,18 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
     let core = Core::start(Store::open(&former::database(data)?)?, engine, settings).await?;
     println!();
     let mut failed = 0;
+    let mut waiting = Vec::new();
     for number in old.numbers {
-        let (id, phone) = (number.id.clone(), number.phone().to_owned());
+        let (id, phone, unlinked) = (number.id.clone(), number.called().to_owned(), number.unlinked);
         let result = match core.take(number).await {
-            Ok(moved) => core.reconnect(&id).await.map(|()| moved),
-            Err(e) => Err(e),
+            Ok(moved) if !unlinked => core.reconnect(&id).await.map(|()| moved),
+            other => other,
         };
         match result {
+            Ok(_) if unlinked => {
+                println!("  {phone}: everything around it is here. It waits for its QR code.");
+                waiting.push(id);
+            }
             Ok(moved) => {
                 let online = tokio::time::timeout(Duration::from_secs(30), async {
                     while !core.is_online(&id) {
@@ -343,6 +361,10 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
         bail!("{} not moved", counted(failed, "number"));
     }
     println!("\nDone. Now start WavePost. Logins and device names are the same as before.");
+    if !waiting.is_empty() {
+        println!("Then open the dashboard, choose Link it now and scan one QR code for {}.", waiting.join(", "));
+        println!("Stop {} after that, or your app hears of every message twice.", old.name);
+    }
     if !old.left.is_empty() {
         println!("Look at the list above for what you still have to set.");
     }

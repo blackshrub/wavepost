@@ -113,10 +113,11 @@ struct Place {
 impl Place {
     async fn new() -> Self {
         let dir = tempfile::tempdir().unwrap();
-        for folder in ["data", "backups", "work", "old"] {
+        for folder in ["data", "backups", "work", "old", "browser"] {
             std::fs::create_dir(dir.path().join(folder)).unwrap();
         }
         crate::moves::gowa(&dir.path().join("old"));
+        crate::moves::browser(&dir.path().join("browser"));
         std::fs::write(dir.path().join("work/offer.pdf"), "%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF").unwrap();
         // A release with a key of its own, since the real one is not here.
         let sign = "ssh-keygen -q -t ed25519 -N '' -f key && sha256sum offer.pdf > SHA256SUMS &&
@@ -159,6 +160,7 @@ impl Place {
             .replace("@proxy.example.com:1080", "@127.0.0.1:9")
             .replace("-f release-signers", "-f own-signers")
             .replace("/path/to/gowa", &folder("old"))
+            .replace("/path/to/.sessions", &folder("browser"))
             .replace(" /gowa", &format!(" {}/storages", folder("old")))
             .replace("/backups", &folder("backups"))
             .replace(" /data/", &format!(" {}/", folder("data")))

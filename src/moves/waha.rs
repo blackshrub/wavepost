@@ -1,6 +1,6 @@
 //! WAHA. Two of its engines keep keys that can be read: NOWEB as Baileys writes them, and GOWS in whatsmeow's tables. They lie
 //! in one folder for each session, or in one database for each session. The other two, WEBJS and WPP, run a browser that
-//! keeps its keys to itself, so a number on them needs one QR code.
+//! keeps its keys to itself, so a number on them needs one QR code. Everything around it comes along.
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
@@ -91,6 +91,7 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
     let mut newer = Vec::new();
     let mut numbers = Vec::new();
     for Session { name, config, mut baileys, whatsmeow, store } in sessions {
+        let mut unlinked = false;
         let (keys, business, past) = if let Some(creds) = baileys.remove("creds") {
             let creds = baileys::opened(&creds).with_context(|| format!("the keys of {name}"))?;
             if !creds["me"]["id"].is_string() {
@@ -113,8 +114,8 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
             let people = gowa::people(db, &keys.jid, &hidden)?;
             (keys, business, Past { people, chats: chats.into_values().collect(), ..Past::default() })
         } else {
-            left.push(format!("{name}, whose engine runs a browser. Scan one QR code for it here."));
-            continue;
+            unlinked = true;
+            (own_number(stores, &name)?, false, Past::default())
         };
         let mut webhooks = webhooks(&config["webhooks"], &name, &mut left).into_iter();
         numbers.push(Number {
@@ -133,6 +134,7 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
             proxy: proxy(&config["proxy"]),
             id: name,
             keys,
+            unlinked,
             business,
             past,
             ..Number::default()
@@ -195,11 +197,28 @@ fn on_a_server<'a>(stores: &'a Stores, own: &Copy, space: Option<&str>) -> Resul
     all.into_iter().map(session).collect()
 }
 
+/// What WAHA wrote down about the number of a session.
+fn own_number(stores: &Stores, name: &str) -> Result<Keys> {
+    let found = noted(stores, "me", "WHERE id = ?1", name, "data")?;
+    let whole: Value = found.and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+    let text = |name: &str| whole["me"][name].as_str().unwrap_or_default().to_owned();
+    Ok(Keys { jid: text("id").replace("@c.us", "@s.whatsapp.net"), name: text("pushName"), ..Keys::default() })
+}
+
 /// The key that opens this session and no other.
 fn token(stores: &Stores, name: &str) -> Result<Option<String>> {
-    let Some(own) = stores.with("api_key") else { return Ok(None) };
-    let found = own.all("api_key", "WHERE session = ?1 AND isActive = 1 ORDER BY id", name, |r| r.get("key"))?;
-    Ok(found.into_iter().next())
+    noted(stores, "api_key", "WHERE session = ?1 AND isActive = 1 ORDER BY id", name, "key")
+}
+
+/// In a folder each engine that ever ran has a database of its own, so the session may stand in any of them.
+fn noted(stores: &Stores, table: &str, of: &str, session: &str, column: &str) -> Result<Option<String>> {
+    for own in &stores.all {
+        let found = own.all(table, of, session, |r| Ok(maybe::<String>(r, column)))?;
+        if let Some(text) = found.into_iter().flatten().next() {
+            return Ok(Some(text));
+        }
+    }
+    Ok(None)
 }
 
 fn webhooks(all: &Value, name: &str, left: &mut Vec<String>) -> Vec<Wish> {
@@ -313,16 +332,24 @@ mod tests {
         let keys = include_str!("../../tests/moves/gowa/storages/whatsapp.sql");
         rusqlite::Connection::open(home.join("gows/second/gows.db")).unwrap().execute_batch(keys).unwrap();
         std::fs::create_dir_all(home.join("webjs/third")).unwrap();
-        std::fs::write(home.join("webjs/third").join(CONFIG), "{}").unwrap();
+        std::fs::write(home.join("webjs/third").join(CONFIG), config.to_string()).unwrap();
+        let own = rusqlite::Connection::open(home.join("webjs/waha.sqlite3")).unwrap();
+        own.execute_batch(
+            "CREATE TABLE api_key (id TEXT PRIMARY KEY, \"key\" TEXT, \"isActive\" INTEGER, session TEXT, data TEXT);
+             INSERT INTO api_key VALUES ('1', 'open-third', 1, 'third', '{}');
+             CREATE TABLE me (id TEXT PRIMARY KEY, data TEXT);
+             INSERT INTO me VALUES ('third', '{\"id\":\"third\",\"me\":{\"id\":\"447700900005@c.us\",\"pushName\":\"Third\"}}');",
+        )
+        .unwrap();
     }
 
     #[test]
     fn every_session_comes_with_what_belongs_to_it() {
         let (dir, scratch) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
         folder(dir.path());
-        assert_eq!(files(dir.path()).len(), 3);
+        assert_eq!(files(dir.path()).len(), 4);
         let old = read(dir.path(), scratch.path()).unwrap();
-        assert_eq!((old.name, old.numbers.len()), ("WAHA", 2));
+        assert_eq!((old.name, old.numbers.len(), old.doubts()), ("WAHA", 3, Vec::<String>::new()));
         let harbour = old.numbers.iter().find(|n| n.id == "harbour").unwrap();
         assert_eq!((harbour.phone(), harbour.token.as_deref()), ("447700900001", Some("open-harbour")));
         assert_eq!((harbour.unreadable().0, harbour.conversations()), (0, 3));
@@ -348,9 +375,12 @@ mod tests {
             (first.form, harbour.about.as_ref().unwrap()),
             (crate::webhook::Form::Waha, &json!({ "user.id": "7" }))
         );
-        for word in ["third", "engine.event"] {
-            assert!(old.left.iter().any(|l| l.contains(word)), "{word} is not in {:?}", old.left);
-        }
+        assert!(old.left.iter().any(|l| l.contains("engine.event")), "{:?}", old.left);
+        // The browser of this one gives no keys away. Everything else is here, and it asks for a QR code.
+        let third = old.numbers.iter().find(|n| n.id == "third").unwrap();
+        assert_eq!((third.unlinked, third.phone(), third.token.as_deref()), (true, "447700900005", Some("open-third")));
+        assert_eq!((third.more_webhooks.len(), third.webhook.as_ref().unwrap().retries), (1, Some(15)));
+        assert!(!harbour.unlinked && third.proxy == harbour.proxy && third.about == harbour.about);
     }
 
     /// The tables that WAHA itself made in PostgreSQL, where everything lies one step deeper than in its files.

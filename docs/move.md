@@ -11,7 +11,8 @@ would come along before it changes anything.
 | Evolution Go | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
 | WAHA, with the engine NOWEB or GOWS | Today | Change only the address in your app. Session keys, webhooks and metadata stay, and [its most used paths](waha.md) answer here |
 | OpenWA, with the engine Baileys | Today | Put `/openwa` behind the new address and make a new API key. Webhooks and session ids stay, and [its most used paths](openwa.md) answer there |
-| WAHA or OpenWA, with an engine that runs a browser | One QR code | The same. A browser keeps its keys to itself |
+| WAHA or OpenWA, with an engine that runs a browser | [One QR code](#from-a-browser) | The same as above, with names, webhooks and settings |
+| WPPConnect Server | [One QR code](#from-a-browser) | Names, webhook addresses and proxies come along. Its requests change to the [paths of WavePost](switch/wppconnect.md) |
 
 **Does your app fit?** Paste a log or your code on [wavepost.dev/fit](https://wavepost.dev/fit) and see what each request becomes.
 
@@ -55,6 +56,27 @@ folder are out of date, so do not start the number there again by itself: see [G
 - the connection of GOWA with Chatwoot
 
 A move stops when the old gateway is newer than the versions we tested, or when keys cannot be read.
+
+## From a browser
+
+Some gateways run WhatsApp Web in a browser, and a browser keeps its keys to itself. WAHA does that with WEBJS and WPP, OpenWA with
+whatsapp-web.js, and WPPConnect Server always. `wavepost move` brings everything around such a number, and one QR code links it.
+
+```sh
+wavepost move /path/to/.sessions --dry-run
+```
+
+```text
+Found WAHA in /path/to/.sessions
+
+  Number           Name                   Chats   Messages  Without a new QR code
+  447700900005     Shop                       0          0  one QR code
+
+Also comes along: 1 token, now an API key for its own number, 1 webhook of its own numbers.
+```
+
+The old gateway may go on meanwhile, because the number gets a second link here. Start WavePost, open the dashboard, choose **Link it now**
+and scan the code. Then stop the old gateway, or your app hears of every message twice. The phone hands over its latest chats by itself.
 
 ## Old chats from an Android phone
 

@@ -13,6 +13,7 @@ pub mod phone;
 pub(crate) mod postgres;
 pub(crate) mod signal;
 mod waha;
+mod wppconnect;
 mod wuzapi;
 
 use std::collections::{BTreeMap, HashMap};
@@ -81,6 +82,8 @@ pub struct Number {
     /// The name requests use for it, kept as it was.
     pub id: String,
     pub keys: Keys,
+    /// Its keys stayed in a browser. It comes with everything else, and one QR code gives it a link of its own here.
+    pub unlinked: bool,
     pub business: bool,
     pub linked_at: Option<i64>,
     pub webhook: Option<Wish>,
@@ -120,6 +123,11 @@ pub struct Moved {
 impl Number {
     pub fn phone(&self) -> &str {
         self.keys.jid.split([':', '@']).next().unwrap_or_default()
+    }
+
+    /// The phone number, or the name where the old gateway did not write it down.
+    pub fn called(&self) -> &str {
+        Some(self.phone()).filter(|phone| !phone.is_empty()).unwrap_or(&self.id)
     }
 
     /// How many conversations and group writers have keys that cannot be read.
@@ -322,10 +330,11 @@ impl Old {
     /// Reasons to stop before anything moves.
     pub fn doubts(&self) -> Vec<String> {
         let lost = |n: &&Number| n.conversations() > 0 && n.unreadable().0 == n.conversations();
-        let lost = self.numbers.iter().filter(lost);
+        let linked = || self.numbers.iter().filter(|n| !n.unlinked);
+        let lost = linked().filter(lost);
         let lost = lost.map(|n| format!("None of the conversations of {} has keys that can be read.", n.phone()));
         // A linked number always has these. Without them they lie somewhere we did not look.
-        let bare = self.numbers.iter().filter(|n| n.conversations() == 0 && n.keys.pre_keys.is_empty());
+        let bare = linked().filter(|n| n.conversations() == 0 && n.keys.pre_keys.is_empty());
         let bare = bare.map(|n| format!("The keys of {} are not here. They may be in another database.", n.phone()));
         self.newer.iter().cloned().chain(lost).chain(bare).collect()
     }
@@ -544,7 +553,8 @@ pub fn read(place: impl Into<Place>, scratch: &Path) -> Result<Old> {
         place.env = settings(folder);
     }
     let stores = Stores::open(&place, scratch)?;
-    let readers = [waha::read, openwa::read, evolution::read, evolution_api::read, wuzapi::read, gowa::read];
+    let readers =
+        [waha::read, openwa::read, evolution::read, evolution_api::read, wuzapi::read, gowa::read, wppconnect::read];
     let Some(mut old) = readers.iter().find_map(|read| read(&stores, &place.env).transpose()).transpose()? else {
         bail!(
             "There is no gateway in {place} that WavePost can read. Name the folder that holds whatsapp.db or main.db, \
@@ -619,24 +629,29 @@ pub fn in_use(folder: &Path) -> Option<bool> {
 }
 
 impl Core {
-    /// Takes over one number: its keys, its history and where its events go. The connection opens afterwards.
+    /// Takes over one number: its keys, its history and where its events go. The connection opens afterwards. One without
+    /// keys waits for its QR code like a new number.
     pub async fn take(&self, number: Number) -> Result<Moved, ApiError> {
         let taken = |message: String| ApiError::new(409, "DEVICE_ALREADY_EXISTS", message);
         if self.line(&number.id).is_ok() {
             return Err(taken(format!("The device \"{}\" is here already.", number.id)));
         }
         let phone = number.phone().to_owned();
-        let jid = format!("{phone}@s.whatsapp.net");
-        if let Some(there) = self.devices().await?.into_iter().find(|d| d.jid.as_ref() == Some(&jid)) {
+        let jid = (!phone.is_empty()).then(|| format!("{phone}@s.whatsapp.net"));
+        if let Some(there) = self.devices().await?.into_iter().find(|d| jid.is_some() && d.jid == jid) {
             return Err(taken(format!("The number {phone} is linked here already, as \"{}\".", there.id)));
         }
         for webhook in number.webhook.iter().chain(&number.more_webhooks) {
             webhook::check(webhook)?;
         }
-        let Adopted { session, conversations, unreadable } = self.engine().adopt(&number.keys).await?;
-        let row =
-            (number.id.clone(), jid, Some(number.keys.name.clone()).filter(|n| !n.is_empty()), number.proxy.clone());
-        let (business, linked_at) = (number.business, number.linked_at);
+        let Adopted { session, conversations, unreadable } = if number.unlinked {
+            Adopted { session: self.engine().create().await?, conversations: 0, unreadable: 0 }
+        } else {
+            self.engine().adopt(&number.keys).await?
+        };
+        let name = Some(number.keys.name.clone()).filter(|n| !n.is_empty());
+        let row = (number.id.clone(), jid.filter(|_| !number.unlinked), name, number.proxy.clone());
+        let (business, linked_at) = (number.business, number.linked_at.filter(|_| !number.unlinked));
         self.store
             .write(move |c| {
                 c.execute(

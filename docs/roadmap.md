@@ -14,7 +14,7 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 - [x] `wavepost move` for Evolution Go: numbers without a new QR code, contacts, webhooks, tokens, proxies
 - [x] `wavepost move` for Evolution API with PostgreSQL, with its keys in files or in Redis: numbers without a new QR code, contacts, webhooks, tokens, proxies
 - [x] Baileys keys of OpenWA and WAHA
-- [ ] One QR code and the rest by itself, for gateways that run a browser
+- [x] One QR code and the rest by itself, for [gateways that run a browser](move.md#from-a-browser)
 - [x] The routes most apps use of [Evolution API](evolution-api.md), [WAHA](waha.md), [OpenWA](openwa.md) and [WuzAPI](wuzapi.md), with their webhook payloads
 - [ ] Run beside the old gateway for a week, with a report of the differences
 - [x] [Does your app fit?](https://wavepost.dev/fit) reads an access log or your code and says what each request becomes

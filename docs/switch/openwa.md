@@ -21,7 +21,7 @@
 
 How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
 
-**Your numbers move without a new QR code when they run on Baileys.** `wavepost move` reads them from OpenWA, with their chats, contacts and webhooks. [How it goes](../move.md).
+**Your numbers move without a new QR code when they run on Baileys.** `wavepost move` reads them from OpenWA, with their chats, contacts and webhooks. With an engine that runs a browser each number needs one QR code, and the rest comes along. [How it goes](../move.md).
 
 ## Route by route
 
