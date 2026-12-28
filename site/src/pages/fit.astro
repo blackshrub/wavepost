@@ -1,6 +1,6 @@
 ---
 import Page from '../layouts/Page.astro';
-import { EXAMPLE, beside, fit, read, show } from '../scripts/fit';
+import { EXAMPLE, about, fit, read, show } from '../scripts/fit';
 import { gateways } from '../scripts/gateways';
 const all = gateways();
 const total = all.reduce((sum, one) => sum + one.rows.length, 0);
@@ -29,7 +29,7 @@ const first = fit(read(EXAMPLE).values(), all)!;
     </div>
     <div id="result" set:html={show(first)} />
     <p class="hidden" role="status" id="said"></p>
-    <p class="note" id="note">We know {total.toLocaleString('en-US')} requests of {all.length} gateways, read from their source. <span id="read">{first.gateway.name}: {first.gateway.read}. {beside(first.gateway)}</span> <a href="/docs/switch">Every request in one list</a>, or <a href="/docs/move">bring your numbers along</a>.</p>
+    <p class="note" id="note">We know {total.toLocaleString('en-US')} requests of {all.length} gateways, read from their source. <span id="read" set:html={about(first.gateway)} /> <a href="/docs/switch">Every request in one list</a>.</p>
   </section>
 </Page>
 <script src="../scripts/fitting.ts"></script>

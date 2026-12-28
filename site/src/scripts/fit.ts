@@ -177,15 +177,16 @@ export function show({ gateway, sure, found, strange }: Fit): string {
     <ul class="list">${rows}</ul>${others}`;
 }
 
-/** What changes in the code of the visitor beside the path. */
-export const beside = ({ rows }: Gateway) => rows[0][2] === 'same' ? 'Fields and answers are the same, so only the address and the login change.' : 'Names of fields differ, so your code changes with the path.';
+/** Where our list of this gateway comes from, what changes beside the path, and whether its numbers come along. */
+export const about = (one: Gateway) => `${one.name}: ${one.read}. ${beside(one)}${one.moves ? ' Its numbers <a href="/docs/move">come along without a new QR code</a>.' : ''}`;
+const beside = ({ rows }: Gateway) => rows[0][2] === 'same' ? 'Fields and answers are the same, so only the address and the login change.' : 'Names of fields differ, so your code changes with the path.';
 
 /** The same as a task that a coding agent can do. */
-export function task({ gateway, found, strange }: Fit): string {
+export function task({ gateway, sure, found, strange }: Fit): string {
   const line = ({ row: [verb, at, , ours, note] }: Fit['found'][0]) =>
     `- ${verb} ${at}${ours.length ? ` -> ${ours.map(([name, link]) => (link ? `${name} (https://wavepost.dev${link})` : name)).join(' or ')}` : ''}${note ? `. ${note}` : ''}`;
   const of = (kind: string) => found.filter(({ row }) => row[2] === kind).map(line);
-  const parts = [`Change this app from ${gateway.name} to WavePost, a self-hosted WhatsApp gateway.`];
+  const parts = [`Change this app from ${gateway.name} to WavePost, a self-hosted WhatsApp gateway.${sure ? '' : ` That it uses ${gateway.name} is a guess from few requests: look first which gateway it really uses, and stop when it is another one.`}`];
   if (of('same').length) parts.push(`These requests stay as they are. Only the address and the login change:\n${of('same').join('\n')}`);
   if (of('new').length) parts.push(`Replace each request on the left with the one on the right:\n${of('new').join('\n')}\n\n{device} is the name of the number in WavePost. Every request carries the header "Authorization: Bearer <key>". Read the fields of each operation in /v1/openapi.json on the WavePost server, or behind the links, because names of fields and answers differ.`);
   if (of('none').length) parts.push(`These have no counterpart. Show me where the app uses them before you change anything there:\n${of('none').join('\n')}`);

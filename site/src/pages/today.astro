@@ -1,6 +1,6 @@
 ---
 import Page from '../layouts/Page.astro';
-import { answer, days, latest, sums, type Checks } from '../scripts/today';
+import { answer, days, latest, legend, sums, type Checks } from '../scripts/today';
 // What the site has now. The page asks again when somebody opens it.
 const read = async (): Promise<Checks> => {
   try {
@@ -18,13 +18,16 @@ const first = answer(now);
       <div aria-live="polite">
         <h1>Does it work today?</h1>
         <p class="short" id="short" data-state={first.state}>{first.short}</p>
-        <p id="long">{first.long}</p>
+        <p id="long" set:html={first.long} />
       </div>
+      <div>
       <table class="days">
-        <caption class="hidden">Every check by day, in UTC</caption>
+        <caption class="hidden">The checks of the last days, one box for every three hours, in UTC</caption>
         <colgroup><col class="day" /><col span="8" /></colgroup>
         <tbody id="days" set:html={days(now)} />
       </table>
+      <p class="legend" id="legend" set:html={legend(days(now))} />
+      </div>
     </div>
   </section>
   <section class="wrap facts">
@@ -38,31 +41,34 @@ const first = answer(now);
         <pre><code>wavepost check</code></pre>
         <p class="more"><a href="https://github.com/blackshrub/wavepost/blob/main/scripts/watch-whatsapp.mjs">How the check works</a><a href="/checks.json">The checks as JSON</a></p>
       </div>
-      <table class="last">
+      <div class="scroll"><table class="last">
         <caption>The last checks</caption>
         <thead><tr><th scope="col">Time in UTC</th><th scope="col">Connected in</th><th scope="col">WhatsApp Web</th></tr></thead>
         <tbody id="latest" set:html={latest(now)} />
-      </table>
+      </table></div>
     </div>
   </section>
   <script type="application/json" is:inline id="checks" set:html={JSON.stringify(now).replaceAll('<', '\\u003c')} />
 </Page>
 <script>
-  import { answer, days, latest, sums, type Checks } from '../scripts/today';
+  import { answer, days, latest, legend, sums, type Checks } from '../scripts/today';
   const by = (id: string) => document.getElementById(id)!;
   let now: Checks = JSON.parse(by('checks').textContent!);
   const put = (id: string, html: string) => { if (by(id).innerHTML !== html) by(id).innerHTML = html; };
   function speak() {
     const { state, short, long } = answer(now, Date.now());
     if (by('short').textContent !== short) by('short').textContent = short;
-    if (by('long').textContent !== long) by('long').textContent = long;
+    put('long', long);
+    const strip = days(now, Date.now());
+    put('days', strip);
+    put('legend', legend(strip));
     by('short').dataset.state = state;
   }
   async function ask() {
     try {
       const found = await fetch('/checks.json', { cache: 'no-cache' });
       const next: Checks = await found.json();
-      if (next.list.at(-1)?.at !== now.list.at(-1)?.at) { now = next; put('days', days(now)); put('sums', sums(now)); put('latest', latest(now)); }
+      if (next.list.at(-1)?.at !== now.list.at(-1)?.at) { now = next; put('sums', sums(now)); put('latest', latest(now)); }
     } catch {}
     speak();
   }
@@ -73,7 +79,7 @@ const first = answer(now);
 </script>
 <style>
   .top { padding: 48px 0 56px; background: var(--wp-field); color: var(--wp-on-field); }
-  .top .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 56px; align-items: center; }
+  .top .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 56px; align-items: start; }
   h1 { font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.5rem); }
   .short { margin-top: 0.16em; font: var(--wp-display); letter-spacing: var(--wp-tight); text-wrap: balance; }
   .top #long { max-width: 40ch; min-height: 3.1em; margin-top: 20px; font-size: 1.125rem; overflow-wrap: anywhere; }
@@ -82,9 +88,14 @@ const first = answer(now);
   .days :global(th) { padding: 0; font-weight: 600; font-size: 0.9375rem; text-align: left; white-space: nowrap; }
   .days :global(td) { padding: 0; }
   .days :global(i) { display: grid; place-items: center; height: 40px; border-radius: 8px; font-style: normal; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
-  .days :global(.ok) { background: var(--wp-on-field); color: var(--wp-field); }
-  .days :global(.bad) { border: 2.5px solid currentColor; font-weight: 700; text-decoration: line-through; }
-  .days :global(.none) { border: 2px dotted color-mix(in srgb, currentColor 45%, transparent); }
+  .top :global(.ok) { background: var(--wp-on-field); color: var(--wp-field); }
+  .top :global(.bad) { background: var(--wp-surface); color: var(--wp-broken); font-weight: 700; }
+  .days :global(.bad) { box-shadow: 0 0 0 2.5px var(--wp-broken); }
+  .top :global(.missed) { border: 2px solid color-mix(in srgb, currentColor 55%, transparent); font-weight: 600; }
+  .top :global(.later) { background: color-mix(in srgb, currentColor 9%, transparent); }
+  .top .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; max-width: none; margin: 10px 5px 0; font-size: 0.9375rem; }
+  .legend :global(span) { display: inline-flex; align-items: center; gap: 7px; } .legend :global(i) { width: 14px; height: 14px; border-radius: 4px; }
+  #long :global(a) { color: inherit; font-weight: 650; }
   .facts { padding-top: 48px; }
   dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; }
   dl :global(dt) { font: 700 clamp(1.75rem, 1.3rem + 1.5vw, 2.5rem)/1.1 var(--wp-head); letter-spacing: -0.01em; }
@@ -100,8 +111,8 @@ const first = answer(now);
   .last :global(td:last-child), .last th:last-child { padding-right: 0; }
   @media (max-width: 860px) {
     .top { padding: 28px 0 36px; } .top .wrap, .two { grid-template-columns: minmax(0, 1fr); } .two { margin-top: 36px; padding-top: 32px; }
-    .days { border-spacing: 3px; } .day { width: 56px; } .days :global(i) { height: 34px; border-radius: 6px; } .days :global(time) { display: none; }
+    .days { border-spacing: 3px; } .days :global(.missed) { font-size: 0; } .day { width: 3.5rem; } .days :global(i) { height: 34px; border-radius: 6px; } .days :global(time) { display: none; }
     .facts { padding-top: 32px; } dl { grid-template-columns: minmax(0, 1fr); gap: 20px; }
-    .last { font-size: 0.875rem; } .last :global(td) { padding-right: 10px; }
+    .scroll { overflow-x: auto; } .last { font-size: 0.875rem; } .last :global(td) { padding-right: 10px; }
   }
 </style>

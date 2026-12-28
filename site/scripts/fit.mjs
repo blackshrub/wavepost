@@ -53,6 +53,8 @@ assert.match(task(example), /- POST \/message\/sendText\/\{instanceName\} -> POS
 assert.equal(example.sure, true);
 const other = fit(read('"POST /checkout HTTP/1.1"\n"GET /users/12 HTTP/1.1"').values(), all);
 assert.ok(!other || !other.sure, 'a shop is no gateway');
+if (other) assert.match(task(other), /is a guess from few requests/);
+assert.doesNotMatch(task(example), /is a guess/);
 const odd = fit(read(`${EXAMPLE}\n"POST /own/route HTTP/1.1"`).values(), all);
 assert.match(show(odd), /<b>6 of 8<\/b> kinds of request have a place in WavePost, 1 has none, 1 is unknown to us\./);
 assert.match(task(odd), /- POST \/own\/route/);

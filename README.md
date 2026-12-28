@@ -11,6 +11,7 @@
   <a href="docs/features.md"><b>All features</b></a> ·
   <a href="docs/move.md"><b>Switch</b></a> ·
   <a href="docs/comparison.md"><b>Comparison</b></a> ·
+  <a href="https://wavepost.dev/today"><b>Does it work today?</b></a> ·
   <a href="https://wavepost.dev/docs"><b>Docs</b></a>
 </p>
 
