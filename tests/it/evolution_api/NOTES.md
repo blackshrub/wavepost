@@ -48,3 +48,6 @@ Shape: `{"status":400,"error":"Bad Request","response":{"message":[...]}}` (main
 - markMessageAsRead skips `@lid` chats and still answers success (wbs:3680-3685).
 - updateMessage compares seconds with milliseconds, so its limit of 15 minutes never applies (wbs:4176).
 - The schema of create has flat webhook fields (`webhookUrl`), the answer reads `webhook.url` (instance.schema.ts, ic:173).
+
+## Numbers of 64 bits
+`fileLength` has the type `number|Long` in the source, and is text over HTTP: `"35561"`. Tried on 28 December 2026 with WAProto of Baileys 7.0.0-rc.9: `JSON.stringify` of a decoded `Message` gives `"fileLength":"35561"` and `mediaKey` as base64, also after the spread in `prepareMessage`.

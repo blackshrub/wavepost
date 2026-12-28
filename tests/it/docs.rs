@@ -564,6 +564,7 @@ fn the_page_about_the_network_names_every_host() {
         ("agent.meta.ai", "the name of an experiment of WhatsApp"),
         ("call.whatsapp.com", "links for people"),
         ("chat.whatsapp.com", "links for people"),
+        ("doc.evolution-api.com", "documentation, named in an answer"),
         ("docs.rs", "documentation"),
         ("faq.whatsapp.com", "the name of an experiment of WhatsApp"),
         ("maps.google.com", "links for people"),

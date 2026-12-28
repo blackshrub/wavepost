@@ -153,6 +153,12 @@ const MADE = '<!-- Made by scripts/routes.mjs from docs/switch/routes. Change th
 // What differs, read from the tables of docs/comparison.md, so that no figure stands in two places.
 const rowsOf = (heading) => read('docs/comparison.md').split(`\n## ${heading}\n`)[1].split('\n## ')[0].split('\n')
   .filter((line) => line.startsWith('|') && !line.startsWith('| ---')).map((line) => line.slice(1, -1).split('|').map((text) => text.trim().replaceAll('**', '')));
+// A page that lists the routes of another gateway that WavePost answers itself. A test calls each of them.
+const native = (id) => {
+  const page = `docs/${id}.md`;
+  if (!existsSync(new URL(page, root))) return new Set();
+  return new Set([...read(page).matchAll(/^- \[x\] `([A-Z]+ \/\S*)`/gm)].map(([, route]) => route));
+};
 const [heads, ...facts] = rowsOf('Side by side');
 const measured = rowsOf('Measured');
 const GLANCE = ['Version', 'Runs beside it', 'Works without registering online', 'A plain send after a crash', 'Failed webhook', 'Signed webhooks', 'Limit on new chats', 'Send with an idempotency key'];
@@ -185,6 +191,8 @@ const pageOf = (gateway) => {
   if (inner) page += ` The other ${inner} ${inner === 1 ? 'has' : 'have'} [no counterpart](#no-counterpart-in-wavepost).`;
   page += `\n${glance(gateway) ?? ''}`;
   page += `\n## Route by route\n\nCounted: ${counted}, in ${version(gateway)}. The WavePost side follows the main branch, so an operation can be newer than the last release.\n\n`;
+  const kept = native(id);
+  if (kept.size) page += `**The ${kept.size} routes most apps use answer here under the address they have in ${name}** and are marked "same address" below. [What stays the same](../${id}.md). For the others:\n\n`;
   page += `Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.\n`;
   page += `Found a mistake? [Open an issue](${REPORT}) with the route, or correct [the table](routes/${id}.tsv).\n`;
   const same = rows.filter(({ kind }) => kind !== 'inner');
@@ -194,7 +202,7 @@ const pageOf = (gateway) => {
     const part = same.filter((row) => topic(row) === area);
     const notes = part.some(({ note }) => note);
     page += `\n## ${title(area)}\n\n| ${name} | WavePost |${notes ? ' Note |' : ''}\n| --- | --- |${notes ? ' --- |' : ''}\n`;
-    for (const row of part) page += `| \`${cell(row.route)}\` | ${cell(right(row))} |${notes ? ` ${cell(row.note)} |` : ''}\n`;
+    for (const row of part) page += `| \`${cell(row.route)}\` | ${kept.has(row.route) ? 'Same address, or ' : ''}${cell(right(row))} |${notes ? ` ${cell(row.note)} |` : ''}\n`;
   }
   if (inner) {
     page += `\n## No counterpart in WavePost\n\nWavePost has nothing like these routes.${rows.some(({ note }) => note.includes('plugin')) ? ` Do you use a plugin of ${name}? See whether a webhook or a bot can do its work before you switch.` : ` They belong to the way ${name} is built.`}\n\n| ${name} | What it is |\n| --- | --- |\n`;

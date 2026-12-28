@@ -20,6 +20,7 @@ mod dashboard;
 mod devices;
 mod docs;
 mod doings;
+mod evolution_api;
 mod faults;
 mod files;
 mod fleet;

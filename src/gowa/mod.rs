@@ -29,17 +29,17 @@ const BODY_LIMIT: usize = 64 * 1024 * 1024;
 
 /// One request, with its path, query and body as one set of fields.
 #[derive(Clone)]
-struct Ask {
-    core: Arc<Core>,
+pub(crate) struct Ask {
+    pub core: Arc<Core>,
     registry: Arc<Registry>,
-    caller: Caller,
-    device: Option<String>,
+    pub caller: Caller,
+    pub device: Option<String>,
     key: Option<String>,
     /// From the start of a call, for its files and recording.
     call_token: Option<String>,
     /// The address the client used, for links in answers.
-    base: String,
-    fields: Map<String, Value>,
+    pub base: String,
+    pub fields: Map<String, Value>,
 }
 
 enum Reply {
@@ -53,12 +53,12 @@ fn done(message: impl Into<String>, results: Value) -> Answer {
     Ok(Reply::Done(message.into(), results))
 }
 
-fn wrong(text: impl Into<String>) -> ApiError {
+pub(crate) fn wrong(text: impl Into<String>) -> ApiError {
     ApiError::new(400, "VALIDATION_ERROR", text)
 }
 
 /// GOWA leaves out what it does not know, where we write null.
-fn known(value: Value) -> Value {
+pub(crate) fn known(value: Value) -> Value {
     match value {
         Value::Object(fields) => {
             fields.into_iter().filter(|(_, v)| !v.is_null()).map(|(k, v)| (k, known(v))).collect::<Map<_, _>>().into()
@@ -80,11 +80,11 @@ fn sender_ref(device: &Value) -> Option<String> {
     Some(hex::encode(Sha256::digest(format!("sender\n{}\n{jid}", word(&device["id"])))))
 }
 
-fn word(value: &Value) -> &str {
+pub(crate) fn word(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
 
-fn rows(value: Value) -> Vec<Value> {
+pub(crate) fn rows(value: Value) -> Vec<Value> {
     match value {
         Value::Array(rows) => rows,
         _ => Vec::new(),
@@ -93,7 +93,7 @@ fn rows(value: Value) -> Vec<Value> {
 
 impl Ask {
     /// Runs one of our operations with the rights of this caller.
-    async fn call(&self, name: &str, input: Value) -> Result<Value, ApiError> {
+    pub async fn call(&self, name: &str, input: Value) -> Result<Value, ApiError> {
         let op = self.registry.find(name).ok_or_else(|| anyhow::anyhow!("no operation {name}"))?;
         let mut fields = Map::new();
         if let Value::Object(input) = input {
@@ -110,11 +110,11 @@ impl Ask {
     }
 
     /// The device this request is about, for the few answers that need more than an operation gives.
-    fn device(&self) -> Result<String, ApiError> {
+    pub fn device(&self) -> Result<String, ApiError> {
         self.core.device_for(&self.caller, self.device.as_deref())
     }
 
-    fn text(&self, name: &str) -> Option<String> {
+    pub fn text(&self, name: &str) -> Option<String> {
         match self.fields.get(name)? {
             Value::String(text) => Some(text.trim()).filter(|t| !t.is_empty()).map(str::to_owned),
             Value::Number(number) => Some(number.to_string()),
@@ -123,28 +123,28 @@ impl Ask {
         }
     }
 
-    fn need(&self, name: &str) -> Result<String, ApiError> {
+    pub fn need(&self, name: &str) -> Result<String, ApiError> {
         self.text(name).ok_or_else(|| wrong(format!("{name}: cannot be blank.")))
     }
 
-    fn flag(&self, name: &str) -> Option<bool> {
+    pub fn flag(&self, name: &str) -> Option<bool> {
         match self.text(name)?.to_ascii_lowercase().as_str() {
             "true" | "1" | "on" | "yes" => Some(true),
             _ => Some(false),
         }
     }
 
-    fn is(&self, name: &str) -> bool {
+    pub fn is(&self, name: &str) -> bool {
         self.flag(name).unwrap_or(false)
     }
 
-    fn number(&self, name: &str) -> Result<Option<i64>, ApiError> {
+    pub fn number(&self, name: &str) -> Result<Option<i64>, ApiError> {
         let Some(text) = self.text(name) else { return Ok(None) };
         text.parse().map(Some).map_err(|_| wrong(format!("{name}: must be an integer.")))
     }
 
     /// An array, repeated form fields, JSON in a text field, or words between commas.
-    fn list(&self, name: &str) -> Vec<String> {
+    pub fn list(&self, name: &str) -> Vec<String> {
         let text = |v: &Value| match v {
             Value::String(text) => text.trim().to_owned(),
             other => other.to_string(),
@@ -269,7 +269,7 @@ pub(crate) fn base(headers: &HeaderMap) -> String {
     format!("{scheme}://{host}")
 }
 
-async fn ask(
+pub(crate) async fn ask(
     core: Arc<Core>,
     registry: Arc<Registry>,
     caller: Caller,

@@ -15,7 +15,8 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 - [x] `wavepost move` for Evolution API with PostgreSQL, with its keys in files or in Redis: numbers without a new QR code, contacts, webhooks, tokens, proxies
 - [ ] Baileys keys of OpenWA and WAHA
 - [ ] One QR code and the rest by itself, for gateways that run a browser
-- [ ] The routes most apps use of OpenWA, Evolution API, WAHA and WuzAPI, with their webhook payloads
+- [x] The routes most apps use of [Evolution API](evolution-api.md), with its webhook payloads
+- [ ] The routes most apps use of OpenWA, WAHA and WuzAPI, with their webhook payloads
 - [ ] Run beside the old gateway for a week, with a report of the differences
 - [ ] "Is my app supported?", from an access log or live requests
 - [x] `wavepost move` stops and says so when the old gateway is newer than what we tested, or a key cannot be read

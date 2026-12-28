@@ -24,7 +24,6 @@ use crate::access::{Access, Key};
 use crate::core::{ApiError, Core, now};
 use crate::engine::moved::{self, Adopted, Keys};
 use crate::engine::{Known, Past};
-use crate::ops::Scope;
 use crate::schedule::Plan;
 use crate::webhook::{self, Wish};
 
@@ -63,6 +62,11 @@ pub struct Old {
     pub newer: Vec<String>,
 }
 
+/// The address of a proxy whose parts stand apart, as in the tables and requests of Evolution API.
+pub(crate) fn proxy_address(parts: &serde_json::Value) -> Option<String> {
+    evolution::proxy(parts)
+}
+
 /// One WhatsApp number of the old gateway.
 #[derive(Default)]
 pub struct Number {
@@ -77,6 +81,10 @@ pub struct Number {
     pub past: Past,
     /// The secret its app sends. It opens this number and no other.
     pub token: Option<String>,
+    /// Where the apps of an Evolution API found it. Every event names it.
+    pub address: Option<String>,
+    /// What the number did by itself there.
+    pub settings: Option<crate::rules::DeviceSettings>,
     /// Messages for later.
     pub plans: Vec<Plan>,
 }
@@ -602,26 +610,13 @@ impl Core {
             self.keep_chatwoot(&number.id, wish, now()).await?;
         }
         if let Some(token) = &number.token {
-            let key = Key {
-                id: uuid::Uuid::new_v4().to_string(),
-                name: number.id.clone(),
-                permissions: vec![
-                    Scope::Read,
-                    Scope::Send,
-                    Scope::Manage,
-                    Scope::Privacy,
-                    Scope::Delete,
-                    Scope::Session,
-                ],
-                devices: vec![number.id.clone()],
-                created_at: now(),
-                expires_at: None,
-                limits: None,
-                addresses: Vec::new(),
-                requests_per_minute: None,
-                last_used_at: None,
-            };
-            Access::default().keep(&self.store, key, token).await?;
+            Access::default().keep(&self.store, Key::of_device(&number.id), token).await?;
+        }
+        if let Some(address) = &number.address {
+            self.keep_instance(&number.id, number.token.as_deref(), address).await?;
+        }
+        if let Some(settings) = number.settings {
+            self.set_device_settings(&number.id, settings).await?;
         }
         let (chats, messages) = (number.past.chats.len(), number.past.messages.len());
         self.remember(&number.id, number.past).await?;

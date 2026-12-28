@@ -120,7 +120,7 @@ fn from_json<T: serde::de::DeserializeOwned>(text: Option<String>) -> Option<T> 
 }
 
 /// Each of WhatsApp's programs makes its ids in its own way.
-fn written_on(id: &str) -> Option<&'static str> {
+pub(crate) fn written_on(id: &str) -> Option<&'static str> {
     if !id.bytes().all(|b| b.is_ascii_hexdigit()) {
         return None;
     }

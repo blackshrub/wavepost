@@ -11,6 +11,8 @@ use serde_json::{Value, json};
 use super::postgres::{self, Link};
 use super::{Copy, Number, Old, Stores, baileys, evolution, gowa, maybe};
 use crate::engine::{Known, Past, PastChat};
+use crate::evolution_api;
+use crate::rules::DeviceSettings;
 use crate::webhook::Wish;
 
 /// Its own tables. Prisma writes their names with a large letter.
@@ -19,30 +21,6 @@ pub(super) const TABLES: &[&str] =
 
 /// The day and time in the name of the newest change of its tables that a test moves.
 const TESTED: &str = "20261207220550";
-
-/// Its events, with ours that say the same.
-const EVENTS: &[(&str, &[&str])] = &[
-    ("MESSAGES_UPSERT", &["message", "message.reaction"]),
-    ("MESSAGES_EDITED", &["message.edited"]),
-    ("MESSAGES_UPDATE", &["message.ack"]),
-    ("MESSAGES_DELETE", &["message.revoked", "message.deleted"]),
-    ("SEND_MESSAGE", &["message.sent"]),
-    ("SEND_MESSAGE_UPDATE", &["message.state"]),
-    ("MESSAGES_SET", &["history.received"]),
-    ("CONTACTS_UPSERT", &["contact.*"]),
-    ("CONTACTS_UPDATE", &["contact.*"]),
-    ("CHATS_UPSERT", &["chat.changed"]),
-    ("CHATS_UPDATE", &["chat.changed"]),
-    ("CHATS_DELETE", &["chat.changed"]),
-    ("GROUPS_UPSERT", &["group.*"]),
-    ("GROUP_UPDATE", &["group.*"]),
-    ("GROUP_PARTICIPANTS_UPDATE", &["group.*"]),
-    ("CONNECTION_UPDATE", &["device.*"]),
-    ("QRCODE_UPDATED", &["device.qr", "device.qr_expired"]),
-    ("CALL", &["call.*"]),
-    ("LABELS_EDIT", &["label.edit"]),
-    ("LABELS_ASSOCIATION", &["label.association"]),
-];
 
 struct Instance {
     id: String,
@@ -77,7 +55,6 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
         format!("Evolution API changed its tables on {newest}. WavePost was tested up to the change of {TESTED}.")
     });
     let mut left = vec![
-        "Its paths and the form of its webhooks. Requests and events use the ones of WavePost.".to_owned(),
         "The global API key. WavePost has logins of its own.".to_owned(),
         "Old messages. Chats and contacts come along.".to_owned(),
     ];
@@ -96,6 +73,7 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
         None => None,
     };
     let prefix = get("CACHE_REDIS_PREFIX_KEY").unwrap_or("evolution-cache");
+    let address = get("SERVER_URL").unwrap_or_default().trim_end_matches('/').to_owned();
     let mut numbers = Vec::new();
     for Instance { id, name, token, kind, linked_at } in instances {
         if kind == "WHATSAPP-BUSINESS" {
@@ -121,13 +99,14 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
             continue;
         };
         let (keys, business) = baileys::read(&creds, others).with_context(|| format!("the keys of {name}"))?;
-        habits(own, &id, &name, &mut left)?;
         if own.all("Chatwoot", "WHERE instanceId = ?1", &id, |r| Ok(maybe::<bool>(r, "enabled")))?.contains(&Some(true))
         {
             left.push(format!("The inbox of Chatwoot for {name}. Connect it again in the settings of the device."));
         }
         numbers.push(Number {
             webhook: webhook(own, &id, &name, &mut left)?,
+            settings: habits(own, &id)?,
+            address: Some(address.clone()),
             proxy: proxy(own, &id)?,
             past: past(own, &id)?,
             id: name,
@@ -158,50 +137,38 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
 }
 
 /// What the number did by itself.
-fn habits(own: &Copy, id: &str, name: &str, left: &mut Vec<String>) -> Result<()> {
-    let all = [
-        ("rejectCall", "Declining calls"),
-        ("readMessages", "Marking messages as read"),
-        ("alwaysOnline", "Being always online"),
-        ("groupsIgnore", "Ignoring groups"),
-        ("readStatus", "Looking at status updates"),
-    ];
+fn habits(own: &Copy, id: &str) -> Result<Option<DeviceSettings>> {
+    let names = ["rejectCall", "groupsIgnore", "alwaysOnline", "readMessages", "readStatus", "syncFullHistory"];
     let found = own.all("Setting", "WHERE instanceId = ?1", id, |r| {
-        Ok(all
-            .iter()
-            .filter(|(column, _)| maybe(r, column).unwrap_or(false))
-            .map(|(_, what)| *what)
-            .collect::<Vec<_>>())
+        let on = |name: &&str| ((*name).to_owned(), maybe::<bool>(r, name).unwrap_or_default().into());
+        let mut all: serde_json::Map<String, Value> = names.iter().map(on).collect();
+        all.insert("msgCall".into(), maybe::<String>(r, "msgCall").into());
+        Ok(Value::Object(all))
     })?;
-    left.extend(
-        found
-            .concat()
-            .iter()
-            .map(|what| format!("{what} by itself, for {name}. Turn it on in the settings of the device.")),
-    );
-    Ok(())
+    Ok(found.first().map(|theirs| evolution_api::behaving(theirs, DeviceSettings::default())))
 }
 
+/// Its events go on in the form of Evolution API, so the receiver needs no change.
 fn webhook(own: &Copy, id: &str, name: &str, left: &mut Vec<String>) -> Result<Option<Wish>> {
     let found = own.all("Webhook", "WHERE instanceId = ?1", id, |r| {
         let json = |column| maybe::<String>(r, column).and_then(|t| serde_json::from_str::<Value>(&t).ok());
         let on = |column| maybe::<bool>(r, column).unwrap_or_default();
-        Ok((r.get::<_, String>("url")?, json("headers"), json("events"), on("enabled"), on("webhookBase64")))
+        let events: Vec<String> = json("events").and_then(|e| serde_json::from_value(e).ok()).unwrap_or_default();
+        let headers = json("headers").unwrap_or_default();
+        let wish = |url: String| {
+            evolution_api::wished(&url, on("enabled"), &headers, on("webhookByEvents"), on("webhookBase64"), &events)
+        };
+        let url = r.get::<_, String>("url")?;
+        let none: Vec<String> = events.iter().filter(|e| !evolution_api::event::is_event(e)).cloned().collect();
+        Ok((!url.trim().is_empty()).then(|| (wish(url), none, headers.get("jwt_key").is_some())))
     })?;
-    let Some((url, headers, events, enabled, files)) = found.into_iter().find(|w| !w.0.trim().is_empty()) else {
-        return Ok(None);
-    };
-    let events: Vec<String> = events.and_then(|e| serde_json::from_value(e).ok()).unwrap_or_default();
-    let mut wish = evolution::webhook(EVENTS, url, &events, name, left);
-    wish.paused |= !enabled;
-    wish.embed_files_mb = if files { 50 } else { 0 };
-    for (header, value) in headers.as_ref().and_then(Value::as_object).into_iter().flatten() {
+    let Some((wish, none, signs)) = found.into_iter().flatten().next() else { return Ok(None) };
+    if !none.is_empty() {
+        left.push(format!("These events of the webhook of {name}: {}.", none.join(", ")));
+    }
+    if signs {
         // It makes a token of its own for each event from this one, with a secret that never leaves here.
-        if header == "jwt_key" {
-            left.push(format!("The JWT that signs the webhook of {name}. Every event here is signed with a secret."));
-        } else if let Some(value) = value.as_str() {
-            wish.headers.insert(header.clone(), value.to_owned());
-        }
+        left.push(format!("The JWT that signs the webhook of {name}. Every event here is signed with a secret."));
     }
     Ok(Some(wish))
 }
@@ -328,6 +295,7 @@ pub(crate) mod tests {
 
     use super::*;
     use crate::moves::Temporary;
+    use crate::webhook::Form;
 
     const TABLES: &str = include_str!("../../tests/moves/evolution_api/tables.sql");
     const REDIS: &str = include_str!("../../tests/moves/evolution_api/redis.json");
@@ -406,7 +374,10 @@ pub(crate) mod tests {
         assert_eq!(number.linked_at, Some(1_798_430_400));
         let webhook = number.webhook.as_ref().unwrap();
         assert_eq!(webhook.url, "https://shop.example.com/evolution");
-        assert_eq!(webhook.events, ["message", "message.reaction", "device.*", "group.*"]);
+        let theirs = ["MESSAGES_UPSERT", "CONNECTION_UPDATE", "GROUPS_UPSERT", "GROUP_UPDATE", "PRESENCE_UPDATE"];
+        assert_eq!((webhook.form, webhook.events.clone()), (Form::EvolutionApi, theirs.map(String::from).to_vec()));
+        let habits = serde_json::to_value(number.settings.as_ref().unwrap()).unwrap();
+        assert_eq!((&habits["reject_calls"], &habits["ignore_statuses"]), (&json!(true), &json!(true)), "{habits}");
         assert_eq!((webhook.paused, webhook.embed_files_mb), (false, 50));
         assert_eq!(
             webhook.headers.iter().collect::<Vec<_>>(),
@@ -415,7 +386,7 @@ pub(crate) mod tests {
         assert_eq!(number.past.chats.len(), 2);
         assert_eq!((number.past.chats[0].name.as_deref(), number.past.chats[0].unread), (Some("Ana"), 3));
         assert_eq!(number.past.people.len(), 1);
-        for word in ["cloud", "empty", "PRESENCE_UPDATE", "Declining calls", "Chatwoot", "JWT"] {
+        for word in ["cloud", "empty", "Chatwoot", "JWT"] {
             assert!(old.left.iter().any(|l| l.contains(word)), "{word} is not in {:?}", old.left);
         }
     }

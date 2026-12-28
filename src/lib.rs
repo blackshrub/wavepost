@@ -23,6 +23,7 @@ pub mod core;
 pub mod doctor;
 pub mod engine;
 pub mod events;
+mod evolution_api;
 pub mod face;
 pub mod form;
 pub mod former;

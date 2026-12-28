@@ -50,6 +50,7 @@ Open the link it prints. Practice people are there already, so you need no phone
 | --- | --- | --- |
 | Server dies during a send | **The message goes out** | Seven lose it |
 | Changing gateway | **No new QR code** from Evolution API, GOWA, WuzAPI and Evolution Go | New QR code |
+| Changing your code | **Only the address** for [Evolution API](docs/evolution-api.md) and [GOWA](docs/parity.md) | Every request |
 | Testing without a phone | **Six practice people** | None |
 | First answer after a start | **0.48 s** | 0.54 to 26.7 s |
 | Memory at rest | **28 MB** | 27 to 574 MB |

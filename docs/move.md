@@ -7,7 +7,7 @@ would come along before it changes anything.
 | --- | --- | --- |
 | GOWA, with SQLite or PostgreSQL | Today | Change the address. All 150 of its paths answer here with the same fields |
 | WuzAPI, with SQLite or PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
-| Evolution API, with PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to [the paths of WavePost](switch/evolution-api.md) |
+| Evolution API, with PostgreSQL | Today | Change only the address in your app. Tokens, webhooks and settings stay, and [its most used paths](evolution-api.md) answer here |
 | Evolution Go | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
 | OpenWA, WAHA | After that, depending on the engine you use | Next |
 

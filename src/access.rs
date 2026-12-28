@@ -202,6 +202,24 @@ pub struct NewKey {
     pub secret: String,
 }
 
+impl Key {
+    /// What the token of another gateway could do for its own number, and no more.
+    pub(crate) fn of_device(device: &str) -> Self {
+        Self {
+            id: uuid::Uuid::new_v4().to_string(),
+            name: device.to_owned(),
+            permissions: vec![Scope::Read, Scope::Send, Scope::Manage, Scope::Privacy, Scope::Delete, Scope::Session],
+            devices: vec![device.to_owned()],
+            created_at: now(),
+            expires_at: None,
+            limits: None,
+            addresses: Vec::new(),
+            requests_per_minute: None,
+            last_used_at: None,
+        }
+    }
+}
+
 pub(crate) fn hash(secret: &str) -> Hash {
     Sha256::digest(secret).into()
 }

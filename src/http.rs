@@ -134,7 +134,8 @@ fn routes(core: Arc<Core>) -> Router {
         .with_state(core.clone())
         .nest("/v1", crate::ops::rest::router(registry.clone(), core.clone()))
         .merge(crate::mcp::router(registry.clone(), core.clone()))
-        .merge(crate::gowa::router(registry, core.clone()))
+        .merge(crate::gowa::router(registry.clone(), core.clone()))
+        .merge(crate::evolution_api::router(registry, core.clone()))
         .route_layer(middleware::from_fn(move |mut request: Request, next: Next| {
             let core = guarded.clone();
             async move {
@@ -163,6 +164,9 @@ fn routes(core: Arc<Core>) -> Router {
                     // Tells the dashboard that it can offer a number to somebody without a key.
                     let open = (core.settings.guests > 0).then_some([("x-wavepost-playground", "1")]);
                     return (open, core.access.refusal(request.headers())).into_response();
+                }
+                if let Some(answer) = crate::evolution_api::unauthorized(request.uri().path(), request.headers()) {
+                    return answer;
                 }
                 let refusal = core.access.refusal(request.headers());
                 if request.uri().path() == "/mcp" {

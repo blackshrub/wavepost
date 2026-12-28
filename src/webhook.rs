@@ -20,6 +20,7 @@ use tokio::task::JoinSet;
 use crate::chatwoot::{Bridges, RECEIVER};
 use crate::core::{ApiError, Core, STATUS, Settings, now};
 use crate::events;
+use crate::evolution_api::event as evolution_api;
 use crate::guard;
 use crate::health::Counts;
 use crate::limits::NEVER;
@@ -99,6 +100,20 @@ pub struct Wish {
     /// Gone after this moment, in Unix seconds.
     pub until: Option<i64>,
     pub paused: bool,
+    /// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a
+    /// change, and `events` takes its names, such as `MESSAGES_UPSERT`.
+    pub form: Form,
+    /// Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
+    pub event_in_address: bool,
+}
+
+/// The form of the events of a webhook.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum Form {
+    #[default]
+    Wavepost,
+    EvolutionApi,
 }
 
 impl Wish {
@@ -289,7 +304,13 @@ fn matches(wish: &Wish, event: &str, payload: &Value) -> bool {
         && wish.until.is_none_or(|end| end > now())
         // A bot that answers whatever it hears would answer itself, and a QR code comes every 20 seconds. Both are told
         // only when asked for.
-        && ((wish.events.is_empty() && !matches!(event, "message.sent" | "device.qr" | "device.qr_expired")) || wish.events.iter().any(named))
+        && match wish.form {
+            Form::Wavepost if wish.events.is_empty() => {
+                !matches!(event, "message.sent" | "device.qr" | "device.qr_expired")
+            }
+            Form::Wavepost => wish.events.iter().any(named),
+            Form::EvolutionApi => evolution_api::wants(&wish.events, event),
+        }
         && (wish.chats.is_empty() || wish.chats.iter().any(|c| c.0 == chat))
         && !(wish.skip_groups && chat.ends_with("@g.us"))
         && !(wish.skip_direct && (chat.ends_with("@s.whatsapp.net") || chat.ends_with("@lid")))
@@ -864,7 +885,12 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
             return bad(format!("url: \"{url}\" is not a web address, nor one of a queue server that WavePost knows."));
         }
     }
-    if let Some(text) = wish.events.iter().find_map(|name| no_event(name)) {
+    let unknown = |name: &String| match wish.form {
+        Form::Wavepost => no_event(name),
+        Form::EvolutionApi if evolution_api::is_event(name) => None,
+        Form::EvolutionApi => Some(format!("Evolution API has no event \"{name}\", or none that WavePost can send.")),
+    };
+    if let Some(text) = wish.events.iter().find_map(unknown) {
         return bad(format!("events: {text}"));
     }
     for (name, value) in &wish.headers {
@@ -909,7 +935,7 @@ impl Core {
                 match self.webhooks.wish(webhook).filter(|w| urls(&w.url).any(|u| u == url)) {
                     Some(wish) => {
                         let parcel = self.with_file(device, &wish, parcel).await;
-                        Some((self.webhooks.hand_over(url, &wish, &parcel).await, wish))
+                        Some((self.tell_receiver(url, &wish, parcel).await, wish))
                     }
                     None => None,
                 }
@@ -962,16 +988,34 @@ impl Core {
         }
     }
 
+    /// One event of ours can be several requests in the form of another gateway. All of them come again when one is refused.
+    async fn tell_receiver(&self, url: &str, wish: &Wish, mut parcel: Parcel) -> (Option<u16>, Option<String>) {
+        if wish.form == Form::Wavepost {
+            return self.webhooks.hand_over(url, wish, &parcel).await;
+        }
+        let mut last = (None, None);
+        for (address, body) in evolution_api::told(self, wish, url, &parcel.body) {
+            parcel.body = body;
+            last = self.webhooks.hand_over(&address, wish, &parcel).await;
+            if last.1.is_some() {
+                break;
+            }
+        }
+        last
+    }
+
     /// The event with the file of its message and the original message inside, when the receiver wants them. The queue
     /// holds it without both.
     async fn with_file(&self, device: &str, wish: &Wish, mut parcel: Parcel) -> Parcel {
-        if wish.embed_files_mb == 0 && !wish.embed_raw {
+        let whole = wish.embed_raw || wish.form == Form::EvolutionApi;
+        if wish.embed_files_mb == 0 && !whole {
             return parcel;
         }
         let Ok(mut body) = serde_json::from_str::<Value>(&parcel.body) else { return parcel };
         if !matches!(body["event"].as_str(), Some("message" | "message.sent")) {
             return parcel;
         }
+        let wish = &Wish { embed_raw: whole, ..wish.clone() };
         let mut found = self.put_in(device, wish, &mut body["payload"]).await;
         if let Some(all) = body["payload"]["messages"].as_array_mut() {
             for one in all {
@@ -1082,7 +1126,7 @@ impl Core {
                 readdress(c, &row, &before, &after)?;
                 c.execute(
                     "INSERT INTO webhooks (id, device_id, config, created_at) VALUES (?1, ?2, seal(?3), ?4)
-                     ON CONFLICT DO UPDATE SET config = ?3",
+                     ON CONFLICT DO UPDATE SET config = excluded.config",
                     params![row, owner, text, at],
                 )?;
                 c.execute(GO_ON, params![row, at, NEVER])

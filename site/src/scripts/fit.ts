@@ -158,7 +158,8 @@ export function show({ gateway, sure, found, strange }: Fit): string {
   const has = found.length - none;
   const total = found.length + strange.length;
   const all = has < total ? `<b>${has} of ${total}</b> kinds of request ${has === 1 ? 'has' : 'have'}` : total === 1 ? 'This request has' : total === 2 ? 'Both kinds of request have' : `All <b>${total}</b> kinds of request have`;
-  const line = has ? `${all} a place in WavePost` : 'None of these requests has a place in WavePost';
+  const kept = found.filter(({ row }) => row[2] === 'same').length;
+  const line = has ? `${all} a place in WavePost${kept === has ? ' as they are' : kept ? `, ${kept} of them as they are` : ''}` : 'None of these requests has a place in WavePost';
   const same = gateway.rows[0][2] === 'same';
   const rows = found.map(({ row: [verb, at, kind, ours, note], times }) => `<li class="${kind}">
     <div class="asks">${request(verb, at)}${times > 1 ? `<span class="times">${count(times)} times</span>` : ''}</div>
@@ -179,7 +180,11 @@ export function show({ gateway, sure, found, strange }: Fit): string {
 
 /** Where our list of this gateway comes from, what changes beside the path, and whether its numbers come along. */
 export const about = (one: Gateway) => `${one.name}: ${one.read}. ${beside(one)}${one.moves ? ' Its numbers <a href="/docs/move">come along without a new QR code</a>.' : ''}`;
-const beside = ({ rows }: Gateway) => rows[0][2] === 'same' ? 'Fields and answers are the same, so only the address and the login change.' : 'Names of fields differ, so your code changes with the path.';
+function beside({ rows }: Gateway): string {
+  const kept = rows.filter((row) => row[2] === 'same').length;
+  if (kept === rows.length) return 'Fields and answers are the same, so only the address and the login change.';
+  return `${kept ? `The ${kept} requests most apps use work here as they are. For the others the` : 'The'} names of fields differ, so your code changes with the path.`;
+}
 
 /** The same as a task that a coding agent can do. */
 export function task({ gateway, sure, found, strange }: Fit): string {

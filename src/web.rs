@@ -234,7 +234,13 @@ pub fn router(base: &str, core: Arc<Core>) -> Router {
     let (first, bare) = (base.to_owned(), base.to_owned());
     Router::new()
         .route("/link", get(async move |headers: HeaderMap| page(&guest, &headers, "link.html")))
-        .route("/", get(async move || Redirect::temporary(&format!("{first}/dashboard/"))))
+        .route(
+            "/",
+            get(async move |headers: HeaderMap| {
+                let dashboard = || Redirect::temporary(&format!("{first}/dashboard/")).into_response();
+                crate::evolution_api::welcome(&headers).unwrap_or_else(dashboard)
+            }),
+        )
         .route("/dashboard", get(async move || Redirect::permanent(&format!("{bare}/dashboard/"))))
         .route("/dashboard/", get(async move |headers: HeaderMap| page(&here, &headers, "index.html")))
         .route(

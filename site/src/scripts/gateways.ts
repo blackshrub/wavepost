@@ -1,4 +1,5 @@
 /** The routes of the other gateways, from the tables in docs/switch/routes and from the contract our tests hold GOWA to. */
+import evolution from '../../../tests/it/evolution_api/contract.json';
 import gowa from '../../../tests/it/gowa/contract.json';
 import checks from '../../../scripts/routes.mjs?raw';
 import operations from '../../public/operations.json';
@@ -10,6 +11,8 @@ const ops = new Map<string, { id: string; verb: string; path: string }>(Object.e
 // The ones people look for most come first.
 const ORDER = ['evolution-api', 'waha', 'openwa', 'gowa', 'wuzapi', 'evolution-go', 'wppconnect', 'waxum'];
 const OPEN = ['/health', '/metrics', '/v1/events', '/v1/openapi.json', '/dashboard/'];
+/** Routes of others that WavePost answers under their own address, each called by a test. */
+const SAME: Record<string, Set<string>> = { 'evolution-api': new Set(evolution.map(({ method, path }) => `${method} ${path}`)) };
 const MOVES = checks.match(/const MOVES = \[(.*?)\]/)![1];
 
 export function gateways(): Gateway[] {
@@ -21,6 +24,7 @@ export function gateways(): Gateway[] {
     const rows = lines.filter((line) => !line.startsWith('#') && !line.startsWith('route\t')).map((line): Row => {
       const [route, kind, answer, note] = line.split('\t');
       const [verb, path] = route.split(' ');
+      if (SAME[id]?.has(route)) return [verb, path, 'same', []];
       const ours = answer.split(',').filter(Boolean).map((one): [string, string?] => {
         const op = ops.get(one);
         if (kind === 'op') return [`${op!.verb} ${op!.path}`, `/console#${op!.id}`];
