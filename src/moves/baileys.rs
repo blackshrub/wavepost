@@ -6,6 +6,7 @@
 
 use std::cmp::Reverse;
 use std::collections::HashMap;
+use std::path::Path;
 
 use anyhow::{Context, Result};
 use base64::Engine as _;
@@ -65,6 +66,19 @@ impl<'de> Deserialize<'de> for Ordered {
         }
         from.deserialize_map(Parts)
     }
+}
+
+/// The files of one linked number, each with its name but without `.json`.
+pub(super) fn files(folder: &Path) -> Result<HashMap<String, String>> {
+    let mut found = HashMap::new();
+    for file in std::fs::read_dir(folder).with_context(|| format!("read {}", folder.display()))? {
+        let path = file?.path();
+        if let Some(name) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".json")) {
+            let text = std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
+            found.insert(name.to_owned(), text);
+        }
+    }
+    Ok(found)
 }
 
 /// JSON that may stand in a string once more, as Evolution API writes it into its database.
@@ -347,4 +361,22 @@ pub(super) fn read(creds: &Value, others: impl IntoIterator<Item = (String, Stri
     keys.hidden_ids = keys.lid.is_some() && !keys.hidden.is_empty();
     let business = creds["platform"].as_str().is_some_and(|platform| platform.starts_with("smb"));
     Ok((keys, business))
+}
+
+#[cfg(test)]
+pub(super) mod tests {
+    use super::*;
+
+    /// The made-up number of Evolution API as files, the way every other gateway on Baileys keeps one.
+    pub(in crate::moves) fn session(at: &Path) {
+        let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/moves/evolution_api");
+        let row = std::fs::read_to_string(from.join("session-row.json")).unwrap();
+        let row: Value = serde_json::from_str(&row).unwrap();
+        std::fs::create_dir_all(at).unwrap();
+        std::fs::write(at.join("creds.json"), opened(row["creds"].as_str().unwrap()).unwrap().to_string()).unwrap();
+        for file in std::fs::read_dir(from.join("instances").join(row["sessionId"].as_str().unwrap())).unwrap() {
+            let file = file.unwrap();
+            std::fs::copy(file.path(), at.join(file.file_name())).unwrap();
+        }
+    }
 }

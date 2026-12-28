@@ -3,7 +3,7 @@
 
 /** One route of another gateway: verb, path, how we answer it, ours as [verb and path, link], and what to know. */
 export type Row = [verb: string, path: string, kind: 'same' | 'new' | 'none', ours: [string, string?][], note?: string];
-export interface Gateway { id: string; name: string; read: string; moves: boolean; rows: Row[] }
+export interface Gateway { id: string; name: string; read: string; moves: boolean; engine?: string; rows: Row[] }
 export interface Asked { verb?: string; path: string; times: number }
 export interface Fit { gateway: Gateway; sure: boolean; found: { row: Row; times: number }[]; strange: Asked[] }
 
@@ -178,12 +178,16 @@ export function show({ gateway, sure, found, strange }: Fit): string {
     <ul class="list">${rows}</ul>${others}`;
 }
 
+/** OpenWA uses the paths of WAHA with other answers, so its requests have a place of their own. */
+const behind = ({ id }: Gateway) => (id === 'openwa' ? ' Put /openwa behind the new address.' : '');
+
 /** Where our list of this gateway comes from, what changes beside the path, and whether its numbers come along. */
-export const about = (one: Gateway) => `${one.name}: ${one.read}. ${beside(one)}${one.moves ? ' Its numbers <a href="/docs/move">come along without a new QR code</a>.' : ''}`;
-function beside({ rows }: Gateway): string {
+export const about = (one: Gateway) => `${one.name}: ${one.read}. ${beside(one)}${one.moves ? ` Its numbers <a href="/docs/move">come along without a new QR code</a>${one.engine ? ` when they run on ${one.engine}` : ''}.` : ''}`;
+function beside(gateway: Gateway): string {
+  const { rows } = gateway;
   const kept = rows.filter((row) => row[2] === 'same').length;
   if (kept === rows.length) return 'Fields and answers are the same, so only the address and the login change.';
-  return `${kept ? `The ${kept} requests most apps use work here as they are. For the others the` : 'The'} names of fields differ, so your code changes with the path.`;
+  return `${kept ? `The ${kept} requests most apps use work here as they are.${behind(gateway)} For the others the` : 'The'} names of fields differ, so your code changes with the path.`;
 }
 
 /** The same as a task that a coding agent can do. */
@@ -192,7 +196,7 @@ export function task({ gateway, sure, found, strange }: Fit): string {
     `- ${verb} ${at}${ours.length ? ` -> ${ours.map(([name, link]) => (link ? `${name} (https://wavepost.dev${link})` : name)).join(' or ')}` : ''}${note ? `. ${note}` : ''}`;
   const of = (kind: string) => found.filter(({ row }) => row[2] === kind).map(line);
   const parts = [`Change this app from ${gateway.name} to WavePost, a self-hosted WhatsApp gateway.${sure ? '' : ` That it uses ${gateway.name} is a guess from few requests: look first which gateway it really uses, and stop when it is another one.`}`];
-  if (of('same').length) parts.push(`These requests stay as they are. Only the address and the login change:\n${of('same').join('\n')}`);
+  if (of('same').length) parts.push(`These requests stay as they are. Only the address and the login change.${behind(gateway)} They are:\n${of('same').join('\n')}`);
   if (of('new').length) parts.push(`Replace each request on the left with the one on the right:\n${of('new').join('\n')}\n\n{device} is the name of the number in WavePost. Every request carries the header "Authorization: Bearer <key>". Read the fields of each operation in /v1/openapi.json on the WavePost server, or behind the links, because names of fields and answers differ.`);
   if (of('none').length) parts.push(`These have no counterpart. Show me where the app uses them before you change anything there:\n${of('none').join('\n')}`);
   if (strange.length) parts.push(`These are no route of ${gateway.name} that we know. Look up what they are for:\n${strange.slice(0, 50).map((one) => `- ${one.verb} ${one.path}`).join('\n')}`);

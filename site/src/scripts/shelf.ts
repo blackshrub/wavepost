@@ -91,7 +91,7 @@ const ABOUT: Record<string, string> = {
   events: 'Every event WavePost sends, with its fields: messages, states, numbers, groups and calls. Read them by webhook, WebSocket or plain HTTP.',
   'first-steps': 'Link a WhatsApp number, send the first message and receive an answer, step by step with curl.',
   install: 'Install a WhatsApp gateway with one Docker command, or as a program for Linux, Windows and macOS. It needs no database and no second container.',
-  move: 'Leave GOWA, WuzAPI or Evolution Go and keep your WhatsApp numbers without a new QR code. See first what would come along.',
+  move: 'Leave Evolution API, WAHA, OpenWA, GOWA, WuzAPI or Evolution Go and keep your WhatsApp numbers without a new QR code. See first what would come along.',
   practice: 'Test a WhatsApp app without a phone. Six practice people read, answer, stay silent, are switched off or refuse.',
   questions: 'Can my WhatsApp number be banned? Which library is inside? Does it send anything to you? Short answers about WavePost.',
   reliability: '10,000 WhatsApp messages, 100 crashes, 0 lost. How WavePost keeps a message on disk until it is sent, and how to repeat the test.',

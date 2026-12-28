@@ -15,7 +15,7 @@ WavePost is also the first of the nine to answer after a start. We tried to brea
 **Your gateway says OK, and your customer gets nothing?** WavePost never says accepted before WhatsApp has answered. It follows each message
 until somebody reads it, and gives you the reason when it fails. 100% of your messages are accounted for.
 
-**You keep your numbers.** Those of GOWA, WuzAPI and Evolution Go move in without a new QR code. Your apps get REST, webhooks, live events
+**You keep your numbers.** Those of Evolution API, WAHA, GOWA, OpenWA, WuzAPI and Evolution Go move in without a new QR code. Your apps get REST, webhooks, live events
 and MCP from one program.
 
 We read the source of the eight other gateways and measured all nine on one machine:

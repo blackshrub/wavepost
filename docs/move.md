@@ -9,7 +9,9 @@ would come along before it changes anything.
 | WuzAPI, with SQLite or PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
 | Evolution API, with PostgreSQL | Today | Change only the address in your app. Tokens, webhooks and settings stay, and [its most used paths](evolution-api.md) answer here |
 | Evolution Go | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
-| OpenWA, WAHA | After that, depending on the engine you use | Next |
+| WAHA, with the engine NOWEB or GOWS | Today | Change only the address in your app. Session keys, webhooks and metadata stay, and [its most used paths](waha.md) answer here |
+| OpenWA, with the engine Baileys | Today | Put `/openwa` behind the new address and make a new API key. Webhooks and session ids stay, and [its most used paths](openwa.md) answer there |
+| WAHA or OpenWA, with an engine that runs a browser | One QR code | The same. A browser keeps its keys to itself |
 
 **Does your app fit?** Paste a log or your code on [wavepost.dev/fit](https://wavepost.dev/fit) and see what each request becomes.
 
