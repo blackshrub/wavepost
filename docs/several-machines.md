@@ -47,6 +47,8 @@ move or its machine be lost while it works on a request, the answer is 502 `SHAR
 - **A gateway you already have** becomes the first shard, with its numbers, messages and key. Start that machine first. Its numbers stay together in
   that shard, and new ones go where the fewest are. To move a number, take it with `GET /v1/devices/{device}/export` and give it back with
   `POST /v1/devices/import`.
+- **Make keys under API keys in the dashboard or with `POST /v1/keys`.** In 1.4.0 two other routes make keys that may stop working after a second in
+  a cluster: `POST /instance/create` of Evolution API with a `token`, and `POST /devices/{device_id}/access-key` of GOWA. The next version repairs that.
 - **Settings and updates** belong to each machine. Change one machine after the other: its numbers are on the others meanwhile.
 - **A crash can lose** what a [second server](#a-second-server-that-takes-over) can lose, for the numbers of that machine only.
 - **Plugins** run in every shard and keep what they store there, so one plugin does not see the numbers of another shard.
