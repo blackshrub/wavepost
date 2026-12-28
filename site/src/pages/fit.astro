@@ -1,0 +1,85 @@
+---
+import Page from '../layouts/Page.astro';
+import { EXAMPLE, beside, fit, read, show } from '../scripts/fit';
+import { gateways } from '../scripts/gateways';
+const all = gateways();
+const total = all.reduce((sum, one) => sum + one.rows.length, 0);
+const first = fit(read(EXAMPLE).values(), all)!;
+---
+<Page title="Does your app fit? Check your WhatsApp gateway's requests · WavePost" about="Paste an access log or the code that calls Evolution API, WAHA, OpenWA, GOWA or another WhatsApp gateway. See which requests WavePost answers, and the path for each." at="/fit" field>
+  <section class="top">
+    <div class="wrap">
+      <div>
+        <h1>Does your app fit?</h1>
+        <p>Paste a piece of your access log, or the code that calls your gateway. You see what each request becomes in WavePost.</p>
+        <p class="own">What you paste stays in this browser.</p>
+        <p class="doors"><button type="button" class="open" id="open">Open a file</button><button type="button" class="open" id="empty">Clear</button></p>
+        <input type="file" id="file" hidden />
+      </div>
+      <div class="field">
+        <label for="log" id="what">An example. Paste yours over it.</label>
+        <textarea id="log" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off" rows="9">{EXAMPLE}</textarea>
+      </div>
+    </div>
+  </section>
+  <section class="wrap answer">
+    <div class="bar" id="bar">
+      <label>Read as <select id="gateway"><option value="">{first.gateway.name}, recognised</option>{all.map((one) => <option value={one.id}>{one.name}</option>)}</select></label>
+      <button type="button" class="go" id="copy">Copy as a task for a coding agent</button>
+    </div>
+    <div id="result" set:html={show(first)} />
+    <p class="hidden" role="status" id="said"></p>
+    <p class="note" id="note">We know {total.toLocaleString('en-US')} requests of {all.length} gateways, read from their source. <span id="read">{first.gateway.name}: {first.gateway.read}. {beside(first.gateway)}</span> <a href="/docs/switch">Every request in one list</a>, or <a href="/docs/move">bring your numbers along</a>.</p>
+  </section>
+</Page>
+<script src="../scripts/fitting.ts"></script>
+<style>
+  .top { padding: 40px 0 48px; background: var(--wp-field); color: var(--wp-on-field); }
+  .top .wrap { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px 56px; align-items: center; }
+  h1 { font: var(--wp-display); letter-spacing: var(--wp-tight); }
+  .top p { max-width: 40ch; margin-top: 18px; font-size: 1.125rem; }
+  .top .own { margin-top: 8px; font-weight: 650; }
+  .top .doors { display: flex; gap: 10px; margin-top: 24px; font-size: 1rem; }
+  .open { min-height: 44px; padding: 0 18px; border: 1.5px solid currentColor; border-radius: var(--wp-radius); background: none; font-weight: 600; transition: background 0.15s; }
+  .open:hover { background: color-mix(in srgb, currentColor 11%, transparent); }
+  .open:focus-visible, textarea:focus-visible { outline: var(--wp-focus-field); outline-offset: 3px; }
+  .field label { display: block; margin-bottom: 8px; font-weight: 600; }
+  textarea { display: block; width: 100%; min-height: 232px; padding: 16px 18px; border: 0; border-radius: var(--wp-radius-surface); background: var(--wp-surface); color: var(--wp-text); font: 0.875rem/1.65 var(--wp-mono); resize: vertical; }
+  .answer { padding-top: 40px; }
+  .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; margin-bottom: 36px; }
+  .bar label { font-weight: 600; }
+  select { min-height: 48px; max-width: 100%; margin-left: 8px; padding: 0 12px; border: 1.5px solid var(--wp-edge); border-radius: var(--wp-radius); background: var(--wp-surface); }
+  .note { max-width: 76ch; margin-top: 28px; font-size: 0.9375rem; color: var(--wp-text-2); }
+  #result :global(h2 b) { font-weight: inherit; }
+  #result :global(.cells) { display: flex; gap: 4px; height: 26px; margin-top: 22px; }
+  #result :global(.cells i) { flex: 1; min-width: 1px; border-radius: 4px; background: light-dark(#ff7230, #ff8a4c); }
+  #result :global(.cells i.none) { background: none; box-shadow: inset 0 0 0 2px var(--wp-edge); }
+  #result :global(.cells i.odd) { background: none; box-shadow: none; border: 2px dotted var(--wp-edge); }
+  #result :global(.cells i:nth-child(n + 60)) { display: none; }
+  #result { scroll-margin-top: 16px; }
+  #result :global(.heads), #result :global(.list li) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 40px; }
+  #result :global(.heads) { margin-top: 32px; padding-bottom: 10px; font-weight: 600; font-size: 0.9375rem; color: var(--wp-text-2); }
+  #result :global(.list li) { padding: 13px 0; border-top: 1px solid var(--wp-line); }
+  /* The path hangs beside its verb, also when it takes a second line. */
+  #result :global(.call) { display: grid; grid-template-columns: 4.3em minmax(0, 1fr); font-size: 0.9375rem; line-height: 1.55; overflow-wrap: anywhere; }
+  #result :global(.call b) { font-weight: 650; } #result :global(.call.one) { display: inline; }
+  #result :global(.asks) { display: flex; flex-wrap: wrap; align-items: baseline; }
+  #result :global(.times) { margin-left: 12px; font-size: 0.875rem; color: var(--wp-text-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+  #result :global(.ours a) { display: block; width: fit-content; padding: 1px 0; text-decoration: none; }
+  #result :global(.ours a span) { text-decoration: underline; text-underline-offset: 3px; } #result :global(.ours a:hover span) { text-decoration-thickness: 2px; }
+  #result :global(.ours p) { max-width: 62ch; font-size: 0.9375rem; color: var(--wp-text-2); }
+  #result :global(.ours a + p), #result :global(.ours .call + p) { margin-top: 4px; }
+  #result :global(.ours .no) { color: var(--wp-text); font-weight: 650; }
+  #result :global(details) { margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--wp-line); }
+  #result :global(summary) { width: fit-content; min-height: 32px; font-weight: 600; cursor: pointer; }
+  #result :global(details li) { padding: 4px 0; }
+  #result :global(.nothing) { max-width: 60ch; margin-top: 14px; font-size: 1.125rem; color: var(--wp-text-2); }
+  @media (max-width: 860px) {
+    .top { padding: 24px 0 32px; } .top .wrap { grid-template-columns: minmax(0, 1fr); } .top p { max-width: 60ch; margin-top: 12px; } .top .doors { margin-top: 18px; }
+    .answer { padding-top: 28px; } .bar { margin-bottom: 28px; } .bar label, .bar .go, select { width: 100%; } select { margin: 6px 0 0; }
+    #result :global(.heads) { display: none; } #result :global(.cells) { margin-bottom: 24px; }
+    #result :global(.list li) { grid-template-columns: minmax(0, 1fr); gap: 6px; } #result :global(.times) { margin-left: 64px; }
+    #result :global(.ours) { padding-left: 14px; border-left: 3px solid light-dark(#ff7230, #ff8a4c); }
+    #result :global(.none .ours) { border-left-color: var(--wp-edge); }
+  }
+</style>

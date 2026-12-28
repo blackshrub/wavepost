@@ -16,9 +16,9 @@ const code = 'https://github.com/blackshrub/wavepost';
 const ways = [['Features', '/#features'], ['Docs', '/docs'], ['Console', '/console'], ['Comparison', '/comparison'], ['Releases', '/releases']] as const;
 const here = (to: string) => (at === to || at.startsWith(`${to}/`) ? 'page' : undefined);
 const foot = [
-  ['Product', [['Features', '/#features'], ['Console', '/console'], ['Comparison', '/comparison'], ['Releases', '/releases']]],
+  ['Product', [['Features', '/#features'], ['Console', '/console'], ['Comparison', '/comparison'], ['Does your app fit?', '/fit'], ['Releases', '/releases']]],
   ['Docs', [['Install', '/docs/install'], ['First steps', '/docs/first-steps'], ['Send a message', '/docs/send'], ['n8n', '/docs/n8n'], ['Reference', '/docs/reference'], ['Events', '/docs/events'], ['Move from another gateway', '/docs/switch']]],
-  ['Project', [['Source on GitHub', code], ['Roadmap', '/docs/roadmap'], ['Report a problem', `${code}/issues`], ['Report a security hole', `${code}/security`]]],
+  ['Project', [['Source on GitHub', code], ['Does it work today?', '/today'], ['Roadmap', '/docs/roadmap'], ['Report a problem', `${code}/issues`], ['Report a security hole', `${code}/security`]]],
 ] as const;
 const full = (to: string) => new URL(to, Astro.site).href;
 const picture = full(at in share ? `/share${at.replaceAll('/', '-').replace('-', '/')}.png` : '/og.png');
@@ -134,7 +134,7 @@ const known = at === '/'
   footer li a { display: inline-block; padding: 5px 0; color: var(--wp-text-2); text-decoration: none; }
   footer ul { margin-top: 6px; } footer li a:hover { color: var(--wp-text); text-decoration: underline; }
   @media (max-width: 960px) {
-    .ways, .hub { display: none; } .seek { margin-left: auto; } .menu { display: grid; }
+    .bar { flex-wrap: wrap; } .ways, .hub { display: none; } .seek { margin-left: auto; } .menu { display: grid; }
     footer .wrap { grid-template-columns: repeat(3, minmax(0, 1fr)); } footer .about { grid-column: 1 / -1; }
   }
   /* The console has a search of its own right below. */
