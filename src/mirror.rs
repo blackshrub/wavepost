@@ -944,7 +944,14 @@ mod tests {
         cut();
         sql(&store, "UPDATE devices SET name = 'Shop 2'").await;
         until("SELECT emoji FROM @.reactions", "👍").await;
-        assert!(mirror.metrics().unwrap().error.is_none());
+        // The rows are there a moment before the trip has ended here.
+        for _ in 0..80 {
+            if mirror.metrics().unwrap().error.is_none() {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+        assert_eq!(mirror.metrics().unwrap().error, None);
         place.try_it(Some(&mirror.gateway)).unwrap();
 
         // Another gateway does not write over it, and neither does this one over tables of somebody else.
