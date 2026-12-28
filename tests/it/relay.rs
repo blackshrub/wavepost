@@ -20,17 +20,17 @@ use crate::hooks::receiver;
 
 const FRIEND: &str = "6281234567890";
 const OWN: &str = "628111111111";
-const SECRET: &str = "a-shared-secret";
+pub const SECRET: &str = "a-shared-secret";
 
 #[derive(Default)]
-struct Program {
+pub struct Program {
     got: Mutex<Vec<Value>>,
     /// What the next requests get in place of 200.
     refuse: Mutex<Vec<(u16, &'static str)>>,
 }
 
 impl Program {
-    fn got(&self, kind: &str) -> Vec<Value> {
+    pub fn got(&self, kind: &str) -> Vec<Value> {
         self.got.lock().iter().filter(|b| b["type"] == kind).cloned().collect()
     }
 }
@@ -49,7 +49,7 @@ async fn take(State(p): State<Arc<Program>>, headers: HeaderMap, body: Bytes) ->
     }
 }
 
-async fn program() -> (Arc<Program>, String) {
+pub async fn program() -> (Arc<Program>, String) {
     let program = Arc::new(Program::default());
     let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/wavepost", socket.local_addr().unwrap());

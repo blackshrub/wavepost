@@ -544,7 +544,7 @@ impl Core {
         }
         let old = self.device_settings(device)?;
         if old.important_via != new.important_via || old.important_template != new.important_template {
-            self.check_other_way(device, &mut new)?;
+            self.check_other_way(device, &mut new).await?;
         }
         let shown = |s: &DeviceSettings| (s.name_on_phone.clone(), s.icon_on_phone, s.history_days, s.history_mb);
         let renamed = shown(&old) != shown(&new);

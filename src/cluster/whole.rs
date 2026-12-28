@@ -97,7 +97,7 @@ fn away(e: impl std::fmt::Display) -> ApiError {
 }
 
 /// A code is a word of the program, and from another shard it comes as a text. There are few of them, so each is kept once.
-fn word(text: String) -> &'static str {
+pub(super) fn word(text: String) -> &'static str {
     static WORDS: LazyLock<parking_lot::Mutex<std::collections::HashSet<&'static str>>> = LazyLock::new(Default::default);
     let mut words = WORDS.lock();
     if let Some(known) = words.get(text.as_str()) {
@@ -135,6 +135,22 @@ async fn ask(to: &str, asked: &Asked) -> Result<Value, ApiError> {
     match answer.json::<Result<Value, Fault>>().await.map_err(away)? {
         Ok(value) => Ok(value),
         Err(e) => Err(ApiError::new(e.status, word(e.code), e.message)),
+    }
+}
+
+/// Gives something to the shard of a number, and brings back what it says.
+pub(crate) async fn post<T: Serialize, A: serde::de::DeserializeOwned>(
+    device: &str,
+    what: &str,
+    body: &T,
+) -> Result<A, ApiError> {
+    let name = urlencoding(device);
+    let body = serde_json::to_value(body).map_err(anyhow::Error::from)?;
+    let answer = send(reqwest::Method::POST, &format!("of-{name}"), &format!("{what}/{name}"), Some(&body)).await?;
+    match answer.status().as_u16() {
+        200 => answer.json().await.map_err(away),
+        404 => Err(ApiError::new(404, "DEVICE_NOT_FOUND", format!("There is no device \"{device}\"."))),
+        status => Err(away(status)),
     }
 }
 

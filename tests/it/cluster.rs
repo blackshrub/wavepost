@@ -12,6 +12,7 @@ use reqwest::{Method, StatusCode};
 use serde_json::{Value, json};
 use wavepost::engine::linked::Linked;
 
+use crate::relay::{SECRET, program};
 use crate::start::{Running, free_port};
 use crate::takeover::bucket;
 
@@ -84,16 +85,27 @@ impl Machine {
     async fn link(&self, id: &str) {
         self.ask(Method::POST, "/v1/devices", json!({ "id": id })).await;
         self.get(&format!("/v1/devices/{id}/qr")).await;
+        self.is(&format!("/v1/devices/{id}"), "logged_in").await;
+    }
+
+    async fn is(&self, path: &str, state: &str) {
         let from = Instant::now();
-        while self.get(&format!("/v1/devices/{id}")).await["state"] != "logged_in" {
-            assert!(from.elapsed() < Duration::from_secs(30), "{id} is not linked");
+        loop {
+            let now = self.get(path).await;
+            if now["state"] == state {
+                return;
+            }
+            assert!(from.elapsed() < Duration::from_secs(30), "{path} is not {state}: {now}");
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     }
 
     async fn numbers(&self) -> Vec<String> {
         let all = self.get("/v1/devices").await;
-        all.as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap().to_owned()).collect()
+        let mut all: Vec<String> = all.as_array().unwrap().iter().map(|d| d["id"].as_str().unwrap().to_owned()).collect();
+        // Those of the same second have no order.
+        all.sort();
+        all
     }
 
     /// The shards whose programs run here.
@@ -134,7 +146,7 @@ async fn two_machines_answer_as_one_gateway() {
     for id in ["one", "two", "three", "four"] {
         a.link(id).await;
     }
-    assert_eq!(a.numbers().await, ["one", "two", "three", "four"]);
+    assert_eq!(a.numbers().await, ["four", "one", "three", "two"]);
     assert_eq!(b.numbers().await, a.numbers().await);
     let again = b.try_it(Method::POST, "/v1/devices", &json!({ "id": "one" })).await.unwrap();
     assert_eq!(again.0, StatusCode::CONFLICT, "{again:?}");
@@ -175,9 +187,31 @@ async fn two_machines_answer_as_one_gateway() {
     b.ask(Method::DELETE, &format!("/v1/keys/{}", made["id"].as_str().unwrap()), Value::Null).await;
     assert_eq!(with(&secret).await.unwrap().status(), StatusCode::UNAUTHORIZED);
 
+    // An important message goes through another number, also when that one lives in another shard.
+    let (program, url) = program().await;
+    b.ask(Method::POST, "/v1/devices", json!({ "id": "sms" })).await;
+    let wish = json!({ "url": url, "number": "628111111111", "name": "SMS", "secret": SECRET });
+    a.ask(Method::PUT, "/v1/devices/sms/relay", wish).await;
+    a.is("/v1/devices/sms", "logged_in").await;
+    for id in ["one", "two"] {
+        let at = format!("/v1/devices/{id}");
+        b.ask(Method::PATCH, &format!("{at}/settings"), json!({ "important_via": "sms" })).await;
+        a.ask(Method::POST, &format!("{at}/logout"), Value::Null).await;
+        let code = json!({ "to": "6281200000002", "text": "Your code is 1234", "important": true });
+        let sent = a.ask(Method::POST, &format!("{at}/messages/text"), code).await["id"].as_str().unwrap().to_owned();
+        let message = format!("{at}/messages/{sent}");
+        b.is(&message, "accepted").await;
+        assert_eq!(b.get(&message).await["via"], "sms");
+        assert_eq!(program.got("message").last().unwrap()["id"], sent);
+        // What the other number hears about it reaches the one that sent it.
+        let status = json!({ "ids": [sent], "state": "delivered" });
+        b.ask(Method::POST, "/v1/devices/sms/relay/status", status).await;
+        a.is(&message, "delivered").await;
+    }
+
     b.ask(Method::DELETE, "/v1/devices/two", Value::Null).await;
     assert_eq!(a.try_it(Method::GET, "/v1/devices/two", &Value::Null).await.unwrap().0, StatusCode::NOT_FOUND);
-    assert_eq!(a.numbers().await, ["one", "three", "four"]);
+    assert_eq!(a.numbers().await, ["four", "one", "sms", "three"]);
     // What is between the machines is not for visitors.
     assert_eq!(a.try_it(Method::GET, "/inside/state", &Value::Null).await.unwrap().0, StatusCode::NOT_FOUND);
 }
@@ -190,7 +224,7 @@ async fn no_request_is_refused_while_a_machine_leaves_and_a_dead_one_is_replaced
     let mut a = start(&dir.path().join("a"), &at).await;
     a.is_ready().await;
     tokio::join!(a.has(SHARDS / 2), b.has(SHARDS / 2));
-    let names = ["one", "two", "three", "four"];
+    let names = ["four", "one", "three", "two"];
     for id in names {
         b.link(id).await;
     }

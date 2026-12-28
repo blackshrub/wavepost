@@ -15,7 +15,7 @@ use tokio::sync::broadcast;
 use tokio::task::JoinSet;
 use tokio::time::{Instant, timeout, timeout_at};
 
-use crate::cluster;
+use crate::cluster::{self, through::News};
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, Line, STATUS, Settings, now, recipient};
 use crate::engine::{Link, Outgoing, Quote, SendFailure};
@@ -937,6 +937,10 @@ impl Core {
     /// The official API takes a message first and says later that it did not go out. That is the only way back from
     /// "accepted".
     pub(crate) async fn fail_late(&self, device: &str, id: &str, code: &str, reason: &str) -> Result<()> {
+        let news = News::Failed { id: id.to_owned(), code: code.to_owned(), reason: reason.to_owned() };
+        if self.tell_far(device, news)? {
+            return Ok(());
+        }
         let owner = self.owner_of(device, id)?;
         self.fail_from(owner.as_deref().unwrap_or(device), id, code, reason, true).await
     }

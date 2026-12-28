@@ -6,6 +6,7 @@
 
 mod door;
 pub(crate) mod shared;
+pub(crate) mod through;
 pub(crate) mod whole;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};

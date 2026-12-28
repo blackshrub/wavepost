@@ -210,6 +210,7 @@ impl Core {
                     c.execute("DELETE FROM reactions WHERE at < ?1", [at - time])?;
                     c.execute("DELETE FROM late_changes WHERE since < ?1", [at - time])?;
                     c.execute("DELETE FROM carried WHERE at < ?1", [at - time])?;
+                    c.execute("DELETE FROM carried_for WHERE at < ?1", [at - time])?;
                     // They hold what a shop sent about a person.
                     c.execute("DELETE FROM incoming_calls WHERE at < ?1", [at - time])?;
                     c.execute("DELETE FROM votes WHERE at < ?1", [at - time])

@@ -483,6 +483,7 @@ impl Store {
             crate::cloud::SCHEMA,
             crate::relay::SCHEMA,
             crate::other_way::SCHEMA,
+            crate::cluster::through::SCHEMA,
             crate::plugins::SCHEMA,
             crate::evolution_api::TABLES
         ))?;

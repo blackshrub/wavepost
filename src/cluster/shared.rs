@@ -22,6 +22,7 @@ use sha2::{Digest, Sha256};
 use tower::ServiceExt;
 use tower_http::services::ServeFile;
 
+use super::through;
 use super::whole::{self, Asked};
 use crate::core::{ApiError, Core};
 use crate::ops::ALL;
@@ -261,6 +262,9 @@ pub(crate) fn router(core: Arc<Core>, token: String) -> axum::Router {
         .route("/inside/events", get(events))
         .route("/inside/file/{id}", get(file))
         .route("/inside/means", get(means))
+        .route("/inside/carry/{device}", post(through::carry).layer(DefaultBodyLimit::max(MOST)))
+        .route("/inside/news/{device}", post(through::news))
+        .route("/inside/way/{device}", post(through::is_way))
         .layer(axum::middleware::from_fn(only))
         .with_state(core)
 }

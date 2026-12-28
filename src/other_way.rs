@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
+use crate::cluster;
 use crate::content::Content;
 use crate::core::{ApiError, Core, now};
 use crate::engine::{LinkEvent, SendFailure};
@@ -86,7 +87,7 @@ impl Core {
         }
     }
 
-    pub(crate) fn check_other_way(&self, device: &str, new: &mut DeviceSettings) -> Result<(), ApiError> {
+    pub(crate) async fn check_other_way(&self, device: &str, new: &mut DeviceSettings) -> Result<(), ApiError> {
         if let Some(template) = &mut new.important_template {
             template.name = template.name.trim().to_owned();
             template.language = template.language.trim().to_owned();
@@ -98,8 +99,12 @@ impl Core {
         if via == device {
             return Err(wrong("important_via: name another device."));
         }
-        self.line(via)?;
-        if !self.store.read_now(|c| crate::relay::has_own_way(c, via))? {
+        let fits = match self.line(via) {
+            Ok(_) => self.store.read_now(|c| crate::relay::has_own_way(c, via))?,
+            Err(_) if cluster::others() > 0 => cluster::whole::post(via, "way", &()).await?,
+            Err(e) => return Err(e),
+        };
+        if !fits {
             let text = "important_via: name a device on the official API (cloud.connect) or one that hands its messages to \
                 your program (relay.connect). A second linked number is no way out: WhatsApp would restrict that one too.";
             return Err(wrong(text));
@@ -142,6 +147,27 @@ impl Core {
         via: &str,
         due: &mut Due,
     ) -> Result<Result<(), SendFailure>> {
+        // The other number never saw the message that this one answers.
+        due.out.reply = None;
+        let sql = "SELECT EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2 AND last_in_at > ?3)";
+        let (free, template) = self.store.read_now(|c| {
+            let free = c.prepare_cached(sql)?.query_row(params![device, due.out.chat, now() - WINDOW], |r| r.get(0))?;
+            Ok((free, crate::rules::settings(c, device)?.important_template))
+        })?;
+        if self.line(via).is_err() && cluster::others() > 0 {
+            return Ok(self.carry_far(device, via, due, free, template).await);
+        }
+        self.send_through(via, due, free, template).await
+    }
+
+    /// Sends a message that is not of this device. `free` says that the person wrote in the last 24 hours.
+    pub(crate) async fn send_through(
+        &self,
+        via: &str,
+        due: &mut Due,
+        free: bool,
+        template: Option<ImportantTemplate>,
+    ) -> Result<Result<(), SendFailure>> {
         let link = match self.line(via) {
             Ok(line) if line.online.load(std::sync::atomic::Ordering::Relaxed) => line.link.lock().await.clone(),
             _ => None,
@@ -150,45 +176,34 @@ impl Core {
             let reason = format!("The device \"{via}\", which carries the important messages, is not connected.");
             return Ok(Err(SendFailure::Retry(reason)));
         };
-        // The other number never saw the message that this one answers.
-        due.out.reply = None;
-        if let Err(reason) = self.fit_window(device, via, due)? {
+        let any = free || !self.store.read_now(|c| crate::cloud::is_official(c, via))?;
+        if let Err(reason) = if any { Ok(()) } else { fit_window(template, due) } {
             return Ok(Err(SendFailure::Permanent { code: "NEEDS_TEMPLATE", reason }));
         }
         self.hand_over(link.as_ref(), due).await
     }
+}
 
-    /// Outside the 24 hours after a person wrote, Meta takes only a template.
-    fn fit_window(&self, device: &str, via: &str, due: &mut Due) -> Result<Result<(), String>> {
-        if matches!(due.out.content, Content::Template { .. }) {
-            return Ok(Ok(()));
-        }
-        let sql = "SELECT EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2 AND last_in_at > ?3)";
-        let free = self.store.read_now(|c| {
-            Ok(!crate::cloud::is_official(c, via)?
-                || c.prepare_cached(sql)?.query_row(params![via, due.out.chat, now() - WINDOW], |r| r.get(0))?)
-        })?;
-        if free {
-            return Ok(Ok(()));
-        }
-        let settings = self.store.read_now(|c| crate::rules::settings(c, device))?;
-        let Some(template) = settings.important_template else {
-            let why = "This person did not write to the official number in the last 24 hours, so Meta takes only a template. \
-                Name one in the device setting important_template.";
-            return Ok(Err(why.into()));
-        };
-        let text = due.out.content.text().map(in_one_line).filter(|t| !t.is_empty());
-        let Some(text) = text.filter(|t| t.chars().count() <= BLANK) else {
-            let why = format!("Only a message with 1 to {BLANK} characters of text fits into the template.");
-            return Ok(Err(why));
-        };
-        due.out.content = Content::Template {
-            name: template.name,
-            language: template.language,
-            components: vec![json!({ "type": "body", "parameters": [{ "type": "text", "text": text }] })],
-        };
-        Ok(Ok(()))
+/// Outside the 24 hours after a person wrote, Meta takes only a template.
+fn fit_window(template: Option<ImportantTemplate>, due: &mut Due) -> Result<(), String> {
+    if matches!(due.out.content, Content::Template { .. }) {
+        return Ok(());
     }
+    let Some(template) = template else {
+        let why = "This person did not write to the official number in the last 24 hours, so Meta takes only a template. \
+            Name one in the device setting important_template.";
+        return Err(why.into());
+    };
+    let text = due.out.content.text().map(in_one_line).filter(|t| !t.is_empty());
+    let Some(text) = text.filter(|t| t.chars().count() <= BLANK) else {
+        return Err(format!("Only a message with 1 to {BLANK} characters of text fits into the template."));
+    };
+    due.out.content = Content::Template {
+        name: template.name,
+        language: template.language,
+        components: vec![json!({ "type": "body", "parameters": [{ "type": "text", "text": text }] })],
+    };
+    Ok(())
 }
 
 #[cfg(test)]

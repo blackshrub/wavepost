@@ -1247,7 +1247,7 @@ impl Core {
         Ok(())
     }
 
-    async fn handle(&self, device: &str, event: LinkEvent) -> Result<()> {
+    pub(crate) async fn handle(&self, device: &str, event: LinkEvent) -> Result<()> {
         let Ok(line) = self.line(device) else { return Ok(()) };
         if !matches!(event, LinkEvent::Offline { .. }) {
             line.heard.store(now(), Ordering::Relaxed);
@@ -1258,6 +1258,9 @@ impl Core {
                 let _ = reply.send(refused.clone());
                 return Ok(());
             }
+        }
+        if self.is_far_news(device, &event)? {
+            return Ok(());
         }
         let owner = self.owner_of_news(device, &event)?;
         let device = owner.as_deref().unwrap_or(device);
