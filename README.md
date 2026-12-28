@@ -26,18 +26,18 @@ docker logs wavepost            # shows a link that opens the dashboard
 This starts it with practice people, so you need no phone. [Install it for real](docs/install.md) with Docker, or as a program for Linux, Windows and macOS.
 
 <p align="center">
-  <a href="docs/reliability.md"><img src="docs/images/features/crash-proof-queue.svg" width="280" alt="Crash-Proof Queue: 100 crashes, 0 messages lost"></a>
-  <a href="docs/words.md"><img src="docs/images/features/message-story.svg" width="280" alt="Message Story: every stop with its time"></a>
-  <a href="docs/keep-your-number.md"><img src="docs/images/features/number-guard.svg" width="280" alt="Number Guard: new chats go out at a safe pace"></a>
-  <a href="docs/move.md"><img src="docs/images/features/no-scan-move.svg" width="280" alt="No-Scan Move: your numbers and chats come along"></a>
-  <a href="docs/practice.md"><img src="docs/images/features/practice-people.svg" width="280" alt="Practice People: test everything without a phone"></a>
-  <a href="docs/ai-agents.md"><img src="docs/images/features/ask-first-ai.svg" width="280" alt="Ask-First AI: agents wait for your yes"></a>
-  <a href="docs/bots.md"><img src="docs/images/features/bot-handover.svg" width="280" alt="Bot Handover: the bot steps aside for a person"></a>
-  <a href="docs/dashboard.md"><img src="docs/images/features/team-inbox.svg" width="280" alt="Team Inbox: everybody answers from one number"></a>
-  <a href="docs/webhooks.md"><img src="docs/images/features/zero-loss-webhooks.svg" width="280" alt="Zero-Loss Webhooks: 6,422 broken calls, 0 events lost"></a>
-  <a href="docs/official-api.md"><img src="docs/images/features/dual-engine.svg" width="280" alt="Dual Engine: linked phones and Meta's own API"></a>
-  <a href="docs/install.md#update"><img src="docs/images/features/safe-update.svg" width="280" alt="Safe Update: tries a copy first, and goes back"></a>
-  <a href="docs/install.md"><img src="docs/images/features/one-file-server.svg" width="280" alt="One-File Server: no database, no Redis, no browser"></a>
+  <a href="docs/reliability.md"><img src="docs/images/features/crash-proof-queue.svg" width="262" alt="Crash-Proof Queue: 100 crashes, 0 messages lost"></a>
+  <a href="docs/words.md"><img src="docs/images/features/message-story.svg" width="262" alt="Message Story: every stop with its time"></a>
+  <a href="docs/keep-your-number.md"><img src="docs/images/features/number-guard.svg" width="262" alt="Number Guard: new chats go out at a safe pace"></a>
+  <a href="docs/move.md"><img src="docs/images/features/no-scan-move.svg" width="262" alt="No-Scan Move: your numbers and chats come along"></a>
+  <a href="docs/practice.md"><img src="docs/images/features/practice-people.svg" width="262" alt="Practice People: test everything without a phone"></a>
+  <a href="docs/ai-agents.md"><img src="docs/images/features/ask-first-ai.svg" width="262" alt="Ask-First AI: agents wait for your yes"></a>
+  <a href="docs/bots.md"><img src="docs/images/features/bot-handover.svg" width="262" alt="Bot Handover: the bot steps aside for a person"></a>
+  <a href="docs/dashboard.md"><img src="docs/images/features/team-inbox.svg" width="262" alt="Team Inbox: everybody answers from one number"></a>
+  <a href="docs/webhooks.md"><img src="docs/images/features/zero-loss-webhooks.svg" width="262" alt="Zero-Loss Webhooks: 6,422 broken calls, 0 events lost"></a>
+  <a href="docs/official-api.md"><img src="docs/images/features/dual-engine.svg" width="262" alt="Dual Engine: linked phones and Meta's own API"></a>
+  <a href="docs/install.md#update"><img src="docs/images/features/safe-update.svg" width="262" alt="Safe Update: tries a copy first, and goes back"></a>
+  <a href="docs/install.md"><img src="docs/images/features/one-file-server.svg" width="262" alt="One-File Server: no database, no Redis, no browser"></a>
 </p>
 
 **Also inside:** [Smart Blasts](docs/features.md#what-you-can-build-with-it) · [Double-Send Shield](docs/features.md#what-you-can-build-with-it) · [Form-to-Message](docs/webhooks.md#incoming-webhooks) · [Plugin Sandbox](docs/plugins.md) · [Link Page](docs/features.md#what-you-can-build-with-it) · [Narrow Keys](docs/ai-agents.md) · [Queue Bridge](docs/webhooks.md#into-a-queue) · [Live Copy](docs/settings.md#a-copy-in-postgresql-or-mysql) · [Standby Server](docs/several-machines.md#a-second-server-that-takes-over) · [Voice-to-Text](docs/settings.md#speech) · [Call Bridge](docs/features.md#what-you-can-build-with-it) · [Courier Pin](docs/features.md#what-you-can-build-with-it) · [Old-Chat Import](docs/move.md#old-chats-from-an-android-phone) · [Any-Channel Relay](docs/relay.md) · [Own Brand](docs/dashboard.md#your-own-name-and-logo)
