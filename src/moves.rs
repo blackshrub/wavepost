@@ -651,7 +651,11 @@ impl Core {
         };
         let name = Some(number.keys.name.clone()).filter(|n| !n.is_empty());
         let row = (number.id.clone(), jid.filter(|_| !number.unlinked), name, number.proxy.clone());
-        let (business, linked_at) = (number.business, number.linked_at.filter(|_| !number.unlinked));
+        // Some gateways write the day a place was made again. What the number sent before shows how long it is in use, and a
+        // number in use for long has no daily limit for new chats.
+        let sent = number.past.messages.iter().filter(|m| m.from_me && m.at > 0).map(|m| m.at).min();
+        let linked_at = number.linked_at.map(|at| sent.map_or(at, |sent| sent.min(at))).filter(|_| !number.unlinked);
+        let business = number.business;
         self.store
             .write(move |c| {
                 c.execute(

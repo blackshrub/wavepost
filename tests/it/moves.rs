@@ -58,6 +58,10 @@ async fn a_number_of_gowa_goes_on_here() {
     assert_eq!((shop.id.as_str(), shop.phone()), (id, "6281100001001"));
     let moved = api.core.take(shop).await.unwrap();
     assert_eq!((moved.conversations, moved.chats, moved.messages), (1, 2, 4));
+    // It is as old as the first message it sent, not as its place there, which was made again five days later.
+    let kept = rusqlite::Connection::open(api.folder().join("wavepost.db")).unwrap();
+    let since: i64 = kept.query_row("SELECT linked_at FROM devices", [], |r| r.get(0)).unwrap();
+    assert_eq!(since, 1_797_754_200);
     api.core.reconnect(id).await.unwrap();
     for _ in 0..500 {
         if api.core.is_online(id) {
