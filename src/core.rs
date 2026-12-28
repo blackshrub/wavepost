@@ -112,6 +112,8 @@ pub struct Settings {
     pub link_wait: Option<Duration>,
     /// The address that leads to the newest release. None means that nobody is asked.
     pub releases: Option<String>,
+    /// Which of them are installed without anybody asking for it.
+    pub alone: crate::update::Alone,
     /// The server that speaks texts and writes speech down.
     pub speech: Option<crate::speech::Place>,
     /// The name, the logo and the languages of the pages.
@@ -496,6 +498,9 @@ impl Core {
         }
         if core.settings.releases.is_some() {
             guard::lasting(core.me.clone(), crate::update::run);
+        }
+        if core.settings.alone != crate::update::Alone::No && crate::renew::is_possible(&core) {
+            guard::lasting(core.me.clone(), crate::renew::alone);
         }
         Ok(core)
     }

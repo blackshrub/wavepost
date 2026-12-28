@@ -153,8 +153,14 @@ fn start_again() -> Result<()> {
     let program = std::env::current_exe()?;
     // Linux says so when a newer file has taken its place, and that one is meant.
     let program = program.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map_or(program.clone(), Into::into);
-    let mut next = std::process::Command::new(&program);
+    // An update that was taken back while it ran is not started again.
+    let back = wavepost::renew::way_back(&data);
+    let mut next = std::process::Command::new(back.as_ref().unwrap_or(&program));
     next.args(std::env::args_os().skip(1));
+    if back.is_some() {
+        // What a test told the new version to be is not what the one before is.
+        next.env_remove("TRY_VERSION");
+    }
     #[cfg(unix)]
     let started = Err(std::os::unix::process::CommandExt::exec(&mut next));
     // Whoever ends this program means the next one too, which hears it itself. This one stays until that has ended.
@@ -307,7 +313,9 @@ async fn run() -> Result<bool> {
     let gateway = core.clone();
     let http = if secure.is_some() { "https" } else { "http" };
     tracing::info!("WavePost {} is ready on {http}://{listen}", wavepost::update::running());
-    wavepost::renew::is_ready(&data);
+    if wavepost::renew::is_ready(&data) {
+        tokio::spawn(wavepost::renew::watch(Arc::downgrade(&core)));
+    }
     if first {
         tracing::info!("Your API key is in {}", key_file.display());
     }

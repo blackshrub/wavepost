@@ -35,7 +35,7 @@ fn sign(pair: &Ed25519KeyPair, text: &[u8]) -> (String, String) {
 }
 
 /// A site with one release, whose program is this script. Returns its address and the key it is signed with.
-async fn site(script: &str) -> (String, String) {
+async fn site(script: &str, mark: &str) -> (String, String) {
     let kind = match std::env::consts::ARCH {
         "x86_64" => "amd64",
         "aarch64" => "arm64",
@@ -49,7 +49,7 @@ async fn site(script: &str) -> (String, String) {
     archive.append_data(&mut about, format!("{name}/wavepost"), script.as_bytes()).unwrap();
     let archive = archive.into_inner().unwrap().finish().unwrap();
     let sum = |of: &[u8]| hex::encode(Sha256::digest(of));
-    let sums = format!("{}  {name}.tar.gz\n{}  {name}/wavepost\n", sum(&archive), sum(script.as_bytes()));
+    let sums = format!("{}  {name}.tar.gz\n{}  {name}/wavepost\n{mark}", sum(&archive), sum(script.as_bytes()));
     let pair = Ed25519KeyPair::generate().unwrap();
     let (seal, signers) = sign(&pair, sums.as_bytes());
     let give = move |Asked(file): Asked<String>| async move {
@@ -78,10 +78,15 @@ struct Server {
 
 impl Server {
     async fn new(script: &str, signers: Option<&str>) -> Self {
-        let (at, ours) = site(script).await;
+        Self::with(script, signers, "", &[]).await
+    }
+
+    async fn with(script: &str, signers: Option<&str>, mark: &str, more: &[(&'static str, &str)]) -> Self {
+        let (at, ours) = site(script, mark).await;
         let (data, port) = (tempfile::tempdir().unwrap(), free_port());
-        let settings =
+        let mut settings =
             vec![("PORT", port.clone()), ("TRY_RELEASES", at), ("TRY_SIGNERS", signers.map_or(ours, str::to_owned))];
+        settings.extend(more.iter().map(|(name, value)| (*name, (*value).to_owned())));
         let child = Self::begin(data.path(), &settings);
         let mut server = Self { data, port, settings, child };
         assert_eq!(server.ask(M::POST, "/devices", json!({ "id": "shop" })).await.unwrap().0, 201);
@@ -158,7 +163,7 @@ async fn a_new_version_that_does_not_start_is_left_and_the_one_before_goes_on() 
     assert_eq!(info["update_failed"]["version"], NEW);
     assert_eq!(server.ask(M::GET, "/devices/shop", Value::Null).await.unwrap().0, 200);
     let health = server.ask(M::GET, "/server/health", Value::Null).await.unwrap().1;
-    assert!(health.to_string().contains("did not start here"), "{health}");
+    assert!(health.to_string().contains("did not work here"), "{health}");
 }
 
 #[tokio::test]
@@ -176,4 +181,88 @@ async fn a_new_version_that_cannot_read_the_data_or_is_not_ours_changes_nothing(
         assert_eq!(server.until_it_is(NOW).await["update_failed"], Value::Null);
         assert!(!server.data.path().join(format!("program/{NEW}")).exists());
     }
+}
+
+/// What the signed list says when a release only follows WhatsApp.
+fn mark() -> String {
+    format!("{}  follows-whatsapp-after-{NOW}.txt\n", "0".repeat(64))
+}
+
+/// Notes every start in the file `starts`, then runs as the new version. `first` is what it does before that.
+fn new_one(first: &str) -> String {
+    let program = env!("CARGO_BIN_EXE_wavepost");
+    format!("#!/bin/sh\necho \"$1\" >>\"$WAVEPOST_DATA/starts\"\n{first}\nTRY_VERSION={NEW} exec {program} \"$@\"\n")
+}
+
+impl Server {
+    /// How often the new version was started on the data itself, and how often on a copy.
+    fn starts(&self) -> (usize, usize) {
+        let all = std::fs::read_to_string(self.data.path().join("starts")).unwrap_or_default();
+        let checks = all.lines().filter(|l| *l == "check").count();
+        (all.lines().count() - checks, checks)
+    }
+
+    /// Links the number, as a phone would, while the version before still runs.
+    async fn linked(&mut self) {
+        self.ask(M::GET, "/devices/shop/qr", Value::Null).await;
+        let from = Instant::now();
+        while self.ask(M::GET, "/devices/shop", Value::Null).await.unwrap().1["state"] != "logged_in" {
+            assert!(from.elapsed() < Duration::from_secs(9), "it was not linked before the look for updates");
+            tokio::time::sleep(Duration::from_millis(50)).await;
+        }
+        assert_eq!(self.ask(M::GET, "/server", Value::Null).await.unwrap().1["version"], NOW);
+    }
+
+    async fn stays_as_it_is(&mut self) {
+        // The look comes ten seconds after the start.
+        tokio::time::sleep(Duration::from_secs(14)).await;
+        let info = self.ask(M::GET, "/server", Value::Null).await.unwrap().1;
+        assert_eq!((&info["version"], &info["update"]["version"]), (&json!(NOW), &json!(NEW)), "{info}");
+    }
+}
+
+const SOON: (&str, &str) = ("TRY_SOON", "400");
+
+#[tokio::test]
+async fn a_release_that_only_follows_whatsapp_comes_by_itself() {
+    let mut server = Server::with(&new_one(""), None, &mark(), &[SOON]).await;
+    server.linked().await;
+    let process = server.child.0.id();
+    let info = server.until_it_is(NEW).await;
+    assert_eq!((server.child.0.id(), &info["update_failed"]), (process, &Value::Null));
+    // The numbers are connected again, so there is no way back any more.
+    let state = server.data.path().join("program/state.json");
+    let from = Instant::now();
+    while std::fs::read_to_string(&state).unwrap().contains("\"trying\":true") {
+        assert!(from.elapsed() < Duration::from_secs(15), "the update does not stay");
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+    assert_eq!(server.starts(), (1, 1));
+    assert_eq!(server.ask(M::GET, "/devices/shop", Value::Null).await.unwrap().1["state"], "logged_in");
+}
+
+#[tokio::test]
+async fn only_what_the_setting_allows_comes_by_itself() {
+    let mark = mark();
+    let mut other = Server::with(&new_one(""), None, "", &[SOON]).await;
+    let mut off = Server::with(&new_one(""), None, &mark, &[SOON, ("WAVEPOST_AUTO_UPDATE", "no")]).await;
+    let mut all = Server::with(&new_one(""), None, "", &[SOON, ("WAVEPOST_AUTO_UPDATE", "all")]).await;
+    tokio::join!(other.stays_as_it_is(), off.stays_as_it_is());
+    assert_eq!((other.starts(), off.starts()), ((0, 0), (0, 0)));
+    all.until_it_is(NEW).await;
+}
+
+#[tokio::test]
+async fn an_update_with_which_the_numbers_do_not_come_back_is_taken_back_once() {
+    // Without the demo nobody answers for its numbers, so they stay away.
+    let mut server = Server::with(&new_one("[ \"$1\" = --demo ] && shift"), None, &mark(), &[SOON]).await;
+    server.linked().await;
+    let process = server.child.0.id();
+    server.until_it_is(NEW).await;
+    let info = server.until_it_is(NOW).await;
+    assert_eq!((server.child.0.id(), &info["update_failed"]["version"]), (process, &json!(NEW)));
+    let health = server.ask(M::GET, "/server/health", Value::Null).await.unwrap().1;
+    assert!(health.to_string().contains("did not work here"), "{health}");
+    server.stays_as_it_is().await;
+    assert_eq!(server.starts(), (1, 1), "it is not tried a second time");
 }
