@@ -698,6 +698,8 @@ async fn an_agent_who_is_done_gives_the_chat_back_to_the_bot() {
         count += 1;
         wait_sent(&api, count).await;
         api.whatsapp.deliver("shop", received(&id(2), words("Thank you"), None)).await.unwrap();
+        // On a busy machine these words can take longer than the pause, and the bot would answer them after the agent is done.
+        there.wait("the thanks", |t| t.said().iter().filter(|m| m["content"] == "Thank you").count() > round).await;
         tokio::time::sleep(Duration::from_millis(250)).await;
         assert_eq!(sent(&api).len(), count, "the bot spoke over the agent");
         // The agent is done. The bot answers the next words.
