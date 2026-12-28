@@ -12,7 +12,7 @@ import type {
   JsonObject,
 } from 'n8n-workflow';
 import { NodeApiError, NodeOperationError } from 'n8n-workflow';
-import { ASK, answered, askAndWait } from './ask';
+import { ASK, answered, askAndWait, once } from './ask';
 import { EXTRA, type Field, isFile, isJson, isTime, MORE, OPERATIONS, type Operation, PROPERTIES } from './describe';
 
 /** Reads the value of a field as the gateway takes it. Nothing means that it was left empty. */
@@ -87,7 +87,7 @@ async function one(this: IExecuteFunctions, item: number, o: Operation, base: st
   const run = this.getExecutionId();
   if (o.scope === 'send' && o.verb === 'POST' && run) {
     const turn = String(this.getWorkflowDataProxy(item).$runIndex);
-    options.headers!['Idempotency-Key'] = `n8n-${run}-${this.getNode().id}-${turn}-${item}`;
+    options.headers!['Idempotency-Key'] = `${once(this)}-${turn}-${item}`;
   }
   const answer = (await this.helpers.httpRequestWithAuthentication.call(this, 'wavepostApi', options)) as {
     statusCode: number;

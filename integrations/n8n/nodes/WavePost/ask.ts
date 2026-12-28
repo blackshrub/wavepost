@@ -5,6 +5,10 @@ import { NodeApiError, NodeOperationError } from 'n8n-workflow';
 
 export const ASK = 'messages_ask';
 
+/** The same for every try of one step, and for nothing else. Two n8n servers, or one that was set up again, count their runs from 1. */
+export const once = (step: IExecuteFunctions) =>
+  `n8n-${step.getInstanceId().slice(0, 12)}-${step.getWorkflow().id}-${step.getExecutionId()}-${step.getNode().id}`;
+
 export const ASK_FIELDS: INodeProperties[] = [
   { displayName: 'To', name: 'to', type: 'string', default: '', required: true, description: 'Phone number with country code' },
   { displayName: 'Text', name: 'text', type: 'string', default: '', required: true, typeOptions: { rows: 4 }, description: 'What to ask' },
@@ -69,7 +73,7 @@ export async function askAndWait(this: IExecuteFunctions, base: string): Promise
   })) as Hook;
   try {
     const [kind, content] = choices.length ? ['poll', { question: text, options: choices }] : ['text', { text }];
-    const again = { 'Idempotency-Key': `n8n-${this.getExecutionId()}-${this.getNode().id}-${this.getWorkflowDataProxy(0).$runIndex}-ask` };
+    const again = { 'Idempotency-Key': `${once(this)}-${this.getWorkflowDataProxy(0).$runIndex}-ask` };
     const sent = await ask('POST', `/devices/${encodeURIComponent(device)}/messages/${kind}`, { to, ...content }, again);
     // A username, a hidden number or an old form of a number: the answer comes from the chat WhatsApp knows.
     const chat = String(sent.chat ?? '');
