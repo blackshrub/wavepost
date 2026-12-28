@@ -155,7 +155,7 @@ pub(super) async fn list(mut ask: Ask) -> Answer {
     ask.device = None;
     let all = ask.is("all");
     let mut out = Vec::new();
-    for d in rows(ask.call("devices.list", json!({})).await?) {
+    for d in ask.own_devices().await? {
         let one = told(&ask, &ask.core.device(word(&d["id"])).await?).await?;
         if all || one["status"] != "STOPPED" {
             out.push(one);

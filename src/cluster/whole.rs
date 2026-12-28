@@ -630,7 +630,7 @@ pub(crate) fn earlier(after: Option<i64>) -> Option<i64> {
 /// Reads the events of one shard line by line, also after it moved to another machine.
 async fn follow(n: u16, key: Option<String>, events: Option<String>, after: Option<i64>, to: mpsc::Sender<Event>) {
     let mut last = earlier(after).unwrap_or_else(|| moment() - 1_000_000);
-    let mut first = after.is_none();
+    let (mut first, begun) = (after.is_none(), now());
     loop {
         let mut query = vec![("after", last.to_string())];
         query.extend(key.iter().map(|k| ("key", k.clone())).chain(events.iter().map(|e| ("events", e.clone()))));
@@ -649,8 +649,9 @@ async fn follow(n: u16, key: Option<String>, events: Option<String>, after: Opti
                     }
                     if let Ok(event) = serde_json::from_slice::<Event>(&line) {
                         last = event.id.unwrap_or(last).max(last);
-                        // Somebody who begins now wants nothing from before.
-                        let old = first && event.at < now() - 1;
+                        // Somebody who begins now wants nothing from before. How late an event comes does not matter, and
+                        // the clock of the other machine may be a second behind.
+                        let old = first && event.at < begun - 1;
                         if !old && to.send(event).await.is_err() {
                             return;
                         }

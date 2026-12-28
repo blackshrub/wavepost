@@ -5,7 +5,7 @@
 
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rusqlite::params;
 use serde_json::{Value, json};
@@ -46,8 +46,8 @@ pub(crate) struct Away {
     replaced_at: i64,
     /// Why there is no connection, in words.
     pub why: Option<String>,
-    /// It went away, and nobody was told yet.
-    untold: bool,
+    /// It went away at this moment, and nobody was told yet.
+    untold: Option<Instant>,
 }
 
 impl Away {
@@ -66,7 +66,7 @@ impl Away {
     pub fn back(&mut self) -> bool {
         self.online_at = now();
         self.forgive();
-        !std::mem::take(&mut self.untold)
+        self.untold.take().is_none()
     }
 
     pub fn lost(&mut self, why: String) {
@@ -132,7 +132,7 @@ impl Core {
             link.stop().await;
         }
         self.linking_over(id, line, "The connection was closed.").await?;
-        let late = !again && std::mem::take(&mut line.away.lock().untold);
+        let late = !again && line.away.lock().untold.take().is_some();
         if line.online.swap(false, Ordering::Relaxed) || late {
             self.device_event(id, "device.disconnected", json!({ "reason": reason, "auto_reconnect": again })).await?;
         }
@@ -207,13 +207,15 @@ impl Core {
         if patience == 0 {
             return self.device_event(device, "device.disconnected", data).await;
         }
-        line.away.lock().untold = true;
+        let at = Instant::now();
+        line.away.lock().untold = Some(at);
         // A page that somebody looks at shows it at once.
         self.tell("device.disconnected", device, vec![], data.clone());
         let (core, line, device) = (self.arc(), line.clone(), device.to_owned());
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(patience.into())).await;
-            let still = std::mem::take(&mut line.away.lock().untold);
+            // It may have come back and gone away again since, and then that time counts from its own beginning.
+            let still = line.away.lock().untold.take_if(|since| *since == at).is_some();
             if still && let Err(e) = core.device_event(&device, "device.disconnected", data).await {
                 tracing::error!(device, error = %format!("{e:#}"), "could not tell that a number is away");
             }

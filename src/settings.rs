@@ -191,6 +191,8 @@ pub fn unknown() -> Vec<String> {
         Some(new) => !known(&new),
         None => n.starts_with("WAVEPOST_") && !known(n),
     });
+    // What a shard gets from its parent is no setting of anybody.
+    names.retain(|n| crate::cluster::shard().is_none() || !n.starts_with("WAVEPOST_SHARD"));
     names.sort();
     names.dedup();
     names
@@ -609,7 +611,9 @@ mod tests {
         ];
         let letter = |c: char| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_';
         for text in texts {
-            for name in text.split(|c| !letter(c)).filter(|w| w.starts_with("WAVEPOST_") && w.len() > 9) {
+            // The names a cluster gives to its shards are no settings.
+            let ours = |w: &&str| w.starts_with("WAVEPOST_") && w.len() > 9 && !w.starts_with("WAVEPOST_SHARD");
+            for name in text.split(|c| !letter(c)).filter(ours) {
                 let in_a_file = name.strip_suffix("_FILE").is_some_and(|name| KNOWN.contains(&name));
                 assert!(in_a_file || KNOWN.contains(&name), "{name} is missing");
             }

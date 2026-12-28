@@ -36,9 +36,17 @@ const READ: usize = 256 << 20;
 /// Unknown names are asked for this often at most.
 const AGAIN: Duration = Duration::from_millis(300);
 
+/// A machine without power says nothing at all, not even that the connection is over. After this time it is.
+const NOTHING: Duration = Duration::from_secs(10);
+/// So long a connection may be quiet before it is asked whether it still lives, and between two such questions.
+const QUIET: Duration = Duration::from_secs(3);
+
 /// Asks without the proxy of the environment, because the other machines are close.
 pub(super) fn plain() -> reqwest::Client {
     let client = reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_secs(2));
+    let client = client.tcp_keepalive(QUIET).tcp_keepalive_interval(QUIET).tcp_keepalive_retries(3);
+    #[cfg(target_os = "linux")]
+    let client = client.tcp_user_timeout(NOTHING);
     client.build().unwrap_or_default()
 }
 
@@ -54,6 +62,11 @@ impl Default for Way {
         let mut connector = HttpConnector::new();
         connector.set_connect_timeout(Some(Duration::from_secs(2)));
         connector.set_nodelay(true);
+        connector.set_keepalive(Some(QUIET));
+        connector.set_keepalive_interval(Some(QUIET));
+        connector.set_keepalive_retries(Some(3));
+        #[cfg(target_os = "linux")]
+        connector.set_tcp_user_timeout(Some(NOTHING));
         let client = Client::builder(TokioExecutor::new()).pool_idle_timeout(Duration::from_secs(20)).build(connector);
         Self { plain: plain(), client, asked: tokio::sync::Mutex::default() }
     }
@@ -280,6 +293,13 @@ fn wait() -> Response {
     answer
 }
 
+/// The shard ended while it worked on a request. Nobody knows whether it was done, so nothing here invites to repeat it.
+fn broke_off() -> Response {
+    let text = "The number moved or its machine was lost while it worked on this request, which may have been done. \
+                Look first, or send it again with the same Idempotency-Key.";
+    fault(502, "SHARD_LOST", text)
+}
+
 impl Cluster {
     /// Passes a request on to a shard, and waits for one that is on its way.
     async fn pass(
@@ -311,7 +331,7 @@ impl Cluster {
                         }
                         Err((_, why)) => {
                             tracing::warn!(shard, why, "a request broke off");
-                            return wait();
+                            return broke_off();
                         }
                     }
                 }
@@ -384,15 +404,24 @@ impl Cluster {
 
     async fn find(&self, name: &str) -> Option<u16> {
         let known = || self.known(name);
-        if let Some(shard) = known() {
-            return Some(shard);
+        let (begun, mut changed) = (Instant::now(), self.changed.subscribe());
+        loop {
+            if let Some(shard) = known() {
+                return Some(shard);
+            }
+            let mut asked = self.door.asked.lock().await;
+            if known().is_none() && asked.is_none_or(|at| at.elapsed() > AGAIN) {
+                self.news().await;
+                *asked = Some(Instant::now());
+            }
+            drop(asked);
+            // A shard that has said nothing since this machine began may have a number of this name.
+            let all = (1..=self.shards).all(|n| self.map.read().numbers.contains_key(&n));
+            if known().is_some() || all || begun.elapsed() > PATIENCE {
+                return known();
+            }
+            let _ = tokio::time::timeout(Duration::from_millis(100), changed.changed()).await;
         }
-        let mut asked = self.door.asked.lock().await;
-        if known().is_none() && asked.is_none_or(|at| at.elapsed() > AGAIN) {
-            self.news().await;
-            *asked = Some(Instant::now());
-        }
-        known()
     }
 
     /// Asks everybody what they have now.
@@ -476,7 +505,10 @@ impl Cluster {
         if let Ok(uri) = path.trim_end_matches('?').parse() {
             head.uri = uri;
         }
-        head.headers.remove(header::ACCEPT_ENCODING);
+        // The shards get no body. A length that stays would let them wait for one for ever.
+        for name in [header::ACCEPT_ENCODING, header::CONTENT_LENGTH, header::CONTENT_TYPE, header::TRANSFER_ENCODING] {
+            head.headers.remove(name);
+        }
         let head = &head;
         let one = |shard| async move { self.pass(shard, head, &mut Load::Whole(Bytes::new()), None).await };
         let mut rows: Vec<serde_json::Value> = Vec::new();
@@ -502,6 +534,10 @@ async fn enter(State(cluster): State<Arc<Cluster>>, mut request: Request) -> Res
     let path = request.uri().path().to_owned();
     let below = path.strip_prefix(base.as_str()).unwrap_or(&path);
     if below == "/health" || path == "/health" {
+        // A load balancer sends nobody here any more, while the door still answers those who come.
+        if cluster.leaving() {
+            return fault(503, "LEAVING", "This machine is about to end. The others have its numbers.");
+        }
         return "OK".into_response();
     }
     if below.starts_with("/inside") {
@@ -596,7 +632,10 @@ async fn onward(State(cluster): State<Arc<Cluster>>, mut request: Request) -> Re
     if !cluster.is_open(shard) {
         return gone();
     }
-    request.headers_mut().remove(TOKEN);
+    // What one shard asks another one needs it there. From outside nothing comes with such a path, see `enter`.
+    if !path.strip_prefix(cluster.base.as_str()).is_some_and(|below| below.starts_with("/inside/")) {
+        request.headers_mut().remove(TOKEN);
+    }
     let mut socket = request.headers().contains_key(header::UPGRADE).then(|| hyper::upgrade::on(&mut request));
     *request.uri_mut() = uri;
     let (head, body) = request.into_parts();
@@ -605,7 +644,7 @@ async fn onward(State(cluster): State<Arc<Cluster>>, mut request: Request) -> Re
         Err((false, _)) => gone(),
         Err((true, why)) => {
             tracing::warn!(shard, why, "a request broke off");
-            wait()
+            broke_off()
         }
     }
 }
@@ -652,17 +691,28 @@ async fn between(
 struct Look {
     #[serde(default)]
     look: bool,
+    /// The address of the machine that asks. A new one is known this way before it fetches anything.
+    from: Option<String>,
 }
 
 /// What machines and shards of the cluster ask each other. Everything needs the token.
 pub(super) fn inside(cluster: Arc<Cluster>) -> Router {
     let state = async |State(cluster): State<Arc<Cluster>>, axum::extract::Query(q): axum::extract::Query<Look>| {
+        cluster.machines.lock().extend(q.from);
         if q.look {
             cluster.look().await;
         }
         axum::Json(cluster.state())
     };
-    let give = async |State(cluster): State<Arc<Cluster>>, Path(shard): Path<u16>| cluster.give(shard).await;
+    // It goes on when the other machine stops waiting for it, because half given away nobody has it.
+    let give = async |State(cluster): State<Arc<Cluster>>, Path(shard): Path<u16>| match tokio::spawn(async move {
+        cluster.give(shard).await
+    })
+    .await
+    {
+        Ok(true) => StatusCode::NO_CONTENT.into_response(),
+        _ => wait(),
+    };
     let spread = async |State(cluster): State<Arc<Cluster>>| match cluster.spread(false).await {
         Ok(()) => StatusCode::NO_CONTENT.into_response(),
         Err(e) => fault(503, "SHARD_AWAY", format!("{e:#}")),

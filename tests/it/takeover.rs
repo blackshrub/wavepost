@@ -28,6 +28,8 @@ pub struct Bucket {
     copies: Mutex<usize>,
     down: AtomicBool,
     simple: AtomicBool,
+    /// It takes small files and no parts of a database any more.
+    pub full: AtomicBool,
 }
 
 fn tag(bytes: &[u8]) -> String {
@@ -49,6 +51,9 @@ async fn serve(
         eprintln!("the bucket was asked for {method} {uri}");
         return say(StatusCode::NOT_FOUND, String::new(), vec![]);
     };
+    if method == Method::PUT && name.contains("/parts/") && here.full.load(Ordering::Relaxed) {
+        return say(StatusCode::FORBIDDEN, String::new(), b"<Code>QuotaExceeded</Code>".into());
+    }
     let mut files = here.files.lock();
     let now = files.get(&name).map(|f| tag(f));
     match method {
@@ -300,6 +305,21 @@ async fn an_older_copy_never_replaces_a_newer_folder() {
     let mut a = start(&a.data, &at, &[]);
     assert!(!a.program.0.wait().unwrap().success());
     assert!(a.log().contains("has numbers of its own"), "{}", a.log());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn one_that_was_killed_before_its_first_copy_is_no_obstacle() {
+    let (dir, (bucket, at)) = (tempfile::tempdir().unwrap(), bucket().await);
+    bucket.full.store(true, Ordering::Relaxed);
+    let mut a = start(&dir.path().join("a"), &at, &[]);
+    a.says("/dashboard/").await;
+    a.program.0.kill().unwrap();
+    a.program.0.wait().unwrap();
+    assert!(bucket.files.lock().contains_key("takeover/copy"), "it said that it was there");
+    bucket.full.store(false, Ordering::Relaxed);
+    let b = start(&dir.path().join("b"), &at, &[]);
+    b.says("/dashboard/").await;
+    b.link("shop").await;
 }
 
 #[tokio::test(flavor = "multi_thread")]

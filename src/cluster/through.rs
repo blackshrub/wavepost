@@ -36,8 +36,6 @@ pub(super) struct Parcel {
     chat: String,
     content: Content,
     extras: Extras,
-    /// The person wrote to the device in the last hours, so Meta takes any message.
-    free: bool,
     template: Option<ImportantTemplate>,
 }
 
@@ -82,11 +80,10 @@ impl Core {
         device: &str,
         via: &str,
         due: &Due,
-        free: bool,
         template: Option<ImportantTemplate>,
     ) -> Result<(), SendFailure> {
         let Outgoing { id, chat, content, extras, .. } = due.out.clone();
-        let parcel = Parcel { device: device.to_owned(), id, chat, content, extras, free, template };
+        let parcel = Parcel { device: device.to_owned(), id, chat, content, extras, template };
         match whole::post::<_, Went>(via, "carry", &parcel).await {
             Ok(Went::Out) => Ok(()),
             Ok(Went::Later(reason)) => Err(SendFailure::Retry(reason)),
@@ -97,7 +94,7 @@ impl Core {
 
     /// Takes a message from another shard and sends it through a number of this one.
     async fn carry_for(&self, via: &str, parcel: Parcel) -> anyhow::Result<Went> {
-        let Parcel { device, id, chat, content, extras, free, template } = parcel;
+        let Parcel { device, id, chat, content, extras, template } = parcel;
         let (number, message, to) = (via.to_owned(), id.clone(), chat.clone());
         let noted = self.store.write(move |c| {
             let sql = "INSERT INTO carried_for (via, id, device_id, chat, at) SELECT ?1, ?2, ?3, ?4, ?5
@@ -112,7 +109,7 @@ impl Core {
         // No row of this database has the number 0, so nothing is written down about it here.
         let out = Outgoing { id, chat, content, extras, reply: None, raw: None };
         let mut due = Due { out, attempts: 0, seq: 0, claimed_at: now() };
-        Ok(match self.send_through(via, &mut due, free, template).await? {
+        Ok(match self.send_through(via, &mut due, template).await? {
             Ok(()) => Went::Out,
             Err(SendFailure::Retry(reason)) => Went::Later(reason),
             Err(SendFailure::Permanent { code, reason }) => Went::Never(code.into(), reason),

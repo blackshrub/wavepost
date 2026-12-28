@@ -149,23 +149,18 @@ impl Core {
     ) -> Result<Result<(), SendFailure>> {
         // The other number never saw the message that this one answers.
         due.out.reply = None;
-        let sql = "SELECT EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2 AND last_in_at > ?3)";
-        let (free, template) = self.store.read_now(|c| {
-            let free = c.prepare_cached(sql)?.query_row(params![device, due.out.chat, now() - WINDOW], |r| r.get(0))?;
-            Ok((free, crate::rules::settings(c, device)?.important_template))
-        })?;
+        let template = self.store.read_now(|c| crate::rules::settings(c, device))?.important_template;
         if self.line(via).is_err() && cluster::others() > 0 {
-            return Ok(self.carry_far(device, via, due, free, template).await);
+            return Ok(self.carry_far(device, via, due, template).await);
         }
-        self.send_through(via, due, free, template).await
+        self.send_through(via, due, template).await
     }
 
-    /// Sends a message that is not of this device. `free` says that the person wrote in the last 24 hours.
+    /// Sends a message that is not of this device.
     pub(crate) async fn send_through(
         &self,
         via: &str,
         due: &mut Due,
-        free: bool,
         template: Option<ImportantTemplate>,
     ) -> Result<Result<(), SendFailure>> {
         let link = match self.line(via) {
@@ -176,8 +171,13 @@ impl Core {
             let reason = format!("The device \"{via}\", which carries the important messages, is not connected.");
             return Ok(Err(SendFailure::Retry(reason)));
         };
-        let any = free || !self.store.read_now(|c| crate::cloud::is_official(c, via))?;
-        if let Err(reason) = if any { Ok(()) } else { fit_window(template, due) } {
+        // What counts is whether the person wrote to the official number, and that one is always here.
+        let sql = "SELECT EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2 AND last_in_at > ?3)";
+        let free = self.store.read_now(|c| {
+            Ok(!crate::cloud::is_official(c, via)?
+                || c.prepare_cached(sql)?.query_row(params![via, due.out.chat, now() - WINDOW], |r| r.get(0))?)
+        })?;
+        if let Err(reason) = if free { Ok(()) } else { fit_window(template, due) } {
             return Ok(Err(SendFailure::Permanent { code: "NEEDS_TEMPLATE", reason }));
         }
         self.hand_over(link.as_ref(), due).await

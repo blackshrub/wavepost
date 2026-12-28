@@ -1,6 +1,6 @@
 //! Several machines as one gateway: the real program, a bucket and requests through every door.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
@@ -53,6 +53,14 @@ impl Machine {
         std::fs::read_to_string(self.data.join(".log")).unwrap()
     }
 
+    /// What all machines of the test said, because the cause is often at the other one.
+    fn logs(&self) -> String {
+        let all = std::fs::read_dir(self.data.parent().unwrap()).unwrap().flatten();
+        let mut all: Vec<_> = all.map(|m| m.path().join(".log")).filter(|log| log.is_file()).collect();
+        all.sort();
+        all.iter().map(|log| format!("--- {}\n{}", log.display(), std::fs::read_to_string(log).unwrap())).collect()
+    }
+
     async fn try_it(&self, method: Method, path: &str, body: &Value) -> Result<(StatusCode, Value), reqwest::Error> {
         let ask = self.http.request(method, format!("http://127.0.0.1:{}{path}", self.port)).bearer_auth(KEY);
         let answer = ask.json(body).timeout(Duration::from_secs(70)).send().await?;
@@ -62,7 +70,7 @@ impl Machine {
 
     async fn ask(&self, method: Method, path: &str, body: Value) -> Value {
         let (status, answer) = self.try_it(method, path, &body).await.unwrap();
-        assert!(status.is_success(), "{path}: {status} {answer}\n{}", self.log());
+        assert!(status.is_success(), "{path}: {status} {answer}\n{}", self.logs());
         answer
     }
 
@@ -95,7 +103,7 @@ impl Machine {
             if now["state"] == state {
                 return;
             }
-            assert!(from.elapsed() < Duration::from_secs(30), "{path} is not {state}: {now}");
+            assert!(from.elapsed() < Duration::from_secs(30), "{path} is not {state}: {now}\n{}", self.logs());
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     }
@@ -109,14 +117,18 @@ impl Machine {
         all
     }
 
-    /// The shards whose programs run here.
-    fn shards(&self) -> BTreeSet<String> {
+    /// The shards whose programs run here, with their processes.
+    fn shards(&self) -> BTreeMap<String, u32> {
         let parent = self.program.0.id().to_string();
-        let children = std::fs::read_to_string(format!("/proc/{parent}/task/{parent}/children")).unwrap_or_default();
+        // The kernel lists a child under the thread that started it, and that can be any of them.
+        let threads = std::fs::read_dir(format!("/proc/{parent}/task")).unwrap().flatten();
+        let children = threads.filter_map(|t| std::fs::read_to_string(t.path().join("children")).ok());
+        let children = children.collect::<Vec<_>>().join(" ");
         let shard = |pid: &str| {
             let all = std::fs::read(format!("/proc/{pid}/environ")).ok()?;
             let mut all = all.split(|b| *b == 0).map(String::from_utf8_lossy);
-            all.find_map(|v| v.strip_prefix("WAVEPOST_SHARD=").map(str::to_owned))
+            let shard = all.find_map(|v| v.strip_prefix("WAVEPOST_SHARD=").map(str::to_owned))?;
+            Some((shard, pid.parse().ok()?))
         };
         children.split_whitespace().filter_map(shard).collect()
     }
@@ -125,7 +137,12 @@ impl Machine {
     async fn has(&self, count: usize) {
         let from = Instant::now();
         while self.shards().len() != count {
-            assert!(from.elapsed() < Duration::from_secs(90), "{:?} instead of {count}: {}", self.shards(), self.log());
+            assert!(
+                from.elapsed() < Duration::from_secs(90),
+                "{:?} instead of {count}: {}",
+                self.shards(),
+                self.logs()
+            );
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
     }
@@ -139,6 +156,8 @@ async fn two_machines_answer_as_one_gateway() {
     let b = start(&dir.path().join("b"), &at).await;
     b.is_ready().await;
     tokio::join!(a.has(SHARDS / 2), b.has(SHARDS / 2));
+    // What it gave away it does not start again.
+    assert_eq!(a.log().matches("is ready after").count(), SHARDS, "{}", a.logs());
 
     // An event of any number reaches a client at any door.
     let live = b.http.get(format!("http://127.0.0.1:{}/v1/events?events=message", b.port)).bearer_auth(KEY);
@@ -154,7 +173,8 @@ async fn two_machines_answer_as_one_gateway() {
 
     for door in [&a, &b] {
         for id in ["one", "two", "three", "four"] {
-            let text = json!({ "to": "6281200000031", "text": format!("hello from {id}") });
+            // The practice number that writes back, so each number also gets a message.
+            let text = json!({ "to": "447700900001", "text": format!("hello from {id}") });
             door.ask(Method::POST, &format!("/v1/devices/{id}/messages/text"), text).await;
             // The words of another gateway, with the number in the body, reach it as well.
             let gowa = json!({ "phone": "6281200000032", "message": "hello", "device_id": id });
@@ -165,11 +185,20 @@ async fn two_machines_answer_as_one_gateway() {
         let unclear = door.try_it(Method::POST, "/send/message", &text).await.unwrap();
         assert_eq!(unclear.0, StatusCode::BAD_REQUEST, "{unclear:?}");
     }
-    // The list of another gateway names the numbers of all machines, too.
+    // The lists of the other gateways name the numbers of all machines, too, and their requests find each one.
     for door in [&a, &b] {
-        let theirs = door.get("/instance/fetchInstances").await;
-        let names = theirs.as_array().unwrap().iter().filter_map(|i| i["name"].as_str());
-        assert_eq!(names.collect::<BTreeSet<_>>(), BTreeSet::from(["one", "two", "three", "four"]), "{theirs}");
+        for list in ["/instance/fetchInstances", "/api/sessions", "/openwa/api/sessions"] {
+            let theirs = door.get(list).await;
+            let names = theirs.as_array().unwrap().iter().filter_map(|i| i["name"].as_str());
+            assert_eq!(names.collect::<BTreeSet<_>>(), BTreeSet::from(["one", "two", "three", "four"]), "{theirs}");
+        }
+        assert_eq!(door.get("/openwa/api/sessions?limit=3&offset=2").await.as_array().unwrap().len(), 2);
+        for id in ["one", "two", "three", "four"] {
+            let waha = json!({ "session": id, "chatId": "6281200000033@c.us", "text": "hello" });
+            door.ask(Method::POST, "/api/sendText", waha).await;
+            let openwa = json!({ "chatId": "6281200000034@c.us", "text": "hello" });
+            door.ask(Method::POST, &format!("/openwa/api/sessions/{id}/messages/send-text"), openwa).await;
+        }
     }
     let found = a.get("/v1/messages?query=hello&limit=100").await;
     let from: BTreeSet<&str> =
@@ -185,7 +214,8 @@ async fn two_machines_answer_as_one_gateway() {
             heard.extend(["one", "two", "three", "four"].into_iter().filter(|id| text.contains(&format!("\"{id}\""))));
         }
     };
-    tokio::time::timeout(Duration::from_secs(30), all).await.expect("an event of every number");
+    let done = tokio::time::timeout(Duration::from_secs(30), all).await.is_ok();
+    assert!(done, "an event of every number, not only {heard:?}\n{}", a.logs());
 
     // A key made at one door opens the other at once, and is gone there at once.
     let made = a.ask(Method::POST, "/v1/keys", json!({ "name": "shop", "permissions": ["read"] })).await;
@@ -283,4 +313,54 @@ async fn no_request_is_refused_while_a_machine_leaves_and_a_dead_one_is_replaced
     b.is_ready().await;
     assert_eq!(b.numbers().await, names);
     assert_eq!(b.get("/v1/messages?query=one&limit=1&count=true").await["total"], known["total"], "nothing got lost");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shard_stays_where_its_last_changes_are_and_a_killed_one_comes_back() {
+    let (dir, (bucket, at)) = (tempfile::tempdir().unwrap(), bucket().await);
+    let a = start(&dir.path().join("a"), &at).await;
+    a.is_ready().await;
+    let names = ["four", "one", "three", "two"];
+    for id in names {
+        a.link(id).await;
+    }
+    // From here on nothing gets into the bucket but the leases.
+    bucket.full.store(true, Ordering::Relaxed);
+    for id in names {
+        let text = json!({ "to": "6281200000031", "text": "only in the folder of its shard" });
+        a.ask(Method::POST, &format!("/v1/devices/{id}/messages/text"), text).await;
+    }
+    let b = start(&dir.path().join("b"), &at).await;
+    b.is_ready().await;
+    let from = Instant::now();
+    while !a.log().contains("stays here, because") {
+        assert!(from.elapsed() < Duration::from_secs(60), "{}\n{}", a.log(), b.log());
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    for id in names {
+        b.is(&format!("/v1/devices/{id}"), "logged_in").await;
+    }
+    let list = "/v1/messages?query=folder&limit=1&count=true";
+    assert_eq!(b.get(list).await["total"], names.len(), "{}", a.log());
+    a.has(SHARDS).await;
+
+    // A program that takes a delivery and never says a word.
+    let silent = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", silent.local_addr().unwrap());
+    let hook = a.ask(Method::POST, "/v1/webhooks", json!({ "url": url, "events": ["message"] })).await;
+    let test = format!("/v1/webhooks/{}/test", hook["id"].as_str().unwrap());
+    let killed = async {
+        let _open = silent.accept().await.unwrap();
+        for pid in a.shards().into_values() {
+            let pid = rustix::process::Pid::from_raw(pid.cast_signed()).unwrap();
+            rustix::process::kill_process(pid, rustix::process::Signal::KILL).unwrap();
+        }
+    };
+    let (answer, ()) = tokio::join!(a.try_it(Method::POST, &test, &Value::Null), killed);
+    let (status, why) = answer.unwrap();
+    assert_eq!((status, &why["error"]["code"]), (StatusCode::BAD_GATEWAY, &json!("SHARD_LOST")), "{why}");
+    for id in names {
+        a.is(&format!("/v1/devices/{id}"), "logged_in").await;
+    }
+    assert_eq!(a.get(list).await["total"], names.len(), "{}", a.log());
 }

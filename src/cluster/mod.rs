@@ -35,6 +35,13 @@ const EVERY: Duration = Duration::from_secs(1);
 const SILENT: Duration = Duration::from_secs(5);
 /// How long open requests may still take before their shard moves.
 const LAST_ANSWERS: Duration = Duration::from_secs(3);
+/// The file in which a shard says at which port it answers.
+pub(crate) const SHARD_PORT: &str = "port";
+/// How long a shard may take to end, with its last changes on their way to the bucket. `stand::finish` stays below it.
+const LAST_CHANGES: Duration = Duration::from_secs(30);
+/// How long a machine keeps its shards for itself after the bucket did not take the last changes of one. Every try stops
+/// the numbers of a shard until the lease is over.
+const KEPT: Duration = Duration::from_secs(600);
 
 /// Which shard this program is. Nothing for a gateway of its own and for the parent.
 pub fn shard() -> Option<u16> {
@@ -90,6 +97,17 @@ pub(crate) fn token() -> Option<String> {
     shard().and_then(|_| std::env::var("WAVEPOST_SHARD_TOKEN").ok())
 }
 
+/// A shard tells its parent at which port it answers.
+pub fn answers_at(data: &Path, port: u16) -> std::io::Result<()> {
+    if shard().is_none() {
+        return Ok(());
+    }
+    // Whoever reads it sees all of it or nothing.
+    let new = data.join("port.new");
+    std::fs::write(&new, port.to_string())?;
+    std::fs::rename(new, data.join(SHARD_PORT))
+}
+
 /// The address that the other machines reach this one at, when the setting asks for a cluster.
 pub fn wanted() -> Result<Option<String>> {
     if shard().is_some() {
@@ -143,12 +161,15 @@ struct About {
 
 struct Peer {
     state: State,
+    /// What it says is not older than this.
+    asked: Instant,
     heard: Instant,
 }
 
 /// A shard that runs on this machine, or waits here for its lease.
 struct Here {
-    port: u16,
+    /// It opens a free one and writes it down. Nothing is there before that.
+    port: Option<u16>,
     child: Child,
     since: Instant,
     ready: bool,
@@ -156,6 +177,8 @@ struct Here {
     moving: bool,
     names: Names,
     open: Arc<AtomicUsize>,
+    /// It was said why this one gives no answer.
+    said: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -186,6 +209,12 @@ pub(crate) struct Cluster {
     first: First,
     root: Arc<Stand>,
     here: Mutex<BTreeMap<u16, Here>>,
+    /// Shards on no list any more whose program still sends its last changes.
+    ending: Mutex<BTreeSet<u16>>,
+    /// When the bucket did not take the last changes of a shard.
+    refused: Mutex<Option<Instant>>,
+    /// When it was last said that a shard did not come here.
+    told: Mutex<HashMap<u16, Instant>>,
     peers: Mutex<HashMap<String, Peer>>,
     machines: Mutex<BTreeSet<String>>,
     /// Shards on their way to this machine.
@@ -310,6 +339,9 @@ impl Cluster {
             first,
             root,
             here: Mutex::default(),
+            ending: Mutex::default(),
+            refused: Mutex::default(),
+            told: Mutex::default(),
             peers: Mutex::default(),
             machines: Mutex::new([address.clone()].into()),
             address,
@@ -358,14 +390,15 @@ impl Cluster {
         for (name, text) in self.first.files.iter().filter(|(name, _)| !folder.join(name).exists()) {
             write_secret(&folder.join(name), text)?;
         }
-        let port = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?.port();
+        // The one of the time before says nothing about this one.
+        let _ = std::fs::remove_file(folder.join(SHARD_PORT));
         let mut command = Command::new(std::env::current_exe()?);
         command.args(std::env::args_os().skip(1));
         // Its folder has no file with settings, so it gets them here. What the environment says counts more, as always.
         let kept = crate::settings::kept().into_iter().filter(|(name, _)| std::env::var_os(name).is_none());
         command.envs(kept).env("WAVEPOST_SHARD_PUBLIC", &self.public);
         command.env("WAVEPOST_SHARD", shard.to_string()).env("WAVEPOST_SHARD_TOKEN", &self.token);
-        command.env("WAVEPOST_DATA", &folder).env("WAVEPOST_LISTEN", format!("127.0.0.1:{port}"));
+        command.env("WAVEPOST_DATA", &folder).env("WAVEPOST_LISTEN", "127.0.0.1:0");
         // The door speaks HTTPS, and a new version comes to the whole machine.
         for name in ["WAVEPOST_CLUSTER", "WAVEPOST_TLS_CERT", "WAVEPOST_TLS_KEY", "WAVEPOST_STANDBY"] {
             command.env_remove(name);
@@ -376,43 +409,76 @@ impl Cluster {
         // The shard ends in order when this pipe closes, also when this program is killed.
         let child = command.stdin(Stdio::piped()).spawn().context("start a shard")?;
         let (names, open) = (Names::default(), Arc::default());
-        here.insert(shard, Here { port, child, since: Instant::now(), ready: false, moving: false, names, open });
+        let since = Instant::now();
+        here.insert(shard, Here { port: None, child, since, ready: false, moving: false, names, open, said: false });
         Ok(())
     }
 
     /// Ends a shard in order: nothing new begins, what runs gets its answer, the last changes go to the bucket.
-    async fn end(&self, shard: u16) {
+    /// Says whether they are there.
+    async fn end(&self, shard: u16) -> bool {
+        self.has_ended(|ending| !ending.contains(&shard)).await;
         let Some(open) = self.here.lock().get_mut(&shard).map(|h| {
             h.moving = true;
             h.open.clone()
         }) else {
-            return;
+            return true;
         };
         self.draw();
         let begun = Instant::now();
         while open.load(Ordering::Relaxed) > 0 && begun.elapsed() < LAST_ANSWERS {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        let Some(mut one) = self.here.lock().remove(&shard) else { return };
+        let one = {
+            let mut here = self.here.lock();
+            here.remove(&shard).inspect(|_| _ = self.ending.lock().insert(shard))
+        };
+        let Some(mut one) = one else {
+            // Somebody else ends it at the same time.
+            self.has_ended(|ending| !ending.contains(&shard)).await;
+            return true;
+        };
         drop(one.child.stdin.take());
-        if tokio::time::timeout(Duration::from_secs(15), one.child.wait()).await.is_err() {
+        let ended = tokio::time::timeout(LAST_CHANGES, one.child.wait()).await;
+        if ended.is_err() {
             tracing::warn!(shard, "it did not end in order");
             let _ = one.child.kill().await;
         }
+        self.ending.lock().remove(&shard);
         self.draw();
+        matches!(ended, Ok(Ok(status)) if status.success())
     }
 
-    /// Gives a shard to a machine that asked for it and has its copy already.
-    pub(crate) async fn give(&self, shard: u16) {
+    async fn has_ended(&self, done: impl Fn(&BTreeSet<u16>) -> bool) {
+        while !done(&self.ending.lock()) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    /// Gives a shard to a machine that asked for it and has its copy already. When the last changes did not get into
+    /// the bucket they are only here, so the shard stays, and the other machine asks again later.
+    pub(crate) async fn give(&self, shard: u16) -> bool {
+        if !self.leaving() && self.refused.lock().is_some_and(|at| at.elapsed() < KEPT) {
+            return false;
+        }
         tracing::info!(shard, "goes to another machine");
-        self.end(shard).await;
+        let given = self.end(shard).await;
+        if !given {
+            tracing::warn!(shard, "stays here, because its last changes are not in the bucket");
+            *self.refused.lock() = Some(Instant::now());
+            if let Err(e) = self.start(shard) {
+                tracing::error!(shard, error = format!("{e:#}"), "did not start");
+            }
+        }
+        given
     }
 
     /// The living machines, with this one.
     fn living(&self) -> Vec<State> {
-        let peers = self.peers.lock();
-        let others = peers.values().filter(|p| p.heard.elapsed() < SILENT).map(|p| p.state.clone());
-        std::iter::once(self.state()).chain(others).collect()
+        // Before the others are locked: whoever needs both locks takes its own first.
+        let mut all = vec![self.state()];
+        all.extend(self.peers.lock().values().filter(|p| p.heard.elapsed() < SILENT).map(|p| p.state.clone()));
+        all
     }
 
     /// Draws the map for the door from what all machines say.
@@ -424,12 +490,16 @@ impl Cluster {
                 if about.ready {
                     let place = if own {
                         let here = self.here.lock();
-                        let Some(one) = here.get(&shard) else { continue };
-                        Place::Here(one.port, one.open.clone())
+                        let Some((one, port)) = here.get(&shard).and_then(|h| Some((h, h.port?))) else { continue };
+                        Place::Here(port, one.open.clone())
                     } else {
                         Place::There(state.address.clone())
                     };
                     map.places.insert(shard, place);
+                }
+                // One that only starts has said nothing yet, so what was known about it stays.
+                if about.names.shared.is_empty() {
+                    continue;
                 }
                 map.numbers.insert(shard, about.names.numbers);
                 map.names.extend(about.names.names.into_iter().map(|(name, id)| (name, (shard, id))));
@@ -449,17 +519,31 @@ impl Cluster {
 
     /// Asks the shards of this machine what they have, and starts one again that ended.
     pub(crate) async fn look(&self) {
-        let all: Vec<(u16, u16)> = self.here.lock().iter().map(|(n, h)| (*n, h.port)).collect();
+        let port = |(shard, one): (&u16, &mut Here)| {
+            let kept = || std::fs::read_to_string(self.folder(*shard).join(SHARD_PORT)).ok()?.trim().parse().ok();
+            one.port = one.port.or_else(kept);
+            (*shard, one.port, one.since)
+        };
+        let all: Vec<(u16, Option<u16>, Instant)> = self.here.lock().iter_mut().map(port).collect();
         let numbers = self.map.read().numbers.clone();
         let others = |shard: u16| numbers.iter().filter(|(n, _)| **n != shard).map(|(_, count)| count).sum();
-        let ask = all.into_iter().map(|(shard, port)| {
+        let ask = all.into_iter().map(|(shard, port, since)| {
             let others = others(shard);
-            async move { (shard, self.names_of(port, others).await) }
+            async move {
+                let names = match port {
+                    Some(port) => self.names_of(port, others).await.map_err(|e| format!("port {port}: {e:#}")),
+                    None => Err("it has not said at which port it answers".into()),
+                };
+                (shard, since, names)
+            }
         });
-        for (shard, names) in futures_util::future::join_all(ask).await {
+        for (shard, since, names) in futures_util::future::join_all(ask).await {
             let mut here = self.here.lock();
-            let Some(one) = here.get_mut(&shard) else { continue };
-            if let Some(names) = names {
+            // What a program said that has ended meanwhile is not true of the one that began after it.
+            let Some(one) = here.get_mut(&shard).filter(|h| h.since == since) else { continue };
+            let why = names.as_ref().err().cloned();
+            if let Ok(names) = names {
+                one.said = false;
                 if !one.ready {
                     tracing::info!(
                         shard,
@@ -478,12 +562,15 @@ impl Cluster {
                 if let Err(e) = self.start(shard) {
                     tracing::error!(shard, error = format!("{e:#}"), "did not start");
                 }
+            } else if let (Some(why), false, true) = (why, one.said, one.since.elapsed() > SILENT * 2) {
+                one.said = true;
+                tracing::warn!(shard, why, "gives no answer");
             }
         }
         self.draw();
     }
 
-    async fn names_of(&self, port: u16, others: usize) -> Option<Names> {
+    async fn names_of(&self, port: u16, others: usize) -> Result<Names> {
         let to = format!("http://127.0.0.1:{port}{}/inside/names", self.base);
         let answer = self
             .door
@@ -493,13 +580,15 @@ impl Cluster {
             .header(TOKEN, &self.token)
             .timeout(SILENT)
             .send()
-            .await
-            .ok()?;
-        answer.error_for_status().ok()?.json().await.ok()
+            .await?;
+        let (status, text) = (answer.status(), answer.text().await?);
+        ensure!(status.is_success(), "{status} {}", text.chars().take(300).collect::<String>());
+        Ok(serde_json::from_str(&text)?)
     }
 
     /// With `look` they ask their shards first, so the answer is of this moment.
     async fn ask_others(&self, look: bool) {
+        let asked = Instant::now();
         let known = self.machines.lock().clone();
         let ask = known.into_iter().filter(|a| *a != self.address).map(|address| async move {
             let to = format!("http://{address}/inside/state");
@@ -507,7 +596,7 @@ impl Cluster {
                 .door
                 .plain
                 .get(to)
-                .query(&[("look", look)])
+                .query(&[("look", look.to_string()), ("from", self.address.clone())])
                 .header(TOKEN, &self.token)
                 .timeout(EVERY * 2)
                 .send()
@@ -517,9 +606,13 @@ impl Cluster {
         for state in futures_util::future::join_all(ask).await.into_iter().flatten().filter(|s| s.id != self.id) {
             self.machines.lock().extend(state.machines.iter().cloned());
             let mut peers = self.peers.lock();
+            // Two may ask at the same time, and the older answer can come last.
+            if peers.get(&state.id).is_some_and(|p| p.asked > asked) {
+                continue;
+            }
             // Started again under the same address: what it was before is gone.
             peers.retain(|id, p| *id == state.id || p.state.address != state.address);
-            if peers.insert(state.id.clone(), Peer { heard: Instant::now(), state: state.clone() }).is_none() {
+            if peers.insert(state.id.clone(), Peer { asked, heard: Instant::now(), state: state.clone() }).is_none() {
                 tracing::info!("The machine at {} is there", state.address);
             }
         }
@@ -535,17 +628,26 @@ impl Cluster {
     /// What this machine has to do so that every shard has a place and every machine its part.
     fn balance(self: &Arc<Self>) {
         let living = self.living();
-        // One that waits here for the lease while another has it already waits in vain.
-        let elsewhere = |n: &u16| living.iter().any(|s| s.id != self.id && s.shards.get(n).is_some_and(|a| a.ready));
-        let vain: Vec<u16> =
-            self.here.lock().iter().filter(|(n, h)| !h.ready && elsewhere(n)).map(|(n, _)| *n).collect();
+        // One that waits here for the lease while another has it already waits in vain. What the other machine said before
+        // the shard began here is from the time before it was given away.
+        let vain: Vec<u16> = {
+            let (here, peers) = (self.here.lock(), self.peers.lock());
+            let elsewhere = |n: &u16, since: Instant| {
+                let mut told = peers.values().filter(|p| p.asked > since && p.heard.elapsed() < SILENT);
+                told.any(|p| p.state.shards.get(n).is_some_and(|a| a.ready))
+            };
+            here.iter().filter(|(n, h)| !h.ready && !h.moving && elsewhere(n, h.since)).map(|(n, _)| *n).collect()
+        };
         for shard in vain {
             let here = self.clone();
             tokio::spawn(async move { here.end(shard).await });
         }
         let machines = living.iter().map(|s| (s.id.clone(), (s.leaving, s.shards.keys().copied().collect()))).collect();
         let settled = living.iter().all(|s| s.shards.values().all(|a| a.ready));
-        for one in plan(self.shards, &machines).into_iter().filter(|m| m.to == self.id) {
+        // One that still sends its last changes is on no list, and it begins again only after that.
+        let ending = self.ending.lock().clone();
+        let mine = |m: &Move| m.to == self.id && !ending.contains(&m.shard);
+        for one in plan(self.shards, &machines).into_iter().filter(mine) {
             // For the balance alone nothing moves while something else is on its way.
             let needed = one.from.as_ref().is_none_or(|id| living.iter().any(|s| s.id == *id && s.leaving));
             if !(needed || settled) || !self.coming.lock().insert(one.shard) {
@@ -555,7 +657,12 @@ impl Cluster {
             let from = living.iter().find(|s| Some(&s.id) == one.from.as_ref()).map(|s| s.address.clone());
             tokio::spawn(async move {
                 if let Err(e) = here.fetch(one.shard, from).await {
-                    tracing::warn!(shard = one.shard, error = format!("{e:#}"), "did not come to this machine");
+                    // It is tried again all the time, and said once.
+                    let before = here.told.lock().get(&one.shard).copied();
+                    if before.is_none_or(|at| at.elapsed() > KEPT) {
+                        here.told.lock().insert(one.shard, Instant::now());
+                        tracing::warn!(shard = one.shard, error = format!("{e:#}"), "did not come to this machine");
+                    }
                     tokio::time::sleep(EVERY).await;
                 }
                 here.coming.lock().remove(&one.shard);
@@ -570,7 +677,8 @@ impl Cluster {
             std::fs::create_dir_all(&folder)?;
             Stand::of_shard(&folder, shard)?.ahead().await?;
             let to = format!("http://{from}/inside/give/{shard}");
-            self.door.plain.post(to).header(TOKEN, &self.token).send().await?.error_for_status()?;
+            let most = LAST_ANSWERS + LAST_CHANGES + SILENT;
+            self.door.plain.post(to).header(TOKEN, &self.token).timeout(most).send().await?.error_for_status()?;
         }
         self.start(shard)
     }
@@ -637,6 +745,10 @@ impl Cluster {
         }
     }
 
+    pub(crate) fn leaving(&self) -> bool {
+        self.leaving.load(Ordering::Relaxed)
+    }
+
     /// Lets the others fetch the shards of this machine, and ends those that nobody fetched.
     pub(crate) async fn leave(&self) {
         self.leaving.store(true, Ordering::Relaxed);
@@ -647,6 +759,8 @@ impl Cluster {
         }
         let rest: Vec<u16> = self.here.lock().keys().copied().collect();
         futures_util::future::join_all(rest.into_iter().map(|n| self.end(n))).await;
+        // Those that others fetched may still send their last changes, and they end with this program.
+        self.has_ended(BTreeSet::is_empty).await;
         let own = self.address.clone();
         let _ = self.root.change("machines", move |all: &mut BTreeSet<String>| all.remove(&own)).await;
     }
@@ -669,12 +783,18 @@ pub async fn run(data: &Path, address: String, listen: &str, stopped: impl Futur
     tokio::spawn(async move { axum::serve(inside, within).await });
     let keeping = tokio::spawn(cluster.clone().keep());
     let app = door::public(cluster.clone());
+    let (close, closing) = tokio::sync::oneshot::channel::<()>();
+    let closing = async move { _ = closing.await };
     let serve = async move {
         match crate::settings::https()? {
-            None => axum::serve(public, app.into_make_service_with_connect_info::<crate::https::Visitor>()).await?,
+            None => {
+                let app = app.into_make_service_with_connect_info::<crate::https::Visitor>();
+                axum::serve(public, app).with_graceful_shutdown(closing).await?;
+            }
             Some(files) => {
                 let app = crate::https::told(app).into_make_service_with_connect_info::<crate::https::Visitor>();
-                axum::serve(crate::https::Listener::new(public, files, Duration::from_secs(60))?, app).await?;
+                let public = crate::https::Listener::new(public, files, Duration::from_secs(60))?;
+                axum::serve(public, app).with_graceful_shutdown(closing).await?;
             }
         }
         anyhow::Ok(())
@@ -686,9 +806,21 @@ pub async fn run(data: &Path, address: String, listen: &str, stopped: impl Futur
         cluster.address
     );
     tracing::info!("The API key is in {}", data.join("api-key").display());
+    tokio::pin!(serve);
+    // The door stays open while the shards leave: a request that comes now goes on to the machine that has its shard.
+    let left = async {
+        stopped.await;
+        cluster.leave().await;
+    };
     tokio::select! {
-        ended = serve => ended?,
-        () = stopped => cluster.leave().await,
+        ended = &mut serve => ended?,
+        () = left => {
+            drop(close);
+            // A live stream of events never ends by itself.
+            if let Ok(ended) = tokio::time::timeout(LAST_ANSWERS, serve).await {
+                ended?;
+            }
+        }
     }
     keeping.abort();
     Ok(())

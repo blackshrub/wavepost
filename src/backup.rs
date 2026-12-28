@@ -618,7 +618,7 @@ mod tests {
     fn a_backup_leaves_out_what_only_tells_about_a_running_gateway() {
         let data = tempfile::tempdir().unwrap();
         std::fs::create_dir(data.path().join("media")).unwrap();
-        for name in ["wavepost.lock", former::LOCK, "running", "api-key", "media/running"] {
+        for name in ["wavepost.lock", former::LOCK, "running", "port", "api-key", "media/running"] {
             std::fs::write(data.path().join(name), "x").unwrap();
         }
         let mut found = Vec::new();

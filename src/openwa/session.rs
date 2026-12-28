@@ -70,7 +70,7 @@ pub(super) async fn list(mut ask: Ask) -> Answer {
     let (skip, take) = (ask.number("offset")?.unwrap_or(0).max(0), ask.number("limit")?.unwrap_or(100).max(1));
     let name = ask.text("name");
     let mut out = Vec::new();
-    for d in rows(ask.call("devices.list", json!({})).await?) {
+    for d in ask.own_devices().await? {
         if name.as_ref().is_none_or(|n| d["id"] == **n) {
             out.push(told(&ask.core, &ask.core.device(word(&d["id"])).await?));
         }

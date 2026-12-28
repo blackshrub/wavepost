@@ -186,16 +186,18 @@ async fn a_network_that_was_down_brings_the_number_back_by_itself() {
 async fn a_short_cut_stays_quiet_when_asked() {
     let mut api = Api::linked().await;
     until("connected", || told(&api.core, "device.connected").len() == 1).await;
-    api.call("devices.change_settings", json!({ "tell_offline_after": 1 })).await;
+    api.call("devices.change_settings", json!({ "tell_offline_after": 4 })).await;
     let number = api.call("devices.get", json!({})).await["jid"].as_str().unwrap().to_owned();
     api.whatsapp.tell("shop", cut()).await;
     assert_eq!(api.call("devices.get", json!({})).await["state"], "disconnected");
     api.whatsapp.tell("shop", LinkEvent::Online { jid: number, name: "Demo".into() }).await;
-    tokio::time::sleep(Duration::from_millis(1200)).await;
-    assert_eq!((told(&api.core, "device.disconnected").len(), told(&api.core, "device.connected").len()), (0, 1));
-    // A longer one is told.
+    // A longer one is told, and it counts from its own beginning, not from that of the short one.
+    tokio::time::sleep(Duration::from_secs(2)).await;
+    let from = Instant::now();
     api.whatsapp.tell("shop", cut()).await;
     until("disconnected", || told(&api.core, "device.disconnected").len() == 1).await;
+    assert!(from.elapsed() >= Duration::from_secs(4), "told after {:?}", from.elapsed());
+    assert_eq!(told(&api.core, "device.connected").len(), 1);
 }
 
 #[tokio::test]

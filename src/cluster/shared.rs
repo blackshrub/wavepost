@@ -133,24 +133,23 @@ pub struct Names {
     pub shared: String,
 }
 
+fn names(c: &Connection) -> rusqlite::Result<Names> {
+    let ids: Vec<String> =
+        c.prepare_cached("SELECT id FROM devices")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let numbers = ids.len();
+    let mut names: HashMap<String, String> = ids.into_iter().map(|id| (id.clone(), id)).collect();
+    // An app that came from OpenWA goes on with the ids it had there. The name of a number comes first.
+    let mut old = c.prepare_cached("SELECT old_id, device_id FROM instances WHERE old_id IS NOT NULL")?;
+    for pair in old.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))? {
+        let (old, id) = pair?;
+        names.entry(old).or_insert(id);
+    }
+    Ok(Names { names, numbers, shared: read(c)?.mark })
+}
+
 impl Core {
     async fn own_names(&self) -> Result<Names, ApiError> {
-        let found = self
-            .store
-            .read(|c| {
-                let ids: Vec<String> = c
-                    .prepare_cached("SELECT id FROM devices")?
-                    .query_map([], |r| r.get(0))?
-                    .collect::<Result<_, _>>()?;
-                let numbers = ids.len();
-                Ok(Names {
-                    names: ids.into_iter().map(|id| (id.clone(), id)).collect(),
-                    numbers,
-                    shared: read(c)?.mark,
-                })
-            })
-            .await?;
-        Ok(found)
+        Ok(self.store.read(names).await?)
     }
 
     async fn take_shared(&self, new: Shared) -> Result<(), ApiError> {
@@ -218,7 +217,9 @@ async fn events(State(core): State<Arc<Core>>, Query(q): Query<Follow>) -> Respo
         let on = !matches!(line, Err(None));
         async move { on }
     });
-    Body::from_stream(both.map(|line| line.map_err(|_| std::io::Error::other("an event")))).into_response()
+    let lines = Body::from_stream(both.map(|line| line.map_err(|_| std::io::Error::other("an event"))));
+    // The door knows by this that it never ends, and does not wait for its last answer when the shard moves.
+    ([(axum::http::header::CONTENT_TYPE, "text/event-stream")], lines).into_response()
 }
 
 /// A stored file, for a shard that needs it before it reached the bucket.
@@ -309,5 +310,17 @@ mod tests {
         let used =
             other.read(|c| c.query_row("SELECT at FROM key_uses WHERE key_id = 'k'", [], |r| r.get::<_, i64>(0))).await;
         assert_eq!(used.unwrap(), 7, "a changed key keeps what this shard knows about it");
+    }
+
+    #[tokio::test]
+    async fn a_number_is_found_by_the_id_it_had_in_openwa() {
+        let folder = tempfile::tempdir().unwrap();
+        let store = Store::open(&folder.path().join("a.db")).unwrap();
+        let fill = "INSERT INTO devices (id, session, created_at) VALUES ('shop', 1, 1), ('bar', 2, 1);
+            INSERT INTO instances (device_id, address, old_id) VALUES ('shop', '', '98049ca0'), ('bar', '', 'shop');";
+        store.write(|c| c.execute_batch(fill)).await.unwrap();
+        let found = store.read(names).await.unwrap();
+        assert_eq!((found.numbers, found.names.len()), (2, 3));
+        assert_eq!((&*found.names["98049ca0"], &*found.names["shop"]), ("shop", "shop"));
     }
 }

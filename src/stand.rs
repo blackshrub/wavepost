@@ -587,6 +587,8 @@ impl Stand {
         let old = mark(&self.data);
         let take = match (&found, &old) {
             (None, _) => false,
+            // The server before ended before it sent anything, so there is nothing to take over.
+            (Some((copy, _)), _) if copy.databases.is_empty() => false,
             (Some(_), _) if !filled => true,
             (Some((copy, _)), Some(mark)) => copy.term > mark.term,
             // It never took part. An empty one is no loss, and with numbers nobody can say which of the two is meant.
@@ -824,19 +826,24 @@ impl Stand {
         }
     }
 
-    /// The last changes, and then the lease. The next server starts as soon as it sees that.
-    pub async fn finish(&self) {
+    /// The last changes, and then the lease. The next server starts as soon as it sees that. Says whether they are there.
+    pub async fn finish(&self) -> bool {
         let work = async {
             let mut sender = self.sender.lock().await;
             self.round(&mut sender, true).await?;
             self.put_in(&mut sender, |copy| copy.complete = true).await
         };
-        // Docker kills a program that takes ten seconds.
-        match tokio::time::timeout(Duration::from_secs(5), work).await {
-            Ok(Ok(())) => self.let_go().await,
+        // Docker kills a program that takes ten seconds. A shard that moves has more time, its parent waits for it.
+        let most = Duration::from_secs(if cluster::shard().is_some() { 20 } else { 5 });
+        match tokio::time::timeout(most, work).await {
+            Ok(Ok(())) => {
+                self.let_go().await;
+                return true;
+            }
             Ok(Err(e)) => tracing::warn!(error = format!("{e:#}"), "the last changes are not in the bucket"),
             Err(_) => tracing::warn!("The last changes are not in the bucket, because it takes too long."),
         }
+        false
     }
 
     /// Gives the lease back, when this server has it.

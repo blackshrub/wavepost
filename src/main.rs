@@ -318,6 +318,10 @@ async fn run() -> Result<bool> {
         tracing::warn!("WAVEPOST_WEBHOOK_EVENTS: {text}");
     }
     let socket = tokio::net::TcpListener::bind(&listen).await.with_context(|| format!("listen on {listen}"))?;
+    let port = socket.local_addr()?.port();
+    wavepost::cluster::answers_at(&data, port)?;
+    // With port 0 the system picks one, and nobody finds it when the log says 0.
+    let listen = listen.strip_suffix(":0").map_or(listen.clone(), |host| format!("{host}:{port}"));
     let look_every = std::time::Duration::from_secs(60);
     let (plain, secure) = match wavepost::settings::https()? {
         None => (Some(socket), None),
@@ -386,13 +390,17 @@ async fn run() -> Result<bool> {
         ended = serve => ended?,
         () = patience => {}
     }
+    let mut all_there = true;
     if let Some(stand) = stand {
         // Nothing may change the keys after the last copy. Without that the next server waits until the lease ends.
-        if tokio::time::timeout(std::time::Duration::from_secs(3), gateway.hang_up()).await.is_ok() {
-            stand.finish().await;
-        }
+        let quiet = tokio::time::timeout(std::time::Duration::from_secs(3), gateway.hang_up()).await.is_ok();
+        all_there = quiet && stand.finish().await;
     }
     let _ = std::fs::remove_file(mark);
+    if !all_there && wavepost::cluster::shard().is_some() {
+        // Its parent keeps the shard then, instead of giving it to a machine with an older copy.
+        anyhow::bail!("The last changes of this shard are only in its own folder.");
+    }
     Ok(asked.load(std::sync::atomic::Ordering::Relaxed))
 }
 

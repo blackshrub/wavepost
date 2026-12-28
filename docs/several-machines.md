@@ -36,7 +36,8 @@ searches, statistics and live events come from all shards and are joined.
 | A machine crashes or is lost | Requests for its numbers wait until the others have them, after about 35 seconds. All other numbers go on |
 | The machines cannot reach each other, only the bucket | Each number still runs once, because the bucket decides. A request for a number elsewhere gets 503 `SHARD_AWAY` |
 
-A request waits up to 60 seconds for its shard. After that it gets 503 with `Retry-After`, and it is safe to send it again with the same
+A request waits up to 60 seconds for its shard. After that it gets 503 with `Retry-After`: nothing was done, so send it again. Should a shard
+move or its machine be lost while it works on a request, the answer is 502 `SHARD_LOST`. It may have been done, so repeat it only with the same
 `Idempotency-Key`.
 
 - **Port 3900 is for the machines only.** They talk to each other there without TLS and prove themselves with a token. Open it inside your own network

@@ -373,8 +373,9 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
-/// Files that tell about a running gateway only: its locks, and the mark that it has not ended yet.
-pub(crate) const PASSING: [&str; 3] = ["wavepost.lock", "running", former::LOCK];
+/// Files that tell about a running gateway only: its locks, the mark that it has not ended yet, and where a shard
+/// answers. On another machine that port belongs to nobody, or to somebody else.
+pub(crate) const PASSING: [&str; 4] = ["wavepost.lock", "running", crate::cluster::SHARD_PORT, former::LOCK];
 
 /// The writer has set up the file. Doing it again here takes a lock, and the first readers would wait for each other.
 fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
