@@ -1537,6 +1537,10 @@ export type DeviceSettings = {
   /** Do not store messages of groups, and send no webhooks for them. */
   ignore_groups: boolean;
   ignore_statuses: boolean;
+  /** For `important_via` on the official API: a template at Meta with one blank, which takes the whole text. Meta wants one for people who did not write to that number in the last 24 hours. */
+  important_template: ImportantTemplate | null;
+  /** The device that carries the messages marked `important` while WhatsApp restricts this number or its phone is logged out: one on the official API, or one that hands its messages to your program, for SMS for example. */
+  important_via: string | null;
   /** Keep the words and the file of a message that its writer deletes for everyone. `deleted_at` says that it was deleted. */
   keep_deleted: boolean;
   /** Keep only so many of the newest messages in each chat. Older ones are removed once an hour. Without a number the settings of the server decide. */
@@ -1657,6 +1661,8 @@ export type Extras = {
   from_channel?: FromChannel | null;
   /** It goes into the status of the group, not into its chat. */
   group_status?: boolean;
+  /** It goes through the device in `important_via` while this number is restricted or logged out. */
+  important?: boolean;
   mention_all?: boolean;
   mentions?: Array<Address>;
   /** Where a received message came from. */
@@ -1668,6 +1674,8 @@ export type Extras = {
   style?: Style | null;
   /** Show "typing" for this many seconds before it goes out. */
   typing_seconds?: number | null;
+  /** The device that carried it instead of this one. */
+  via?: string | null;
 };
 export type Fact = {
   /** Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults`, `version`, `update`, `messages` or `webhooks`. */
@@ -1731,6 +1739,8 @@ export type Follower = {
   role: string | null;
 };
 export type Font = "system" | "bold" | "script" | "handwritten" | "serif" | "heavy" | "typewriter";
+/** The form of the events of a webhook. */
+export type Form = "wavepost" | "evolution_api" | "waha" | "openwa";
 export type Found = {
   messages: Array<Message>;
   /** The names that are known of the chats and senders in this answer. */
@@ -1904,6 +1914,12 @@ export type ImportDevice = {
   password: string;
   /** Connect at once. Send `false` while the number still runs in its old place: WhatsApp allows it in one at a time. */
   start?: boolean;
+};
+/** A template at Meta that holds a whole message in its one blank. */
+export type ImportantTemplate = {
+  /** The language of the template as Meta writes it, such as `en` or `pt_BR`. */
+  language: string;
+  name: string;
 };
 export type Incident = {
   at: number;
@@ -2265,6 +2281,8 @@ export type Message = {
   /** The text, the caption or the question. */
   text: string | null;
   updated_at: number;
+  /** The device that carried it, when it went another way than through this number. */
+  via?: string | null;
   /** What it was written on, as far as its id tells: `android`, `iphone`, `web` or `desktop`. */
   written_on?: string | null;
 };
@@ -3194,6 +3212,8 @@ export type SendAlbum = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** 2 to 30 images or videos. */
   items: Array<AlbumItem>;
   /** Mention everyone in the group without listing them. */
@@ -3225,6 +3245,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Show a preview of the first link in the text. */
   link_preview?: boolean;
   /** Mention everyone in the group without listing them. */
@@ -3257,6 +3279,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3294,6 +3318,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3327,6 +3353,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3358,6 +3386,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3387,6 +3417,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3416,6 +3448,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3446,6 +3480,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3476,6 +3512,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3505,6 +3543,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3534,6 +3574,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   latitude: number;
   longitude: number;
   /** Mention everyone in the group without listing them. */
@@ -3572,6 +3614,8 @@ export type SendAny = {
   heading?: number | null;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   latitude: number;
   longitude: number;
   /** Mention everyone in the group without listing them. */
@@ -3609,6 +3653,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3643,6 +3689,8 @@ export type SendAny = {
   hidden_voters?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3676,6 +3724,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3712,6 +3762,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   join_link?: string | null;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
@@ -3748,6 +3800,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3782,6 +3836,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3815,6 +3871,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3849,6 +3907,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3889,6 +3949,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3926,6 +3988,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -3959,6 +4023,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** How many products. */
   items?: number | null;
   /** Mention everyone in the group without listing them. */
@@ -4003,6 +4069,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4033,6 +4101,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4068,6 +4138,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4104,6 +4176,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4135,6 +4209,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4169,6 +4245,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4200,6 +4278,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4235,6 +4315,8 @@ export type SendAny = {
   group: Address;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4267,6 +4349,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4296,6 +4380,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** 2 to 30 images or videos. */
   items: Array<AlbumItem>;
   /** Mention everyone in the group without listing them. */
@@ -4326,6 +4412,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4355,6 +4443,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4386,6 +4476,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** The language of the template as Meta writes it, such as `id` or `en_US`. */
   language: string;
   /** Mention everyone in the group without listing them. */
@@ -4426,6 +4518,8 @@ export type SendAny = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4463,6 +4557,8 @@ export type SendAudio = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4498,6 +4594,8 @@ export type SendBill = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4534,6 +4632,8 @@ export type SendButtons = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4571,6 +4671,8 @@ export type SendCarousel = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4607,6 +4709,8 @@ export type SendCatalog = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4647,6 +4751,8 @@ export type SendChannelAdminInvite = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4681,6 +4787,8 @@ export type SendChannelInvite = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4716,6 +4824,8 @@ export type SendContacts = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4748,6 +4858,8 @@ export type SendDocument = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4785,6 +4897,8 @@ export type SendEvent = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Where people join. A link of `calls.link` opens a WhatsApp call. */
   join_link?: string | null;
   /** Mention everyone in the group without listing them. */
@@ -4832,6 +4946,8 @@ export type SendFlow = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4872,6 +4988,8 @@ export type SendGif = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4908,6 +5026,8 @@ export type SendGroupInvite = {
   group: Address;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4944,6 +5064,8 @@ export type SendImage = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -4976,6 +5098,8 @@ export type SendInvoice = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5011,6 +5135,8 @@ export type SendLink = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5051,6 +5177,8 @@ export type SendList = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5092,6 +5220,8 @@ export type SendLiveLocation = {
   heading?: number | null;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Degrees north, below zero for south. */
   latitude: number;
   /** Degrees east, below zero for west. */
@@ -5133,6 +5263,8 @@ export type SendLocation = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Degrees north, below zero for south. */
   latitude: number;
   /** Degrees east, below zero for west. */
@@ -5174,6 +5306,8 @@ export type SendLocationRequest = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5207,6 +5341,8 @@ export type SendOrder = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** How many products. */
   items?: number | null;
   /** Mention everyone in the group without listing them. */
@@ -5252,6 +5388,8 @@ export type SendOrderStatus = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5294,6 +5432,8 @@ export type SendPaymentRequest = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5325,6 +5465,8 @@ export type SendPhoneRequest = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5360,6 +5502,8 @@ export type SendPoll = {
   hidden_voters?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5400,6 +5544,8 @@ export type SendProduct = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5447,6 +5593,8 @@ export type SendProducts = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5486,6 +5634,8 @@ export type SendQuiz = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5519,6 +5669,8 @@ export type SendRaw = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5552,6 +5704,8 @@ export type SendScheduledCall = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5588,6 +5742,8 @@ export type SendSticker = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5619,6 +5775,8 @@ export type SendTemplate = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** The language of the template as Meta writes it, such as `id` or `en_US`. */
   language: string;
   /** Mention everyone in the group without listing them. */
@@ -5652,6 +5810,8 @@ export type SendText = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Show a preview of the first link in the text. */
   link_preview?: boolean;
   /** Mention everyone in the group without listing them. */
@@ -5690,6 +5850,8 @@ export type SendVideo = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5722,6 +5884,8 @@ export type SendVideoNote = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -5752,6 +5916,8 @@ export type SendVoice = {
   forwarded?: boolean;
   /** Your own id for this message, made with `messages.new_id`. One is made up when you leave it out. */
   id?: string | null;
+  /** This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`. */
+  important?: boolean;
   /** Mention everyone in the group without listing them. */
   mention_all?: boolean;
   /** People to mention. Write `@` and their number in the text where the name should appear. */
@@ -6320,8 +6486,12 @@ export type Webhook = {
   embed_files_mb: number;
   /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
   embed_raw: boolean;
+  /** Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API. */
+  event_in_address: boolean;
   /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
   events: Array<string>;
+  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
+  form: Form;
   /** Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own. */
   from_environment?: boolean;
   has_secret: boolean;
@@ -6404,8 +6574,12 @@ export type Wish = {
   embed_files_mb?: number;
   /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
   embed_raw?: boolean;
+  /** Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API. */
+  event_in_address?: boolean;
   /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
   events?: Array<string>;
+  /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
+  form?: Form;
   /** Extra headers for the receiver, such as an authorization. */
   headers?: Record<string, string>;
   /** Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected. */
@@ -7505,6 +7679,8 @@ export interface Events {
     timestamp: string;
     /** The kind of message */
     type: string;
+    /** The device that carried it, when an important message [went another way](keep-your-number.md) */
+    via?: string;
   };
   /** A message got a star or lost it, on the phone or here. */
   "message.starred": {
@@ -9548,6 +9724,10 @@ export interface Api {
       ignore_groups?: boolean;
       /** Statuses of contacts are not stored and not told. */
       ignore_statuses?: boolean;
+      /** For `important_via` on the official API: a template at Meta with one blank, which takes the whole text. Meta wants one for people who did not write to that number in the last 24 hours. */
+      important_template?: ImportantTemplate | null;
+      /** The device that carries the messages marked `important` while WhatsApp restricts this number or its phone is logged out: one on the official API, or one that hands its messages to your program, for SMS for example. */
+      important_via?: string | null;
       /** Keep the words and the file of a message that its writer deletes for everyone. `deleted_at` says that it was deleted. */
       keep_deleted?: boolean;
       /** Keep only so many of the newest messages in each chat. Older ones are removed once an hour. Without a number the settings of the server decide. */
@@ -9737,8 +9917,12 @@ export interface Api {
       embed_files_mb?: number;
       /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
       embed_raw?: boolean;
+      /** Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API. */
+      event_in_address?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
+      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
+      form?: Form;
       /** Extra headers for the receiver, such as an authorization. */
       headers?: Record<string, string>;
       /** Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected. */
@@ -13128,8 +13312,12 @@ export interface Api {
       embed_files_mb?: number;
       /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
       embed_raw?: boolean;
+      /** Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API. */
+      event_in_address?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
+      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
+      form?: Form;
       /** Extra headers for the receiver, such as an authorization. */
       headers?: Record<string, string>;
       /** Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected. */
@@ -13227,8 +13415,12 @@ export interface Api {
       embed_files_mb?: number;
       /** Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either. */
       embed_raw?: boolean;
+      /** Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API. */
+      event_in_address?: boolean;
       /** Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself. */
       events?: Array<string>;
+      /** Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. */
+      form?: "wavepost" | "evolution_api" | "waha" | "openwa";
       /** Extra headers for the receiver, such as an authorization. */
       headers?: Record<string, string>;
       /** Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected. */

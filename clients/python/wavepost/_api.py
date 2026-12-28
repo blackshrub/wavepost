@@ -1745,7 +1745,7 @@ class DevicesApi(Methods):
         """
         return self._gateway.call("GET", "/v1/devices/{device}/bucket", locals())
 
-    def change_settings(self, *, device: str, allow_other_number: bool = UNSET, fetch_files_mb: int = UNSET, fields: Dict[str, Any] = UNSET, history_days: int | None = UNSET, history_mb: int | None = UNSET, icon_on_phone: Icon = UNSET, ignore_channels: bool = UNSET, ignore_groups: bool = UNSET, ignore_statuses: bool = UNSET, keep_deleted: bool = UNSET, keep_per_chat: int | None = UNSET, link_previews: bool = UNSET, mark_read: bool = UNSET, name_on_phone: str | None = UNSET, new_chats_per_day: int | None = UNSET, new_chats_per_minute: int | None = UNSET, only_send: bool = UNSET, opt_in_words: List[str] = UNSET, opt_out_reply: str | None = UNSET, opt_out_words: List[str] = UNSET, read_on_answer: bool = UNSET, reconnect_tries: int | None = UNSET, refused_files: List[str] = UNSET, reject_call_reply: str | None = UNSET, reject_calls: bool = UNSET, self_test_hours: int = UNSET, send_hours: Hours | None = UNSET, show_online: bool = UNSET, tags: List[str] = UNSET, tell_offline_after: int = UNSET, idempotency_key: str | None = None) -> DeviceSettings:
+    def change_settings(self, *, device: str, allow_other_number: bool = UNSET, fetch_files_mb: int = UNSET, fields: Dict[str, Any] = UNSET, history_days: int | None = UNSET, history_mb: int | None = UNSET, icon_on_phone: Icon = UNSET, ignore_channels: bool = UNSET, ignore_groups: bool = UNSET, ignore_statuses: bool = UNSET, important_template: ImportantTemplate | None = UNSET, important_via: str | None = UNSET, keep_deleted: bool = UNSET, keep_per_chat: int | None = UNSET, link_previews: bool = UNSET, mark_read: bool = UNSET, name_on_phone: str | None = UNSET, new_chats_per_day: int | None = UNSET, new_chats_per_minute: int | None = UNSET, only_send: bool = UNSET, opt_in_words: List[str] = UNSET, opt_out_reply: str | None = UNSET, opt_out_words: List[str] = UNSET, read_on_answer: bool = UNSET, reconnect_tries: int | None = UNSET, refused_files: List[str] = UNSET, reject_call_reply: str | None = UNSET, reject_calls: bool = UNSET, self_test_hours: int = UNSET, send_hours: Hours | None = UNSET, show_online: bool = UNSET, tags: List[str] = UNSET, tell_offline_after: int = UNSET, idempotency_key: str | None = None) -> DeviceSettings:
         """Change how a device behaves. Only the fields you send change.
 
         device: The id of a device, or `default` for the only one there is.
@@ -1758,6 +1758,8 @@ class DevicesApi(Methods):
         ignore_channels: Posts in channels are not stored and not told.
         ignore_groups: Do not store messages of groups, and send no webhooks for them.
         ignore_statuses: Statuses of contacts are not stored and not told.
+        important_template: For `important_via` on the official API: a template at Meta with one blank, which takes the whole text. Meta wants one for people who did not write to that number in the last 24 hours.
+        important_via: The device that carries the messages marked `important` while WhatsApp restricts this number or its phone is logged out: one on the official API, or one that hands its messages to your program, for SMS for example.
         keep_deleted: Keep the words and the file of a message that its writer deletes for everyone. `deleted_at` says that it was deleted.
         keep_per_chat: Keep only so many of the newest messages in each chat. Older ones are removed once an hour. Without a number the settings of the server decide.
         link_previews: Show a preview of the first link in every text this number sends, also when the request does not ask for one.
@@ -1991,7 +1993,7 @@ class DevicesApi(Methods):
         """
         return self._gateway.call("PUT", "/v1/devices/{device}/proxy", locals())
 
-    def set_webhook(self, *, device: str, accept_invalid_certificate: bool = UNSET, chats: List[Address] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, events: List[str] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
+    def set_webhook(self, *, device: str, accept_invalid_certificate: bool = UNSET, chats: List[Address] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, event_in_address: bool = UNSET, events: List[str] = UNSET, form: Form = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
         """Change the device's own webhook. An empty url turns it off. A new url clears the secret and headers unless you send them too.
 
         device: The id of a device, or `default` for the only one there is.
@@ -2000,7 +2002,9 @@ class DevicesApi(Methods):
         collect_seconds: Wait this many seconds after a message for more of the same chat, and give them in one event. Its `payload` is the first message, and `payload.messages` holds all of them. After a minute the event goes out in any case.
         embed_files_mb: Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none.
         embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
+        event_in_address: Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
+        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
@@ -2747,7 +2751,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/{id}/pin", locals())
 
-    def plan_call(self, *, device: str, starts_at: int, title: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, canceled: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, video: bool = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def plan_call(self, *, device: str, starts_at: int, title: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, canceled: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, video: bool = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Plan a call that people can say yes to. `messages.call_off` takes it back.
 
         device: The id of a device, or `default` for the only one there is.
@@ -2760,6 +2764,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -2861,7 +2866,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/{id}/report", locals())
 
-    def request_location(self, *, device: str, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def request_location(self, *, device: str, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Ask where somebody is, with a button that sends their location.
 
         device: The id of a device, or `default` for the only one there is.
@@ -2873,6 +2878,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -2883,7 +2889,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/location-request", locals())
 
-    def request_payment(self, *, device: str, amount: float, currency: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, expires_at: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, note: str | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def request_payment(self, *, device: str, amount: float, currency: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, expires_at: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, note: str | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Ask for money with WhatsApp's own payment request, in countries where WhatsApp can pay.
 
         device: The id of a device, or `default` for the only one there is.
@@ -2896,6 +2902,7 @@ class MessagesApi(Methods):
         expires_at: Unix time in seconds.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -2907,7 +2914,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/payment-request", locals())
 
-    def request_phone(self, *, device: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def request_phone(self, *, device: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Ask a person who hides their number to share it.
 
         device: The id of a device, or `default` for the only one there is.
@@ -2917,6 +2924,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -2953,7 +2961,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages", {**message, "device": device, "idempotency_key": idempotency_key})
 
-    def send_album(self, *, device: str, items: List[AlbumItem], to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_album(self, *, device: str, items: List[AlbumItem], to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send several images and videos as one album.
 
         device: The id of a device, or `default` for the only one there is.
@@ -2964,6 +2972,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -2974,7 +2983,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/album", locals())
 
-    def send_audio(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_audio(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send an audio file.
 
         device: The id of a device, or `default` for the only one there is.
@@ -2984,6 +2993,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -2994,7 +3004,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/audio", locals())
 
-    def send_bill(self, *, device: str, bill: Bill, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, file: Media | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_bill(self, *, device: str, bill: Bill, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, file: Media | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a bill with its products, the total, and how to pay it.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3008,6 +3018,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3018,7 +3029,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/bill", locals())
 
-    def send_buttons(self, *, device: str, buttons: List[Button], text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, file: Media | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, title: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_buttons(self, *, device: str, buttons: List[Button], text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, file: Media | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, title: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a text with buttons, and an image or video above it if you like.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3031,6 +3042,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3042,7 +3054,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/buttons", locals())
 
-    def send_carousel(self, *, device: str, cards: List[Card], text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_carousel(self, *, device: str, cards: List[Card], text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send cards that people swipe through.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3055,6 +3067,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3065,7 +3078,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/carousel", locals())
 
-    def send_catalog(self, *, device: str, owner: Address, title: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, description: str | None = UNSET, disappearing_seconds: int | None = UNSET, file: Media | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, text: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_catalog(self, *, device: str, owner: Address, title: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, description: str | None = UNSET, disappearing_seconds: int | None = UNSET, file: Media | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, text: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send the whole catalog of a business.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3079,6 +3092,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3090,7 +3104,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/catalog", locals())
 
-    def send_channel_admin_invite(self, *, device: str, channel: Address, name: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, expires_at: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_channel_admin_invite(self, *, device: str, channel: Address, name: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, expires_at: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send somebody the invitation to run a channel with you, made by `channels.invite_admin`.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3103,6 +3117,7 @@ class MessagesApi(Methods):
         expires_at: When the invitation ends, in Unix seconds.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3113,7 +3128,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/channel-admin-invite", locals())
 
-    def send_channel_invite(self, *, device: str, channel: Address, name: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, picture: Media | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_channel_invite(self, *, device: str, channel: Address, name: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, picture: Media | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a card that invites people to follow a channel.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3125,6 +3140,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3136,7 +3152,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/channel-invite", locals())
 
-    def send_contacts(self, *, device: str, contacts: List[ContactCard], to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_contacts(self, *, device: str, contacts: List[ContactCard], to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send one or more contacts.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3147,6 +3163,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3157,7 +3174,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/contacts", locals())
 
-    def send_document(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_document(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send any file as a document.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3168,6 +3185,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3178,7 +3196,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/document", locals())
 
-    def send_event(self, *, device: str, name: str, starts_at: int, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, canceled: bool = UNSET, description: str | None = UNSET, disappearing_seconds: int | None = UNSET, ends_at: int | None = UNSET, extra_guests: bool = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, join_link: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, place: Place | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_event(self, *, device: str, name: str, starts_at: int, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, canceled: bool = UNSET, description: str | None = UNSET, disappearing_seconds: int | None = UNSET, ends_at: int | None = UNSET, extra_guests: bool = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, join_link: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, place: Place | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send an event that people can answer.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3194,6 +3212,7 @@ class MessagesApi(Methods):
         extra_guests: Let people bring guests.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         join_link: Where people join. A link of `calls.link` opens a WhatsApp call.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
@@ -3206,7 +3225,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/event", locals())
 
-    def send_flow(self, *, device: str, button: str, flow: str, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, data: Any = UNSET, disappearing_seconds: int | None = UNSET, draft: bool = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, screen: str | None = UNSET, send_at: int | None = UNSET, title: str | None = UNSET, token: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_flow(self, *, device: str, button: str, flow: str, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, data: Any = UNSET, disappearing_seconds: int | None = UNSET, draft: bool = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, screen: str | None = UNSET, send_at: int | None = UNSET, title: str | None = UNSET, token: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a form of several screens (a WhatsApp Flow) with a button that opens it. Only a number on the official API can.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3222,6 +3241,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3235,7 +3255,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/flow", locals())
 
-    def send_gif(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_gif(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a short clip that plays in a loop without sound. GIF files are converted.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3246,6 +3266,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3256,7 +3277,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/gif", locals())
 
-    def send_group_invite(self, *, device: str, code: str, group: Address, name: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, expires_at: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_group_invite(self, *, device: str, code: str, group: Address, name: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, expires_at: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a private invitation to a group.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3270,6 +3291,7 @@ class MessagesApi(Methods):
         expires_at: When the invitation ends, in Unix seconds.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3280,7 +3302,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/group-invite", locals())
 
-    def send_image(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, compress: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, view_once: bool = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_image(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, compress: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, view_once: bool = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send an image.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3292,6 +3314,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3303,7 +3326,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/image", locals())
 
-    def send_invoice(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, note: str | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, token: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_invoice(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, note: str | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, token: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send an invoice: an image or a PDF with a note, which phones show as a payment.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3313,6 +3336,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3325,7 +3349,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/invoice", locals())
 
-    def send_link(self, *, device: str, to: Destination, url: str, any_hour: bool = UNSET, by_person: bool = UNSET, description: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, picture: Media | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, text: str | None = UNSET, title: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_link(self, *, device: str, to: Destination, url: str, any_hour: bool = UNSET, by_person: bool = UNSET, description: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, picture: Media | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, text: str | None = UNSET, title: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a link with a preview. What you leave out is read from the page.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3337,6 +3361,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3349,7 +3374,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/link", locals())
 
-    def send_list(self, *, device: str, button: str, sections: List[ListSection], text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, title: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_list(self, *, device: str, button: str, sections: List[ListSection], text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, title: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a list that opens with a button.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3363,6 +3388,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3374,7 +3400,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/list", locals())
 
-    def send_live_location(self, *, device: str, latitude: float, longitude: float, to: Destination, accuracy_meters: int | None = UNSET, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, heading: int | None = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, picture: Media | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, sequence: int = UNSET, speed: float | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_live_location(self, *, device: str, latitude: float, longitude: float, to: Destination, accuracy_meters: int | None = UNSET, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, heading: int | None = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, picture: Media | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, sequence: int = UNSET, speed: float | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a live location.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3389,6 +3415,7 @@ class MessagesApi(Methods):
         forwarded: Show the message as forwarded.
         heading: Direction in degrees from north.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3402,7 +3429,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/live-location", locals())
 
-    def send_location(self, *, device: str, latitude: float, longitude: float, to: Destination, address: str | None = UNSET, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, name: str | None = UNSET, picture: Media | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, url: str | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_location(self, *, device: str, latitude: float, longitude: float, to: Destination, address: str | None = UNSET, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, name: str | None = UNSET, picture: Media | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, url: str | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a place on the map.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3415,6 +3442,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3428,7 +3456,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/location", locals())
 
-    def send_order(self, *, device: str, order: str, to: Destination, token: str, any_hour: bool = UNSET, by_person: bool = UNSET, currency: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, items: int | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, seller: str | None = UNSET, send_at: int | None = UNSET, text: str | None = UNSET, title: str | None = UNSET, total_1000: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_order(self, *, device: str, order: str, to: Destination, token: str, any_hour: bool = UNSET, by_person: bool = UNSET, currency: str | None = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, items: int | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, seller: str | None = UNSET, send_at: int | None = UNSET, text: str | None = UNSET, title: str | None = UNSET, total_1000: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send an order that was put together in a catalog. `business.order` reads its products with `order` and `token`.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3441,6 +3469,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         items: How many products.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
@@ -3456,7 +3485,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/order", locals())
 
-    def send_order_status(self, *, device: str, reference: str, status: OrderStep, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, note: str | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_order_status(self, *, device: str, reference: str, status: OrderStep, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, note: str | None = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Tell how far an order is that you sent a bill for.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3469,6 +3498,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3480,7 +3510,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/order-status", locals())
 
-    def send_poll(self, *, device: str, options: List[str], question: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, choices: int = UNSET, disappearing_seconds: int | None = UNSET, ends_at: int | None = UNSET, forwarded: bool = UNSET, hidden_voters: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_poll(self, *, device: str, options: List[str], question: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, choices: int = UNSET, disappearing_seconds: int | None = UNSET, ends_at: int | None = UNSET, forwarded: bool = UNSET, hidden_voters: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a poll.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3495,6 +3525,7 @@ class MessagesApi(Methods):
         forwarded: Show the message as forwarded.
         hidden_voters: The people in the chat do not see who voted for what. You still do.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3505,7 +3536,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/poll", locals())
 
-    def send_product(self, *, device: str, owner: Address, product_id: str, title: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, currency: str | None = UNSET, description: str | None = UNSET, disappearing_seconds: int | None = UNSET, file: Media | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, price: float | None = UNSET, reply_to: str | None = UNSET, sale_price: float | None = UNSET, send_at: int | None = UNSET, text: str | None = UNSET, typing_seconds: int | None = UNSET, url: str | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_product(self, *, device: str, owner: Address, product_id: str, title: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, currency: str | None = UNSET, description: str | None = UNSET, disappearing_seconds: int | None = UNSET, file: Media | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, price: float | None = UNSET, reply_to: str | None = UNSET, sale_price: float | None = UNSET, send_at: int | None = UNSET, text: str | None = UNSET, typing_seconds: int | None = UNSET, url: str | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a product of a WhatsApp catalog.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3521,6 +3552,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3535,7 +3567,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/product", locals())
 
-    def send_products(self, *, device: str, button: str, owner: Address, sections: List[ProductGroup], text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, title: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_products(self, *, device: str, button: str, owner: Address, sections: List[ProductGroup], text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, footer: str | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, title: str | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send several products of a WhatsApp catalog in one message.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3550,6 +3582,7 @@ class MessagesApi(Methods):
         footer: A small grey line at the end.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3561,7 +3594,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/products", locals())
 
-    def send_quiz(self, *, device: str, correct: str, options: List[str], question: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_quiz(self, *, device: str, correct: str, options: List[str], question: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a quiz: a poll with one right answer.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3574,6 +3607,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3584,7 +3618,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/quiz", locals())
 
-    def send_raw(self, *, device: str, message: Any, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_raw(self, *, device: str, message: Any, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send anything WhatsApp can carry, written in the form of WhatsApp's own protocol. `messages.raw` shows the form of a message you have.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3595,6 +3629,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3605,7 +3640,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/raw", locals())
 
-    def send_sticker(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_sticker(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a sticker. Images, GIFs and short videos are converted.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3615,6 +3650,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3625,7 +3661,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/sticker", locals())
 
-    def send_template(self, *, device: str, language: str, name: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, components: List[Any] = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_template(self, *, device: str, language: str, name: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, components: List[Any] = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a template that Meta approved, the only way to write first with a number on the official API. `cloud.templates` lists them.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3638,6 +3674,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3648,7 +3685,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/template", locals())
 
-    def send_text(self, *, device: str, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, link_preview: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_text(self, *, device: str, text: str, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, link_preview: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a text message to a person, group or channel.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3659,6 +3696,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         link_preview: Show a preview of the first link in the text.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
@@ -3670,7 +3708,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/text", locals())
 
-    def send_video(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, compress: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, view_once: bool = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_video(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, caption: str | None = UNSET, compress: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, view_once: bool = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a video.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3682,6 +3720,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3693,7 +3732,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/video", locals())
 
-    def send_video_note(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_video_note(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a round video note.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3703,6 +3742,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -3713,7 +3753,7 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/video-note", locals())
 
-    def send_voice(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, view_once: bool = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
+    def send_voice(self, *, device: str, file: Media, to: Destination, any_hour: bool = UNSET, by_person: bool = UNSET, disappearing_seconds: int | None = UNSET, forwarded: bool = UNSET, id: str | None = UNSET, important: bool = UNSET, mention_all: bool = UNSET, mentions: List[Address] = UNSET, metadata: Any = UNSET, reply_to: str | None = UNSET, send_at: int | None = UNSET, typing_seconds: int | None = UNSET, view_once: bool = UNSET, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Send a voice note. Any audio file is converted.
 
         device: The id of a device, or `default` for the only one there is.
@@ -3723,6 +3763,7 @@ class MessagesApi(Methods):
         disappearing_seconds: The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
         forwarded: Show the message as forwarded.
         id: Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+        important: This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
         mention_all: Mention everyone in the group without listing them.
         mentions: People to mention. Write `@` and their number in the text where the name should appear.
         metadata: Your own data about this message. It comes back with the message and in its webhooks.
@@ -4435,7 +4476,7 @@ class TemplatesApi(Methods):
 
 
 class WebhooksApi(Methods):
-    def create(self, *, accept_invalid_certificate: bool = UNSET, chats: List[Address] = UNSET, collect_seconds: int = UNSET, device: str = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, events: List[str] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
+    def create(self, *, accept_invalid_certificate: bool = UNSET, chats: List[Address] = UNSET, collect_seconds: int = UNSET, device: str = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, event_in_address: bool = UNSET, events: List[str] = UNSET, form: Form = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
         """Send events to an address of yours, of one device or of all.
 
         accept_invalid_certificate: Accept a certificate that cannot be verified. Only for a receiver on your own network.
@@ -4444,7 +4485,9 @@ class WebhooksApi(Methods):
         device: The device to listen to. Every device when left out.
         embed_files_mb: Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none.
         embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
+        event_in_address: Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
+        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.
@@ -4520,7 +4563,7 @@ class WebhooksApi(Methods):
         """
         return self._gateway.call("POST", "/v1/webhooks/{id}/test", locals())
 
-    def update(self, *, id: str, accept_invalid_certificate: bool = UNSET, chats: List[str] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, events: List[str] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
+    def update(self, *, id: str, accept_invalid_certificate: bool = UNSET, chats: List[str] = UNSET, collect_seconds: int = UNSET, embed_files_mb: int = UNSET, embed_raw: bool = UNSET, event_in_address: bool = UNSET, events: List[str] = UNSET, form: Literal["wavepost", "evolution_api", "waha", "openwa"] = UNSET, headers: Dict[str, str] = UNSET, kinds: List[str] = UNSET, once: bool = UNSET, pause_after_failures: int = UNSET, paused: bool = UNSET, retries: int | None = UNSET, retry_same_wait: bool = UNSET, retry_wait_seconds: int | None = UNSET, secret: str | None = UNSET, skip_channels: bool = UNSET, skip_direct: bool = UNSET, skip_groups: bool = UNSET, skip_own: bool = UNSET, skip_statuses: bool = UNSET, until: int | None = UNSET, url: str = UNSET, idempotency_key: str | None = None) -> Webhook:
         """Change a webhook. Only the fields you send change. A new url clears the secret and headers unless you send them too.
 
         accept_invalid_certificate: Accept a certificate that cannot be verified. Only for a receiver on your own network.
@@ -4528,7 +4571,9 @@ class WebhooksApi(Methods):
         collect_seconds: Wait this many seconds after a message for more of the same chat, and give them in one event. Its `payload` is the first message, and `payload.messages` holds all of them. After a minute the event goes out in any case.
         embed_files_mb: Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none.
         embed_raw: Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
+        event_in_address: Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
         events: Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
+        form: Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
         headers: Extra headers for the receiver, such as an authorization.
         kinds: Only messages of these kinds, such as `text` or `image`. Empty means every kind. Other events are not affected.
         once: Take one event and no more, for a program that asks something and waits for the answer. The webhook is gone when that event was delivered or given up.

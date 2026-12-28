@@ -312,6 +312,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -322,7 +323,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function planCall(string $device, int $starts_at, string $title, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, bool|NotGiven $canceled = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, bool|NotGiven $video = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function planCall(string $device, int $starts_at, string $title, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, bool|NotGiven $canceled = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, bool|NotGiven $video = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/scheduled-call', get_defined_vars());
     }
@@ -469,6 +470,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -478,7 +480,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function requestLocation(string $device, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function requestLocation(string $device, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/location-request', get_defined_vars());
     }
@@ -496,6 +498,7 @@ final class Messages
      * @param int|null|NotGiven $expires_at Unix time in seconds.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -506,7 +509,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function requestPayment(string $device, float $amount, string $currency, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $expires_at = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $note = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function requestPayment(string $device, float $amount, string $currency, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $expires_at = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $note = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/payment-request', get_defined_vars());
     }
@@ -521,6 +524,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -530,7 +534,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function requestPhone(string $device, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function requestPhone(string $device, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/phone-request', get_defined_vars());
     }
@@ -585,6 +589,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -594,7 +599,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendAlbum(string $device, array $items, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendAlbum(string $device, array $items, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/album', get_defined_vars());
     }
@@ -610,6 +615,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -619,7 +625,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendAudio(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendAudio(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/audio', get_defined_vars());
     }
@@ -638,6 +644,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -647,7 +654,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendBill(string $device, array $bill, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, array|File|null|NotGiven $file = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendBill(string $device, array $bill, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, array|File|null|NotGiven $file = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/bill', get_defined_vars());
     }
@@ -666,6 +673,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -676,7 +684,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendButtons(string $device, array $buttons, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, array|File|null|NotGiven $file = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendButtons(string $device, array $buttons, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, array|File|null|NotGiven $file = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/buttons', get_defined_vars());
     }
@@ -694,6 +702,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -703,7 +712,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendCarousel(string $device, array $cards, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendCarousel(string $device, array $cards, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/carousel', get_defined_vars());
     }
@@ -723,6 +732,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -733,7 +743,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendCatalog(string $device, string $owner, string $title, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $description = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, array|File|null|NotGiven $file = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $text = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendCatalog(string $device, string $owner, string $title, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $description = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, array|File|null|NotGiven $file = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $text = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/catalog', get_defined_vars());
     }
@@ -752,6 +762,7 @@ final class Messages
      * @param int|null|NotGiven $expires_at When the invitation ends, in Unix seconds.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -761,7 +772,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendChannelAdminInvite(string $device, string $channel, string $name, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $expires_at = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendChannelAdminInvite(string $device, string $channel, string $name, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $expires_at = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/channel-admin-invite', get_defined_vars());
     }
@@ -779,6 +790,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -789,7 +801,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendChannelInvite(string $device, string $channel, string $name, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, array|File|null|NotGiven $picture = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendChannelInvite(string $device, string $channel, string $name, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, array|File|null|NotGiven $picture = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/channel-invite', get_defined_vars());
     }
@@ -805,6 +817,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -814,7 +827,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendContacts(string $device, array $contacts, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendContacts(string $device, array $contacts, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/contacts', get_defined_vars());
     }
@@ -831,6 +844,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -840,7 +854,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendDocument(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendDocument(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/document', get_defined_vars());
     }
@@ -861,6 +875,7 @@ final class Messages
      * @param bool|NotGiven $extra_guests Let people bring guests.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param string|null|NotGiven $join_link Where people join. A link of `calls.link` opens a WhatsApp call.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
@@ -872,7 +887,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendEvent(string $device, string $name, int $starts_at, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, bool|NotGiven $canceled = NotGiven::Value, string|null|NotGiven $description = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $ends_at = NotGiven::Value, bool|NotGiven $extra_guests = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, string|null|NotGiven $join_link = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, array|null|NotGiven $place = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendEvent(string $device, string $name, int $starts_at, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, bool|NotGiven $canceled = NotGiven::Value, string|null|NotGiven $description = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $ends_at = NotGiven::Value, bool|NotGiven $extra_guests = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, string|null|NotGiven $join_link = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, array|null|NotGiven $place = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/event', get_defined_vars());
     }
@@ -893,6 +908,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -905,7 +921,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendFlow(string $device, string $button, string $flow, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, mixed $data = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $draft = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, string|null|NotGiven $screen = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, string|null|NotGiven $token = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendFlow(string $device, string $button, string $flow, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, mixed $data = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $draft = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, string|null|NotGiven $screen = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, string|null|NotGiven $token = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/flow', get_defined_vars());
     }
@@ -922,6 +938,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -931,7 +948,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendGif(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendGif(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/gif', get_defined_vars());
     }
@@ -951,6 +968,7 @@ final class Messages
      * @param int|null|NotGiven $expires_at When the invitation ends, in Unix seconds.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -960,7 +978,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendGroupInvite(string $device, string $code, string $group, string $name, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $expires_at = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendGroupInvite(string $device, string $code, string $group, string $name, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $expires_at = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/group-invite', get_defined_vars());
     }
@@ -978,6 +996,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -988,7 +1007,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendImage(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, bool|NotGiven $compress = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, bool|NotGiven $view_once = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendImage(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, bool|NotGiven $compress = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, bool|NotGiven $view_once = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/image', get_defined_vars());
     }
@@ -1004,6 +1023,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1015,7 +1035,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendInvoice(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $note = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $token = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendInvoice(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $note = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $token = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/invoice', get_defined_vars());
     }
@@ -1032,6 +1052,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1044,7 +1065,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendLink(string $device, string $to, string $url, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $description = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, array|File|null|NotGiven $picture = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $text = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendLink(string $device, string $to, string $url, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $description = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, array|File|null|NotGiven $picture = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $text = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/link', get_defined_vars());
     }
@@ -1063,6 +1084,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1073,7 +1095,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendList(string $device, string $button, array $sections, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendList(string $device, string $button, array $sections, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/list', get_defined_vars());
     }
@@ -1093,6 +1115,7 @@ final class Messages
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param int|null|NotGiven $heading Direction in degrees from north.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1105,7 +1128,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendLiveLocation(string $device, float $latitude, float $longitude, string $to, int|null|NotGiven $accuracy_meters = NotGiven::Value, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, int|null|NotGiven $heading = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, array|File|null|NotGiven $picture = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|NotGiven $sequence = NotGiven::Value, float|null|NotGiven $speed = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendLiveLocation(string $device, float $latitude, float $longitude, string $to, int|null|NotGiven $accuracy_meters = NotGiven::Value, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, int|null|NotGiven $heading = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, array|File|null|NotGiven $picture = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|NotGiven $sequence = NotGiven::Value, float|null|NotGiven $speed = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/live-location', get_defined_vars());
     }
@@ -1123,6 +1146,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1135,7 +1159,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendLocation(string $device, float $latitude, float $longitude, string $to, string|null|NotGiven $address = NotGiven::Value, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $name = NotGiven::Value, array|File|null|NotGiven $picture = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, string|null|NotGiven $url = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendLocation(string $device, float $latitude, float $longitude, string $to, string|null|NotGiven $address = NotGiven::Value, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $name = NotGiven::Value, array|File|null|NotGiven $picture = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, string|null|NotGiven $url = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/location', get_defined_vars());
     }
@@ -1153,6 +1177,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param int|null|NotGiven $items How many products.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
@@ -1167,7 +1192,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendOrder(string $device, string $order, string $to, string $token, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $currency = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, int|null|NotGiven $items = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, string|null|NotGiven $seller = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $text = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $total_1000 = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendOrder(string $device, string $order, string $to, string $token, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $currency = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, int|null|NotGiven $items = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, string|null|NotGiven $seller = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $text = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $total_1000 = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/order', get_defined_vars());
     }
@@ -1186,6 +1211,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1196,7 +1222,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendOrderStatus(string $device, string $reference, string $status, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $note = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendOrderStatus(string $device, string $reference, string $status, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $note = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/order-status', get_defined_vars());
     }
@@ -1216,6 +1242,7 @@ final class Messages
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param bool|NotGiven $hidden_voters The people in the chat do not see who voted for what. You still do.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1225,7 +1252,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendPoll(string $device, array $options, string $question, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|NotGiven $choices = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $ends_at = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, bool|NotGiven $hidden_voters = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendPoll(string $device, array $options, string $question, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|NotGiven $choices = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, int|null|NotGiven $ends_at = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, bool|NotGiven $hidden_voters = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/poll', get_defined_vars());
     }
@@ -1247,6 +1274,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1260,7 +1288,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendProduct(string $device, string $owner, string $product_id, string $title, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $currency = NotGiven::Value, string|null|NotGiven $description = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, array|File|null|NotGiven $file = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, float|null|NotGiven $price = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, float|null|NotGiven $sale_price = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $text = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, string|null|NotGiven $url = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendProduct(string $device, string $owner, string $product_id, string $title, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $currency = NotGiven::Value, string|null|NotGiven $description = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, array|File|null|NotGiven $file = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, float|null|NotGiven $price = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, float|null|NotGiven $sale_price = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $text = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, string|null|NotGiven $url = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/product', get_defined_vars());
     }
@@ -1280,6 +1308,7 @@ final class Messages
      * @param string|null|NotGiven $footer A small grey line at the end.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1290,7 +1319,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendProducts(string $device, string $button, string $owner, array $sections, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendProducts(string $device, string $button, string $owner, array $sections, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, string|null|NotGiven $footer = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, string|null|NotGiven $title = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/products', get_defined_vars());
     }
@@ -1308,6 +1337,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1317,7 +1347,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendQuiz(string $device, string $correct, array $options, string $question, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendQuiz(string $device, string $correct, array $options, string $question, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/quiz', get_defined_vars());
     }
@@ -1333,6 +1363,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1342,7 +1373,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendRaw(string $device, mixed $message, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendRaw(string $device, mixed $message, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/raw', get_defined_vars());
     }
@@ -1358,6 +1389,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1367,7 +1399,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendSticker(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendSticker(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/sticker', get_defined_vars());
     }
@@ -1385,6 +1417,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1394,7 +1427,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendTemplate(string $device, string $language, string $name, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, array|NotGiven $components = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendTemplate(string $device, string $language, string $name, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, array|NotGiven $components = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/template', get_defined_vars());
     }
@@ -1410,6 +1443,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $link_preview Show a preview of the first link in the text.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
@@ -1420,7 +1454,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendText(string $device, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $link_preview = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendText(string $device, string $text, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $link_preview = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/text', get_defined_vars());
     }
@@ -1438,6 +1472,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1448,7 +1483,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendVideo(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, bool|NotGiven $compress = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, bool|NotGiven $view_once = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendVideo(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, string|null|NotGiven $caption = NotGiven::Value, bool|NotGiven $compress = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, bool|NotGiven $view_once = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/video', get_defined_vars());
     }
@@ -1464,6 +1499,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1473,7 +1509,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendVideoNote(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendVideoNote(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/video-note', get_defined_vars());
     }
@@ -1489,6 +1525,7 @@ final class Messages
      * @param int|null|NotGiven $disappearing_seconds The message disappears after this many seconds: 86400, 604800 or 7776000. Without this it follows the timer of the chat, and 0 lets it stay.
      * @param bool|NotGiven $forwarded Show the message as forwarded.
      * @param string|null|NotGiven $id Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
+     * @param bool|NotGiven $important This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
      * @param bool|NotGiven $mention_all Mention everyone in the group without listing them.
      * @param list<Address>|NotGiven $mentions People to mention. Write `@` and their number in the text where the name should appear.
      * @param mixed|NotGiven $metadata Your own data about this message. It comes back with the message and in its webhooks.
@@ -1499,7 +1536,7 @@ final class Messages
      * @param int|NotGiven $wait_seconds Wait up to this many seconds for WhatsApp's answer. Without it the reply comes as soon as the message is safe on disk.
      * @return Message
      */
-    public function sendVoice(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, bool|NotGiven $view_once = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
+    public function sendVoice(string $device, array|File $file, string $to, bool|NotGiven $any_hour = NotGiven::Value, bool|NotGiven $by_person = NotGiven::Value, int|null|NotGiven $disappearing_seconds = NotGiven::Value, bool|NotGiven $forwarded = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, bool|NotGiven $important = NotGiven::Value, bool|NotGiven $mention_all = NotGiven::Value, array|NotGiven $mentions = NotGiven::Value, mixed $metadata = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, int|null|NotGiven $send_at = NotGiven::Value, int|null|NotGiven $typing_seconds = NotGiven::Value, bool|NotGiven $view_once = NotGiven::Value, int|NotGiven $wait_seconds = NotGiven::Value, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/voice', get_defined_vars());
     }

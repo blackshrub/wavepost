@@ -1763,6 +1763,12 @@ type DeviceSettings struct {
 
 	IgnoreStatuses bool `json:"ignore_statuses"`
 
+	// For `important_via` on the official API: a template at Meta with one blank, which takes the whole text. Meta wants one for people who did not write to that number in the last 24 hours.
+	ImportantTemplate *ImportantTemplate `json:"important_template"`
+
+	// The device that carries the messages marked `important` while WhatsApp restricts this number or its phone is logged out: one on the official API, or one that hands its messages to your program, for SMS for example.
+	ImportantVia *string `json:"important_via"`
+
 	// Keep the words and the file of a message that its writer deletes for everyone. `deleted_at` says that it was deleted.
 	KeepDeleted bool `json:"keep_deleted"`
 
@@ -1942,6 +1948,9 @@ type Extras struct {
 	// It goes into the status of the group, not into its chat.
 	GroupStatus *bool `json:"group_status,omitempty"`
 
+	// It goes through the device in `important_via` while this number is restricted or logged out.
+	Important *bool `json:"important,omitempty"`
+
 	MentionAll *bool `json:"mention_all,omitempty"`
 
 	Mentions []Address `json:"mentions,omitempty"`
@@ -1959,6 +1968,9 @@ type Extras struct {
 
 	// Show "typing" for this many seconds before it goes out.
 	TypingSeconds *int64 `json:"typing_seconds,omitempty"`
+
+	// The device that carried it instead of this one.
+	Via *string `json:"via,omitempty"`
 }
 
 type Fact struct {
@@ -2053,6 +2065,9 @@ type Follower struct {
 
 // One of system, bold, script, handwritten, serif, heavy, typewriter.
 type Font = string
+
+// The form of the events of a webhook. One of wavepost, evolution_api, waha, openwa.
+type Form = string
 
 type Found struct {
 	Messages []Message `json:"messages"`
@@ -2313,6 +2328,14 @@ type ImportDevice struct {
 
 	// Connect at once. Send `false` while the number still runs in its old place: WhatsApp allows it in one at a time.
 	Start *bool `json:"start,omitempty"`
+}
+
+// A template at Meta that holds a whole message in its one blank.
+type ImportantTemplate struct {
+	// The language of the template as Meta writes it, such as `en` or `pt_BR`.
+	Language string `json:"language"`
+
+	Name string `json:"name"`
 }
 
 type Incident struct {
@@ -2866,6 +2889,9 @@ type Message struct {
 	Text *string `json:"text"`
 
 	UpdatedAt int64 `json:"updated_at"`
+
+	// The device that carried it, when it went another way than through this number.
+	Via *string `json:"via,omitempty"`
 
 	// What it was written on, as far as its id tells: `android`, `iphone`, `web` or `desktop`.
 	WrittenOn *string `json:"written_on,omitempty"`
@@ -4257,6 +4283,9 @@ type SendAlbum struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// 2 to 30 images or videos.
 	Items []AlbumItem `json:"items"`
 
@@ -4301,6 +4330,9 @@ type SendAny struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Show a preview of the first link in the text.
 	LinkPreview *bool `json:"link_preview,omitempty"`
@@ -4500,6 +4532,9 @@ type SendAudio struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -4550,6 +4585,9 @@ type SendBill struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -4603,6 +4641,9 @@ type SendButtons struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -4658,6 +4699,9 @@ type SendCarousel struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -4710,6 +4754,9 @@ type SendCatalog struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -4770,6 +4817,9 @@ type SendChannelAdminInvite struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -4819,6 +4869,9 @@ type SendChannelInvite struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -4871,6 +4924,9 @@ type SendContacts struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -4917,6 +4973,9 @@ type SendDocument struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -4971,6 +5030,9 @@ type SendEvent struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Where people join. A link of `calls.link` opens a WhatsApp call.
 	JoinLink *string `json:"join_link,omitempty"`
@@ -5041,6 +5103,9 @@ type SendFlow struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -5100,6 +5165,9 @@ type SendGif struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -5152,6 +5220,9 @@ type SendGroupInvite struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -5206,6 +5277,9 @@ type SendImage struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -5252,6 +5326,9 @@ type SendInvoice struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -5303,6 +5380,9 @@ type SendLink struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -5362,6 +5442,9 @@ type SendList struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -5423,6 +5506,9 @@ type SendLiveLocation struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Degrees north, below zero for south.
 	Latitude float64 `json:"latitude"`
 
@@ -5482,6 +5568,9 @@ type SendLocation struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Degrees north, below zero for south.
 	Latitude float64 `json:"latitude"`
@@ -5543,6 +5632,9 @@ type SendLocationRequest struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -5590,6 +5682,9 @@ type SendOrder struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// How many products.
 	Items *int64 `json:"items,omitempty"`
@@ -5657,6 +5752,9 @@ type SendOrderStatus struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -5719,6 +5817,9 @@ type SendPaymentRequest struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -5763,6 +5864,9 @@ type SendPhoneRequest struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -5814,6 +5918,9 @@ type SendPoll struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -5873,6 +5980,9 @@ type SendProduct struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -5943,6 +6053,9 @@ type SendProducts struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -6000,6 +6113,9 @@ type SendQuiz struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -6048,6 +6164,9 @@ type SendRaw struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -6095,6 +6214,9 @@ type SendScheduledCall struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -6149,6 +6271,9 @@ type SendSticker struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -6193,6 +6318,9 @@ type SendTemplate struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// The language of the template as Meta writes it, such as `id` or `en_US`.
 	Language string `json:"language"`
@@ -6241,6 +6369,9 @@ type SendText struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Show a preview of the first link in the text.
 	LinkPreview *bool `json:"link_preview,omitempty"`
@@ -6298,6 +6429,9 @@ type SendVideo struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -6345,6 +6479,9 @@ type SendVideoNote struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -6388,6 +6525,9 @@ type SendVoice struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -7208,8 +7348,14 @@ type Webhook struct {
 	// Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
 	EmbedRaw bool `json:"embed_raw"`
 
+	// Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
+	EventInAddress bool `json:"event_in_address"`
+
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events"`
+
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+	Form Form `json:"form"`
 
 	// Set by `WAVEPOST_WEBHOOK`, so it is changed there. It hears every device that has no webhook of its own.
 	FromEnvironment *bool `json:"from_environment,omitempty"`
@@ -7334,8 +7480,14 @@ type Wish struct {
 	// Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
 	EmbedRaw *bool `json:"embed_raw,omitempty"`
 
+	// Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
+	EventInAddress *bool `json:"event_in_address,omitempty"`
+
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
+
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+	Form *Form `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
 	Headers map[string]string `json:"headers,omitempty"`
@@ -8957,6 +9109,9 @@ type MessageSentPayload struct {
 
 	// The kind of message
 	Type string `json:"type"`
+
+	// The device that carried it, when an important message [went another way](keep-your-number.md)
+	Via *string `json:"via,omitempty"`
 }
 
 // A message got a star or lost it, on the phone or here.
@@ -11741,6 +11896,12 @@ type DevicesChangeSettings struct {
 	// Statuses of contacts are not stored and not told.
 	IgnoreStatuses *bool `json:"ignore_statuses,omitempty"`
 
+	// For `important_via` on the official API: a template at Meta with one blank, which takes the whole text. Meta wants one for people who did not write to that number in the last 24 hours.
+	ImportantTemplate *ImportantTemplate `json:"important_template,omitempty"`
+
+	// The device that carries the messages marked `important` while WhatsApp restricts this number or its phone is logged out: one on the official API, or one that hands its messages to your program, for SMS for example.
+	ImportantVia *string `json:"important_via,omitempty"`
+
 	// Keep the words and the file of a message that its writer deletes for everyone. `deleted_at` says that it was deleted.
 	KeepDeleted *bool `json:"keep_deleted,omitempty"`
 
@@ -12035,8 +12196,14 @@ type DevicesSetWebhook struct {
 	// Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
 	EmbedRaw *bool `json:"embed_raw,omitempty"`
 
+	// Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
+	EventInAddress *bool `json:"event_in_address,omitempty"`
+
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
+
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+	Form *Form `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
 	Headers map[string]string `json:"headers,omitempty"`
@@ -13393,6 +13560,9 @@ type MessagesPlanCall struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -13570,6 +13740,9 @@ type MessagesRequestLocation struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -13627,6 +13800,9 @@ type MessagesRequestPayment struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -13674,6 +13850,9 @@ type MessagesRequestPhone struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -13746,6 +13925,9 @@ type MessagesSend struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Show a preview of the first link in the text.
 	LinkPreview *bool `json:"link_preview,omitempty"`
@@ -13946,6 +14128,9 @@ type MessagesSendAlbum struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// 2 to 30 images or videos.
 	Items []AlbumItem `json:"items"`
 
@@ -13995,6 +14180,9 @@ type MessagesSendAudio struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14049,6 +14237,9 @@ type MessagesSendBill struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14105,6 +14296,9 @@ type MessagesSendButtons struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14163,6 +14357,9 @@ type MessagesSendCarousel struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -14218,6 +14415,9 @@ type MessagesSendCatalog struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14281,6 +14481,9 @@ type MessagesSendChannelAdminInvite struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -14333,6 +14536,9 @@ type MessagesSendChannelInvite struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14388,6 +14594,9 @@ type MessagesSendContacts struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -14437,6 +14646,9 @@ type MessagesSendDocument struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14494,6 +14706,9 @@ type MessagesSendEvent struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Where people join. A link of `calls.link` opens a WhatsApp call.
 	JoinLink *string `json:"join_link,omitempty"`
@@ -14567,6 +14782,9 @@ type MessagesSendFlow struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -14629,6 +14847,9 @@ type MessagesSendGif struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -14684,6 +14905,9 @@ type MessagesSendGroupInvite struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14741,6 +14965,9 @@ type MessagesSendImage struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -14790,6 +15017,9 @@ type MessagesSendInvoice struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14844,6 +15074,9 @@ type MessagesSendLink struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14906,6 +15139,9 @@ type MessagesSendList struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -14970,6 +15206,9 @@ type MessagesSendLiveLocation struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Degrees north, below zero for south.
 	Latitude float64 `json:"latitude"`
 
@@ -15033,6 +15272,9 @@ type MessagesSendLocation struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Degrees north, below zero for south.
 	Latitude float64 `json:"latitude"`
 
@@ -15095,6 +15337,9 @@ type MessagesSendOrder struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// How many products.
 	Items *int64 `json:"items,omitempty"`
@@ -15165,6 +15410,9 @@ type MessagesSendOrderStatus struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -15230,6 +15478,9 @@ type MessagesSendPoll struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -15291,6 +15542,9 @@ type MessagesSendProduct struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -15364,6 +15618,9 @@ type MessagesSendProducts struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -15424,6 +15681,9 @@ type MessagesSendQuiz struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -15475,6 +15735,9 @@ type MessagesSendRaw struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -15525,6 +15788,9 @@ type MessagesSendSticker struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -15572,6 +15838,9 @@ type MessagesSendTemplate struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// The language of the template as Meta writes it, such as `id` or `en_US`.
 	Language string `json:"language"`
@@ -15623,6 +15892,9 @@ type MessagesSendText struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Show a preview of the first link in the text.
 	LinkPreview *bool `json:"link_preview,omitempty"`
@@ -15683,6 +15955,9 @@ type MessagesSendVideo struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -15733,6 +16008,9 @@ type MessagesSendVideoNote struct {
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
 
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
+
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
 
@@ -15779,6 +16057,9 @@ type MessagesSendVoice struct {
 
 	// Your own id for this message, made with `messages.new_id`. One is made up when you leave it out.
 	ID *string `json:"id,omitempty"`
+
+	// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`.
+	Important *bool `json:"important,omitempty"`
 
 	// Mention everyone in the group without listing them.
 	MentionAll *bool `json:"mention_all,omitempty"`
@@ -16686,8 +16967,14 @@ type WebhooksCreate struct {
 	// Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
 	EmbedRaw *bool `json:"embed_raw,omitempty"`
 
+	// Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
+	EventInAddress *bool `json:"event_in_address,omitempty"`
+
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
+
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
+	Form *Form `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
 	Headers map[string]string `json:"headers,omitempty"`
@@ -16820,8 +17107,14 @@ type WebhooksUpdate struct {
 	// Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either.
 	EmbedRaw *bool `json:"embed_raw,omitempty"`
 
+	// Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
+	EventInAddress *bool `json:"event_in_address,omitempty"`
+
 	// Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself.
 	Events []string `json:"events,omitempty"`
+
+	// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`. One of wavepost, evolution_api, waha, openwa.
+	Form *string `json:"form,omitempty"`
 
 	// Extra headers for the receiver, such as an authorization.
 	Headers map[string]string `json:"headers,omitempty"`

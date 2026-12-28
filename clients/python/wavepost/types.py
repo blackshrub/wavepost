@@ -1982,6 +1982,10 @@ class DeviceSettings(TypedDict):
     ignore_groups: bool
     "Do not store messages of groups, and send no webhooks for them."
     ignore_statuses: bool
+    important_template: ImportantTemplate | None
+    "For `important_via` on the official API: a template at Meta with one blank, which takes the whole text. Meta wants one for people who did not write to that number in the last 24 hours."
+    important_via: str | None
+    "The device that carries the messages marked `important` while WhatsApp restricts this number or its phone is logged out: one on the official API, or one that hands its messages to your program, for SMS for example."
     keep_deleted: bool
     "Keep the words and the file of a message that its writer deletes for everyone. `deleted_at` says that it was deleted."
     keep_per_chat: int | None
@@ -2122,6 +2126,8 @@ class Extras(TypedDict, total=False):
     "The post of a channel that a forwarded message came from."
     group_status: bool
     "It goes into the status of the group, not into its chat."
+    important: bool
+    "It goes through the device in `important_via` while this number is restricted or logged out."
     mention_all: bool
     mentions: List[Address]
     origin: Origin | None
@@ -2133,6 +2139,8 @@ class Extras(TypedDict, total=False):
     style: Style | None
     typing_seconds: int | None
     "Show \"typing\" for this many seconds before it goes out."
+    via: str | None
+    "The device that carried it instead of this one."
 
 
 class Fact(TypedDict):
@@ -2211,6 +2219,10 @@ class Follower(TypedDict):
 
 
 Font: TypeAlias = Literal["system", "bold", "script", "handwritten", "serif", "heavy", "typewriter"]
+
+
+Form: TypeAlias = Literal["wavepost", "evolution_api", "waha", "openwa"]
+"The form of the events of a webhook."
 
 
 class Found(TypedDict):
@@ -2409,6 +2421,14 @@ class ImportDevice(_ImportDeviceRequired, total=False):
     "Another id for the device. It keeps its own when left out."
     start: bool
     "Connect at once. Send `false` while the number still runs in its old place: WhatsApp allows it in one at a time."
+
+
+class ImportantTemplate(TypedDict):
+    "A template at Meta that holds a whole message in its one blank."
+
+    language: str
+    "The language of the template as Meta writes it, such as `en` or `pt_BR`."
+    name: str
 
 
 class Incident(TypedDict):
@@ -2839,6 +2859,8 @@ class Message(_MessageRequired, total=False):
     reactions: List[Reaction]
     "Who reacted to it, and with what."
     send_at: int | None
+    via: str | None
+    "The device that carried it, when it went another way than through this number."
     written_on: str | None
     "What it was written on, as far as its id tells: `android`, `iphone`, `web` or `desktop`."
 
@@ -3993,6 +4015,8 @@ class SendAlbum(_SendAlbumRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4029,6 +4053,8 @@ class SendAnyText(_SendAnyTextRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     link_preview: bool
     "Show a preview of the first link in the text."
     mention_all: bool
@@ -4068,6 +4094,8 @@ class SendAnyLink(_SendAnyLinkRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4111,6 +4139,8 @@ class SendAnyImage(_SendAnyImageRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4151,6 +4181,8 @@ class SendAnyVideo(_SendAnyVideoRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4189,6 +4221,8 @@ class SendAnyGif(_SendAnyGifRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4225,6 +4259,8 @@ class SendAnyVideoNote(_SendAnyVideoNoteRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4261,6 +4297,8 @@ class SendAnyVoice(_SendAnyVoiceRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4298,6 +4336,8 @@ class SendAnyAudio(_SendAnyAudioRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4335,6 +4375,8 @@ class SendAnyDocument(_SendAnyDocumentRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4371,6 +4413,8 @@ class SendAnySticker(_SendAnyStickerRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4409,6 +4453,8 @@ class SendAnyLocation(_SendAnyLocationRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4454,6 +4500,8 @@ class SendAnyLiveLocation(_SendAnyLiveLocationRequired, total=False):
     "Direction in degrees from north."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4496,6 +4544,8 @@ class SendAnyContacts(_SendAnyContactsRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4540,6 +4590,8 @@ class SendAnyPoll(_SendAnyPollRequired, total=False):
     "The people in the chat do not see who voted for what. You still do."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4579,6 +4631,8 @@ class SendAnyQuiz(_SendAnyQuizRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4623,6 +4677,8 @@ class SendAnyEvent(_SendAnyEventRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     join_link: str | None
     mention_all: bool
     "Mention everyone in the group without listing them."
@@ -4665,6 +4721,8 @@ class SendAnyList(_SendAnyListRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4705,6 +4763,8 @@ class SendAnyButtons(_SendAnyButtonsRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4745,6 +4805,8 @@ class SendAnyCarousel(_SendAnyCarouselRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4789,6 +4851,8 @@ class SendAnyProduct(_SendAnyProductRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4837,6 +4901,8 @@ class SendAnyProducts(_SendAnyProductsRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4879,6 +4945,8 @@ class SendAnyCatalog(_SendAnyCatalogRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -4920,6 +4988,8 @@ class SendAnyOrder(_SendAnyOrderRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     items: int | None
     "How many products."
     mention_all: bool
@@ -4968,6 +5038,8 @@ class SendAnyBill(_SendAnyBillRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5008,6 +5080,8 @@ class SendAnyOrderStatus(_SendAnyOrderStatusRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5046,6 +5120,8 @@ class SendAnyInvoice(_SendAnyInvoiceRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5089,6 +5165,8 @@ class SendAnyPaymentRequest(_SendAnyPaymentRequestRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5130,6 +5208,8 @@ class SendAnyScheduledCall(_SendAnyScheduledCallRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5169,6 +5249,8 @@ class SendAnyChannelInvite(_SendAnyChannelInviteRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5208,6 +5290,8 @@ class SendAnyRaw(_SendAnyRawRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5249,6 +5333,8 @@ class SendAnyGroupInvite(_SendAnyGroupInviteRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5288,6 +5374,8 @@ class SendAnyChannelAdminInvite(_SendAnyChannelAdminInviteRequired, total=False)
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5325,6 +5413,8 @@ class SendAnyAlbum(_SendAnyAlbumRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5360,6 +5450,8 @@ class SendAnyPhoneRequest(_SendAnyPhoneRequestRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5397,6 +5489,8 @@ class SendAnyLocationRequest(_SendAnyLocationRequestRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5437,6 +5531,8 @@ class SendAnyTemplate(_SendAnyTemplateRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5482,6 +5578,8 @@ class SendAnyFlow(_SendAnyFlowRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5526,6 +5624,8 @@ class SendAudio(_SendAudioRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5568,6 +5668,8 @@ class SendBill(_SendBillRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5609,6 +5711,8 @@ class SendButtons(_SendButtonsRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5651,6 +5755,8 @@ class SendCarousel(_SendCarouselRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5694,6 +5800,8 @@ class SendCatalog(_SendCatalogRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5737,6 +5845,8 @@ class SendChannelAdminInvite(_SendChannelAdminInviteRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5776,6 +5886,8 @@ class SendChannelInvite(_SendChannelInviteRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5814,6 +5926,8 @@ class SendContacts(_SendContactsRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5851,6 +5965,8 @@ class SendDocument(_SendDocumentRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5897,6 +6013,8 @@ class SendEvent(_SendEventRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     join_link: str | None
     "Where people join. A link of `calls.link` opens a WhatsApp call."
     mention_all: bool
@@ -5947,6 +6065,8 @@ class SendFlow(_SendFlowRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -5990,6 +6110,8 @@ class SendGif(_SendGifRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6033,6 +6155,8 @@ class SendGroupInvite(_SendGroupInviteRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6072,6 +6196,8 @@ class SendImage(_SendImageRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6109,6 +6235,8 @@ class SendInvoice(_SendInvoiceRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6151,6 +6279,8 @@ class SendLink(_SendLinkRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6198,6 +6328,8 @@ class SendList(_SendListRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6244,6 +6376,8 @@ class SendLiveLocation(_SendLiveLocationRequired, total=False):
     "Direction in degrees from north."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6290,6 +6424,8 @@ class SendLocation(_SendLocationRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6334,6 +6470,8 @@ class SendLocationRequest(_SendLocationRequestRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6374,6 +6512,8 @@ class SendOrder(_SendOrderRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     items: int | None
     "How many products."
     mention_all: bool
@@ -6425,6 +6565,8 @@ class SendOrderStatus(_SendOrderStatusRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6467,6 +6609,8 @@ class SendPaymentRequest(_SendPaymentRequestRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6503,6 +6647,8 @@ class SendPhoneRequest(_SendPhoneRequestRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6547,6 +6693,8 @@ class SendPoll(_SendPollRequired, total=False):
     "The people in the chat do not see who voted for what. You still do."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6594,6 +6742,8 @@ class SendProduct(_SendProductRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6646,6 +6796,8 @@ class SendProducts(_SendProductsRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6688,6 +6840,8 @@ class SendQuiz(_SendQuizRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6724,6 +6878,8 @@ class SendRaw(_SendRawRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6764,6 +6920,8 @@ class SendScheduledCall(_SendScheduledCallRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6801,6 +6959,8 @@ class SendSticker(_SendStickerRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6841,6 +7001,8 @@ class SendTemplate(_SendTemplateRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6877,6 +7039,8 @@ class SendText(_SendTextRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     link_preview: bool
     "Show a preview of the first link in the text."
     mention_all: bool
@@ -6918,6 +7082,8 @@ class SendVideo(_SendVideoRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6955,6 +7121,8 @@ class SendVideoNote(_SendVideoNoteRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -6990,6 +7158,8 @@ class SendVoice(_SendVoiceRequired, total=False):
     "Show the message as forwarded."
     id: str | None
     "Your own id for this message, made with `messages.new_id`. One is made up when you leave it out."
+    important: bool
+    "This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged out, it goes through the device named in the setting `important_via`."
     mention_all: bool
     "Mention everyone in the group without listing them."
     mentions: List[Address]
@@ -7808,8 +7978,12 @@ class _WebhookRequired(TypedDict):
     "Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none."
     embed_raw: bool
     "Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either."
+    event_in_address: bool
+    "Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API."
     events: List[str]
     "Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself."
+    form: Form
+    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`."
     has_secret: bool
     headers: Dict[str, str]
     "Extra headers for the receiver, such as an authorization."
@@ -7911,8 +8085,12 @@ class Wish(TypedDict, total=False):
     "Put the file of a message into its event as base64 when it is at most this many megabytes. Zero puts in none."
     embed_raw: bool
     "Put the message as WhatsApp sent it into its event as `payload.raw`, in the same JSON that `messages.raw` gives, where bytes are base64. Missing when `messages.raw` has nothing for it either."
+    event_in_address: bool
+    "Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API."
     events: List[str]
     "Event names, or `message.*` for a group of them. Empty means every event but `message.sent`, so that a bot that answers everything never answers itself."
+    form: Form
+    "Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such as `message.any`, and with `openwa` for OpenWA and names such as `message.received`."
     headers: Dict[str, str]
     "Extra headers for the receiver, such as an authorization."
     kinds: List[str]
@@ -10304,7 +10482,7 @@ class MessageRevokedWebhook(_MessageRevokedWebhookRequired, total=False):
     device_jid: str
 
 
-class MessageSentPayload(TypedDict):
+class _MessageSentPayloadRequired(TypedDict):
     body: str | None
     "The words"
     chat_id: str
@@ -10325,6 +10503,11 @@ class MessageSentPayload(TypedDict):
     "When it went out"
     type: str
     "The kind of message"
+
+
+class MessageSentPayload(_MessageSentPayloadRequired, total=False):
+    via: str
+    "The device that carried it, when an important message [went another way](keep-your-number.md)"
 
 
 class _MessageSentEventRequired(TypedDict):

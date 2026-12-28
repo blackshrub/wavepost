@@ -2,9 +2,9 @@
 import { createResource, createSignal, For, onMount, Show } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { ask } from '../api';
+import { devices } from '../state';
 import type { DeviceSettings, Icon, ServerInfo } from '../types';
 import { Amount, Field, Fold, Switch, tell, wrong } from '../ui/parts';
-import { devices } from '../state';
 import { many } from '../words';
 import { Days, here } from './schedules';
 
