@@ -104,6 +104,11 @@ fn main() -> Result<()> {
             let path = std::env::args_os().nth(2).unwrap_or_default();
             return wavepost::pdf::print(path.as_ref());
         }
+        // Asked by the gateway itself, to hear a voice note.
+        Some(wavepost::inside::COMMAND) => {
+            let folder = std::env::args_os().nth(2).unwrap_or_default();
+            return wavepost::inside::listen(folder.as_ref());
+        }
         Some(other) => {
             eprintln!("WavePost does not know \"{other}\".\n\n{HELP}");
             std::process::exit(2);

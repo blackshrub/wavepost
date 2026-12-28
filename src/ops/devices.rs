@@ -319,7 +319,7 @@ pub fn ops() -> Vec<Op> {
                     arch: std::env::consts::ARCH,
                     max_file_bytes: crate::media::LARGEST,
                     can_convert,
-                    can_speak: cx.core.settings.speech.is_some(),
+                    can_speak: cx.core.settings.speech.as_ref().is_some_and(|s| s.speaks()),
                     new_chats_per_minute: cx.core.settings.new_chats_per_minute,
                     new_chats_per_day: cx.core.settings.new_chats_per_day,
                 })

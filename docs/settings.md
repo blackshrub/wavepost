@@ -112,7 +112,26 @@ Kokoro-FastAPI, LocalAI or openedai-speech on your own machine:
 | `WAVEPOST_SPEECH_MODEL` | The model that speaks. `tts-1` when left out |
 | `WAVEPOST_SPEECH_VOICE` | The voice. `alloy` when left out |
 | `WAVEPOST_STANDBY` | `no` | `yes` on two or more servers with the same bucket: one runs, and another takes over with the same numbers and messages when it is lost. Needs the settings of the bucket, from `WAVEPOST_S3_BUCKET` on, and `WAVEPOST_BACKUP_PASSWORD`. [How it works](several-machines.md#a-second-server-that-takes-over) |
-| `WAVEPOST_TRANSCRIPT_MODEL` | The model that listens. `whisper-1` when left out |
+| `WAVEPOST_TRANSCRIPT_MODEL` | The model that listens. `inside` needs no server, see below. `whisper-1` when left out |
+
+### Voice to text without a server
+
+Set `WAVEPOST_TRANSCRIPT_MODEL=inside`, and WavePost writes down voice notes by itself. The sound stays on your machine, and nobody sends a bill.
+The language is found by itself. Pick the size that fits your machine:
+
+| Value | Download, once | Memory while it listens | A voice note of 11 seconds |
+| --- | --- | --- | --- |
+| `inside-light` | 145 MB | 0.5 GB | 1 second. Often gets words wrong in languages other than English |
+| `inside` | 302 MB | 0.9 GB | 3 seconds |
+| `inside-large` | 762 MB | 1.5 GB | 8 seconds. Makes the fewest mistakes |
+
+Measured with 8 threads of a 2 GHz server processor from 2017. WavePost uses half of your processor for it, and 8 threads at most.
+
+The first voice note waits until the model is in the folder `speech` of your data. A download that breaks off goes on where it stopped. Without
+internet, put the three files there yourself: the error names the address and the place of the file that is missing. Voice notes are heard one after
+the other, and a minute after the last one the memory is free again. Files that are not Ogg, such as MP3 or a video, also need ffmpeg.
+
+A bot can listen the same way: give `inside` as the `model` of its `listen`.
 
 `POST /v1/speech` turns words into a file that you send as a voice note. `say` on a call speaks the words as soon as the other side answers.
 `POST /v1/devices/shop/messages/{id}/words` writes down a voice note, and the same on a recorded call gives the words of each side alone.

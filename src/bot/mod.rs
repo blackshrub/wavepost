@@ -1474,11 +1474,11 @@ impl Core {
         name: &str,
         mime: &str,
     ) -> Result<String, String> {
-        let bytes = tokio::fs::read(path).await.map_err(|e| e.to_string())?;
         let url = service::base(listen.url(), &["/audio/transcriptions"]);
         let same = matches!(&bot.wish.service, Service::Openai { .. }) && bot.wish.service.url().starts_with(url);
         let key = listen.key.clone().or_else(|| bot.wish.service.clone().key().cloned().flatten().filter(|_| same));
         let model = listen.model.as_deref().unwrap_or("whisper-1");
+        let bytes = self.to_hear(path, mime, model).await.map_err(|e| e.to_string())?;
         let ear = crate::speech::Listen { url, key: key.as_ref(), model, language: listen.language.as_deref() };
         let text = ear.hear(self.bots.http(), &bytes, name, mime).await?;
         if text.is_empty() { Err("no words in it".into()) } else { Ok(text) }
