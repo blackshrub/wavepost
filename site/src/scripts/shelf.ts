@@ -1,11 +1,11 @@
 /** The order of the documentation. A page that stands nowhere here comes last, so that none is lost. */
 import type { CollectionEntry } from 'astro:content';
 const SHELF: [string, string[]][] = [
-  ['Start', ['install', 'first-steps', 'dashboard', 'scenarios', 'keep-your-number']],
-  ['Build', ['events', 'buttons', 'libraries', 'official-api', 'relay', 'plugins', 'passkey']],
-  ['Run', ['several-machines', 'network', 'upkeep']],
-  ['Move from another gateway', ['switch', 'switch/evolution-api', 'switch/evolution-go', 'parity', 'switch/openwa', 'switch/waha', 'switch/waxum', 'switch/wppconnect', 'switch/wuzapi']],
-  ['Project', ['complaints', 'roadmap', 'words']],
+  ['Start', ['install', 'first-steps', 'features', 'practice', 'dashboard', 'keep-your-number', 'questions']],
+  ['Build', ['webhooks', 'events', 'bots', 'ai-agents', 'chatwoot', 'buttons', 'libraries', 'official-api', 'relay', 'plugins', 'passkey']],
+  ['Run', ['settings', 'reliability', 'several-machines', 'network', 'upkeep']],
+  ['Move from another gateway', ['move', 'switch', 'switch/evolution-api', 'switch/evolution-go', 'parity', 'switch/openwa', 'switch/waha', 'switch/waxum', 'switch/wppconnect', 'switch/wuzapi']],
+  ['Project', ['words', 'scenarios', 'complaints', 'roadmap']],
   ['Other languages', ['start/id', 'start/es', 'start/pt', 'start/zh']],
 ];
 const SHORT: Record<string, string> = { switch: 'All routes', parity: 'GOWA', 'start/id': 'Bahasa Indonesia', 'start/es': 'Español', 'start/pt': 'Português', 'start/zh': '简体中文' };

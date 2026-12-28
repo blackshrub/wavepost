@@ -234,9 +234,9 @@ Files that end in `-wal` and `-shm` belong to the database next to them. Copy th
 copy of one file from a running server can be broken.
 
 Do not write into the databases yourself. The running program holds part of them in memory, so your change is lost or does harm. For your
-own reports there is [a copy in PostgreSQL or MySQL](../README.md#a-copy-in-postgresql-or-mysql), and for changes the API.
+own reports there is [a copy in PostgreSQL or MySQL](settings.md#a-copy-in-postgresql-or-mysql), and for changes the API.
 
-In [a bucket](../README.md#files-in-a-bucket) an object has the same name as in `media`. To find the message it belongs to, look for the
+In [a bucket](settings.md#files-in-a-bucket) an object has the same name as in `media`. To find the message it belongs to, look for the
 name in `content.file.id`. The message also has the chat and the name the sender gave the file.
 
 ## Seal the secrets

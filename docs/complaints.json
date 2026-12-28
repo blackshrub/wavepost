@@ -645,7 +645,7 @@
    "state": "done",
    "answer": "There is no setting of the server to switch on first. Every integration is part of the one program and works as soon as you save it.",
    "tests": [
-    "every_setting_in_the_program_and_the_readme_is_known",
+    "every_setting_in_the_program_and_the_docs_is_known",
     "a_program_answers_the_first_message_and_every_one_after"
    ],
    "issues": {
@@ -6009,7 +6009,7 @@
    "state": "done",
    "answer": "A running gateway describes itself at `/v1/openapi.json`, with the live streams. The API page of the site is made from that, and a test stops a version whose page or README misses an operation.",
    "tests": [
-    "the_site_and_the_readme_know_every_operation",
+    "the_site_and_the_docs_know_every_operation",
     "the_description_and_the_tools_list_every_operation"
    ],
    "issues": {
@@ -6118,7 +6118,7 @@
    "state": "done",
    "answer": "A test runs every command of the README, the first steps and the install page, posts the JSON of the page about buttons, starts the webhook receivers of the docs, and follows every link. It found one wrong word, a state that the docs called `connected`.",
    "tests": [
-    "the_commands_in_the_readme_work",
+    "the_commands_of_the_readme_and_its_pages_work",
     "the_commands_of_the_first_steps_work",
     "the_requests_for_buttons_and_the_steps_of_an_update_work",
     "the_links_in_the_docs_lead_somewhere"
@@ -6157,7 +6157,7 @@
    "state": "done",
    "answer": "The README lists the settings under \"Settings\", \"Files in a bucket\" and \"A copy in PostgreSQL\". A test compares the names in the code with the README, and the program warns about a name it does not know.",
    "tests": [
-    "every_setting_in_the_program_and_the_readme_is_known"
+    "every_setting_in_the_program_and_the_docs_is_known"
    ],
    "issues": {
     "evo": [
@@ -8559,7 +8559,7 @@
    "state": "done",
    "answer": "docker compose up -d with the compose.yaml of the repository, and nothing else: no database, no second service. It starts again after a reboot. The commands of the README and of docs/install.md run in the tests as they stand there.",
    "tests": [
-    "the_commands_in_the_readme_work",
+    "the_commands_of_the_readme_and_its_pages_work",
     "the_requests_for_buttons_and_the_steps_of_an_update_work"
    ],
    "issues": {
@@ -8894,7 +8894,7 @@
    "state": "done",
    "answer": "No setting is required. Every one has a default, and the README lists them all, which a test compares with the program.",
    "tests": [
-    "every_setting_in_the_program_and_the_readme_is_known"
+    "every_setting_in_the_program_and_the_docs_is_known"
    ],
    "issues": {
     "evo": [

@@ -276,7 +276,7 @@ async fn run() -> Result<bool> {
     }
 
     for name in wavepost::settings::unknown() {
-        tracing::warn!("There is no setting {name}. Compare its spelling with the README.");
+        tracing::warn!("There is no setting {name}. https://wavepost.dev/docs/settings lists all of them.");
     }
     let old = wavepost::settings::with_old_names(&data);
     if !old.is_empty() {

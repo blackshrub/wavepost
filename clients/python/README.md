@@ -51,7 +51,7 @@ for event in wavepost.follow(device="shop", events=["message"]):
 
 Keep the `id` of the last event you handled and give it as `after` when your program starts again.
 
-With a [webhook](../../README.md#webhooks) the gateway calls you. `read_webhook` returns the event, or `None` when the signature is wrong or older than
+With a [webhook](../../docs/webhooks.md) the gateway calls you. `read_webhook` returns the event, or `None` when the signature is wrong or older than
 five minutes. It needs the body as it arrived, before anything parsed it:
 
 ```python

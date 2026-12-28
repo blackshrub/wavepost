@@ -10,7 +10,7 @@ the numbers were measured on one machine with a script you can run, those of the
 Seven things that none of the other eight has in its source.
 
 1. **Numbers move in without a new QR code.** `wavepost move` reads the folder of another gateway and takes over its keys, chats, contacts,
-   webhooks and logins. Which gateways that covers today is in the [README](../README.md#switch-without-starting-over).
+   webhooks and logins. Which gateways that covers today is in the [README](move.md).
 2. **A plain send survives a crash.** The message is on disk before you get an answer, and after a restart it goes out by itself under the
    same id. WhatsApp drops a repeat. The others hand the message to WhatsApp while your request waits. OpenWA also writes it down first,
    and marks it as failed after a crash.

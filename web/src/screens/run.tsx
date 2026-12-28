@@ -117,7 +117,7 @@ export const ChangeSetting = (p: { of: Changing; onClose: () => void; done: () =
           <Field
             label="Setting"
             hint={
-              <a href={helpAt('https://github.com/blackshrub/wavepost#settings')} target="_blank" rel="noreferrer">
+              <a href={helpAt('https://wavepost.dev/docs/settings')} target="_blank" rel="noreferrer">
                 Every setting there is
               </a>
             }

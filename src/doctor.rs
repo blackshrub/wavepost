@@ -271,7 +271,7 @@ async fn whatsapp(data: &Path) -> Finding {
 pub async fn local(data: &Path, listen: &str) -> Vec<Finding> {
     let mut found: Vec<Finding> = settings::unknown()
         .into_iter()
-        .map(|name| look(format!("There is no setting {name}."), "Compare its spelling with the README."))
+        .map(|name| look(format!("There is no setting {name}."), "https://wavepost.dev/docs/settings lists all of them."))
         .collect();
     if !data.is_dir() {
         let todo = "Start `wavepost` once, or set WAVEPOST_DATA to the folder you mean.";

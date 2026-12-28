@@ -29,10 +29,10 @@ for (const op of Object.values(areas).flat()) {
 }
 
 // Everything else a line may point at.
-const settings = new Set(`${read('src/settings.rs')}\n${read('README.md')}`.match(/WAVEPOST_[A-Z0-9_]+/g));
+const settings = new Set(`${read('src/settings.rs')}\n${read('docs/settings.md')}`.match(/WAVEPOST_[A-Z0-9_]+/g));
 const addresses = new Set([...['http', 'web', 'mcp/mod', 'gowa/devices'].map((file) => read(`src/${file}.rs`)).join('\n').matchAll(/"(\/[^"\s]*)"/g)].map((found) => found[1]));
 for (const op of ops.values()) addresses.add(op.path);
-const commands = `${read('src/cli.rs')}\n${read('README.md')}`;
+const commands = `${read('src/cli.rs')}\n${['move', 'practice', 'settings', 'install'].map((name) => read(`docs/${name}.md`)).join('\n')}`;
 const exists = (way) => {
   if (way.startsWith('WAVEPOST_')) return settings.has(way);
   if (way.startsWith('/')) return addresses.has(way) || addresses.has(way.replace(/(.)\/$/, '$1'));

@@ -294,7 +294,7 @@ pub fn change(data: &Path, changes: BTreeMap<String, Option<String>>) -> Result<
     let mut all = read(data)?;
     for (name, value) in changes {
         if !KNOWN.contains(&name.as_str()) && !CHATWOOT.contains(&name.as_str()) {
-            let text = format!("There is no setting {name}. The README lists all of them.");
+            let text = format!("There is no setting {name}. https://wavepost.dev/docs/settings lists all of them.");
             return Err(ApiError::new(422, "SETTING_UNKNOWN", text));
         }
         if name == "WAVEPOST_DATA" {
@@ -572,10 +572,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn every_setting_in_the_program_and_the_readme_is_known() {
+    fn every_setting_in_the_program_and_the_docs_is_known() {
         let texts = [
             include_str!("main.rs"),
-            include_str!("../README.md"),
+            include_str!("../docs/settings.md"),
             include_str!("cli.rs"),
             include_str!("backup.rs"),
             include_str!("settings.rs").split("#[cfg(test)]").next().unwrap(),
@@ -588,7 +588,7 @@ mod tests {
             }
         }
         for name in KNOWN {
-            assert!(texts[1].contains(name), "{name} is not in the README");
+            assert!(texts[1].contains(name), "{name} is not in docs/settings.md");
         }
     }
 

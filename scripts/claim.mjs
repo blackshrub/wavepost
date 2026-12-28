@@ -116,7 +116,7 @@ const provenBy = (want) => {
 const opProof = new Map([...ops.keys()].map((name) => [name, provenBy(({ calls }) => calls.has(name))]));
 
 // A setting, an address, a command or a page.
-const settings = new Set(`${read('src/settings.rs')}\n${read('README.md')}`.match(/WAVEPOST_[A-Z0-9_]+/g));
+const settings = new Set(`${read('src/settings.rs')}\n${read('docs/settings.md')}`.match(/WAVEPOST_[A-Z0-9_]+/g));
 const addresses = new Set([...['http', 'web', 'oauth', 'mcp/mod', 'gowa/devices'].map((file) => read(`src/${file}.rs`)).join('\n').matchAll(/"(\/[^"\s]*)"/g)].map(([, path]) => path));
 for (const { path } of ops.values()) addresses.add(path);
 const commands = read('src/cli.rs') + read('src/main.rs');

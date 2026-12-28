@@ -306,7 +306,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
               {alerts() ? 'Stop the notifications' : 'Tell me about new messages'}
             </button>
           </Show>
-          <a href={helpAt('https://github.com/blackshrub/wavepost#readme')} target="_blank" rel="noreferrer">
+          <a href={helpAt('https://wavepost.dev/docs')} target="_blank" rel="noreferrer">
             <Icon name="info" />
             Help
           </a>

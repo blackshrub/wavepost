@@ -4,7 +4,7 @@ WhatsApp in [n8n](https://n8n.io), through [WavePost](https://github.com/blacksh
 gateways that finishes a send after a crash, and the first of them to answer after a start.
 
 - **WavePost** does everything the gateway can: messages, pictures and files, polls, groups, contacts, blasts, schedules, calls and the rest of
-  its 427 operations. It also works as a tool for an AI agent.
+  its 428 operations. It also works as a tool for an AI agent.
 - **Send and Wait for the Answer**, a step of the same node, asks a person something and holds the workflow until they write back or pick one
   of your choices.
 - **WavePost Trigger** starts a workflow when a message, a reaction, a call or another event comes in. It registers itself at the gateway and

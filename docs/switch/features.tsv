@@ -223,7 +223,7 @@ Integrations	Chatwoot	openwa,waha,evolution,wppconnect,gowa	op	chatwoot.connect	
 Integrations	Import history into Chatwoot	evolution,gowa	op	chatwoot.bring_history	chatwoot::the_messages_from_before_come_along_once	
 Integrations	MCP server	openwa,waha,gowa	way	/mcp,wavepost mcp	mcp::an_agent_is_told_which_devices_there_are,mcp::a_program_that_starts_others_gets_the_tools	
 Integrations	MCP with OAuth, scopes and a device list	gowa	way	/oauth/register,/oauth/token,/v1/oauth/allow	oauth::an_agent_finds_the_way_in_and_gets_the_key_that_was_chosen,browser::a_program_is_let_in_from_the_browser	
-Integrations	n8n nodes	openwa,gowa	way	integrations/n8n	docs::the_site_and_the_readme_know_every_operation	Unproven: no test runs the nodes. integrations/n8n/try.mjs is called by no script in scripts/
+Integrations	n8n nodes	openwa,gowa	way	integrations/n8n	docs::the_site_and_the_docs_know_every_operation	Unproven: no test runs the nodes. integrations/n8n/try.mjs is called by no script in scripts/
 Integrations	SDKs	openwa,gowa	way	clients/typescript,clients/python	docs::a_release_is_tried_before_it_goes_out	tried by clients/try.sh. openwa also has Go, Java and PHP
 Integrations	Command line	gowa,wppconnect	way	wavepost call	start::every_operation_can_be_run_from_the_command_line	
 Integrations	Plugins with a catalog and own config page	openwa	op	plugins.install,plugins.catalog,plugins.update	plugins::one_from_the_catalog_copies_messages_to_a_group,plugins::settings_have_a_kind,browser::a_plugin_is_installed_changed_and_deleted_in_the_browser	
@@ -257,7 +257,7 @@ Operations and monitoring	Sessions assigned to named workers	waha	way	docs/sever
 Operations and monitoring	Path prefix behind a proxy	gowa	way	WAVEPOST_BASE_PATH	dashboard::the_dashboard_is_there_also_behind_a_path,ops::a_path_goes_in_front_of_every_address	
 Dashboard	Web dashboard	waxum,openwa,waha,evolution,wppconnect,gowa,wuzapi	way	/dashboard	browser::every_screen_reads_well_on_a_desktop_in_light,browser::every_screen_reads_well_on_a_phone_in_the_dark	
 Dashboard	Try requests per session	waxum	way	/dashboard	browser::every_screen_reads_well_on_a_desktop_in_light	Unproven: no test in tests/it/browser.rs presses Run
-Dashboard	OpenAPI or Swagger page	waxum,openwa,waha,wppconnect,gowa,wuzapi,evo-go	way	/v1/openapi.json	docs::the_site_and_the_readme_know_every_operation	
+Dashboard	OpenAPI or Swagger page	waxum,openwa,waha,wppconnect,gowa,wuzapi,evo-go	way	/v1/openapi.json	docs::the_site_and_the_docs_know_every_operation	
 Dashboard	Calls and blast in the dashboard	gowa	way	/dashboard	browser::every_screen_reads_well_on_a_desktop_in_light	Unproven: no test in tests/it/browser.rs makes a call or a blast. The named one only looks at the screens
 Dashboard	Change database, storage and queue settings	openwa	op	server.change_settings	browser::a_setting_changed_in_the_browser_counts_after_the_restart_there,ops::every_operation_answers	
 Dashboard	Several languages, light and dark	openwa,waxum	way	/dashboard	browser::a_language_and_a_look_follow_somebody_into_another_browser	

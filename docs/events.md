@@ -5,7 +5,7 @@ from this page, and every test compares the events it sees with these tables, so
 
 ## Ways to get them
 
-**A webhook** calls your address. [How to make one](../README.md#webhooks). The body looks like this:
+**A webhook** calls your address. [How to make one](webhooks.md). The body looks like this:
 
 ```json
 { "event": "message", "device_id": "shop", "device_jid": "6281200000001@s.whatsapp.net", "timestamp": "2026-12-27T09:00:00Z", "payload": { } }
@@ -51,7 +51,7 @@ Both give one object for each event:
 | after | Starts after the event with this `id`. After a lost connection, give the last `id` you saw and nothing is missing. A browser does that by itself with `Last-Event-ID` |
 
 **A list**: `GET /v1/events/log?after=1042` answers with what came since, and `wait_seconds=50` waits for the next one. **A queue**:
-RabbitMQ, NATS, Kafka, Amazon SQS or Pusher, [with one address](../README.md#into-a-queue).
+RabbitMQ, NATS, Kafka, Amazon SQS or Pusher, [with one address](webhooks.md#into-a-queue).
 
 Kinds of field: a **time** is written like `2026-12-27T09:00:00Z`. "Not always" marks a field that is left out when there is nothing to
 say. An address ends in `@s.whatsapp.net` for a person, `@lid` for a person whose number is hidden, `@g.us` for a group and `@newsletter`

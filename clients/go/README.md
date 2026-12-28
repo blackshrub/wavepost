@@ -79,7 +79,7 @@ func main() {
 
 `Follow` ends when your function returns an error or the context is cancelled. Keep the `ID` of the last event you handled and give it as `After` when your program starts again.
 
-With a [webhook](../../README.md#webhooks) the gateway calls you. `ReadWebhook` returns the event, or an error when the signature is wrong or older than
+With a [webhook](../../docs/webhooks.md) the gateway calls you. `ReadWebhook` returns the event, or an error when the signature is wrong or older than
 five minutes. It needs the body as it arrived, before anything parsed it:
 
 ```go

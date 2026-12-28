@@ -1,0 +1,67 @@
+# Bring your numbers along
+
+A gateway keeps the keys of your numbers. `wavepost move` reads them from a copy, checks that it understands every one, and shows you what
+would come along before it changes anything.
+
+| Coming from | Numbers without a new QR code | Your app |
+| --- | --- | --- |
+| GOWA, with SQLite or PostgreSQL | Today | Change the address. All 146 of its paths answer here with the same fields |
+| WuzAPI, with SQLite or PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
+| Evolution Go | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
+| Evolution API, OpenWA, WAHA | After that, depending on the engine you use | Next |
+
+[Every route of seven gateways](routes.md), 1,318 in all, with the one to call here and the few that have no counterpart.
+
+```sh
+wavepost move /path/to/gowa/storages --dry-run    # shows what would come along, changes nothing
+wavepost move /path/to/gowa/storages              # then does it
+```
+
+Is the old gateway in PostgreSQL? Name the folder that holds its `.env`, or the database itself. Evolution Go has two, and so
+has GOWA when `DB_KEYS_URI` is set. WavePost only reads there.
+
+```sh
+PGPASSWORD=... wavepost move postgres://user@localhost:5432/evogo_auth postgres://user@localhost:5432/evogo_users --dry-run
+```
+
+<details>
+<summary>With Docker</summary>
+
+```sh
+docker run --rm -it -v /path/to/gowa/storages:/gowa:ro -v wavepost-real:/data ghcr.io/blackshrub/wavepost move /gowa --dry-run
+docker run --rm -it -v /path/to/gowa/storages:/gowa:ro -v wavepost-real:/data ghcr.io/blackshrub/wavepost move /gowa
+docker run -d --name wavepost-real -p 127.0.0.1:3000:3000 -v wavepost-real:/data ghcr.io/blackshrub/wavepost
+```
+
+This uses its own volume, so the demo from above does not get mixed in. Remove that one first with `docker rm -f wavepost`.
+
+</details>
+
+Stop the old gateway first, and never run a number in both. Its folder stays as it was, but once WavePost has used a number, going back
+needs a new QR code, so begin with one number. What comes along:
+
+- the keys of every number and the session of every conversation
+- chats, contacts and message history
+- webhooks with their secrets, logins and device names
+- the connection of GOWA with Chatwoot
+
+A move stops when the old gateway is newer than the versions we tested, or when keys cannot be read.
+
+## Old chats from an Android phone
+
+A new link brings only the part of the history that WhatsApp hands over. The rest is in the backup that the phone makes. On the phone,
+open Settings, Chats, Chat backup, End-to-end encrypted backup, choose the 64-digit key and write it down. Make a backup, then copy
+`Android/media/com.whatsapp/WhatsApp/Databases/msgstore.db.crypt15` to the server. WhatsApp Business keeps
+it in `Android/media/com.whatsapp.w4b/WhatsApp Business/Databases`. Stop WavePost and run:
+
+```bash
+wavepost history shop msgstore.db.crypt15 --dry-run    # shows what the backup holds, changes nothing
+wavepost history shop msgstore.db.crypt15              # puts it into the history of the number "shop"
+```
+
+WavePost asks for the key, or reads it from `WAVEPOST_BACKUP_KEY`. It takes over chats with people and groups, and their messages with time,
+sender, the message they answer and the caption of a file. The link with WhatsApp stays as it is, and a second run adds nothing twice.
+
+What stays out: the photos, videos and documents themselves, which are not in this file; the names in your address book; reactions, places,
+contact cards, polls and calls; stories and channels. A backup with a password or passkey, an older crypt14 file and the backup of an iPhone
+cannot be read. The file is opened in memory, so a backup of 1 GB needs about that much free memory, and its messages need room too.

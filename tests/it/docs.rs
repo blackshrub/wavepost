@@ -198,9 +198,15 @@ impl Place {
 }
 
 #[tokio::test]
-async fn the_commands_in_the_readme_work() {
-    let (place, all) = (Place::new().await, blocks(&page("README.md")));
-    let out = place.run("README.md", &all).await;
+async fn the_commands_of_the_readme_and_its_pages_work() {
+    // One topic a page. Together they are one story, from the first start to the settings.
+    let pages = ["reliability", "practice", "move", "features", "webhooks", "chatwoot", "bots", "ai-agents", "settings"];
+    let all: Vec<_> = pages.iter().flat_map(|name| blocks(&page(&format!("docs/{name}.md")))).collect();
+    for block in blocks(&page("README.md")) {
+        assert!(all.iter().any(|b| b.text == block.text), "no page of the docs tries this: {}", block.text);
+    }
+    let place = Place::new().await;
+    let out = place.run("the docs", &all).await;
     let json = |has: &str| -> Value {
         let block = all.iter().find(|b| b.kind == "json" && b.text.contains(has)).unwrap();
         serde_json::from_str(&place.here(&block.text)).unwrap()
@@ -321,7 +327,7 @@ async fn the_commands_of_the_first_steps_work() {
 
 /// `node site/scripts/operations.mjs http://127.0.0.1:3000` makes the file from a running gateway.
 #[test]
-fn the_site_and_the_readme_know_every_operation() {
+fn the_site_and_the_docs_know_every_operation() {
     let site: Value = serde_json::from_str(include_str!("../../site/public/operations.json")).unwrap();
     let areas = site["areas"].as_object().unwrap().values().flat_map(|list| list.as_array().unwrap());
     let mut shown: Vec<String> = areas.map(|op| op["id"].as_str().unwrap().to_owned()).collect();
@@ -333,7 +339,7 @@ fn the_site_and_the_readme_know_every_operation() {
     let tools = all.ops().iter().filter(|op| op.is_tool).count();
     let words =
         format!("{} operations. Each has a route under `/v1` and a line in the OpenAPI file, and {tools} ", real.len());
-    assert!(include_str!("../../README.md").contains(&words), "the README has to say: {words}");
+    assert!(include_str!("../../docs/features.md").contains(&words), "docs/features.md has to say: {words}");
 }
 
 #[tokio::test]
