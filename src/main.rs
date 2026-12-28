@@ -40,6 +40,7 @@ const HELP: &str = "WavePost, a self-hosted WhatsApp gateway
 
   wavepost                 Start. The API key is written to a file in the data folder
   wavepost --demo          Start without a phone, to try and to build. Nothing is sent
+  wavepost setup           Install it on this computer and link a number. `wavepost setup --help` says more
   wavepost doctor          Look at this installation and say what to repair
   wavepost check           Connect to WhatsApp once without a number and report what happened
   wavepost bench [gateway] Measure this program or another gateway on this computer. `wavepost bench --help` says more
@@ -66,8 +67,8 @@ All settings and the documentation: https://github.com/blackshrub/wavepost";
 #[cfg(unix)]
 fn hand_over() {
     let command = std::env::args().nth(1);
-    // `health` only knocks at the door, and the program that runs asks itself for the picture of a document.
-    if matches!(command.as_deref(), Some("health" | wavepost::pdf::COMMAND)) {
+    // `health` only knocks at the door, `setup` installs the program that was downloaded, and the program that runs asks itself for the picture of a document.
+    if matches!(command.as_deref(), Some("health" | "setup" | wavepost::pdf::COMMAND)) {
         return;
     }
     let (data, starting) = (wavepost::cli::data(), matches!(command.as_deref(), None | Some("--demo")));
@@ -89,7 +90,7 @@ fn main() -> Result<()> {
         None
         | Some(
             "--demo" | "backup" | "bench" | "call" | "check" | "dashboard" | "doctor" | "export" | "health" | "history"
-            | "mcp" | "move" | "restore",
+            | "mcp" | "move" | "restore" | "setup",
         ) => {}
         Some("--help" | "-h" | "help") => {
             println!("{HELP}");
@@ -113,6 +114,15 @@ fn main() -> Result<()> {
             eprintln!("WavePost does not know \"{other}\".\n\n{HELP}");
             std::process::exit(2);
         }
+    }
+    // Before the settings are read, because the ones that count are those of the installation.
+    if std::env::args().nth(1).as_deref() == Some("setup") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_all().build()?;
+        let ended = runtime.block_on(wavepost::setup::run(&args));
+        // A thread may still wait for the Enter key.
+        runtime.shutdown_background();
+        return ended;
     }
     // Before the settings are read, because it measures a copy with none of them.
     if std::env::args().nth(1).as_deref() == Some("bench") {

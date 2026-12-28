@@ -56,6 +56,28 @@ WhatsApp shows the 64-digit key when you turn on the end-to-end encrypted backup
 for it, or takes it from WAVEPOST_BACKUP_KEY. Stop WavePost first. The file is only read, the link
 with WhatsApp is not touched, and a message that is here already is not stored again.";
 
+/// Another gateway in a folder near this one.
+fn near() -> Option<Place> {
+    let folders = [
+        ".",
+        "..",
+        "gowa",
+        "../gowa",
+        "go-whatsapp-web-multidevice",
+        "../go-whatsapp-web-multidevice",
+        "wuzapi",
+        "../wuzapi",
+        "evolution-go",
+        "../evolution-go",
+    ];
+    folders.iter().find_map(|folder| Place::near(Path::new(folder)))
+}
+
+/// Whether `wavepost move` would find another gateway without being told where.
+pub(crate) fn has_other() -> bool {
+    !moves::containers().is_empty() || near().is_some()
+}
+
 /// Finds the other gateway: the named places, else one in Docker, else one near this folder.
 fn find(named: &[&str], scratch: &Path) -> Result<Old> {
     if let [name] = named
@@ -82,19 +104,7 @@ fn find(named: &[&str], scratch: &Path) -> Result<Old> {
     if let Some(place) = found.pop() {
         return moves::read(place, scratch);
     }
-    let near = [
-        ".",
-        "..",
-        "gowa",
-        "../gowa",
-        "go-whatsapp-web-multidevice",
-        "../go-whatsapp-web-multidevice",
-        "wuzapi",
-        "../wuzapi",
-        "evolution-go",
-        "../evolution-go",
-    ];
-    match near.iter().find_map(|folder| Place::near(Path::new(folder))) {
+    match near() {
         Some(place) => moves::read(place, scratch),
         None => bail!("WavePost found no other gateway here. Name its folder: wavepost move /path/to/gowa"),
     }

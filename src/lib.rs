@@ -77,6 +77,7 @@ mod seal;
 mod sealed;
 pub mod session;
 pub mod settings;
+pub mod setup;
 pub mod speech;
 pub mod stand;
 pub mod stats;

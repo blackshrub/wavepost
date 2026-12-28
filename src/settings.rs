@@ -27,7 +27,7 @@ fn with<T>(settings: BTreeMap<String, String>, work: impl FnOnce() -> T) -> T {
 
 const FILE: &str = "settings.env";
 
-fn read(data: &Path) -> Result<BTreeMap<String, String>> {
+pub(crate) fn read(data: &Path) -> Result<BTreeMap<String, String>> {
     written(data).map(former::renamed)
 }
 
@@ -488,6 +488,17 @@ pub(crate) fn adopt(data: &Path, brought: &Path) -> Result<bool> {
     }
     write(brought, &all)?;
     Ok(true)
+}
+
+/// Gives one setting this value, also when it has another one.
+pub(crate) fn set(data: &Path, name: &str, value: &str) -> Result<()> {
+    let mut all = read(data)?;
+    all.insert(name.to_owned(), value.to_owned());
+    write(data, &all)
+}
+
+pub(crate) fn file(data: &Path) -> std::path::PathBuf {
+    data.join(FILE)
 }
 
 fn write(data: &Path, all: &BTreeMap<String, String>) -> Result<()> {

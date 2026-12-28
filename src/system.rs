@@ -11,7 +11,7 @@ mod windows;
 #[cfg(unix)]
 pub use unix::{disk, limit_memory, more_open_files, program, thread_time, unseen};
 #[cfg(windows)]
-pub use windows::{disk, hear_ctrl_c, limit_memory, more_open_files, program, thread_time, unseen};
+pub use windows::{colours, disk, hear_ctrl_c, limit_memory, more_open_files, program, thread_time, unseen};
 
 /// The disk under a folder, in bytes.
 #[derive(Debug, Clone, Copy)]

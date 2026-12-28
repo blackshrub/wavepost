@@ -38,6 +38,8 @@ wavepost() {
     *) "$PROGRAM" "$@" </dev/null ;;
   esac
 }
+# It would install it on the computer that runs the tests. It has tests of its own, in a home of their own.
+sudo() { [ "$*" = "./wavepost setup" ]; }
 docker() {
   case "$*" in
     *" cat $WAVEPOST_DATA/api-key") cat "$WAVEPOST_DATA/api-key" ;;
@@ -575,11 +577,13 @@ fn the_page_about_the_network_names_every_host() {
         ("muse.ai", "the name of an experiment of WhatsApp"),
         ("s.whatsapp.net", "the end of an address"),
         ("type.googleapis.com", "the name of a format"),
+        ("schemas.microsoft.com", "a name in the task that Windows starts"),
         ("vimeo.com", "links in the answers of a bot"),
         ("wa.me", "links for people"),
         ("whatsapp.com", "links for people"),
         ("whatsapp.net", "the end of a host"),
         ("wavepost.dev", "the page this program is sent from"),
+        ("www.apple.com", "a name in the file that macOS starts"),
         ("www.googleapis.com", "the name of a right"),
         ("www.whatsapp.com", "links for people"),
         ("youtu.be", "links in the answers of a bot"),

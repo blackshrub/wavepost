@@ -436,6 +436,12 @@ impl Access {
         given(headers).find_map(|secret| self.find_any(&secret))
     }
 
+    /// A link for the dashboard, for whoever holds the key of this request. None for a browser, which is in already.
+    pub(crate) fn link_for(&self, headers: &HeaderMap) -> Option<String> {
+        let found = given(headers).find(|secret| self.find(secret).is_some())?;
+        Some(self.link(&found))
+    }
+
     /// Somebody that another shard let in. Nobody for the owner's login.
     pub(crate) fn caller_of(&self, id: Option<&str>) -> Option<Caller> {
         self.known.read().values().find(|k| k.id.as_deref() == id).map(|k| k.caller.clone())

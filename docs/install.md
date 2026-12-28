@@ -256,7 +256,30 @@ keys of bots, the login of a bucket, the passwords of proxies and what plugins h
 ## Without Docker
 
 Take the program for your processor from the [release page](https://github.com/blackshrub/wavepost/releases/latest). It runs on any Linux with
-glibc 2.28 or later, so Debian 10, Ubuntu 20.04 and Rocky 8 are fine and Alpine is not. Voice notes and video need `ffmpeg`.
+glibc 2.28 or later, so Debian 10, Ubuntu 20.04 and Rocky 8 are fine and Alpine is not. In the folder with the program:
+
+```sh
+sudo ./wavepost setup
+```
+
+It shows what it will do and asks once. Then WavePost starts with the computer, the QR code stands in the terminal, and after the scan you get
+the link to the dashboard.
+
+| | With `sudo` | Without |
+| --- | --- | --- |
+| Program | `/usr/local/bin/wavepost` | `~/.local/bin/wavepost` |
+| Data | `/var/lib/wavepost` | `~/.local/share/wavepost` |
+| Runs as | a user of its own with few rights | you |
+| Log | `journalctl -u wavepost` | `journalctl --user -u wavepost` |
+
+- It finds another gateway in Docker or in a folder nearby, and offers to bring its numbers.
+- Only this computer reaches the dashboard at first. `--listen 0.0.0.0:3000` opens it for others. Put HTTPS in front of it on the internet.
+- To update, download the new program and run `sudo ./wavepost setup` again. The numbers, the messages and the address stay.
+- `sudo wavepost setup --remove` takes the service away and leaves your data.
+- `--yes` asks nothing, for scripts. You link the number in the dashboard then.
+- Voice notes and video need `ffmpeg`.
+
+It needs systemd. By hand, or as a start for your own service:
 
 ```ini
 # /etc/systemd/system/wavepost.service
@@ -284,19 +307,26 @@ Take `wavepost-VERSION-windows-amd64.zip` from the [release page](https://github
 Windows 10, Windows Server 2016 and later on Intel and AMD. We try each release on Windows 11. In PowerShell, in that folder:
 
 ```powershell
-$env:WAVEPOST_DATA = "C:\wavepost-data"
 .\wavepost.exe
 ```
 
-It prints the link to the dashboard. Ctrl+C ends it. Without `WAVEPOST_DATA` it makes a folder `data` where you started it.
+It prints the link to the dashboard and keeps everything in the folder `data` next to it. Ctrl+C ends it.
+
+To start it with the computer, open PowerShell with "Run as administrator" and run this in the same folder:
+
+```powershell
+.\wavepost.exe setup
+```
+
+It copies the program to `C:\Program Files\WavePost`, makes a task with the name WavePost in Task Scheduler, and shows the QR code. The data
+lies in `C:\ProgramData\WavePost\data`, which only administrators can open. Run it again with a newer program to update, and with `--remove` to
+take the task away.
 
 - Windows may ask whether you trust the program, because it carries no signature that Windows knows. [Check the download](#check-a-download)
   first, then choose "More info" and "Run anyway".
-- To start it with the computer, make a task in Task Scheduler with the trigger "At startup". WavePost is not a Windows service of its own.
-- To update, end it, put the new `wavepost.exe` in place of the old one and start it. The dashboard says when there is a new version, but it cannot
-  replace the program itself here.
-- The data folder has the rights of the folder it lies in. Choose a place that other people on this computer cannot open: it holds the keys of
-  your numbers.
+- The dashboard says when there is a new version, but it cannot replace the program itself here.
+- Without `setup` the data folder has the rights of the folder it lies in. Choose a place that other people on this computer cannot open: it
+  holds the keys of your numbers.
 - Voice notes and video need `ffmpeg.exe` in a folder that `PATH` names.
 
 ## macOS
@@ -319,35 +349,16 @@ it all the same, [check the download](#check-a-download) before you allow it, wi
 To start it whenever you log in, end it and run this once:
 
 ```zsh
-mkdir -p ~/Library/LaunchAgents
-cat > ~/Library/LaunchAgents/wavepost.plist <<END
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key><string>wavepost</string>
-  <key>ProgramArguments</key><array><string>$HOME/wavepost/wavepost</string></array>
-  <key>EnvironmentVariables</key>
-  <dict>
-    <key>WAVEPOST_DATA</key><string>$HOME/wavepost/data</string>
-    <key>PATH</key><string>/opt/homebrew/opt/ffmpeg-full/bin:/usr/local/opt/ffmpeg-full/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
-  </dict>
-  <key>RunAtLoad</key><true/>
-  <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>$HOME/wavepost/wavepost.log</string>
-  <key>StandardErrorPath</key><string>$HOME/wavepost/wavepost.log</string>
-</dict>
-</plist>
-END
-launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/wavepost.plist
+~/wavepost/wavepost setup
 ```
 
-- The link is now in `~/wavepost/wavepost.log`. WavePost runs while you are logged in, and a Mac that sleeps sends nothing.
-- `launchctl bootout gui/$(id -u)/wavepost` stops it. The last line above starts it again.
-- To update, stop it, put the new `wavepost` in place of the old one and start it. The dashboard says when there is a new version, but it cannot
-  replace the program itself here.
+It shows the QR code when no number is linked yet. The same command from a newer download updates it, and `--remove` takes it away.
+
+- The log is `~/wavepost/wavepost.log`. WavePost runs while you are logged in, and a Mac that sleeps sends nothing.
+- `launchctl bootout gui/$(id -u)/wavepost` stops it until you log in again.
+- The dashboard says when there is a new version, but it cannot replace the program itself here.
 - Voice notes, video and stickers need `ffmpeg`: `brew install ffmpeg-full`. The smaller `ffmpeg` of Homebrew cannot write WebP, so stickers
-  fail with it. Homebrew keeps `ffmpeg-full` in a folder of its own, for Apple silicon and Intel the first two in the `PATH` of the file above.
+  fail with it. Homebrew keeps `ffmpeg-full` in a folder of its own, for Apple silicon and Intel and `setup` tells WavePost where that is.
   When you start WavePost in Terminal, run `export PATH="$(brew --prefix ffmpeg-full)/bin:$PATH"` before it.
 - To build it from the code on macOS 27, set `CARGO_PROFILE_RELEASE_STRIP=none` and `CARGO_PROFILE_RELEASE_BUILD_OVERRIDE_STRIP=none` before
   `cargo build --release`. macOS refuses the libraries of the build otherwise. [scripts/release-macos.sh](../scripts/release-macos.sh) does that

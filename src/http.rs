@@ -140,6 +140,7 @@ fn routes(core: Arc<Core>) -> Router {
     let private = Router::new()
         .route("/v1/events", get(events).layer(Extension(registry.clone())))
         .route("/v1/session", get(crate::session::look).patch(crate::session::choose).delete(crate::session::leave))
+        .route("/v1/session/link", post(crate::session::invite))
         .route("/statics/media/{device}/{file}", get(message_file))
         .route("/ws", get(crate::gowa::socket::open))
         .route("/call/audio", get(gowa_sound))

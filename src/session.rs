@@ -268,6 +268,14 @@ async fn about(
     }))
 }
 
+/// A link that opens the dashboard once without typing the key, for `wavepost setup`.
+pub(crate) async fn invite(State(core): State<Arc<Core>>, headers: HeaderMap) -> Result<Response, ApiError> {
+    let Some(code) = core.access.link_for(&headers) else {
+        return Err(ApiError::new(400, "NO_KEY", "Send your API key with this request."));
+    };
+    Ok((StatusCode::CREATED, [(header::CACHE_CONTROL, "no-store")], Json(json!({ "code": code }))).into_response())
+}
+
 pub(crate) async fn look(
     State(core): State<std::sync::Arc<Core>>,
     Extension(caller): Extension<Caller>,

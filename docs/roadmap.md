@@ -72,7 +72,7 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 
 - [ ] Login with the company account (OIDC) for API, dashboard and MCP
 - [x] Dashboard: link, inbox, send, blast, schedules, webhooks, keys, calls, settings
-- [ ] `setup`
+- [x] `setup`
 - [x] `wavepost doctor` looks at an installation and says what to repair
 - [x] Docker image and program files for Linux on Intel, AMD and ARM, also 32-bit
 - [x] Program file for Windows

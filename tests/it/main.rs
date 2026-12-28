@@ -58,6 +58,7 @@ mod receipts;
 mod relay;
 mod renew;
 mod seal;
+mod setup;
 mod shop;
 mod speech;
 mod start;

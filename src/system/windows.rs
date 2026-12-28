@@ -10,7 +10,9 @@ use std::time::Duration;
 
 use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, INVALID_HANDLE_VALUE};
 use windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW;
-use windows_sys::Win32::System::Console::{ENABLE_ECHO_INPUT, GetConsoleMode, SetConsoleCtrlHandler, SetConsoleMode};
+use windows_sys::Win32::System::Console::{
+    ENABLE_ECHO_INPUT, ENABLE_VIRTUAL_TERMINAL_PROCESSING, GetConsoleMode, SetConsoleCtrlHandler, SetConsoleMode,
+};
 use windows_sys::Win32::System::Diagnostics::ToolHelp::{
     CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS,
 };
@@ -124,6 +126,15 @@ pub fn limit_memory(most: u64) -> std::io::Result<()> {
 pub fn hear_ctrl_c() {
     // SAFETY: without a function this only clears that mark.
     let _ = done(unsafe { SetConsoleCtrlHandler(None, 0) });
+}
+
+/// Lets a console of before Windows Terminal understand colours and the moves of the cursor.
+pub fn colours() {
+    let output = std::io::stdout().as_raw_handle();
+    let mut usual = 0;
+    // SAFETY: the output stays open for the whole program. One that is no console keeps what it has.
+    let _ = done(unsafe { GetConsoleMode(output, &mut usual) })
+        .and_then(|()| done(unsafe { SetConsoleMode(output, usual | ENABLE_VIRTUAL_TERMINAL_PROCESSING) }));
 }
 
 /// Runs this while the terminal does not show what is typed.
