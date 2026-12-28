@@ -30,7 +30,8 @@ curl() {
 }
 wavepost() {
   case "$1" in
-    move) case "$2" in postgres://*) return ;; esac
+    # The way back needs a number that is linked. It has a test of its own.
+    move) case "$2" in postgres://*|back) return ;; esac
       WAVEPOST_DATA=$(mktemp -d) "$PROGRAM" "$@" --demo --yes </dev/null ;;
     restore) local file; file=$(ls "$BACKUPS"/*.age wavepost-*.age 2>/dev/null | head -1) || true
       WAVEPOST_DATA=$(mktemp -d) "$PROGRAM" restore "$file" </dev/null ;;
