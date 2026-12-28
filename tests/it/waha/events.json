@@ -1,0 +1,393 @@
+{
+ "envelope": {
+  "id": "s",
+  "timestamp": "i",
+  "event": "s",
+  "session": "s",
+  "metadata": "o",
+  "me?": {
+   "id": "s",
+   "jid": "s",
+   "pushName?": "s"
+  },
+  "payload": "o",
+  "engine": "s:NOWEB",
+  "environment": {
+   "version": "s",
+   "engine": "s:NOWEB",
+   "tier": "s:CORE|PLUS",
+   "browser?": "s",
+   "platform": "s",
+   "worker": "o"
+  }
+ },
+ "events": {
+  "session.status": {
+   "name": "s",
+   "status": "s:STOPPED|STARTING|SCAN_QR_CODE|WORKING|FAILED",
+   "statuses": [
+    {
+     "status": "s",
+     "timestamp": "i"
+    }
+   ]
+  },
+  "message": {
+   "id": "s",
+   "timestamp": "i",
+   "from": "s",
+   "fromMe": "b",
+   "source": "s:app|api",
+   "to?": "s",
+   "participant?": "s",
+   "body?": "s",
+   "hasMedia": "b",
+   "media?": {
+    "url": "s",
+    "mimetype": "s",
+    "filename?": "s"
+   },
+   "mediaUrl?": "s",
+   "ack?": "n",
+   "ackName": "s:ERROR|PENDING|SERVER|DEVICE|READ|PLAYED|UNKNOWN",
+   "location?": "o",
+   "vCards": [
+    "s"
+   ],
+   "replyTo?": {
+    "id": "s",
+    "participant?": "s",
+    "body?": "s",
+    "hasMedia": "b"
+   },
+   "isGroupStatus": "b",
+   "_data": "o"
+  },
+  "message.any": {
+   "id": "s",
+   "timestamp": "i",
+   "from": "s",
+   "fromMe": "b",
+   "source": "s:app|api",
+   "to?": "s",
+   "participant?": "s",
+   "body?": "s",
+   "hasMedia": "b",
+   "media?": {
+    "url": "s",
+    "mimetype": "s",
+    "filename?": "s"
+   },
+   "mediaUrl?": "s",
+   "ack?": "n",
+   "ackName": "s:ERROR|PENDING|SERVER|DEVICE|READ|PLAYED|UNKNOWN",
+   "location?": "o",
+   "vCards": [
+    "s"
+   ],
+   "replyTo?": {
+    "id": "s",
+    "participant?": "s",
+    "body?": "s",
+    "hasMedia": "b"
+   },
+   "isGroupStatus": "b",
+   "_data": "o"
+  },
+  "message.waiting": {
+   "id": "s",
+   "timestamp": "i",
+   "from": "s",
+   "fromMe": "b",
+   "source": "s:app|api",
+   "to?": "s",
+   "participant?": "s",
+   "body?": "s",
+   "hasMedia": "b",
+   "media?": {
+    "url": "s",
+    "mimetype": "s",
+    "filename?": "s"
+   },
+   "mediaUrl?": "s",
+   "ack?": "n",
+   "ackName": "s:ERROR|PENDING|SERVER|DEVICE|READ|PLAYED|UNKNOWN",
+   "location?": "o",
+   "vCards": [
+    "s"
+   ],
+   "replyTo?": {
+    "id": "s",
+    "participant?": "s",
+    "body?": "s",
+    "hasMedia": "b"
+   },
+   "isGroupStatus": "b",
+   "_data": "o"
+  },
+  "message.reaction": {
+   "id": "s",
+   "timestamp": "i",
+   "from": "s",
+   "fromMe": "b",
+   "source": "s:app|api",
+   "to?": "s",
+   "participant?": "s",
+   "body?": "s",
+   "hasMedia": "b",
+   "media?": {
+    "url": "s",
+    "mimetype": "s",
+    "filename?": "s"
+   },
+   "mediaUrl?": "s",
+   "ack?": "n",
+   "ackName": "s:ERROR|PENDING|SERVER|DEVICE|READ|PLAYED|UNKNOWN",
+   "location?": "o",
+   "vCards": [
+    "s"
+   ],
+   "replyTo?": {
+    "id": "s",
+    "participant?": "s",
+    "body?": "s",
+    "hasMedia": "b"
+   },
+   "isGroupStatus": "b",
+   "_data": "o",
+   "reaction": {
+    "text": "s",
+    "messageId": "s"
+   }
+  },
+  "message.edited": {
+   "id": "s",
+   "timestamp": "i",
+   "from": "s",
+   "fromMe": "b",
+   "source": "s:app|api",
+   "to?": "s",
+   "participant?": "s",
+   "body?": "s",
+   "hasMedia": "b",
+   "media?": {
+    "url": "s",
+    "mimetype": "s",
+    "filename?": "s"
+   },
+   "mediaUrl?": "s",
+   "ack?": "n",
+   "ackName": "s:ERROR|PENDING|SERVER|DEVICE|READ|PLAYED|UNKNOWN",
+   "location?": "o",
+   "vCards": [
+    "s"
+   ],
+   "replyTo?": {
+    "id": "s",
+    "participant?": "s",
+    "body?": "s",
+    "hasMedia": "b"
+   },
+   "isGroupStatus": "b",
+   "_data": "o",
+   "editedMessageId": "s"
+  },
+  "message.revoked": {
+   "after": {
+    "id": "s",
+    "timestamp": "i",
+    "from": "s",
+    "fromMe": "b",
+    "source": "s:app|api",
+    "to?": "s",
+    "participant?": "s",
+    "body?": "s",
+    "hasMedia": "b",
+    "media?": {
+     "url": "s",
+     "mimetype": "s",
+     "filename?": "s"
+    },
+    "mediaUrl?": "s",
+    "ack?": "n",
+    "ackName": "s:ERROR|PENDING|SERVER|DEVICE|READ|PLAYED|UNKNOWN",
+    "location?": "o",
+    "vCards": [
+     "s"
+    ],
+    "replyTo?": {
+     "id": "s",
+     "participant?": "s",
+     "body?": "s",
+     "hasMedia": "b"
+    },
+    "isGroupStatus": "b",
+    "_data": "o"
+   },
+   "before?": {
+    "id": "s",
+    "timestamp": "i",
+    "from": "s",
+    "fromMe": "b",
+    "source": "s:app|api",
+    "to?": "s",
+    "participant?": "s",
+    "body?": "s",
+    "hasMedia": "b",
+    "media?": {
+     "url": "s",
+     "mimetype": "s",
+     "filename?": "s"
+    },
+    "mediaUrl?": "s",
+    "ack?": "n",
+    "ackName": "s:ERROR|PENDING|SERVER|DEVICE|READ|PLAYED|UNKNOWN",
+    "location?": "o",
+    "vCards": [
+     "s"
+    ],
+    "replyTo?": {
+     "id": "s",
+     "participant?": "s",
+     "body?": "s",
+     "hasMedia": "b"
+    },
+    "isGroupStatus": "b",
+    "_data": "o"
+   },
+   "revokedMessageId": "s"
+  },
+  "message.ack": {
+   "id": "s",
+   "from": "s",
+   "to?": "s",
+   "participant?": "s",
+   "fromMe": "b",
+   "ack?": "n",
+   "ackName": "s"
+  },
+  "message.ack.group": {
+   "id": "s",
+   "from": "s",
+   "to": "s",
+   "participant?": "s",
+   "fromMe": "b",
+   "ack?": "n",
+   "ackName": "s"
+  },
+  "poll.vote": {
+   "vote": {
+    "id": "s",
+    "to": "s",
+    "from": "s",
+    "fromMe": "b",
+    "selectedOptions": [
+     "s"
+    ],
+    "timestamp": "i"
+   },
+   "poll": {
+    "id": "s",
+    "to": "s",
+    "from": "s",
+    "fromMe": "b"
+   }
+  },
+  "presence.update": {
+   "id": "s",
+   "presences": [
+    {
+     "participant": "s",
+     "lastKnownPresence": "s:offline|online|typing|recording|paused",
+     "lastSeen?": "i"
+    }
+   ]
+  },
+  "chat.archive": {
+   "id": "s",
+   "archived": "b",
+   "timestamp": "i"
+  },
+  "group.v2.join": {
+   "timestamp": "i",
+   "group": {
+    "id": "s",
+    "subject?": "s",
+    "participants": [
+     "o"
+    ]
+   }
+  },
+  "group.v2.leave": {
+   "timestamp": "i",
+   "group": {
+    "id": "s"
+   }
+  },
+  "group.v2.update": {
+   "timestamp": "i",
+   "group": {
+    "id": "s",
+    "subject?": "s",
+    "description?": "s"
+   }
+  },
+  "group.v2.participants": {
+   "timestamp": "i",
+   "type": "s:join|leave|promote|demote",
+   "group": {
+    "id": "s"
+   },
+   "participants": [
+    {
+     "id": "s",
+     "pn?": "s",
+     "role": "s:left|participant|admin|superadmin"
+    }
+   ]
+  },
+  "label.upsert": {
+   "id": "s",
+   "name?": "s",
+   "color": "i",
+   "colorHex": "s"
+  },
+  "label.deleted": {
+   "id": "s",
+   "name?": "s",
+   "color": "i",
+   "colorHex": "s"
+  },
+  "label.chat.added": {
+   "labelId": "s",
+   "label?": "o",
+   "chatId": "s"
+  },
+  "label.chat.deleted": {
+   "labelId": "s",
+   "label?": "o",
+   "chatId": "s"
+  },
+  "call.received": {
+   "id": "s",
+   "from?": "s",
+   "timestamp": "i",
+   "isVideo": "b",
+   "isGroup": "b"
+  },
+  "call.accepted": {
+   "id": "s",
+   "from?": "s",
+   "timestamp": "i",
+   "isVideo": "b",
+   "isGroup": "b"
+  },
+  "call.rejected": {
+   "id": "s",
+   "from?": "s",
+   "timestamp": "i",
+   "isVideo": "b",
+   "isGroup": "b"
+  }
+ }
+}

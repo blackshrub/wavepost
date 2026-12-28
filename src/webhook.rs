@@ -14,7 +14,7 @@ use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
-use sha2::Sha256;
+use sha2::{Sha256, Sha512};
 use tokio::task::JoinSet;
 
 use crate::chatwoot::{Bridges, RECEIVER};
@@ -25,8 +25,10 @@ use crate::evolution_api::event as evolution_api;
 use crate::guard;
 use crate::health::Counts;
 use crate::limits::NEVER;
+use crate::openwa::event as openwa;
 use crate::ops::types::Address;
 use crate::queue::{self, Queues};
+use crate::waha::event as waha;
 
 const WAITS: [i64; 10] = [5, 15, 60, 300, 900, 3600, 7200, 14400, 28800, 28800];
 /// Receivers served at the same time.
@@ -104,7 +106,8 @@ pub struct Wish {
     pub until: Option<i64>,
     pub paused: bool,
     /// Whose form the events have. With `evolution_api` a receiver that was written for Evolution API goes on without a
-    /// change, and `events` takes its names, such as `MESSAGES_UPSERT`.
+    /// change, and `events` takes its names, such as `MESSAGES_UPSERT`. With `waha` the same goes for WAHA and names such
+    /// as `message.any`, and with `openwa` for OpenWA and names such as `message.received`.
     pub form: Form,
     /// Put the name of the event behind the address, such as `/messages-upsert`. Only with the form of Evolution API.
     pub event_in_address: bool,
@@ -117,6 +120,8 @@ pub enum Form {
     #[default]
     Wavepost,
     EvolutionApi,
+    Waha,
+    Openwa,
 }
 
 impl Wish {
@@ -313,6 +318,8 @@ fn matches(wish: &Wish, event: &str, payload: &Value) -> bool {
             }
             Form::Wavepost => wish.events.iter().any(named),
             Form::EvolutionApi => evolution_api::wants(&wish.events, event),
+            Form::Waha => waha::wants(&wish.events, event),
+            Form::Openwa => openwa::wants(&wish.events, event),
         }
         && (wish.chats.is_empty() || wish.chats.iter().any(|c| c.0 == chat))
         && !(wish.skip_groups && chat.ends_with("@g.us"))
@@ -669,7 +676,8 @@ async fn post(
     parcel: &Parcel,
 ) -> (Option<u16>, Option<String>) {
     let secret = wish.secret.as_deref().unwrap_or(server_secret);
-    let at = now().to_string();
+    // WAHA counts in milliseconds.
+    let at = (now() * if wish.form == Form::Waha { 1000 } else { 1 }).to_string();
     let mut request = http
         .post(url)
         .header("Content-Type", "application/json")
@@ -678,6 +686,23 @@ async fn post(
         .header("X-Webhook-Attempt", (parcel.attempts + 1).to_string())
         .header("X-Webhook-Signature-256", sign(secret, &[at.as_bytes(), b".", parcel.body.as_bytes()]))
         .header("X-Webhook-Timestamp", at);
+    if wish.form == Form::Waha
+        && let Some(secret) = &wish.secret
+    {
+        let mut mac = Hmac::<Sha512>::new_from_slice(secret.as_bytes()).expect("HMAC takes a key of any length");
+        mac.update(parcel.body.as_bytes());
+        request = request
+            .header("X-Webhook-Hmac", hex::encode(mac.finalize().into_bytes()))
+            .header("X-Webhook-Hmac-Algorithm", "sha512");
+    }
+    if wish.form == Form::Openwa {
+        for (name, value) in openwa::headers(&parcel.body, parcel.attempts) {
+            request = request.header(name, value);
+        }
+        if let Some(secret) = &wish.secret {
+            request = request.header("X-OpenWA-Signature", sign(secret, &[parcel.body.as_bytes()]));
+        }
+    }
     for (name, value) in &wish.headers {
         request = request.header(name, value);
     }
@@ -920,6 +945,10 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
     let unknown = |name: &String| match wish.form {
         Form::Wavepost => no_event(name),
         Form::EvolutionApi if evolution_api::is_event(name) => None,
+        Form::Waha if waha::is_event(name) => None,
+        Form::Openwa if openwa::is_event(name) => None,
+        Form::Openwa => Some(format!("OpenWA has no event \"{name}\", or none that WavePost can send.")),
+        Form::Waha => Some(format!("WAHA has no event \"{name}\", or none that WavePost can send.")),
         Form::EvolutionApi => Some(format!("Evolution API has no event \"{name}\", or none that WavePost can send.")),
     };
     if let Some(text) = wish.events.iter().find_map(unknown) {
@@ -1022,11 +1051,14 @@ impl Core {
 
     /// One event of ours can be several requests in the form of another gateway. All of them come again when one is refused.
     async fn tell_receiver(&self, url: &str, wish: &Wish, mut parcel: Parcel) -> (Option<u16>, Option<String>) {
-        if wish.form == Form::Wavepost {
-            return self.webhooks.hand_over(url, wish, &parcel).await;
-        }
+        let told = match wish.form {
+            Form::Wavepost => return self.webhooks.hand_over(url, wish, &parcel).await,
+            Form::EvolutionApi => evolution_api::told(self, wish, url, &parcel.body),
+            Form::Waha => waha::told(self, wish, url, &parcel.body),
+            Form::Openwa => openwa::told(self, wish, url, &parcel.body),
+        };
         let mut last = (None, None);
-        for (address, body) in evolution_api::told(self, wish, url, &parcel.body) {
+        for (address, body) in told {
             parcel.body = body;
             last = self.webhooks.hand_over(&address, wish, &parcel).await;
             if last.1.is_some() {
@@ -1039,7 +1071,7 @@ impl Core {
     /// The event with the file of its message and the original message inside, when the receiver wants them. The queue
     /// holds it without both.
     async fn with_file(&self, device: &str, wish: &Wish, mut parcel: Parcel) -> Parcel {
-        let whole = wish.embed_raw || wish.form == Form::EvolutionApi;
+        let whole = wish.embed_raw || wish.form != Form::Wavepost;
         if wish.embed_files_mb == 0 && !whole {
             return parcel;
         }
@@ -1073,7 +1105,7 @@ impl Core {
         true
     }
 
-    async fn put_file(&self, device: &str, most_mb: u32, message: &mut Value) -> bool {
+    pub(crate) async fn put_file(&self, device: &str, most_mb: u32, message: &mut Value) -> bool {
         let Some(id) = message["id"].as_str().map(str::to_owned) else { return false };
         let holds = self.message(device, &id).await.ok().and_then(|m| m.content).is_some_and(|c| c.file().is_some());
         if !holds {
@@ -1144,7 +1176,11 @@ impl Core {
 
     pub async fn save_webhook(&self, id: String, device: Option<String>, mut wish: Wish) -> Result<Webhook, ApiError> {
         fixed(&id)?;
-        let before = self.webhooks.wish(&id).unwrap_or_default().url;
+        let Wish { url: before, headers, .. } = self.webhooks.wish(&id).unwrap_or_default();
+        // A client that sends back what it read has only this word for them.
+        for (name, value) in wish.headers.iter_mut().filter(|(_, value)| *value == "hidden") {
+            headers.get(name).inspect(|known| value.clone_from(known));
+        }
         wish.url = urls(&wish.url).map(|url| queue::unhidden(url, &before)).collect::<Vec<_>>().join(",");
         check(&wish)?;
         self.webhooks.guard.allows(&wish.url).await?;

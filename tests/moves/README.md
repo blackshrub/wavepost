@@ -17,7 +17,8 @@ Made-up numbers, so the tests can move a real folder without a phone.
 - `postgres/` holds the tables that GOWA 10.9.0, WuzAPI 1.1.2 and Evolution Go 0.7.3 made in an empty PostgreSQL 15 without a
   network, with the same made-up numbers in them (`pg_dump --inserts`). Evolution Go makes its key tables at the first link, so
   those come from GOWA, which uses the same version of them. `evolution-api.sql` is what Evolution API 2.3.8 made, and
-  `evolution-api-next.sql` 2.4.0-rc3. The test needs a server that it may fill:
+  `evolution-api-next.sql` 2.4.0-rc3. `waha_noweb.sql` and
+  `waha_noweb_harbour.sql` are what WAHA 2026.11.1 made, with the keys of `evolution_api/` saved by its own code. The test needs a server that it may fill:
   `WAVEPOST_TEST_POSTGRES=postgres://postgres:password@127.0.0.1:5432 cargo test --lib keys_from_postgres -- --ignored`.
 
 `src/engine/moved.rs` opens the unread messages with the keys that moved. `tests/it/moves.rs` moves the whole folder.

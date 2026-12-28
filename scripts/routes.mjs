@@ -162,8 +162,9 @@ const native = (id) => {
 const [heads, ...facts] = rowsOf('Side by side');
 const measured = rowsOf('Measured');
 const GLANCE = ['Version', 'Runs beside it', 'Works without registering online', 'A plain send after a crash', 'Failed webhook', 'Signed webhooks', 'Limit on new chats', 'Send with an idempotency key'];
-// Those that `wavepost move` reads. The others follow, see docs/move.md.
-const MOVES = ['evolution-api', 'evolution-go', 'wuzapi'];
+// Those that `wavepost move` reads, and the engines that keep keys it can read. See docs/move.md.
+const MOVES = ['evolution-api', 'evolution-go', 'wuzapi', 'waha', 'openwa'];
+const ENGINES = {"waha": "NOWEB or GOWS", "openwa": "Baileys"};
 const glance = ({ id, name }) => {
   const at = heads.findIndex((head) => head.toLowerCase() === name.toLowerCase());
   const [ours, theirs] = ['WavePost', name].map((who) => measured.find(([row]) => row.toLowerCase().startsWith(who.toLowerCase())));
@@ -177,7 +178,7 @@ const glance = ({ id, name }) => {
   part += `| Memory at rest | ${theirs[1]} | ${ours[1]} |\n| First answer after a start | ${theirs[3]} | ${ours[3]} |\n`;
   part += `\nHow each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.\n\n`;
   return part + (MOVES.includes(id)
-    ? `**Your numbers move without a new QR code.** \`wavepost move\` reads them from ${name}, with their chats, contacts and webhooks. [How it goes](../move.md).\n`
+    ? `**Your numbers move without a new QR code${ENGINES[id] ? ` when they run on ${ENGINES[id]}` : ''}.** \`wavepost move\` reads them from ${name}, with their chats, contacts and webhooks. [How it goes](../move.md).\n`
     : `**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.\n`);
 };
 
@@ -192,7 +193,7 @@ const pageOf = (gateway) => {
   page += `\n${glance(gateway) ?? ''}`;
   page += `\n## Route by route\n\nCounted: ${counted}, in ${version(gateway)}. The WavePost side follows the main branch, so an operation can be newer than the last release.\n\n`;
   const kept = native(id);
-  if (kept.size) page += `**The ${kept.size} routes most apps use answer here under the address they have in ${name}** and are marked "same address" below. [What stays the same](../${id}.md). For the others:\n\n`;
+  if (kept.size) page += `**The ${kept.size} routes most apps use answer here under the address they have in ${name}${id === 'openwa' ? ', behind `/openwa`' : ''}** and are marked "same address" below. [What stays the same](../${id}.md). For the others:\n\n`;
   page += `Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.\n`;
   page += `Found a mistake? [Open an issue](${REPORT}) with the route, or correct [the table](routes/${id}.tsv).\n`;
   const same = rows.filter(({ kind }) => kind !== 'inner');

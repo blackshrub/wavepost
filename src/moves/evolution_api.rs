@@ -204,15 +204,7 @@ fn past(own: &Copy, id: &str) -> Result<Past> {
 fn files(folder: &Path, id: &str) -> Result<HashMap<String, String>> {
     let places = [folder.join(id), folder.join("instances").join(id)];
     let Some(place) = places.iter().find(|place| place.is_dir()) else { return Ok(HashMap::new()) };
-    let mut found = HashMap::new();
-    for file in std::fs::read_dir(place).with_context(|| format!("read {}", place.display()))? {
-        let path = file?.path();
-        if let Some(name) = path.file_name().and_then(|n| n.to_str()).and_then(|n| n.strip_suffix(".json")) {
-            let text = std::fs::read_to_string(&path).with_context(|| format!("read {}", path.display()))?;
-            found.insert(name.to_owned(), text);
-        }
-    }
-    Ok(found)
+    baileys::files(place)
 }
 
 /// One open connection to Redis. It only asks for what one key holds.

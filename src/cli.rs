@@ -123,7 +123,7 @@ fn show(old: &Old, out: &mut impl Write) -> Result<()> {
             writeln!(out, "Those people get new keys with their next message.")?;
         }
     }
-    let webhooks = old.numbers.iter().filter(|n| n.webhook.is_some()).count();
+    let webhooks: usize = old.numbers.iter().map(|n| usize::from(n.webhook.is_some()) + n.more_webhooks.len()).sum();
     let has = |name: &str| old.settings.iter().find(|(n, _)| *n == name);
     let mut along = Vec::new();
     if let Some((_, logins)) = has("WAVEPOST_BASIC_AUTH") {

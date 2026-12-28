@@ -948,6 +948,12 @@ mod tests {
             assert!(number.webhook.as_ref().is_some_and(|w| !w.paused && w.events.len() == 4));
             opens_what_baileys_sealed(&old).await;
         }
+        // Its own database is enough, the ones of the sessions stand beside it.
+        let dir = tempfile::tempdir().unwrap();
+        let old = crate::moves::read(crate::moves::Place::named(&[&at("waha_noweb")]).unwrap(), dir.path()).unwrap();
+        assert_eq!((old.name, old.numbers.len(), old.doubts()), ("WAHA", 1, Vec::new()));
+        assert!(old.numbers[0].webhook.is_some() && old.numbers[0].about.is_some());
+        opens_what_baileys_sealed(&old).await;
     }
 
     #[tokio::test]

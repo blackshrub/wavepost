@@ -144,6 +144,7 @@ class Page {
 
   heard(what, of) {
     this.hears[what]?.(of);
+    if (what === 'Network.responseReceived' && this.#loading.has(of.requestId)) this.#loading.get(of.requestId).answered = true;
     if (what === 'Network.requestWillBeSent' && !['EventSource', 'Image'].includes(of.type)) this.#loading.set(of.requestId, of);
     // What a page still wanted when it was left never ends.
     else if (what === 'Page.frameNavigated' && !of.frame.parentId) {
@@ -212,7 +213,9 @@ class Page {
       if (seen?.still && !seen.late && !this.#loading.size) return;
       await wait(20);
     }
-    const open = [...this.#loading.values()].map((r) => r.request.url);
+    const open = [...this.#loading.values()].map(
+      (r) => `${r.request.method} ${r.request.url} (${r.answered ? 'answer begun' : 'no answer'})`,
+    );
     throw new Error(`does not come to rest: ${open.join(', ') || seen?.what}`);
   }
 

@@ -1,12 +1,12 @@
 //! Evolution API's REST contract, so its clients can switch by changing the address. The name of an instance is the id of
 //! a device. Every path here is a translation around the operations in `ops`, which also check what the API key may do.
 
-mod chats;
+pub(crate) mod chats;
 pub mod event;
-mod groups;
+pub(crate) mod groups;
 mod instance;
-mod message;
-mod send;
+pub(crate) mod message;
+pub(crate) mod send;
 
 use std::sync::Arc;
 
@@ -29,7 +29,9 @@ pub const TABLES: &str = "
 CREATE TABLE IF NOT EXISTS instances (
     device_id TEXT PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
     token TEXT,
-    address TEXT NOT NULL
+    address TEXT NOT NULL,
+    metadata TEXT,
+    old_id TEXT
 ) STRICT, WITHOUT ROWID;
 ";
 

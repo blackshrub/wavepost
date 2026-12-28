@@ -48,7 +48,7 @@ fn at(payload: &Value) -> i64 {
     read(&payload["timestamp"]).unwrap_or_else(crate::core::now)
 }
 
-fn about(p: &Value, status: &'static str) -> About {
+pub(crate) fn about(p: &Value, status: &'static str) -> About {
     let text = |name: &str| p[name].as_str().map(str::to_owned);
     let id = word(&p["id"]);
     About {

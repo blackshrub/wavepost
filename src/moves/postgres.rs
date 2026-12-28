@@ -117,6 +117,16 @@ impl Address {
         }
     }
 
+    /// Another database on the same server.
+    pub fn beside(&self, database: String) -> Self {
+        Self { database, ..self.clone() }
+    }
+
+    /// Whether WAHA made this database. The names of its tables could be of anybody.
+    pub fn is_of_waha(&self) -> bool {
+        self.database.starts_with("waha_")
+    }
+
     /// Takes the protection from its name in an address or a setting.
     pub fn protected(mut self, mode: &str) -> Self {
         self.tls = match mode {

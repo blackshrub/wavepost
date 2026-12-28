@@ -43,7 +43,7 @@ pub(super) fn time(value: &Value) -> Value {
 }
 
 /// Goes through a list of ours page after page until there is enough.
-async fn gathered(
+pub(crate) async fn gathered(
     ask: &Ask,
     op: &str,
     field: &str,

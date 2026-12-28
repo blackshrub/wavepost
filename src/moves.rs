@@ -8,9 +8,11 @@ mod docker;
 mod evolution;
 mod evolution_api;
 mod gowa;
+mod openwa;
 pub mod phone;
 pub(crate) mod postgres;
 pub(crate) mod signal;
+mod waha;
 mod wuzapi;
 
 use std::collections::{BTreeMap, HashMap};
@@ -68,6 +70,11 @@ pub(crate) fn proxy_address(parts: &serde_json::Value) -> Option<String> {
     evolution::proxy(parts)
 }
 
+/// The same as WAHA writes them.
+pub(crate) fn waha_proxy(parts: &serde_json::Value) -> Option<String> {
+    waha::proxy(parts)
+}
+
 /// One WhatsApp number of the old gateway.
 #[derive(Default)]
 pub struct Number {
@@ -77,6 +84,8 @@ pub struct Number {
     pub business: bool,
     pub linked_at: Option<i64>,
     pub webhook: Option<Wish>,
+    /// The ones after the first, because WAHA and OpenWA can have several for one number.
+    pub more_webhooks: Vec<Wish>,
     pub chatwoot: Option<crate::chatwoot::Wish>,
     pub proxy: Option<String>,
     pub past: Past,
@@ -84,6 +93,10 @@ pub struct Number {
     pub token: Option<String>,
     /// Where the apps of an Evolution API found it. Every event names it.
     pub address: Option<String>,
+    /// The words a WAHA put into each event of this number.
+    pub about: Option<serde_json::Value>,
+    /// What the apps of an OpenWA call it. There the name is only for people.
+    pub old_id: Option<String>,
     /// What the number did by itself there.
     pub settings: Option<crate::rules::DeviceSettings>,
     /// Messages for later.
@@ -157,8 +170,9 @@ impl Place {
 
 /// Whether these settings belong to a gateway we know, because `DB_URI` and `DB_HOST` alone could be of anybody.
 fn is_gateway(env: &HashMap<String, String>) -> bool {
-    let marks = ["WHATSAPP_", "WUZAPI_", "CHAT_STORAGE_", "DB_KEYS_URI", "POSTGRES_AUTH_DB", "POSTGRES_USERS_DB"];
-    evolution_api::is(env) || env.keys().any(|name| marks.iter().any(|mark| name.starts_with(mark)))
+    let marks =
+        ["WAHA_", "WHATSAPP_", "WUZAPI_", "CHAT_STORAGE_", "DB_KEYS_URI", "POSTGRES_AUTH_DB", "POSTGRES_USERS_DB"];
+    evolution_api::is(env) || openwa::is(env) || env.keys().any(|name| marks.iter().any(|mark| name.starts_with(mark)))
 }
 
 /// The settings file of a gateway, which lies in the folder, in `src`, or above the folder with its databases.
@@ -189,7 +203,7 @@ fn pairs<'a>(lines: impl Iterator<Item = &'a str>) -> HashMap<String, String> {
 fn servers(env: &HashMap<String, String>) -> Result<Vec<(Address, bool)>> {
     let get = |name: &str| env.get(name).map(|v| v.trim()).filter(|v| !v.is_empty());
     let mut found: Vec<(Address, bool)> = Vec::new();
-    // GOWA, Evolution Go with its two databases, and Evolution API.
+    // GOWA, Evolution Go with its two databases, Evolution API and WAHA.
     for name in [
         "DB_URI",
         "CHAT_STORAGE_URI",
@@ -197,6 +211,7 @@ fn servers(env: &HashMap<String, String>) -> Result<Vec<(Address, bool)>> {
         "POSTGRES_USERS_DB",
         "DB_KEYS_URI",
         "DATABASE_CONNECTION_URI",
+        "WHATSAPP_SESSIONS_POSTGRESQL_URL",
     ] {
         if let Some(uri) = get(name).filter(|uri| Address::is(uri)) {
             let address = Address::parse(uri).with_context(|| format!("read {name}"))?;
@@ -220,6 +235,14 @@ fn servers(env: &HashMap<String, String>) -> Result<Vec<(Address, bool)>> {
     if get("POSTGRES_USERS_DB").is_none() {
         let names = ["POSTGRES_HOST", "POSTGRES_PORT", "POSTGRES_USER", "POSTGRES_PASSWORD", "POSTGRES_DB"];
         parts(names, "disable")?;
+    }
+    if openwa::is(env) && get("DATABASE_TYPE") == Some("postgres") {
+        let part = |name: &str, other: &str| get(name).unwrap_or(other).to_owned();
+        let port = part("DATABASE_PORT", "5432").parse().context("read DATABASE_PORT")?;
+        let (user, password) = (part("DATABASE_USERNAME", ""), get("DATABASE_PASSWORD").map(Into::into));
+        let address = Address::new(part("DATABASE_HOST", ""), port, user, password, part("DATABASE_NAME", "openwa"));
+        let tls = if get("DATABASE_SSL") == Some("true") { "require" } else { "disable" };
+        found.push((address.protected(tls), false));
     }
     Ok(found)
 }
@@ -245,10 +268,16 @@ impl Stores {
         let mut stores = Self { all: Vec::new(), conversations: None, folder: place.folder.clone() };
         for (address, conversations) in &servers {
             let copy = Copy::fetch(address, scratch)?;
+            if copy.is_empty()? || copy.has("session_config")? {
+                for beside in waha::databases(address)? {
+                    stores.all.push(Copy::fetch(&beside, scratch)?);
+                }
+            }
             if *conversations { stores.conversations = Some(copy) } else { stores.all.push(copy) }
         }
         // Two addresses named by hand: the one with the keys of conversations is the last that has any.
         if stores.conversations.is_none()
+            && stores.with("session_config").is_none()
             && stores.all.iter().filter(|copy| copy.has("whatsmeow_device").unwrap_or_default()).count() > 1
             && let Some(at) = stores.all.iter().rposition(|copy| copy.filled("whatsmeow_pre_keys"))
         {
@@ -311,7 +340,11 @@ pub fn counted(n: usize, what: &str) -> String {
 pub fn on_a_server() -> impl Fn(&str) -> String {
     let server = std::env::var("WAVEPOST_TEST_POSTGRES").expect("WAVEPOST_TEST_POSTGRES names a server");
     let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/moves/postgres");
-    let named = |name: &str| format!("{server}/wavepost_test_{}", name.replace('-', "_"));
+    // WAHA finds the databases of its sessions by their names, so those stay.
+    let named = |server: &str, name: &str| match name.strip_prefix("waha_") {
+        Some(_) => format!("{server}/{name}"),
+        None => format!("{server}/wavepost_test_{}", name.replace('-', "_")),
+    };
     let run = |database: &str, sql: &str| {
         let mut there = postgres::Server::connect(&Address::parse(database).unwrap()).unwrap();
         there.ask(sql, |_| Ok(()), |_| Ok(())).unwrap_or_else(|e| panic!("{database}: {e:#}"));
@@ -319,14 +352,14 @@ pub fn on_a_server() -> impl Fn(&str) -> String {
     for file in std::fs::read_dir(from).unwrap() {
         let file = file.unwrap().path();
         let name = file.file_stem().unwrap().to_str().unwrap();
-        let database = named(name);
+        let database = named(&server, name);
         let short = database.rsplit('/').next().unwrap();
         run(&format!("{server}/postgres"), &format!("DROP DATABASE IF EXISTS {short}"));
         run(&format!("{server}/postgres"), &format!("CREATE DATABASE {short}"));
         run(&database, &std::fs::read_to_string(&file).unwrap());
     }
     let server = server.clone();
-    move |name: &str| format!("{server}/wavepost_test_{}", name.replace('-', "_"))
+    move |name: &str| named(&server, name)
 }
 
 /// A database of the old gateway, opened from a copy so that nothing of it changes.
@@ -381,6 +414,9 @@ fn wanted(found: &BTreeMap<String, Vec<String>>) -> Vec<&str> {
     add(has("users", &["token", "jid", "events"]), wuzapi::TABLES);
     add(has("instances", &["token", "jid", "events"]), evolution::TABLES);
     add(has("Instance", &["token", "ownerJid", "integration"]), evolution_api::TABLES);
+    add(has("session_config", &["id", "data"]), waha::TABLES);
+    add(has("auth", &["id", "data"]), waha::SESSION);
+    add(has("sessions", &["pushName", "proxyUrl"]), openwa::TABLES);
     tables
 }
 
@@ -422,6 +458,9 @@ impl Copy {
                 },
             )
             .with_context(ended)?;
+        if !address.is_of_waha() {
+            found.remove("auth");
+        }
         let copy = conn.transaction()?;
         for table in wanted(&found) {
             let insert = std::cell::RefCell::new(None);
@@ -468,6 +507,10 @@ impl Copy {
         Ok(Self { name: path.display().to_string(), server: false, busy: Vec::new(), conn, _folder: folder })
     }
 
+    fn is_empty(&self) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT count(*) = 0 FROM sqlite_master", [], |r| r.get(0))?)
+    }
+
     fn has(&self, table: &str) -> Result<bool> {
         let sql = "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?1";
         Ok(self.conn.query_row(sql, [table], |_| Ok(())).optional()?.is_some())
@@ -501,7 +544,7 @@ pub fn read(place: impl Into<Place>, scratch: &Path) -> Result<Old> {
         place.env = settings(folder);
     }
     let stores = Stores::open(&place, scratch)?;
-    let readers = [evolution::read, evolution_api::read, wuzapi::read, gowa::read];
+    let readers = [waha::read, openwa::read, evolution::read, evolution_api::read, wuzapi::read, gowa::read];
     let Some(mut old) = readers.iter().find_map(|read| read(&stores, &place.env).transpose()).transpose()? else {
         bail!(
             "There is no gateway in {place} that WavePost can read. Name the folder that holds whatsapp.db or main.db, \
@@ -518,8 +561,8 @@ pub fn read(place: impl Into<Place>, scratch: &Path) -> Result<Old> {
 
 /// The databases of the gateway in this folder.
 fn files(folder: &Path) -> Vec<PathBuf> {
-    let gowa = gowa::files(folder);
-    if gowa.is_empty() { wuzapi::files(folder) } else { gowa }
+    let all = [gowa::files, wuzapi::files, waha::files, openwa::files];
+    all.iter().map(|files| files(folder)).find(|found| !found.is_empty()).unwrap_or_default()
 }
 
 /// Whether another program has this file open now. Nothing when the system does not tell.
@@ -587,7 +630,7 @@ impl Core {
         if let Some(there) = self.devices().await?.into_iter().find(|d| d.jid.as_ref() == Some(&jid)) {
             return Err(taken(format!("The number {phone} is linked here already, as \"{}\".", there.id)));
         }
-        if let Some(webhook) = &number.webhook {
+        for webhook in number.webhook.iter().chain(&number.more_webhooks) {
             webhook::check(webhook)?;
         }
         let Adopted { session, conversations, unreadable } = self.engine().adopt(&number.keys).await?;
@@ -607,6 +650,10 @@ impl Core {
         if let Some(webhook) = number.webhook {
             self.save_webhook(webhook::own(&number.id), Some(number.id.clone()), webhook).await?;
         }
+        for webhook in number.more_webhooks {
+            let id = uuid::Uuid::new_v4().to_string();
+            self.save_webhook(id, Some(number.id.clone()), webhook).await?;
+        }
         if let Some(wish) = number.chatwoot {
             self.keep_chatwoot(&number.id, wish, now()).await?;
         }
@@ -615,6 +662,12 @@ impl Core {
         }
         if let Some(address) = &number.address {
             self.keep_instance(&number.id, number.token.as_deref(), address).await?;
+            if let Some(about) = &number.about {
+                crate::waha::session::keep(self, &number.id, address, about).await?;
+            }
+            if let Some(old) = number.old_id {
+                crate::openwa::session::keep(self, &number.id, old).await?;
+            }
         }
         if let Some(settings) = number.settings {
             self.set_device_settings(&number.id, settings).await?;

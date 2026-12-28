@@ -7,7 +7,7 @@ use crate::gowa::{known, rows};
 
 /// What stands around the content, wherever it comes from.
 #[derive(Default)]
-pub(super) struct About {
+pub(crate) struct About {
     pub id: String,
     pub chat: String,
     pub from_me: bool,
@@ -23,7 +23,7 @@ pub(super) struct About {
 }
 
 /// Where a message stands, in the words of Evolution API.
-pub(super) fn status(state: &str) -> &'static str {
+pub(crate) fn status(state: &str) -> &'static str {
     match state {
         "failed" => "ERROR",
         "accepted" | "sent" => "SERVER_ACK",
@@ -35,7 +35,7 @@ pub(super) fn status(state: &str) -> &'static str {
 }
 
 /// The program a message was written with, which its id gives away.
-pub(super) fn source(written_on: Option<&str>) -> &'static str {
+pub(crate) fn source(written_on: Option<&str>) -> &'static str {
     match written_on {
         Some("iphone") => "ios",
         Some("android") => "android",
@@ -45,7 +45,7 @@ pub(super) fn source(written_on: Option<&str>) -> &'static str {
     }
 }
 
-pub(super) fn key(chat: &str, from_me: bool, id: &str, sender: &str) -> Value {
+pub(crate) fn key(chat: &str, from_me: bool, id: &str, sender: &str) -> Value {
     let shared = chat.ends_with("@g.us") || chat == crate::core::STATUS;
     let participant = Some(sender).filter(|s| shared && !s.is_empty());
     known(json!({ "remoteJid": chat, "fromMe": from_me, "id": id, "participant": participant }))
@@ -53,7 +53,7 @@ pub(super) fn key(chat: &str, from_me: bool, id: &str, sender: &str) -> Value {
 
 impl About {
     /// One message as `messages.get` and `messages.send` give it.
-    pub fn of(m: &Value) -> Self {
+    pub(crate) fn of(m: &Value) -> Self {
         let text = |v: &Value| v.as_str().map(str::to_owned);
         let state = word(&m["state"]);
         Self {
@@ -73,7 +73,7 @@ impl About {
     }
 
     /// `raw` is the message as WhatsApp sent it. Without it the message is written anew from what we know.
-    pub fn told(self, device: &str, content: &Value, raw: Option<Value>) -> Value {
+    pub(crate) fn told(self, device: &str, content: &Value, raw: Option<Value>) -> Value {
         let (kind, message, context) = raw.and_then(from_raw).unwrap_or_else(|| {
             let (kind, message) = written(content);
             (kind.to_owned(), message, self.context())
@@ -139,7 +139,7 @@ fn card(c: &Value) -> Value {
 }
 
 /// Our content under the names WhatsApp's protocol has for it.
-pub(super) fn written(c: &Value) -> (&'static str, Value) {
+pub(crate) fn written(c: &Value) -> (&'static str, Value) {
     let (kind, inner) = match word(&c["type"]) {
         "text" => return ("conversation", json!({ "conversation": c["text"] })),
         "link" => {

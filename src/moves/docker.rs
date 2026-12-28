@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use super::{Place, files, is_gateway, pairs, servers};
+use super::{Place, files, is_gateway, openwa, pairs, servers};
 
 /// Asks Docker for the gateways we can read. Empty when there is no Docker or this user may not ask.
 pub fn containers() -> Vec<Place> {
@@ -24,8 +24,10 @@ fn container(about: &Value, all: &[Value]) -> Option<Place> {
     let mut env = pairs(about["Config"]["Env"].as_array().into_iter().flatten().filter_map(Value::as_str));
     // By what it keeps and not by the name of the image, because many people build their own.
     let mut folders = mounts.iter().filter_map(|m| m["Source"].as_str()).map(PathBuf::from);
-    // Evolution API has no database in its folder, only keys, so its place inside the container tells.
-    let keys = || mounts.iter().find(|m| m["Destination"].as_str().is_some_and(|d| d.ends_with("/instances")));
+    // Evolution API has no database in its folder, only keys, so its place inside the container tells. The same is true for
+    // OpenWA with its tables on a server.
+    let place = if openwa::is(&env) { "/data" } else { "/instances" };
+    let keys = || mounts.iter().find(|m| m["Destination"].as_str().is_some_and(|d| d.ends_with(place)));
     let keys = || keys().and_then(|m| m["Source"].as_str()).map(PathBuf::from);
     let folder = folders.find(|f| !files(f).is_empty()).or_else(|| is_gateway(&env).then(keys).flatten());
     let named = if folder.is_some() || is_gateway(&env) { servers(&env).unwrap_or_default() } else { Vec::new() };
