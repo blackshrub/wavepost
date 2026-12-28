@@ -18,7 +18,7 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 - [x] The routes most apps use of [Evolution API](evolution-api.md), [WAHA](waha.md) and [OpenWA](openwa.md), with their webhook payloads
 - [ ] The routes most apps use of WuzAPI, with its webhook payloads
 - [ ] Run beside the old gateway for a week, with a report of the differences
-- [ ] "Is my app supported?", from an access log or live requests
+- [x] [Does your app fit?](https://wavepost.dev/fit) reads an access log or your code and says what each request becomes
 - [x] `wavepost move` stops and says so when the old gateway is newer than what we tested, or a key cannot be read
 - [x] Folders of old GOWA versions: the 32 different storages since 3.9.0, each kept as a test
 - [x] A watch on new GOWA releases: each one is started, filled with test keys and moved here

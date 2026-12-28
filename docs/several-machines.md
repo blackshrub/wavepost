@@ -33,7 +33,7 @@ searches, statistics and live events come from all shards and are joined.
 | --- | --- |
 | A machine joins | Some shards move to it. Requests for their numbers wait a moment |
 | A machine is stopped in order | Its shards move first, and then it ends. Requests wait a moment and none is refused |
-| A machine crashes or is lost | Requests for its numbers wait until the others have them, after about 35 seconds. All other numbers go on |
+| A machine crashes or is lost | Requests for its numbers wait until the others have them, usually 35 to 45 seconds. All other numbers go on |
 | The machines cannot reach each other, only the bucket | Each number still runs once, because the bucket decides. A request for a number elsewhere gets 503 `SHARD_AWAY` |
 
 A request waits up to 60 seconds for its shard. After that it gets 503 with `Retry-After`: nothing was done, so send it again. Should a shard
