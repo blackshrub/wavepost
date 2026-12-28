@@ -692,6 +692,11 @@ pub enum Side {
     Right,
 }
 
+/// Any sound as OGG with one channel.
+pub async fn spoken(store: &MediaStore, path: &Path, kind: &str) -> Result<Vec<u8>, ApiError> {
+    ffmpeg(store, path, kind, "sound", "-vn -ac 1 -c:a libopus -b:a 24k -f ogg", Some("ogg")).await
+}
+
 /// One side of a recording as OGG, small enough for a server that writes it down: an hour takes 11 MB.
 pub async fn side(store: &MediaStore, path: &Path, side: Side) -> Result<Vec<u8>, ApiError> {
     let from = match side {

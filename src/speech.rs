@@ -1,5 +1,5 @@
 //! Text into speech and speech into text, by a server that speaks the way OpenAI's does: OpenAI, Groq, Kokoro,
-//! openai-edge-tts, a Whisper of your own.
+//! openai-edge-tts, a Whisper of your own. Speech into text also works without one, see [`crate::inside`].
 
 use std::path::Path;
 use std::time::Duration;
@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 use crate::bot::service;
 use crate::convert::{self, Side};
 use crate::core::{ApiError, Core};
+use crate::inside;
 use crate::ops::types::Media;
 
 /// What OpenAI takes at once.
@@ -28,6 +29,13 @@ pub struct Place {
     pub model: String,
     pub voice: String,
     pub listens_with: String,
+}
+
+impl Place {
+    /// False when only the model inside is set, which listens and never speaks.
+    pub fn speaks(&self) -> bool {
+        !self.url.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, JsonSchema)]
@@ -86,6 +94,10 @@ pub struct Listen<'a> {
 
 impl Listen<'_> {
     pub async fn hear(&self, http: &reqwest::Client, bytes: &[u8], name: &str, mime: &str) -> Result<String, String> {
+        if let Some(model) = inside::model(self.model) {
+            let heard = inside::hear(http, &crate::cli::data(), model, bytes, self.language).await;
+            return heard.map_err(|e| format!("{e:#}"));
+        }
         // The server goes by the ending, and WhatsApp's own is not known to all of them.
         let name = if mime.starts_with("audio/ogg") { "voice.ogg" } else { name };
         let kind = mime.split(';').next().unwrap_or("audio/ogg");
@@ -103,14 +115,22 @@ impl Listen<'_> {
 impl Core {
     fn speech(&self) -> Result<&Place, ApiError> {
         self.settings.speech.as_ref().ok_or_else(|| {
-            let text = "No speech server is set. Put its address into WAVEPOST_SPEECH_URL, or an OpenAI key into WAVEPOST_SPEECH_KEY.";
+            let text = "No speech server is set. Put its address into WAVEPOST_SPEECH_URL, or an OpenAI key into WAVEPOST_SPEECH_KEY. To write down voice notes without a server, set WAVEPOST_TRANSCRIPT_MODEL to inside.";
+            ApiError::new(501, "SPEECH_NOT_SET", text)
+        })
+    }
+
+    /// The server that speaks. The model inside only listens.
+    fn speaker(&self) -> Result<&Place, ApiError> {
+        self.speech().ok().filter(|place| place.speaks()).ok_or_else(|| {
+            let text = "No server that speaks is set. Put its address into WAVEPOST_SPEECH_URL, or an OpenAI key into WAVEPOST_SPEECH_KEY.";
             ApiError::new(501, "SPEECH_NOT_SET", text)
         })
     }
 
     /// Speaks a text into a stored file.
     pub async fn say(&self, text: &str, voice: Option<&str>, speed: Option<f64>) -> Result<Media, ApiError> {
-        let place = self.speech()?;
+        let place = self.speaker()?;
         let text = text.trim();
         if text.is_empty() || text.chars().count() > LONGEST {
             return Err(ApiError::new(400, "VALIDATION_ERROR", format!("text: 1 to {LONGEST} characters.")));
@@ -143,7 +163,7 @@ impl Core {
 
     /// The voices the server offers.
     pub async fn voices(&self) -> Result<Vec<Voice>, ApiError> {
-        let place = self.speech()?;
+        let place = self.speaker()?;
         let url = service::base(&place.url, &["/audio/speech"]);
         if url.contains("//api.openai.com/") {
             return Ok(OPENAI.iter().filter_map(|id| voice(&json!(id))).collect());
@@ -165,7 +185,20 @@ impl Core {
     async fn hear(&self, bytes: &[u8], name: &str, mime: &str, language: Option<&str>) -> Result<String, ApiError> {
         let place = self.speech()?;
         let listen = Listen { url: &place.url, key: place.key.as_ref(), model: &place.listens_with, language };
-        listen.hear(self.bots.http(), bytes, name, mime).await.map_err(failed)
+        let own = inside::model(listen.model).is_some();
+        let wrong = |what: String| {
+            if own { ApiError::new(502, "SPEECH_FAILED", format!("Voice to text: {what}")) } else { failed(what) }
+        };
+        listen.hear(self.bots.http(), bytes, name, mime).await.map_err(wrong)
+    }
+
+    /// A file as the listener wants it. The one inside knows what WhatsApp sends, and anything else is converted first.
+    pub(crate) async fn to_hear(&self, path: &Path, mime: &str, model: &str) -> Result<Vec<u8>, ApiError> {
+        let bytes = read(path).await?;
+        if inside::model(model).is_none() || bytes.starts_with(b"OggS") {
+            return Ok(bytes);
+        }
+        convert::spoken(&self.media, path, mime).await
     }
 
     /// The words of a voice message, kept next to it.
@@ -176,7 +209,7 @@ impl Core {
         if !mime.starts_with("audio/") && !mime.starts_with("video/") {
             return Err(ApiError::new(415, "NOTHING_TO_HEAR", "This message has no sound."));
         }
-        let bytes = read(&path).await?;
+        let bytes = self.to_hear(&path, &mime, &self.speech()?.listens_with).await?;
         let text = self.hear(&bytes, &format!("sound.{}", crate::media::extension(&mime)), &mime, language).await?;
         self.keep_words(device, id, None, &text).await?;
         Ok(Words { text })

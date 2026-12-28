@@ -412,11 +412,18 @@ pub fn face(data: &Path) -> Result<crate::face::Face> {
     crate::face::Face::new(wish, Some(data))
 }
 
-/// The server that speaks and listens. A key alone means OpenAI itself.
+/// The server that speaks and listens. A key alone means OpenAI itself, and listening also works without a server.
 pub fn speech() -> Result<Option<crate::speech::Place>> {
     let (url, key) = (env(&["WAVEPOST_SPEECH_URL"]), env(&["WAVEPOST_SPEECH_KEY"]));
+    let listens_with = env(&["WAVEPOST_TRANSCRIPT_MODEL"]).unwrap_or_else(|| "whisper-1".into());
+    let inside = crate::inside::model(&listens_with).is_some();
+    let meant = inside || !listens_with.starts_with("inside");
+    anyhow::ensure!(
+        meant,
+        "WAVEPOST_TRANSCRIPT_MODEL is inside, inside-light, inside-large or a model of your speech server"
+    );
     if url.is_none() && key.is_none() {
-        return Ok(None);
+        return Ok(inside.then(|| crate::speech::Place { listens_with, ..Default::default() }));
     }
     let url = url.unwrap_or_else(|| "https://api.openai.com/v1".into());
     let whole = reqwest::Url::parse(url.trim()).is_ok_and(|u| matches!(u.scheme(), "http" | "https") && u.has_host());
@@ -426,7 +433,7 @@ pub fn speech() -> Result<Option<crate::speech::Place>> {
         key,
         model: env(&["WAVEPOST_SPEECH_MODEL"]).unwrap_or_else(|| "tts-1".into()),
         voice: env(&["WAVEPOST_SPEECH_VOICE"]).unwrap_or_else(|| "alloy".into()),
-        listens_with: env(&["WAVEPOST_TRANSCRIPT_MODEL"]).unwrap_or_else(|| "whisper-1".into()),
+        listens_with,
     }))
 }
 

@@ -28,7 +28,7 @@
 | [**Kafka and RabbitMQ**](webhooks.md#into-a-queue) | Every event goes to the queue you run already, also NATS, SQS and Pusher |
 | [**Live Database Copy**](settings.md#a-copy-in-postgresql-or-mysql) | Messages stand in your PostgreSQL or MySQL as they come |
 | [**Standby Server**](several-machines.md#a-second-server-that-takes-over) | A second server goes on when the first one is lost |
-| [**Voice-to-Text**](settings.md#speech) | Voice notes and recorded calls as words |
+| [**Voice-to-Text**](settings.md#speech) | Voice notes and recorded calls as words, also without a second server |
 | [**Call Bridge**](#what-you-can-build-with-it) | Play a file, record both sides, or connect a voice program |
 | [**Live Location**](#what-you-can-build-with-it) | A live location that starts, moves and stops |
 | [**Old-Chat Import**](move.md#old-chats-from-an-android-phone) | The chats of an Android backup come into a number |
