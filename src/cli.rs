@@ -95,7 +95,7 @@ fn find(named: &[&str], scratch: &Path) -> Result<Old> {
     }
 }
 
-fn grouped(n: usize) -> String {
+pub(crate) fn grouped(n: usize) -> String {
     let digits = n.to_string();
     let parts: Vec<&str> = digits.as_bytes().rchunks(3).rev().map(|c| std::str::from_utf8(c).unwrap()).collect();
     parts.join(",")

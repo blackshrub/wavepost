@@ -50,12 +50,42 @@ and it starts again at once. A message counts from the moment the API has answer
 After a crash WavePost hands a message to WhatsApp again under the same id, and WhatsApp drops the repeat. A webhook that is repeated has the
 same `X-Webhook-Request-Id`.
 
-Both use the numbers of `--demo`, so anyone can repeat them:
+Both use the numbers of `--demo`, so anyone can repeat them. The first one is also in the program, as part of [`wavepost bench`](#check-it-yourself):
 
 ```sh
 node bench/crash.mjs ./wavepost 10000 100
 node bench/storm.mjs ./wavepost 10000 20
 ```
+
+## Check it yourself
+
+One command measures WavePost on your computer, and another one the gateway you use now. Neither needs a linked number.
+
+```sh
+wavepost bench
+sudo wavepost bench gowa
+```
+
+`wavepost bench` starts a second copy of the program with 40 practice numbers in a folder of its own. It measures the first answer, the
+memory at rest, the answers per second and the messages per second into the outbox. Then it takes in 10,000 messages while `kill -9` ends it
+20 times, and counts what was lost and what went out twice.
+
+`wavepost bench <gateway>` knows `gowa`, `wuzapi`, `evolution-api`, `evolution-go`, `waha`, `waha-gows`, `openwa`, `waxum` and `wppconnect`.
+It starts the gateway in Docker with the settings in [`field.yml`](../bench/gateways/field.yml) and the database it asks for. It measures the
+first answer, the memory of all its containers, the answers per second, and whether it answers again after `kill -9`. Then it removes its
+containers and volumes. The downloaded images stay. This needs Linux, and root to read the memory. The kill test on messages needs a linked
+number, so `wavepost bench` does it for WavePost only and says so.
+
+For a gateway with your own settings, give a copy of its Compose file and one address that needs the key:
+
+```sh
+sudo wavepost bench --compose ./copy.yml --url http://127.0.0.1:8080/devices --header "authorization: my-key"
+```
+
+It refuses a file that writes into a folder of your computer, or that has a `container_name`, or a volume or network with a name of its own,
+because those may belong to the gateway you use every day. It cannot see where a database address leads, so take those out of the copy.
+
+`--json` gives the result to a program. A busy computer changes every number, so run it a few times and compare only what ran on the same one.
 
 ## Measured
 
@@ -87,7 +117,7 @@ settings of its quick start, together with the database it needs. No number was 
 - waxum ran with SQLite and without NATS, its lightest way.
 - The download is the compressed image with its database.
 
-Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every single value is in
+Repeat it with [`wavepost bench`](#check-it-yourself) for one gateway, or [`bench/gateways/field.mjs`](../bench/gateways/field.mjs) for all. Every single value is in
 [`field.json`](../bench/gateways/field.json).
 
 ## How many numbers fit

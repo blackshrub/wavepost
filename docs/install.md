@@ -371,3 +371,6 @@ while one of them has a known hole with a repair.
 
 `wavepost doctor` looks at the folder, the port, the clock, the disk and the way to WhatsApp, and says what to do for each. In Docker:
 `docker compose run --rm wavepost doctor`.
+
+`wavepost bench` measures how fast WavePost is on this computer, how much memory it takes, and whether it loses a message when it is killed.
+[It measures other gateways too](comparison.md#check-it-yourself).

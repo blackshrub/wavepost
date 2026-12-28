@@ -3,6 +3,7 @@
 mod automation;
 mod away;
 mod backup;
+mod bench;
 mod bots;
 mod browser;
 mod bucket;
