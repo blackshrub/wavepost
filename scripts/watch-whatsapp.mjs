@@ -12,6 +12,7 @@
 // WATCH_STATE   folder for the state, the reports and bin/gateway + bin/whatspec + bin/protoc
 // WATCH_SCRATCH folder for builds, may be emptied at any time
 // WATCH_NOTIFY  command that gets a level (OK, WARN, CRIT) and a message
+// WATCH_PUBLIC  file that gets the checks of the last 30 days, for a page such as https://wavepost.dev/today
 // WATCH_PUSH    remote that also gets renewed tables, such as origin. Left out, they stay in the local main branch
 import { execFileSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -68,6 +69,28 @@ async function connection() {
   else if (memory.connection && !memory.connection.ok) say('OK', `WhatsApp gateway: connects again, WhatsApp Web ${version}`);
   else console.log(`connected with ${version} in ${result.qr_after_ms} ms`);
   memory.connection = { ...result, at: new Date().toISOString() };
+  keep(memory.connection);
+}
+
+/** Every check goes into checks.json. The public file has the last 30 days and the sums since the first check. */
+function keep({ at, ok, live_version: version, qr_after_ms: ms }) {
+  const file = path.join(state, 'checks.json');
+  const all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
+  all.push({ at: `${at.slice(0, 16)}Z`, ok, ...(version && { version }), ...(ok && { ms }) });
+  const write = (to, what) => {
+    fs.writeFileSync(`${to}.new`, `${JSON.stringify(what)}\n`);
+    fs.renameSync(`${to}.new`, to);
+  };
+  write(file, all);
+  if (!process.env.WATCH_PUBLIC) return;
+  const from = new Date(Date.now() - 30 * 86_400_000).toISOString();
+  write(process.env.WATCH_PUBLIC, {
+    since: all[0].at,
+    checks: all.length,
+    connected: all.filter((one) => one.ok).length,
+    versions: new Set(all.map((one) => one.version).filter(Boolean)).size,
+    list: all.filter((one) => one.at > from),
+  });
 }
 
 // A change here can stop messages. Everything else (feature flags, telemetry, new operations) goes in the report only.

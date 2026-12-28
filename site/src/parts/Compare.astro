@@ -29,6 +29,7 @@ const slowest = Math.max(...field.rows.map((r) => r.ready));
       ))}
     </tbody>
   </table>
+  <p class="next"><a href="/fit">Does your app fit?</a> Paste a log and see what each request becomes.</p>
   <p class="note">
     Measured on {field.measured}{field.rounds > 1 ? `, middle of ${field.rounds} starts` : ', one start each'}, all on the same busy machine. Memory grows with the chats of the numbers you link.
     <a href="https://github.com/blackshrub/wavepost/tree/main/bench/gateways">Run it yourself</a>, or read
@@ -52,6 +53,7 @@ const slowest = Math.max(...field.rows.map((r) => r.ready));
   .ready { font-variant-numeric: tabular-nums; }
   td span { font-variant-numeric: tabular-nums; } td span small { white-space: nowrap; }
   .label { display: none; font-style: normal; font-weight: 400; font-size: 0.8125rem; color: var(--wp-text-2); }
+  .next { margin-top: 24px; font-weight: 600; }
   .note { max-width: 76ch; margin-top: 20px; font-size: 0.9375rem; color: var(--wp-text-2); }
   @media (max-width: 720px) {
     section { padding-top: 76px; }

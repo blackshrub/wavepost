@@ -22,6 +22,8 @@ ${rows.join('\n\n')}
 ## More
 
 ${link('Comparison with eight other gateways', '/comparison')}
+${link('Does it work today: every check against the real WhatsApp', '/today')}
+${link('Does your app fit: paste a log of another gateway', '/fit')}
 ${link('Console: try every request in the browser', '/console')}
 ${link('Source', 'https://github.com/blackshrub/wavepost')}
 `);

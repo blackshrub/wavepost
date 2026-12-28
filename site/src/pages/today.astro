@@ -1,0 +1,107 @@
+---
+import Page from '../layouts/Page.astro';
+import { answer, days, latest, sums, type Checks } from '../scripts/today';
+// What the site has now. The page asks again when somebody opens it.
+const read = async (): Promise<Checks> => {
+  try {
+    const found = await fetch(import.meta.env.CHECKS ?? 'https://wavepost.dev/checks.json', { signal: AbortSignal.timeout(5000) });
+    if (found.ok) return await found.json();
+  } catch {}
+  return { since: '2026-12-26T01:38Z', checks: 0, connected: 0, versions: 0, list: [] };
+};
+const now = await read();
+const first = answer(now);
+---
+<Page title="Does WavePost work today? Checked against WhatsApp every 3 hours" about="WavePost connects to the real WhatsApp every three hours, with the version of WhatsApp Web that is live at that moment. See the last check and every one before it." at="/today" field>
+  <section class="top">
+    <div class="wrap">
+      <div aria-live="polite">
+        <h1>Does it work today?</h1>
+        <p class="short" id="short" data-state={first.state}>{first.short}</p>
+        <p id="long">{first.long}</p>
+      </div>
+      <table class="days">
+        <caption class="hidden">Every check by day, in UTC</caption>
+        <colgroup><col class="day" /><col span="8" /></colgroup>
+        <tbody id="days" set:html={days(now)} />
+      </table>
+    </div>
+  </section>
+  <section class="wrap facts">
+    <dl id="sums" set:html={sums(now)} />
+    <div class="two">
+      <div>
+        <h2>What we check</h2>
+        <p>WhatsApp changes its web app many times a day, and an unofficial gateway can stop working with any of them.</p>
+        <p>So every three hours WavePost opens a real connection with the version that is live at that moment, and waits for WhatsApp's QR code. The check links no number and sends no message.</p>
+        <p>Run the same check on your own server:</p>
+        <pre><code>wavepost check</code></pre>
+        <p class="more"><a href="https://github.com/blackshrub/wavepost/blob/main/scripts/watch-whatsapp.mjs">How the check works</a><a href="/checks.json">The checks as JSON</a></p>
+      </div>
+      <table class="last">
+        <caption>The last checks</caption>
+        <thead><tr><th scope="col">Time in UTC</th><th scope="col">Connected in</th><th scope="col">WhatsApp Web</th></tr></thead>
+        <tbody id="latest" set:html={latest(now)} />
+      </table>
+    </div>
+  </section>
+  <script type="application/json" is:inline id="checks" set:html={JSON.stringify(now).replaceAll('<', '\\u003c')} />
+</Page>
+<script>
+  import { answer, days, latest, sums, type Checks } from '../scripts/today';
+  const by = (id: string) => document.getElementById(id)!;
+  let now: Checks = JSON.parse(by('checks').textContent!);
+  const put = (id: string, html: string) => { if (by(id).innerHTML !== html) by(id).innerHTML = html; };
+  function speak() {
+    const { state, short, long } = answer(now, Date.now());
+    if (by('short').textContent !== short) by('short').textContent = short;
+    if (by('long').textContent !== long) by('long').textContent = long;
+    by('short').dataset.state = state;
+  }
+  async function ask() {
+    try {
+      const found = await fetch('/checks.json', { cache: 'no-cache' });
+      const next: Checks = await found.json();
+      if (next.list.at(-1)?.at !== now.list.at(-1)?.at) { now = next; put('days', days(now)); put('sums', sums(now)); put('latest', latest(now)); }
+    } catch {}
+    speak();
+  }
+  if (now.list.length) speak();
+  void ask();
+  setInterval(speak, 60_000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) void ask(); });
+</script>
+<style>
+  .top { padding: 48px 0 56px; background: var(--wp-field); color: var(--wp-on-field); }
+  .top .wrap { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px 56px; align-items: center; }
+  h1 { font-size: clamp(1.625rem, 1.2rem + 1.6vw, 2.5rem); }
+  .short { margin-top: 0.16em; font: var(--wp-display); letter-spacing: var(--wp-tight); text-wrap: balance; }
+  .top #long { max-width: 40ch; min-height: 3.1em; margin-top: 20px; font-size: 1.125rem; overflow-wrap: anywhere; }
+  .days { width: 100%; border-spacing: 5px; border-collapse: separate; table-layout: fixed; }
+  .day { width: 62px; }
+  .days :global(th) { padding: 0; font-weight: 600; font-size: 0.9375rem; text-align: left; white-space: nowrap; }
+  .days :global(td) { padding: 0; }
+  .days :global(i) { display: grid; place-items: center; height: 40px; border-radius: 8px; font-style: normal; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
+  .days :global(.ok) { background: var(--wp-on-field); color: var(--wp-field); }
+  .days :global(.bad) { border: 2.5px solid currentColor; font-weight: 700; text-decoration: line-through; }
+  .days :global(.none) { border: 2px dotted color-mix(in srgb, currentColor 45%, transparent); }
+  .facts { padding-top: 48px; }
+  dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px 40px; }
+  dl :global(dt) { font: 700 clamp(1.75rem, 1.3rem + 1.5vw, 2.5rem)/1.1 var(--wp-head); letter-spacing: -0.01em; }
+  dl :global(dd) { margin-top: 6px; color: var(--wp-text-2); }
+  .two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 40px 56px; margin-top: 56px; padding-top: 44px; border-top: 1px solid var(--wp-line); }
+  .two h2, caption:not(.hidden) { font: 700 1.5rem/1.2 var(--wp-head); text-align: left; }
+  .two p { max-width: 54ch; margin-top: 14px; }
+  .two pre { width: fit-content; margin-top: 10px; padding: 12px 18px; border-radius: var(--wp-radius); background: var(--wp-surface); border: 1px solid var(--wp-line); }
+  .more { display: flex; flex-wrap: wrap; gap: 6px 24px; }
+  .last { width: 100%; border-collapse: collapse; font-size: 0.9375rem; font-variant-numeric: tabular-nums; align-self: start; }
+  .last th { padding: 14px 16px 10px 0; font-weight: 600; text-align: left; color: var(--wp-text-2); }
+  .last :global(td) { padding: 10px 16px 10px 0; border-top: 1px solid var(--wp-line); }
+  .last :global(td:last-child), .last th:last-child { padding-right: 0; }
+  @media (max-width: 860px) {
+    .top { padding: 28px 0 36px; } .top .wrap, .two { grid-template-columns: minmax(0, 1fr); } .two { margin-top: 36px; padding-top: 32px; }
+    .days { border-spacing: 3px; } .day { width: 56px; } .days :global(i) { height: 34px; border-radius: 6px; } .days :global(time) { display: none; }
+    .facts { padding-top: 32px; } dl { grid-template-columns: minmax(0, 1fr); gap: 20px; }
+    .last { font-size: 0.875rem; } .last :global(td) { padding-right: 10px; }
+  }
+</style>

@@ -10,6 +10,8 @@ export async function GET({ site }: APIContext) {
     ['/', day('site/src/pages/index.astro', 'site/src/parts')],
     ['/console', day('site/src/pages/console.astro', 'site/public/operations.json')],
     ['/comparison', day('docs/comparison.md')],
+    ['/fit', day('site/src/pages/fit.astro', 'docs/switch/routes')],
+    ['/today', new Date().toISOString().slice(0, 10)],
     ['/releases', day('docs/releases')],
     ['/docs', day('docs')],
     ['/docs/reference', day('site/public/operations.json')],
