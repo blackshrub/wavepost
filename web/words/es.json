@@ -1813,5 +1813,17 @@
   "Your own header. Its value stays hidden.": "Tu propia cabecera. Su valor queda oculto.",
   "Headers": "Cabeceras",
   "As this webhook sends them now, with a signature.": "Tal como este webhook las envía ahora, con una firma.",
-  "application/json": "application/json"
+  "application/json": "application/json",
+  "Also through {0}": "También por {0}",
+  "As Meta writes it, such as en or pt_BR.": "Como lo escribe Meta, por ejemplo en o pt_BR.",
+  "Important messages": "Mensajes importantes",
+  "It needs one blank, which takes the whole text.": "Necesita un solo espacio en blanco, que recibe todo el texto.",
+  "Its language": "Su idioma",
+  "Link a number on the official API or your own program first, for SMS for example. It then stands here.": "Vincula primero un número de la API oficial o tu propio programa, por ejemplo para SMS. Después aparece aquí.",
+  "Nothing else": "Nada más",
+  "Only messages your program marks as important, such as login codes. All others wait or are refused.": "Solo los mensajes que tu programa marca como importantes, como los códigos de acceso. Los demás esperan o se rechazan.",
+  "Only through this number": "Solo por este número",
+  "Template at Meta": "Plantilla en Meta",
+  "When this number is restricted or logged out, send them through": "Cuando este número esté restringido o con la sesión cerrada, enviarlos por",
+  "official API": "API oficial"
 }

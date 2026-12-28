@@ -1813,5 +1813,17 @@
   "Your own header. Its value stays hidden.": "Header Anda sendiri. Nilainya tetap disembunyikan.",
   "Headers": "Header",
   "As this webhook sends them now, with a signature.": "Seperti yang dikirim webhook ini sekarang, dengan tanda tangan.",
-  "application/json": "application/json"
+  "application/json": "application/json",
+  "Also through {0}": "Juga lewat {0}",
+  "As Meta writes it, such as en or pt_BR.": "Seperti yang ditulis Meta, misalnya en atau pt_BR.",
+  "Important messages": "Pesan penting",
+  "It needs one blank, which takes the whole text.": "Perlu satu bagian kosong, yang diisi seluruh teks.",
+  "Its language": "Bahasanya",
+  "Link a number on the official API or your own program first, for SMS for example. It then stands here.": "Hubungkan dulu nomor di API resmi atau program Anda sendiri, misalnya untuk SMS. Setelah itu muncul di sini.",
+  "Nothing else": "Tidak ada yang lain",
+  "Only messages your program marks as important, such as login codes. All others wait or are refused.": "Hanya pesan yang ditandai penting oleh program Anda, misalnya kode masuk. Yang lain menunggu atau ditolak.",
+  "Only through this number": "Hanya lewat nomor ini",
+  "Template at Meta": "Template di Meta",
+  "When this number is restricted or logged out, send them through": "Jika nomor ini dibatasi atau keluar, kirim lewat",
+  "official API": "API resmi"
 }

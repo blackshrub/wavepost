@@ -1813,5 +1813,17 @@
   "Your own header. Its value stays hidden.": "您自己的标头。其值保持隐藏。",
   "Headers": "标头",
   "As this webhook sends them now, with a signature.": "此 webhook 当前发送的标头，带签名。",
-  "application/json": "application/json"
+  "application/json": "application/json",
+  "Also through {0}": "也通过 {0}",
+  "As Meta writes it, such as en or pt_BR.": "按 Meta 的写法，例如 en 或 pt_BR。",
+  "Important messages": "重要消息",
+  "It needs one blank, which takes the whole text.": "它需要一个空位，用来放入整段文字。",
+  "Its language": "它的语言",
+  "Link a number on the official API or your own program first, for SMS for example. It then stands here.": "请先关联官方 API 上的号码或您自己的程序，例如用于短信。之后它会显示在这里。",
+  "Nothing else": "没有其他",
+  "Only messages your program marks as important, such as login codes. All others wait or are refused.": "仅限您的程序标记为重要的消息，例如登录验证码。其他消息会等待或被拒绝。",
+  "Only through this number": "仅通过此号码",
+  "Template at Meta": "Meta 上的模板",
+  "When this number is restricted or logged out, send them through": "此号码受限或已退出登录时，改为通过以下方式发送",
+  "official API": "官方 API"
 }
