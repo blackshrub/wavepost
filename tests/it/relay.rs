@@ -187,6 +187,90 @@ async fn a_relay_says_what_it_cannot_do_and_mixes_no_numbers() {
     assert_eq!(said["error"]["code"], "DEVICE_LINKED");
 }
 
+#[tokio::test]
+async fn an_important_message_goes_another_way_while_the_number_may_not() {
+    let (program, url) = program().await;
+    let mut api = Api::linked().await;
+    let settings = |api: &Api, change: Value| {
+        let (http, url) = (api.http.clone(), format!("{}/v1/devices/shop/settings", api.base));
+        async move {
+            let answer = http.patch(url).bearer_auth("owner").json(&change).send().await.unwrap();
+            answer.json::<Value>().await.unwrap()
+        }
+    };
+    for (via, says) in [("shop", "name another device"), ("sms", "")] {
+        let said = settings(&api, json!({ "important_via": via })).await;
+        assert!(said["error"]["message"].as_str().unwrap().contains(says), "{said}");
+    }
+    let (_, made) = api.ask("owner", "POST", "/v1/devices", json!({ "id": "sms" })).await;
+    assert_eq!(made["id"], "sms", "{made}");
+    let said = settings(&api, json!({ "important_via": "sms" })).await;
+    assert!(said["error"]["message"].as_str().unwrap().contains("A second linked number is no way out"), "{said}");
+    let wish = json!({ "url": url, "number": OWN, "name": "SMS", "secret": SECRET, "gateway": api.base });
+    assert_eq!(api.ask("owner", "PUT", "/v1/devices/sms/relay", wish).await.0, 200);
+    until("the other way is ready", async || api.core.is_online("sms")).await;
+    assert_eq!(settings(&api, json!({ "important_via": "sms" })).await["important_via"], "sms");
+    let (heard, hook) = receiver().await;
+    api.call("webhooks.create", json!({ "url": hook, "events": ["message.sent", "message.ack", "message.failed"] }))
+        .await;
+
+    // The number works, so an important message goes out as any other.
+    let to = |to: &str, important: bool| json!({ "to": to, "text": "Your code is 1234", "important": important });
+    let sent = api.call("messages.send_text", to("6281200000001", true)).await;
+    becomes(&mut api, &sent["id"], "accepted").await;
+    assert!(program.got("message").is_empty());
+
+    // The one that WhatsApp refuses starts again on the other way, and the next one goes there at once.
+    let mut ids = Vec::new();
+    for person in ["6281200000463", "6281200000002"] {
+        let sent = api.call("messages.send_text", to(person, true)).await;
+        becomes(&mut api, &sent["id"], "accepted").await;
+        let m = api.call("messages.get", json!({ "id": sent["id"] })).await;
+        assert_eq!((&m["via"], &m["error"], &m["device_id"]), (&json!("sms"), &Value::Null, &json!("shop")), "{m}");
+        ids.push(sent["id"].clone());
+    }
+    let got = program.got("message");
+    assert_eq!(got.iter().map(|m| m["id"].clone()).collect::<Vec<_>>(), ids);
+    assert_eq!(got[1]["chat"], "6281200000002@s.whatsapp.net");
+    assert!(!api.whatsapp.seen.lock().contains_key(ids[1].as_str().unwrap()), "it reached WhatsApp too");
+
+    // What the other way tells about it belongs to this device.
+    let status = json!({ "ids": [ids[1]], "state": "delivered" });
+    assert_eq!(api.ask("owner", "POST", "/v1/devices/sms/relay/status", status).await.0, 200);
+    becomes(&mut api, &ids[1], "delivered").await;
+    let late = json!({ "ids": [ids[0]], "state": "failed", "reason": "No such number." });
+    assert_eq!(api.ask("owner", "POST", "/v1/devices/sms/relay/status", late).await.0, 200);
+    becomes(&mut api, &ids[0], "failed").await;
+    let told = async |event: &str, id: &Value| {
+        let of = |b: &&Value| {
+            b["event"] == event && b["device_id"] == "shop" && b["payload"].to_string().contains(id.as_str().unwrap())
+        };
+        until("the webhook hears it", async || heard.lock().iter().any(|b| of(&b))).await;
+        heard.lock().iter().find(of).unwrap()["payload"].clone()
+    };
+    assert_eq!(told("message.sent", &ids[1]).await["via"], "sms");
+    assert_eq!(told("message.ack", &ids[1]).await["receipt_type"], "delivered");
+    assert_eq!(told("message.failed", &ids[0]).await["error"], "No such number.");
+
+    // Any other message is refused as before, also to somebody who only got an important one.
+    let sent = api.call("messages.send_text", to("6281200000002", false)).await;
+    becomes(&mut api, &sent["id"], "failed").await;
+    let m = api.call("messages.get", json!({ "id": sent["id"] })).await;
+    assert_eq!((&m["error_code"], &m["via"]), (&json!("WA_REACHOUT_TIMELOCK"), &Value::Null));
+    // A chat that exists still goes through the number.
+    let sent = api.call("messages.send_text", to("6281200000001", true)).await;
+    becomes(&mut api, &sent["id"], "accepted").await;
+    assert_eq!(api.call("messages.get", json!({ "id": sent["id"] })).await["via"], Value::Null);
+
+    // Without a phone the important ones go, and the others wait for it.
+    api.call("devices.logout", json!({})).await;
+    let waits = api.call("messages.send_text", to("6281200000001", false)).await;
+    let sent = api.call("messages.send_text", to("6281200000001", true)).await;
+    becomes(&mut api, &sent["id"], "accepted").await;
+    assert_eq!(program.got("message").last().unwrap()["id"], sent["id"]);
+    assert_eq!(api.call("messages.get", json!({ "id": waits["id"] })).await["state"], "queued");
+}
+
 async fn refused_code(api: &Api, method: &str, path: &str) -> String {
     let (_, said) = api.ask("owner", method, &format!("/v1/devices/shop{path}"), Value::Null).await;
     said["error"]["code"].as_str().unwrap_or_default().to_owned()
