@@ -17,7 +17,7 @@
   "/docs/practice": ["Test a WhatsApp app without a phone", "Six practice people answer you"],
   "/docs/reliability": ["100 crashes, 0 messages lost", "Repeat the test yourself"],
   "/docs/keep-your-number": ["Keep your WhatsApp number", "What lowers the risk of a ban"],
-  "/docs/move": ["Change gateway, keep your numbers", "From GOWA, WuzAPI and Evolution Go without a new QR code"],
+  "/docs/move": ["Change gateway, keep your numbers", "From Evolution API, GOWA and WuzAPI without a new QR code"],
   "/docs/complaints": ["What people ask WhatsApp gateways for", "We read the issues of eight projects"],
   "/docs/switch": ["Every route of seven gateways", "And the one to call in WavePost"],
   "/docs/parity": ["From GOWA to WavePost", "The same paths, so your code can stay"],

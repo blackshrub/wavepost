@@ -7,8 +7,11 @@ would come along before it changes anything.
 | --- | --- | --- |
 | GOWA, with SQLite or PostgreSQL | Today | Change the address. All 146 of its paths answer here with the same fields |
 | WuzAPI, with SQLite or PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
+| Evolution API, with PostgreSQL | Today | Tokens and webhook addresses stay. Its requests change to [the paths of WavePost](switch/evolution-api.md) |
 | Evolution Go | Today | Tokens and webhook addresses stay. Its requests change to the paths of WavePost |
-| Evolution API, OpenWA, WAHA | After that, depending on the engine you use | Next |
+| OpenWA, WAHA | After that, depending on the engine you use | Next |
+
+**Does your app fit?** Paste a log or your code on [wavepost.dev/fit](https://wavepost.dev/fit) and see what each request becomes.
 
 [Every route of seven gateways](routes.md), 1,318 in all, with the one to call here and the few that have no counterpart.
 
@@ -23,6 +26,10 @@ has GOWA when `DB_KEYS_URI` is set. WavePost only reads there.
 ```sh
 PGPASSWORD=... wavepost move postgres://user@localhost:5432/evogo_auth postgres://user@localhost:5432/evogo_users --dry-run
 ```
+
+Evolution API keeps the first part of its keys in PostgreSQL and the others in Redis or in its folder `instances`. Name the folder that
+holds its `.env` and WavePost finds all three. Does it run in Docker on this machine? Then `wavepost move --dry-run` finds it by itself.
+Stop Evolution API before the move and leave PostgreSQL and Redis on.
 
 <details>
 <summary>With Docker</summary>

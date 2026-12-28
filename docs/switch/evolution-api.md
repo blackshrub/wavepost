@@ -21,7 +21,7 @@
 
 How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
 
-**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.
+**Your numbers move without a new QR code.** `wavepost move` reads them from Evolution API, with their chats, contacts and webhooks. [How it goes](../move.md).
 
 ## Route by route
 

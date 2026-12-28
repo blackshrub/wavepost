@@ -94,7 +94,7 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
                 chats: chats.into_values().collect(),
                 ..Past::default()
             },
-            webhook: instance.webhook.map(|url| webhook(url, &instance.events, &id, &mut left)),
+            webhook: instance.webhook.map(|url| webhook(&EVENTS, url, &instance.events, &id, &mut left)),
             id,
             keys: keys_of,
             business,
@@ -115,7 +115,7 @@ pub(super) fn read(stores: &Stores, env: &HashMap<String, String>) -> Result<Opt
 }
 
 /// `{"protocol": "http", "host": "…", "port": "…", "username": "…", "password": "…"}` as one address.
-fn proxy(from: &Value) -> Option<String> {
+pub(super) fn proxy(from: &Value) -> Option<String> {
     let part = |name: &str| from[name].as_str().filter(|t| !t.is_empty());
     let (host, port) = (part("host")?, part("port")?);
     let safe = |text: &str| percent_encoding::utf8_percent_encode(text, percent_encoding::NON_ALPHANUMERIC).to_string();
@@ -126,11 +126,23 @@ fn proxy(from: &Value) -> Option<String> {
     Some(format!("{protocol}://{}{host}:{port}", who.unwrap_or_default()))
 }
 
-fn webhook(url: String, wanted: &[String], id: &str, left: &mut Vec<String>) -> Wish {
+/// A webhook whose events have other names there. `names` holds theirs, with ours that say the same.
+pub(super) fn webhook(
+    names: &[(&str, &[&str])],
+    url: String,
+    wanted: &[String],
+    id: &str,
+    left: &mut Vec<String>,
+) -> Wish {
     let all = wanted.iter().any(|w| w == "ALL");
-    let ours = |theirs: &String| EVENTS.iter().find(|e| e.0 == theirs).map(|e| e.1);
-    let events: Vec<String> =
-        wanted.iter().filter(|_| !all).filter_map(ours).flatten().map(|e| (*e).to_owned()).collect();
+    let ours = |theirs: &String| names.iter().find(|e| e.0 == theirs).map(|e| e.1);
+    let mut events: Vec<String> = Vec::new();
+    for event in wanted.iter().filter(|_| !all).filter_map(ours).flatten() {
+        // Several of theirs can be one of ours.
+        if !events.iter().any(|e| e == event) {
+            events.push((*event).to_owned());
+        }
+    }
     let none: Vec<&str> = wanted.iter().filter(|w| !all && ours(w).is_none()).map(String::as_str).collect();
     if !none.is_empty() {
         left.push(format!("These events of the webhook of {id}: {}.", none.join(", ")));

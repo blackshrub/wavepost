@@ -12,9 +12,12 @@ Made-up numbers, so the tests can move a real folder without a phone.
 - `wuzapi/main.sql` is what WuzAPI 1.1.2 made of an empty folder without a network. `users.sql` adds made-up users and a
   short history. The tests add the keys of `gowa/` to it.
 
+- `evolution_api/` holds the keys of one number of Evolution API 2.3.8, made with Baileys and libsignal themselves, in files and as
+  Redis keeps them. `expected.json` has ten messages that others sealed for that number after the copy was made.
 - `postgres/` holds the tables that GOWA 10.9.0, WuzAPI 1.1.2 and Evolution Go 0.7.3 made in an empty PostgreSQL 15 without a
   network, with the same made-up numbers in them (`pg_dump --inserts`). Evolution Go makes its key tables at the first link, so
-  those come from GOWA, which uses the same version of them. The test needs a server that it may fill:
+  those come from GOWA, which uses the same version of them. `evolution-api.sql` is what Evolution API 2.3.8 made, and
+  `evolution-api-next.sql` 2.4.0-rc3. The test needs a server that it may fill:
   `WAVEPOST_TEST_POSTGRES=postgres://postgres:password@127.0.0.1:5432 cargo test --lib keys_from_postgres -- --ignored`.
 
 `src/engine/moved.rs` opens the unread messages with the keys that moved. `tests/it/moves.rs` moves the whole folder.

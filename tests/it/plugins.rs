@@ -142,7 +142,10 @@ async fn what_it_keeps_is_there_after_a_restart() {
     let core = Core::start(api.core.store.clone(), after.clone(), settings()).await.unwrap();
     soon("the number is online again", async || core.is_online("shop")).await;
     after.deliver("shop", received("K2", words("two"), None)).await.unwrap();
-    sends(&after, "2 KEPT_TOO_MUCH").await;
+    // The first gateway still runs here and shares the store, so either of them may take the answer to send.
+    let there =
+        |whatsapp: &Fake| whatsapp.sent.lock().iter().any(|m| m.content.text().is_some_and(|t| t == "2 KEPT_TOO_MUCH"));
+    soon("the second answer", async || there(&after) || there(&api.whatsapp)).await;
 }
 
 #[tokio::test]

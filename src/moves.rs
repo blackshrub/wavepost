@@ -5,6 +5,7 @@
 mod baileys;
 mod docker;
 mod evolution;
+mod evolution_api;
 mod gowa;
 pub mod phone;
 pub(crate) mod postgres;
@@ -28,6 +29,8 @@ use crate::schedule::Plan;
 use crate::webhook::{self, Wish};
 
 pub use docker::containers;
+#[cfg(test)]
+pub(crate) use evolution_api::tests as evolution_api_tests;
 pub use postgres::Address;
 #[cfg(test)]
 pub(crate) use wuzapi::tests::folder as wuzapi_folder;
@@ -146,7 +149,7 @@ impl Place {
 /// Whether these settings belong to a gateway we know, because `DB_URI` and `DB_HOST` alone could be of anybody.
 fn is_gateway(env: &HashMap<String, String>) -> bool {
     let marks = ["WHATSAPP_", "WUZAPI_", "CHAT_STORAGE_", "DB_KEYS_URI", "POSTGRES_AUTH_DB", "POSTGRES_USERS_DB"];
-    env.keys().any(|name| marks.iter().any(|mark| name.starts_with(mark)))
+    evolution_api::is(env) || env.keys().any(|name| marks.iter().any(|mark| name.starts_with(mark)))
 }
 
 /// The settings file of a gateway, which lies in the folder, in `src`, or above the folder with its databases.
@@ -177,8 +180,15 @@ fn pairs<'a>(lines: impl Iterator<Item = &'a str>) -> HashMap<String, String> {
 fn servers(env: &HashMap<String, String>) -> Result<Vec<(Address, bool)>> {
     let get = |name: &str| env.get(name).map(|v| v.trim()).filter(|v| !v.is_empty());
     let mut found: Vec<(Address, bool)> = Vec::new();
-    // GOWA, and Evolution Go with its two databases.
-    for name in ["DB_URI", "CHAT_STORAGE_URI", "POSTGRES_AUTH_DB", "POSTGRES_USERS_DB", "DB_KEYS_URI"] {
+    // GOWA, Evolution Go with its two databases, and Evolution API.
+    for name in [
+        "DB_URI",
+        "CHAT_STORAGE_URI",
+        "POSTGRES_AUTH_DB",
+        "POSTGRES_USERS_DB",
+        "DB_KEYS_URI",
+        "DATABASE_CONNECTION_URI",
+    ] {
         if let Some(uri) = get(name).filter(|uri| Address::is(uri)) {
             let address = Address::parse(uri).with_context(|| format!("read {name}"))?;
             if !found.iter().any(|(other, _)| *other == address) {
@@ -210,6 +220,8 @@ struct Stores {
     all: Vec<Copy>,
     /// The keys of conversations, when they lie in a database of their own.
     conversations: Option<Copy>,
+    /// Evolution API can keep its keys in files that are no database.
+    folder: Option<PathBuf>,
 }
 
 impl Stores {
@@ -221,7 +233,7 @@ impl Stores {
                 None => servers.push((named.clone(), false)),
             }
         }
-        let mut stores = Self { all: Vec::new(), conversations: None };
+        let mut stores = Self { all: Vec::new(), conversations: None, folder: place.folder.clone() };
         for (address, conversations) in &servers {
             let copy = Copy::fetch(address, scratch)?;
             if *conversations { stores.conversations = Some(copy) } else { stores.all.push(copy) }
@@ -359,6 +371,7 @@ fn wanted(found: &BTreeMap<String, Vec<String>>) -> Vec<&str> {
     add(has("chats", &["jid", "last_message_time"]), gowa::TABLES);
     add(has("users", &["token", "jid", "events"]), wuzapi::TABLES);
     add(has("instances", &["token", "jid", "events"]), evolution::TABLES);
+    add(has("Instance", &["token", "ownerJid", "integration"]), evolution_api::TABLES);
     tables
 }
 
@@ -406,16 +419,16 @@ impl Copy {
             let columns = |columns: &[postgres::Column]| {
                 let names: Vec<_> =
                     columns.iter().map(|(name, _)| format!("\"{}\"", name.replace('"', "\"\""))).collect();
-                copy.execute_batch(&format!("CREATE TABLE {table} ({})", names.join(", ")))?;
+                copy.execute_batch(&format!("CREATE TABLE \"{table}\" ({})", names.join(", ")))?;
                 let places = vec!["?"; names.len()].join(", ");
-                insert.replace(Some(copy.prepare(&format!("INSERT INTO {table} VALUES ({places})"))?));
+                insert.replace(Some(copy.prepare(&format!("INSERT INTO \"{table}\" VALUES ({places})"))?));
                 Ok(())
             };
             let row = |row: Vec<Value>| {
                 insert.borrow_mut().as_mut().context("a row before its columns")?.execute(params_from_iter(row))?;
                 Ok(())
             };
-            server.ask(&format!("SELECT * FROM {table}"), columns, row).with_context(|| format!("read {table}"))?;
+            server.ask(&format!("SELECT * FROM \"{table}\""), columns, row).with_context(|| format!("read {table}"))?;
         }
         copy.commit()?;
         // Tools for people give themselves a name. The gateways do not.
@@ -479,7 +492,7 @@ pub fn read(place: impl Into<Place>, scratch: &Path) -> Result<Old> {
         place.env = settings(folder);
     }
     let stores = Stores::open(&place, scratch)?;
-    let readers = [evolution::read, wuzapi::read, gowa::read];
+    let readers = [evolution::read, evolution_api::read, wuzapi::read, gowa::read];
     let Some(mut old) = readers.iter().find_map(|read| read(&stores, &place.env).transpose()).transpose()? else {
         bail!(
             "There is no gateway in {place} that WavePost can read. Name the folder that holds whatsapp.db or main.db, \

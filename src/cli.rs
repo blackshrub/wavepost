@@ -33,8 +33,8 @@ const HELP: &str = "Moves the numbers of another gateway here, without a new QR 
   --stopped   The old gateway is stopped, and whoever still uses its database is another
               program.
 
-What the old gateway keeps is only read. It moves GOWA, WuzAPI and Evolution Go, with SQLite
-and with PostgreSQL.";
+What the old gateway keeps is only read. It moves GOWA, WuzAPI and Evolution Go, with SQLite and
+with PostgreSQL, and Evolution API with PostgreSQL.";
 
 const HISTORY: &str = "Puts the chats of an Android phone into the history of a number that is linked here.
 
@@ -229,14 +229,24 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
             Ok(moved) => {
                 let online = tokio::time::timeout(Duration::from_secs(30), async {
                     while !core.is_online(&id) {
+                        // WhatsApp may also answer that it knows this link no more.
+                        if core.is_linked(&id).is_ok_and(|linked| !linked) {
+                            return "refused";
+                        }
                         tokio::time::sleep(Duration::from_millis(50)).await;
                     }
+                    "connected to WhatsApp"
                 });
-                let state = match online.await {
-                    Ok(()) => "connected to WhatsApp",
-                    Err(_) => "moved",
-                };
+                let state = online.await.unwrap_or("moved");
                 let kept = counted(moved.messages, "message");
+                if state == "refused" {
+                    failed += 1;
+                    println!(
+                        "  {phone}: WhatsApp ended this link before the move, or the phone did. Its chats are here."
+                    );
+                    println!("    Link it again with a QR code.");
+                    continue;
+                }
                 println!(
                     "  {phone}: {state}, with {kept} and the keys of {}.",
                     counted(moved.conversations, "conversation")

@@ -157,7 +157,7 @@ const [heads, ...facts] = rowsOf('Side by side');
 const measured = rowsOf('Measured');
 const GLANCE = ['Version', 'Runs beside it', 'Works without registering online', 'A plain send after a crash', 'Failed webhook', 'Signed webhooks', 'Limit on new chats', 'Send with an idempotency key'];
 // Those that `wavepost move` reads. The others follow, see docs/move.md.
-const MOVES = ['evolution-go', 'wuzapi'];
+const MOVES = ['evolution-api', 'evolution-go', 'wuzapi'];
 const glance = ({ id, name }) => {
   const at = heads.findIndex((head) => head.toLowerCase() === name.toLowerCase());
   const [ours, theirs] = ['WavePost', name].map((who) => measured.find(([row]) => row.toLowerCase().startsWith(who.toLowerCase())));

@@ -1,0 +1,193 @@
+{
+  "sessionId": "0b8f3c1e-5d2a-4c7e-9a41-6f2d8e7b1c90",
+  "me": {
+    "id": "447700900001:7@s.whatsapp.net",
+    "name": "Harbour Kitchen",
+    "lid": "100000000000001:7@lid"
+  },
+  "platform": "android",
+  "registrationId": 27,
+  "noisePublic": "vdFBRr13GRT/BEBUkcKcjAi+t8LmlPDjSR5e9KsjHns=",
+  "identityPublic": "ND7jjcLjKf2sdkljXlSbJmlcYvPRDgYHpktNOCwCFE0=",
+  "signedPreKeyId": 1,
+  "signedPreKeyPublic": "4YuNlzJDCKDgNG7A9EGB7n5Uy55h7zAnOi/fM6b29ws=",
+  "accountKey": "boOxQjQ33rY9hjQei1ju3ePNrjg/IjLOJlc6G/YA2Ts=",
+  "counts": {
+    "pre-key": 5,
+    "session": 3,
+    "sender-key": 2,
+    "sender-key-memory": 1,
+    "app-state-sync-key": 2,
+    "app-state-sync-version": 2,
+    "lid-mapping": 4,
+    "device-list": 2,
+    "tctoken": 1,
+    "identity-key": 0
+  },
+  "preKeyIds": [
+    3,
+    4,
+    5,
+    6,
+    7
+  ],
+  "conversations": [
+    {
+      "name": "plain",
+      "jid": "447700900002@s.whatsapp.net",
+      "address": "447700900002.0",
+      "file": "session-447700900002.0.json",
+      "identity": "EbbyiMInDRb3jRbSCnWm4nexr7g1YQk7G+2lWjrYO08=",
+      "messages": [
+        {
+          "type": "msg",
+          "ciphertext": "MwohBQ2VtC+OaibKCOkhl4jSYAscDrVwgPhCra5vgxP8WZgkEAEYACIwXZEeNBLnZd1hd6ZlnH4M+cYNgHB6a4p4Xo1SZTD5aCwtWXViR8jNS79+ItzCa7TXKpD/pdIpXs8=",
+          "text": "Could we sit by the window?",
+          "plaintext": "ChtDb3VsZCB3ZSBzaXQgYnkgdGhlIHdpbmRvdz8ODg4ODg4ODg4ODg4ODg=="
+        },
+        {
+          "type": "msg",
+          "ciphertext": "MwohBQ2VtC+OaibKCOkhl4jSYAscDrVwgPhCra5vgxP8WZgkEAIYACIggpwmJXIZTuzFMiozgbCjR0GyIxUOY8HvN/g2nd3pTaCGDCjbA5J0iw==",
+          "text": "See you tonight.",
+          "plaintext": "ChBTZWUgeW91IHRvbmlnaHQuBgYGBgYG"
+        }
+      ]
+    },
+    {
+      "name": "pending",
+      "jid": "100000000000003@lid",
+      "phone": "447700900003@s.whatsapp.net",
+      "address": "100000000000003_1.0",
+      "file": "session-100000000000003_1.0.json",
+      "identity": "NmAtdFpRABziTaIOqQrAWI8bkupIUgTeqZA/PsT2YmI=",
+      "messages": [
+        {
+          "type": "msg",
+          "ciphertext": "MwohBcRfZhyV1TfnGssqfDi9jxBZEId+t4CjGKULRoAXosUIEAAYACIglolCWBlRH29X8LZyduFwYqzTzzWotKVK/iw2GXseObKz2BOnlDXVOg==",
+          "text": "Thanks, I am on my way.",
+          "plaintext": "ChdUaGFua3MsIEkgYW0gb24gbXkgd2F5LgUFBQUF"
+        },
+        {
+          "type": "msg",
+          "ciphertext": "MwohBcRfZhyV1TfnGssqfDi9jxBZEId+t4CjGKULRoAXosUIEAEYACIg/34XvjhC/nmUEJ6mvph946cwYUikz5cIhw53kJ4VU6yg3qljMrRlpA==",
+          "text": "Do you take cards?",
+          "plaintext": "ChJEbyB5b3UgdGFrZSBjYXJkcz8LCwsLCwsLCwsLCw=="
+        }
+      ]
+    },
+    {
+      "name": "late",
+      "jid": "447700900004:12@s.whatsapp.net",
+      "address": "447700900004.12",
+      "file": "session-447700900004.12.json",
+      "identity": "nSWV04dShJRT/l+cqA6YNm76kvJtk0AG4bI19CWpPWg=",
+      "messages": [
+        {
+          "type": "msg",
+          "ciphertext": "MwohBT4wVGxiIrq4ZYLmQvVHzYcQKkOQCb7iZC4iCsdhD5AhEAEYACIw+uzqbypFw05N50GU/KxDsmI+1Db6QHyrlO7uuMFpXkJOFEc0nRLiqpKD3iQSpoVBRrsbBPMdWs8=",
+          "text": "Is there parking nearby?",
+          "plaintext": "ChhJcyB0aGVyZSBwYXJraW5nIG5lYXJieT8JCQkJCQkJCQk=",
+          "late": true
+        },
+        {
+          "type": "msg",
+          "ciphertext": "MwohBTMH6icK/S0+EN2iPxhnXaIeHCZ04Dw4RBah/HnNxO5yEAMYAiIg7a58DdIv82DbVvRkhMiy8gpUVRJWyJtPq4d97XGAWaB65f8ZaCb1oA==",
+          "text": "Is there a garden?",
+          "plaintext": "ChJJcyB0aGVyZSBhIGdhcmRlbj8DAwM="
+        },
+        {
+          "type": "msg",
+          "ciphertext": "MwohBTMH6icK/S0+EN2iPxhnXaIeHCZ04Dw4RBah/HnNxO5yEAEYAiIwjuw0SHH36E9XwpI3Bu2pibveZRHQAD57BadOf0NVMDtwvvY3pUYHtFpTeHJD+QDuuunB1/OWe8E=",
+          "text": "Two of them are children.",
+          "plaintext": "ChlUd28gb2YgdGhlbSBhcmUgY2hpbGRyZW4uDAwMDAwMDAwMDAwM",
+          "late": true
+        }
+      ]
+    },
+    {
+      "name": "new",
+      "jid": "447700900005@s.whatsapp.net",
+      "address": "447700900005.0",
+      "file": null,
+      "identity": "sPdTC8D/eoWcFIYiM9zJ18U9LHGq40NXzOAWg+fge2E=",
+      "messages": [
+        {
+          "type": "pkmsg",
+          "ciphertext": "MwgDEiEFocbnzWVgxqJF7pNLQAVRuHZiyn3zGZB/yyqbvhJiN10aIQWw91MLwP96hZwUhiIz3MnXxT0scarjQ1fM4BaD5+B7YSJiMwohBT7bBTyzIS//gMpF4kL9FpcagdNFM/zrNlD/REv6OdswEAAYACIw77ZjibObjodzLlFMxqLrwAypeRl6L6Qbft1b3r/ELEtyhd6gql1qJ/51K9Rt/juOfH804lDs7ugo4AEwAQ==",
+          "text": "Hi, do you cater for weddings?",
+          "plaintext": "Ch5IaSwgZG8geW91IGNhdGVyIGZvciB3ZWRkaW5ncz8PDw8PDw8PDw8PDw8PDw8="
+        },
+        {
+          "type": "pkmsg",
+          "ciphertext": "MwgDEiEFocbnzWVgxqJF7pNLQAVRuHZiyn3zGZB/yyqbvhJiN10aIQWw91MLwP96hZwUhiIz3MnXxT0scarjQ1fM4BaD5+B7YSJiMwohBT7bBTyzIS//gMpF4kL9FpcagdNFM/zrNlD/REv6OdswEAEYACIwaxZ5wCZXmS6BfjQ1L9H4UieLupVQxpaegAMT0/N77imiEsgPP5tHCiJnr4nx9rpnLWjDJibCB08o4AEwAQ==",
+          "text": "It is for eighty people.",
+          "plaintext": "ChhJdCBpcyBmb3IgZWlnaHR5IHBlb3BsZS4ICAgICAgICA=="
+        }
+      ]
+    }
+  ],
+  "group": {
+    "jid": "120363000000000001@g.us",
+    "author": "447700900002@s.whatsapp.net",
+    "file": "sender-key-120363000000000001@g.us--447700900002--0.json",
+    "messages": [
+      {
+        "type": "skmsg",
+        "ciphertext": "MwiO2cm9AxAGGiD4aee9LjbITqY9MwIFQL79s0lfAwiP8guJ2weX3TvRD8JlppAjT70oyk7mzlh6sopRP2/Z0a6XwOlXcQLjD+sT1YtYTOgigEhgloFRlrbR7Iayi/xvZL7B1cGWzJpGOYQ=",
+        "text": "Doors open at six.",
+        "plaintext": "ChJEb29ycyBvcGVuIGF0IHNpeC4FBQUFBQ=="
+      }
+    ]
+  },
+  "syncKeys": [
+    {
+      "id": "AAAAAEob",
+      "file": "app-state-sync-key-AAAAAEob.json"
+    },
+    {
+      "id": "AAD//0oc",
+      "file": "app-state-sync-key-AAD____0oc.json"
+    }
+  ],
+  "collections": [
+    {
+      "name": "regular_high",
+      "version": 1,
+      "hash": "xftMkXOq7SJmf03O5zuELOlRF9HcE3c0sGrPkLkJWoKIS2D6IqWm1LfAXgWSNmLPKZQDQ6gegNZmPyXDNhWFffZx1xkbAij6fWzly4NZl6kgj5KvAWCrIIqSf+YBUyXu8zhsD5FG0mIiiNsjug+MCEkiwCcYJpzKR/BhPX2P6kE=",
+      "macs": [
+        {
+          "indexMac": "XaffeV229T1x2Hvu/DM4xLtGmFvIqmwgF7d9jMbg1Nc=",
+          "valueMac": "JlOu9CNt5CBOHNFu3Whu+7yIY+m4GeLq79E0sLx154s="
+        }
+      ]
+    },
+    {
+      "name": "regular_low",
+      "version": 1,
+      "hash": "vCCbdumQJJDQcTGkQSE0SZVeYvfhJW42VJ3FtNG5rBOxqFveHdNDkXwGy+7KY6ysBiihU8Fyh8JxABRr1Dsvzsy1vBXF/GrUVYcN9kK4FAmN39hkJ4HYOkbe/SqbrCnMli2TlJn4CyBUej65PYzsjbhjQAglfLYBai0Mno68leI=",
+      "macs": [
+        {
+          "indexMac": "w0z4NOWGFgKCcmvZFUHKIU80gW4+V5v1u9uaL3t+XiM=",
+          "valueMac": "pMkABDBKPYtxUBUusx7lBTcVrHNO/OmVk73hmHDtfO4="
+        }
+      ]
+    }
+  ],
+  "hidden": [
+    [
+      "100000000000001",
+      "447700900001"
+    ],
+    [
+      "100000000000003",
+      "447700900003"
+    ]
+  ],
+  "tokens": [
+    {
+      "jid": "447700900002@s.whatsapp.net",
+      "token": "GmUPbQH+QqY2QrfxiHjYzB8bS4DKyZdg",
+      "timestamp": "1798000000"
+    }
+  ]
+}

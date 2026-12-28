@@ -4,7 +4,6 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use super::postgres::Address;
 use super::{Place, files, is_gateway, pairs, servers};
 
 /// Asks Docker for the gateways we can read. Empty when there is no Docker or this user may not ask.
@@ -22,24 +21,42 @@ fn at(socket: &str) -> Vec<Place> {
 
 fn container(about: &Value, all: &[Value]) -> Option<Place> {
     let mounts = about["Mounts"].as_array()?;
-    let env = pairs(about["Config"]["Env"].as_array().into_iter().flatten().filter_map(Value::as_str));
+    let mut env = pairs(about["Config"]["Env"].as_array().into_iter().flatten().filter_map(Value::as_str));
     // By what it keeps and not by the name of the image, because many people build their own.
     let mut folders = mounts.iter().filter_map(|m| m["Source"].as_str()).map(PathBuf::from);
-    let folder = folders.find(|f| !files(f).is_empty());
+    // Evolution API has no database in its folder, only keys, so its place inside the container tells.
+    let keys = || mounts.iter().find(|m| m["Destination"].as_str().is_some_and(|d| d.ends_with("/instances")));
+    let keys = || keys().and_then(|m| m["Source"].as_str()).map(PathBuf::from);
+    let folder = folders.find(|f| !files(f).is_empty()).or_else(|| is_gateway(&env).then(keys).flatten());
     let named = if folder.is_some() || is_gateway(&env) { servers(&env).unwrap_or_default() } else { Vec::new() };
     if folder.is_none() && named.is_empty() {
         return None;
     }
-    let servers = named.into_iter().map(|(address, _)| reach(address, about, all)).collect();
+    let servers = named
+        .into_iter()
+        .map(|(mut address, _)| {
+            (address.host, address.port) = reach(&address.host, address.port, about, all);
+            address
+        })
+        .collect();
+    if let Some(uri) = env.get_mut("CACHE_REDIS_URI")
+        && let Ok(mut url) = reqwest::Url::parse(uri)
+        && let Some(host) = url.host_str()
+    {
+        let (host, port) = reach(host, url.port().unwrap_or(6379), about, all);
+        // Neither can fail: a Redis address has a host, and this one takes its place.
+        let _ = (url.set_host(Some(&host)), url.set_port(Some(port)));
+        *uri = url.into();
+    }
     let running = about["State"]["Running"].as_bool().unwrap_or_default();
     let name = about["Name"].as_str()?.trim_start_matches('/').to_owned();
     Some(Place { folder, servers, env, container: Some((name, running)) })
 }
 
 /// The same server from outside Docker, where the names of containers mean nothing.
-fn reach(mut address: Address, from: &Value, all: &[Value]) -> Address {
-    if address.host == "host.docker.internal" {
-        address.host = "127.0.0.1".into();
+fn reach(host: &str, port: u16, from: &Value, all: &[Value]) -> (String, u16) {
+    if host == "host.docker.internal" {
+        return ("127.0.0.1".into(), port);
     }
     let networks = |about: &Value| about["NetworkSettings"]["Networks"].as_object().cloned().unwrap_or_default();
     let ours = networks(from);
@@ -47,21 +64,19 @@ fn reach(mut address: Address, from: &Value, all: &[Value]) -> Address {
         let shared = networks(other).into_iter().find(|(name, there)| {
             let aliases = ["Aliases", "DNSNames"].map(|list| there[list].as_array().cloned().unwrap_or_default());
             let own = other["Name"].as_str().unwrap_or_default().trim_start_matches('/');
-            ours.contains_key(name) && (own == address.host || aliases.concat().iter().any(|a| *a == address.host))
+            ours.contains_key(name) && (own == host || aliases.concat().iter().any(|a| *a == host))
         });
         let Some((_, there)) = shared else { continue };
         // A port it opened on this machine works everywhere. Its own address works only on Linux.
-        let open = &other["NetworkSettings"]["Ports"][format!("{}/tcp", address.port)][0];
-        let port = open["HostPort"].as_str().and_then(|p| p.parse().ok());
+        let open = &other["NetworkSettings"]["Ports"][format!("{port}/tcp")][0];
+        let opened = open["HostPort"].as_str().and_then(|p| p.parse().ok());
         let own = there["IPAddress"].as_str().filter(|ip| !ip.is_empty());
-        if let Some(port) = port {
-            (address.host, address.port) = ("127.0.0.1".into(), port);
-        } else if let Some(own) = own {
-            address.host = own.into();
-        }
-        break;
+        return match opened {
+            Some(opened) => ("127.0.0.1".into(), opened),
+            None => (own.unwrap_or(host).into(), port),
+        };
     }
-    address
+    (host.into(), port)
 }
 
 #[cfg(unix)]
@@ -165,6 +180,36 @@ mod tests {
         let found = asked(dir.path(), answers);
         let at: Vec<_> = found.iter().map(|place| (place.servers[0].host.as_str(), place.servers[0].port)).collect();
         assert_eq!(at, [("172.18.0.9", 5432), ("127.0.0.1", 6543)], "{found:?}");
+    }
+
+    #[test]
+    fn evolution_api_is_found_with_its_keys() {
+        let dir = tempfile::tempdir().unwrap();
+        let about = |name: &str, env: Value, mounts: Value, ip: &str, ports: Value| {
+            let there = json!({"Aliases": [name], "IPAddress": ip});
+            ok(&json!({"Name": format!("/shop-{name}-1"), "State": {"Running": true}, "Config": {"Env": env},
+                "Mounts": mounts, "NetworkSettings": {"Ports": ports, "Networks": {"shop": there}}}))
+        };
+        let env = json!([
+            "DATABASE_CONNECTION_URI=postgresql://a:b@postgres:5432/evolution?schema=public",
+            "AUTHENTICATION_API_KEY=made-up",
+            "CACHE_REDIS_ENABLED=true",
+            "CACHE_REDIS_URI=redis://:p%40ss@redis:6379/6"
+        ]);
+        let mounts = json!([{"Source": "/some/logs", "Destination": "/logs"},
+            {"Source": "/some/volume", "Destination": "/evolution/instances"}]);
+        let open = json!({"6379/tcp": [{"HostIp": "127.0.0.1", "HostPort": "16379"}]});
+        let answers = vec![
+            (LIST, ok(&json!([{"Id": "api"}, {"Id": "db"}, {"Id": "redis"}]))),
+            ("/containers/api/json", about("api", env, mounts, "172.18.0.4", json!({}))),
+            ("/containers/db/json", about("postgres", json!([]), json!([]), "172.18.0.2", json!({}))),
+            ("/containers/redis/json", about("redis", json!([]), json!([]), "172.18.0.3", open)),
+        ];
+        let found = asked(dir.path(), answers);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert_eq!(found[0].folder.as_deref(), Some(Path::new("/some/volume")));
+        assert_eq!((found[0].servers[0].host.as_str(), found[0].servers[0].port), ("172.18.0.2", 5432));
+        assert_eq!(found[0].env["CACHE_REDIS_URI"], "redis://:p%40ss@127.0.0.1:16379/6");
     }
 
     #[test]

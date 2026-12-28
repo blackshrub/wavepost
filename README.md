@@ -28,7 +28,7 @@ Open the link it prints. Practice people are there already, so you need no phone
   <a href="docs/reliability.md"><img src="docs/images/features/crash-proof-queue.svg" width="262" alt="Crash-Proof Queue: 100 crashes, 0 messages lost"></a>
   <a href="docs/words.md"><img src="docs/images/features/message-tracking.svg" width="262" alt="Message Tracking: every stop with its time"></a>
   <a href="docs/keep-your-number.md"><img src="docs/images/features/number-guard.svg" width="262" alt="Number Guard: paces new chats to avoid a ban"></a>
-  <a href="docs/move.md"><img src="docs/images/features/no-scan-move.svg" width="262" alt="No-Scan Move: from GOWA, WuzAPI and Evolution Go"></a>
+  <a href="docs/move.md"><img src="docs/images/features/no-scan-move.svg" width="262" alt="No-Scan Move: from Evolution API, GOWA and WuzAPI"></a>
   <a href="docs/practice.md"><img src="docs/images/features/practice-people.svg" width="262" alt="Practice People: test everything without a phone"></a>
   <a href="docs/ai-agents.md"><img src="docs/images/features/ask-first-ai.svg" width="262" alt="Ask-First AI: agents wait for your yes"></a>
   <a href="docs/bots.md"><img src="docs/images/features/bot-handover.svg" width="262" alt="Bot Handover: the bot steps aside for a person"></a>
@@ -48,7 +48,7 @@ Open the link it prints. Practice people are there already, so you need no phone
 | | WavePost | The other eight |
 | --- | --- | --- |
 | Server dies during a send | **The message goes out** | Seven lose it |
-| Changing gateway | **No new QR code** from GOWA, WuzAPI and Evolution Go | New QR code |
+| Changing gateway | **No new QR code** from Evolution API, GOWA, WuzAPI and Evolution Go | New QR code |
 | Testing without a phone | **Six practice people** | None |
 | First answer after a start | **0.48 s** | 0.54 to 26.7 s |
 | Memory at rest | **28 MB** | 27 to 574 MB |

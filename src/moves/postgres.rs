@@ -92,7 +92,8 @@ impl Address {
                 "user" => address.user = value,
                 "password" => address.password = Some(value),
                 "options" => address.options = Some(value),
-                "search_path" => address.options = Some(format!("-csearch_path={value}")),
+                // The first is the name Prisma gives it.
+                "schema" | "search_path" => address.options = Some(format!("-csearch_path={value}")),
                 _ => {}
             }
         }

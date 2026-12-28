@@ -603,7 +603,46 @@ mod tests {
         }
     }
 
-    /// The tables that the three gateways made themselves, with the same made-up numbers in them.
+    /// Messages that Baileys sealed for a number of Evolution API after its keys were copied open here. Among them are a
+    /// late one, one from somebody new and one for a group.
+    async fn opens_what_baileys_sealed(old: &crate::moves::Old) {
+        let expected = include_str!("../../tests/moves/evolution_api/expected.json");
+        let expected: Value = serde_json::from_str(expected).unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        let engine = Linked::open(&dir.path().join("sessions.db")).await.unwrap();
+        let adopted = engine.adopt(&old.numbers[0].keys).await.unwrap();
+        assert_eq!((adopted.conversations, adopted.unreadable), (3, 0));
+        let mut shop = hands(engine.db.store(adopted.session)).await;
+        let part = |message: &Value, name: &str| STANDARD.decode(message[name].as_str().unwrap()).unwrap();
+        let mut count = 0;
+        for conversation in expected["conversations"].as_array().unwrap() {
+            let from: Jid = conversation["jid"].as_str().unwrap().parse().unwrap();
+            for message in conversation["messages"].as_array().unwrap() {
+                let kind = message["type"].as_str().unwrap();
+                let opened = open(&mut shop, &from, kind, &part(message, "ciphertext")).await;
+                assert_eq!(opened, part(message, "plaintext"), "{}: {}", conversation["name"], message["text"]);
+                count += 1;
+            }
+        }
+        let group = &expected["group"];
+        let [chat, author] = ["jid", "author"].map(|name| group[name].as_str().unwrap().parse::<Jid>().unwrap());
+        let name = make_sender_key_name_for_jid(&chat, &author);
+        for message in group["messages"].as_array().unwrap() {
+            let opened = group_decrypt(&part(message, "ciphertext"), &mut shop.sender_key_store, &name).await.unwrap();
+            assert_eq!(opened.to_vec(), part(message, "plaintext"));
+            count += 1;
+        }
+        assert_eq!(count, 10);
+    }
+
+    #[tokio::test]
+    async fn keys_of_evolution_api_open_messages_here() {
+        use crate::moves::evolution_api_tests::{old, redis};
+        opens_what_baileys_sealed(&old(None)).await;
+        opens_what_baileys_sealed(&old(Some(&redis()))).await;
+    }
+
+    /// The tables that the gateways made themselves, with the same made-up numbers in them.
     /// Runs with a server to fill: WAVEPOST_TEST_POSTGRES=postgres://postgres:password@127.0.0.1:5432
     #[tokio::test]
     #[ignore = "needs a server, see scripts/try-servers.sh"]
@@ -637,6 +676,19 @@ mod tests {
             let adopted = engine.adopt(&shop.keys).await.unwrap();
             assert_eq!((adopted.conversations, adopted.unreadable), (1, 0));
             open_all(&mut hands(engine.db.store(adopted.session)).await, str::to_owned).await;
+        }
+        // Prisma names its schema in the address, and the other keys lie in files.
+        for version in ["evolution-api", "evolution-api-next"] {
+            let keys = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/moves/evolution_api");
+            let place = crate::moves::Place::named(&[keys, &(at(version) + "?schema=evolution_api")]).unwrap();
+            let dir = tempfile::tempdir().unwrap();
+            let old = crate::moves::read(place, dir.path()).unwrap();
+            assert_eq!((old.name, old.numbers.len(), old.doubts()), ("Evolution API", 1, Vec::new()));
+            let number = &old.numbers[0];
+            assert_eq!((number.past.chats.len(), number.past.people.len()), (1, 1));
+            assert!(number.token.is_some());
+            assert!(number.webhook.as_ref().is_some_and(|w| !w.paused && w.events.len() == 4));
+            opens_what_baileys_sealed(&old).await;
         }
     }
 

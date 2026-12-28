@@ -5,7 +5,7 @@
 | [**Crash-Proof Queue**](reliability.md) | Every message is on the disk before it goes out. We killed WavePost 100 times during 10,000 messages, and none was lost |
 | [**Message Tracking**](words.md) | Each message shows its five stops with the time of each, and the reason when it stops |
 | [**Number Guard**](keep-your-number.md) | New chats are paced from the first start, and wait when WhatsApp says so |
-| [**No-Scan Move**](move.md) | Numbers, chats and keys of GOWA, WuzAPI and Evolution Go come along without a new QR code |
+| [**No-Scan Move**](move.md) | Numbers, chats and keys of Evolution API, GOWA, WuzAPI and Evolution Go come along without a new QR code |
 | [**Practice People**](practice.md) | Six pretend people who read, answer, stay silent or refuse |
 | [**Ask-First AI**](ai-agents.md) | Agents use WavePost over MCP. With `approval`, a person looks at each message before it goes out |
 | [**Bot Handover**](bots.md) | Thirteen kinds of bot answer, and step aside when a person does |

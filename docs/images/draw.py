@@ -323,7 +323,7 @@ def tiles():
     cell = lambda x, y: box(x, y, 40, 40, "edge", 9) + box(x + 10, y + 10, 20, 20, "field", 4)
     art = cell(52, 50) + cell(110, 50) + cell(52, 108) + "".join(box(x, y, 13, 13, "edge", 3) for x, y in ((110, 108), (137, 108), (123, 122), (110, 135), (137, 135))) + line("M36 164L166 34", "card", 18) + line("M36 164L166 34", "edge", 6)
     art += line("M200 99h56M238 80l19 19l-19 19") + mark(294, 50, 98)
-    tile("no-scan-move", "No-Scan Move", "from GOWA, WuzAPI and Evolution Go", art)
+    tile("no-scan-move", "No-Scan Move", "from Evolution API, GOWA and WuzAPI", art)
 
     art = "".join(person(x, y, 31, l, c) for x, y, l, c in ((78, 62, "A", "paper"), (166, 62, "B", "paper"), (254, 62, "C", "paper"), (78, 140, "D", "more"), (166, 140, "E", "more"), (254, 140, "D", "more")))
     art += box(306, 40, 104, 44, "paper", 15) + box(322, 58, 62, 8, "ours", 4) + box(306, 120, 104, 40, "edge", 15) + dots((338, 140), (358, 140), (378, 140), size=5, colour="stop")
