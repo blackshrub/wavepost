@@ -10,19 +10,13 @@ export const short = (op: { id: string; about: string }) => OWN[op.id] ?? op.abo
 
 /** The six who live behind the sandbox, and what each of them shows. */
 export const people = [
-  { phone: '6281200000001', name: 'Ana', habit: 'reads it and writes back' },
-  { phone: '6281200000002', name: 'Ben', habit: 'reads it and stays silent' },
-  { phone: '6281200000100', name: 'Citra', habit: 'gets it and does not open it' },
-  { phone: '6281200000200', name: 'Dimas', habit: 'has the phone switched off' },
-  { phone: '6281200000463', name: 'Eka', habit: 'is new, and WhatsApp refuses the chat' },
-  { phone: '6281200000404', name: 'Dewi', habit: 'has no WhatsApp' },
+  { phone: '6281200000001', name: 'Ana', brief: 'writes back', habit: 'reads it and writes back' },
+  { phone: '6281200000002', name: 'Ben', brief: 'stays silent', habit: 'reads it and stays silent' },
+  { phone: '6281200000100', name: 'Citra', brief: 'leaves it unread', habit: 'gets it and does not open it' },
+  { phone: '6281200000200', name: 'Dimas', brief: 'phone is off', habit: 'has the phone switched off' },
+  { phone: '6281200000463', name: 'Eka', brief: 'is refused', habit: 'is new, and WhatsApp refuses the chat' },
+  { phone: '6281200000404', name: 'Dewi', brief: 'no WhatsApp', habit: 'has no WhatsApp' },
 ];
 export const person = (at: string) => people.find((one) => one.phone === at.split('@')[0].replace(/\D/g, ''));
 export const ORDER = ['queued', 'sending', 'accepted', 'delivered', 'read'];
-/** Crest, hollow, crest: one wave over five stops, each in the middle of its fifth. */
-export const wave = (high: number) => {
-  let line = `M0 ${high / 2}`;
-  for (let x = 10; x <= 1000; x += 10) line += `L${x} ${(high / 2 - high * 0.35 * Math.cos(Math.PI * (x / 200 - 0.5))).toFixed(1)}`;
-  return line;
-};
 export const span = (ms: number) => (ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60000)} min`);

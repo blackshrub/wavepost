@@ -1,102 +1,127 @@
 ---
 import Page from '../layouts/Page.astro';
 import Phone from '../parts/Phone.astro';
+import recorded from '../parts/send.json';
 import data from '../../public/operations.json';
 import { runs, total } from '../scripts/facts';
 import { jobs } from '../scripts/jobs';
 import { ORDER, people, short } from '../scripts/names';
+import { height, place as stop } from '../scripts/wave';
 
 const FRONT = ['messages', 'chats', 'groups', 'contacts', 'blasts', 'bots', 'rules', 'schedules', 'webhooks', 'incoming', 'devices', 'events'];
-const place = (area: string) => FRONT.indexOf(area) + 1 || 99;
-const areas = Object.entries(data.areas).sort(([a], [b]) => place(a) - place(b));
+const front = (area: string) => FRONT.indexOf(area) + 1 || 99;
+const areas = Object.entries(data.areas).sort(([a], [b]) => front(a) - front(b));
 // What people come for stands first. The rest keeps its order.
 const FIRST = ['text', 'image', 'document', 'voice', 'video', 'location', 'poll', 'buttons', 'list', 'contacts', 'sticker', 'link'].map((kind) => `messages_send_${kind}`);
 const rank = (id: string) => (FIRST.indexOf(id) + 1 || 99) + Number(!id.startsWith('messages_send'));
 areas[0][1].sort((a, b) => rank(a.id) - rank(b.id));
+// The dozen that nearly everybody needs stands open, and the rest is one press away.
+const often = areas[0][1].splice(0, FIRST.length);
 const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_', ' ');
+/** The wave of the home page, a little higher, so that words fit under its first stop. It runs on behind the phone. */
+const y = (at: number) => height(at) - 0.16;
+const line = Array.from({ length: 70 }, (_, i) => `${i ? 'L' : 'M'}${i * 20 - 20} ${(y(i / 50 - 0.02) * 100).toFixed(2)}`).join('');
 ---
-<Page title="Console: try the WhatsApp API of WavePost" about={`Send a request and watch it arrive on a practice phone. ${runs} of ${total} operations run here at once, in a sandbox of your own and without an account.`} at="/console" wide bare early="/find.js">
+<Page title="Console: try the WhatsApp API of WavePost" about={`Send a request and watch it arrive on a practice phone. ${runs} of ${total} operations run here at once, in a sandbox of your own and without an account.`} at="/console" wide bare field early="/find.js">
   <h1 class="hidden">Console</h1>
   <div class="desk" id="desk" data-step="ask">
-    <aside class="ops" id="ops" aria-label="Operations">
-      <label class="hidden" for="find">Search the operations</label>
-      <input id="find" type="search" placeholder={`Search ${total} operations`} autocomplete="off" />
-      <p id="none" hidden>Nothing has that word. Try a shorter one.</p>
-      <nav aria-label="Operations">
-        <details open class="whole"><summary>Whole jobs</summary>{jobs.map((job) => <button type="button" data-job={job.id}>{job.title}</button>)}</details>
-        {areas.map(([area, list], i) => (
-          <details open={i === 0} id={area}><summary>{name(area)} <span>{list.length}</span></summary>{list.map((op) => <a href={`#${op.id}`}>{short(op)}</a>)}</details>
-        ))}
-      </nav>
-    </aside>
-    <section class="ask" aria-labelledby="title">
-      <ol class="job" id="job" hidden></ol>
-      <header>
-        <button type="button" class="plain" id="choose" aria-expanded="false" aria-controls="ops">All requests</button>
-        <div><h2 id="title">Send a text</h2><code id="path">POST /v1/devices/shop/messages/text</code></div>
-        <button type="button" class="go" id="send" disabled data-loading>Send</button>
-      </header>
-      <div class="views">
-        <div role="tablist" aria-label="How the request is shown">{['Form', 'JSON', 'Code'].map((view, i) => <button type="button" role="tab" aria-selected={i ? 'false' : 'true'} aria-controls="view" tabindex={i ? -1 : 0} data-view={view}>{view}</button>)}</div>
-        <button type="button" class="small" id="copy" hidden>Copy</button>
-        <button type="button" class="small" id="share">Copy link</button>
+    <section class="stage" aria-label="The way your message takes">
+      <header><p id="line" role="status"></p><button type="button" id="cut">Cut the connection</button></header>
+      <div class="people" id="people" role="group" aria-label="Who gets it">
+        {people.map((one, i) => <button type="button" data-phone={one.phone} aria-pressed={i ? 'false' : 'true'}><i aria-hidden="true">{one.name[0]}</i><b>{one.name}</b><small>{one.brief}</small></button>)}
       </div>
-      <form class="view" id="view" role="tabpanel" aria-labelledby="title" autocomplete="off">
-        <div class="field"><b>To</b><div class="people">{people.map((one, i) => <span class:list={['one', { on: !i }]}>{one.name}</span>)}</div></div>
-        <div class="field"><b>Text</b><textarea rows="2" readonly>Your order is ready.</textarea></div>
-      </form>
-    </section>
-    <section class="answer" aria-label="What the gateway says">
-      <header><h2 id="says">Answer</h2><output id="took"></output><button type="button" class="small" id="back" hidden>Back to the answer</button></header>
-      <pre id="answer" tabindex="0"></pre>
+      <div class="way" id="way">
+        {['', 'done'].map((name) => <svg class={name} viewBox="0 0 1000 100" preserveAspectRatio="none" aria-hidden="true">{!name && <path class="sea" d={`${line}V200H-20Z`} />}<path class="line" d={line} /></svg>)}
+        <p class="rider" id="rider" aria-hidden="true"></p>
+        {ORDER.map((state, i) => <button type="button" data-stop={state} disabled style={`left:${stop(i) * 100}%;top:${(y(stop(i)) * 100).toFixed(1)}%`}><i></i><b>{state}</b><time></time></button>)}
+      </div>
     </section>
     <section class="side" aria-label="The practice phone">
       <p id="owner"><b>Ana's phone</b> <span>reads it and writes back</span></p>
       <Phone><form class="reply" id="reply"><input aria-label="Write back" placeholder="Write back as Ana" maxlength="300" autocomplete="off" /><button aria-label="Send as Ana"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 10h13M11 5l5 5-5 5" /></svg></button></form></Phone>
     </section>
-    <section class="log" aria-label="Every message and its events">
+    <section class="ask" aria-label="Your request">
+      <ol class="job" id="job" hidden></ol>
       <header>
-        <h2><button type="button" id="more" aria-expanded="false">Messages</button></h2>
-        <p id="line" role="status">Press a dot to see what your server is told.</p>
-        <button type="button" class="small" id="cut">Cut the connection</button>
-        <ol aria-hidden="true">{ORDER.map((state) => <li>{state}</li>)}</ol>
+        <h2><button type="button" id="choose" aria-expanded="false" aria-controls="ops"><span id="title">Send a text</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" /></svg></button></h2>
+        <button type="button" class="go" id="send" disabled data-loading>Send</button>
+        <code id="path">POST /v1/devices/shop/messages/text</code>
       </header>
-      <ol id="rows"></ol>
+      <div class="views">
+        <div role="tablist" aria-label="How the request is shown">{['Form', 'JSON', 'Code'].map((view, i) => <button type="button" role="tab" aria-selected={i ? 'false' : 'true'} aria-controls="view" tabindex={i ? -1 : 0} data-view={view}>{view}</button>)}</div>
+        <button type="button" class="small" id="copy" hidden>Copy</button>
+        <button type="button" class="small" id="share">Copy a link to this</button>
+      </div>
+      <form class="view" id="view" role="tabpanel" aria-label="The request" autocomplete="off">
+        <div class="slot"><b>To</b><input value={people[0].phone} readonly /></div>
+        <div class="slot"><b>Text</b><textarea rows="2" readonly>{recorded.answer.text}</textarea></div>
+      </form>
     </section>
+    <section class="answer" aria-label="What comes back">
+      <header>
+        <div role="tablist" aria-label="What comes back"><button type="button" role="tab" aria-controls="paper" aria-selected="true" data-pane="answer">Answer</button><button type="button" role="tab" aria-controls="paper" aria-selected="false" tabindex="-1" data-pane="hook">Webhooks <span id="count"></span></button></div>
+        <output id="took"></output>
+      </header>
+      <pre id="paper" role="tabpanel" aria-label="What comes back" tabindex="0"></pre>
+    </section>
+    <section class="log" aria-label="Everything that happened"><ol id="rows"></ol></section>
     <div class="steps" role="tablist" aria-label="Part of the console">{[['ask', 'Request'], ['side', 'Phone'], ['answer', 'Answer']].map(([id, word], i) => <button type="button" role="tab" data-go={id} aria-selected={i ? 'false' : 'true'}>{word}</button>)}</div>
+    <section class="ops" id="ops" aria-label="Choose a request" inert>
+      <header><label class="hidden" for="find">Search the requests</label><input id="find" type="search" placeholder={`Search ${total} requests`} autocomplete="off" /><button type="button" class="plain" id="close">Close</button></header>
+      <p id="none" hidden>Nothing has that word. Try a shorter one.</p>
+      <nav aria-label="Requests">
+        <details open class="whole"><summary>Examples</summary>{jobs.map((job) => <button type="button" data-job={job.id}>{job.title}</button>)}</details>
+        <details open><summary>Often used</summary>{often.map((op) => <a href={`#${op.id}`}>{short(op)}</a>)}</details>
+        {areas.map(([area, list]) => (
+          <details id={area}><summary>{area === 'messages' ? 'More with messages' : name(area)} <span>{list.length}</span></summary>{list.map((op) => <a href={`#${op.id}`}>{short(op)}</a>)}</details>
+        ))}
+      </nav>
+    </section>
   </div>
 </Page>
 <script src="../scripts/console.ts"></script>
 <style is:global>
-  .desk { --side: 330px; display: grid; grid-template: minmax(0, 1.25fr) minmax(0, 1fr) clamp(150px, 24vh, 236px) / 272px minmax(0, 1fr) var(--side); grid-template-areas: 'ops ask side' 'ops answer side' 'log log log'; height: calc(100dvh - 65px); min-height: 520px; }
+  .desk { --side: clamp(17rem, 24vw, 22rem); --ink: var(--wp-field-edge); position: relative; display: grid; grid-template: minmax(17rem, 38vh) minmax(0, 1fr) auto / minmax(0, 1.15fr) minmax(0, 1fr) var(--side); grid-template-areas: 'stage stage stage' 'ask answer side' 'log log log'; height: calc(100dvh - 65px); min-height: 40rem; overflow: hidden; }
   .desk > * { min-width: 0; min-height: 0; }
   .desk h2 { font: 700 1.375rem/1.2 var(--wp-head); letter-spacing: 0; }
   .desk input, .desk textarea, .desk select { width: 100%; min-height: 42px; padding: 8px 12px; border: 1.5px solid var(--wp-edge); border-radius: var(--wp-radius); background: var(--wp-surface); font-size: 1rem; }
   .desk textarea { display: block; resize: vertical; field-sizing: content; min-height: 42px; max-height: 40vh; line-height: 1.45; } .desk .raw { font: 400 0.875rem/1.6 var(--wp-mono); }
   .desk :is(input, textarea, select):focus-visible { outline-offset: 0; } .desk ::placeholder { color: var(--wp-text-3); opacity: 1; }
-  .desk .small { white-space: nowrap; }
+  .desk .small { white-space: nowrap; } .desk [role='tablist'] { display: flex; gap: 4px; margin-left: -10px; }
+  .desk [role='tab'] { min-height: 42px; padding: 0 10px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--wp-text-2); font-weight: 600; } .desk [role='tab']:hover { color: var(--wp-text); }
+  .desk [role='tab'][aria-selected='true'] { border-color: light-dark(#ff7230, #ff8a4c); color: var(--wp-text); }
 
-  .ops { grid-area: ops; display: flex; flex-direction: column; padding: 14px 0 0; border-right: 1px solid var(--wp-line); }
-  .ops > input { flex: none; width: auto; margin: 0 14px 10px; } .ops #none { padding: 8px 20px; color: var(--wp-text-2); }
-  .ops nav { flex: 1; overflow-y: auto; padding: 0 8px 20px; overscroll-behavior: contain; scrollbar-width: thin; } .finding .ops nav { visibility: hidden; }
-  .ops summary { position: sticky; top: 0; z-index: 1; display: flex; justify-content: space-between; padding: 9px 12px 7px; background: var(--wp-ground); font: 600 1rem/1.3 var(--wp-head); cursor: pointer; list-style: none; } .ops summary::-webkit-details-marker { display: none; }
-  .ops summary span { color: var(--wp-text-3); font: 400 0.875rem var(--wp-sans); font-variant-numeric: tabular-nums; }
-  .ops a, .ops nav button { display: block; width: 100%; padding: 6px 12px; border: 0; border-radius: 8px; background: none; color: var(--wp-text-2); font: 400 0.9375rem/1.35 var(--wp-sans); text-align: left; text-decoration: none; }
-  .ops a:hover, .ops nav button:hover { background: var(--wp-hover); color: var(--wp-text); } .ops .on { background: var(--wp-chosen); color: var(--wp-text); font-weight: 600; }
-  .ops :focus-visible { outline-offset: -2px; } .ops .whole { margin-bottom: 8px; padding-bottom: 8px; border-bottom: 1px solid var(--wp-line); }
+  /* The stage: who gets it, and the way there. The wave runs on behind the phone. */
+  .stage { grid-area: stage; display: flex; flex-direction: column; padding-right: var(--side); background: var(--wp-field); color: var(--wp-on-field); overflow: hidden; }
+  .stage header { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 34px; padding: 10px 24px 0; } .stage #line { font-weight: 600; } .stage #line button { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font-weight: 700; text-decoration: underline; }
+  .stage #cut { flex: none; min-height: 34px; padding: 0 13px; border: 2px solid currentColor; border-radius: var(--wp-radius); background: none; color: inherit; font-weight: 700; font-size: 0.9375rem; } .stage #cut:hover { background: color-mix(in srgb, currentColor 12%, transparent); }
+  .people { position: relative; z-index: 1; flex: none; display: flex; gap: 8px; padding: 10px 24px 0; }
+  .people button { flex: 1 1 0; display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 9px; align-items: center; padding: 7px 9px; border: 2px solid transparent; border-radius: 14px; background: color-mix(in srgb, var(--wp-on-field) 9%, transparent); color: inherit; line-height: 1.2; text-align: left; }
+  .people i { grid-row: 1 / 3; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: #fff; color: #26132f; font: 700 1rem var(--wp-head); } .people small { overflow: hidden; font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+  .people button:hover { background: color-mix(in srgb, var(--wp-on-field) 17%, transparent); } .people [aria-pressed='true'] { background: var(--wp-surface); color: var(--wp-text); border-color: var(--ink); } .people [aria-pressed='true'] i { background: var(--ink); color: light-dark(#fff, #26132f); }
+  .way { position: relative; flex: 1; min-height: 0; margin-top: 6px; } .way svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+  .way .sea { fill: var(--wp-field-stop); } .way .line { fill: none; stroke: color-mix(in srgb, var(--ink) 32%, transparent); stroke-width: 6; stroke-linecap: round; vector-effect: non-scaling-stroke; } .way .done .line { stroke: var(--ink); }
+  .way .done { clip-path: inset(-100px calc(100% - var(--far, 0%)) -100px -40px); transition: clip-path 0.45s cubic-bezier(0.3, 0.7, 0.3, 1); } .cut .way > svg:first-child .line { stroke-dasharray: 2 14; }
+  .way button { position: absolute; display: grid; justify-items: center; min-width: 76px; margin: -13px 0 0; padding: 0 4px 3px; border: 0; border-radius: 10px; background: none; color: inherit; line-height: 1.25; transform: translateX(-50%); } .way button:disabled { cursor: default; opacity: 1; }
+  .way i { width: 26px; height: 26px; border: 6px solid var(--wp-field); border-radius: 50%; background: color-mix(in srgb, var(--ink) 45%, var(--wp-field)); transition: background 0.25s; } .way b { margin-top: 1px; font-size: 0.9375rem; } .way b::first-letter { text-transform: uppercase; } .way time { min-height: 1.25em; font: 600 0.8125rem/1.25 var(--wp-mono); }
+  .way .up i { background: var(--ink); } .way .no i { background: light-dark(#8f0f2b, #ff9daf); } .way .up:hover i, .way .on i { box-shadow: 0 0 0 3px var(--ink); }
+  .rider { position: absolute; z-index: 1; max-width: 15rem; margin-top: -20px; padding: 6px 13px; border-radius: 14px 14px 14px 4px; background: #fff; color: #26132f; font-size: 0.9375rem; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transform: translate(-22px, -100%); transition: left 0.45s cubic-bezier(0.3, 0.7, 0.3, 1), top 0.45s cubic-bezier(0.3, 0.7, 0.3, 1); } .rider.still { transition: none; } .rider:empty { display: none; }
+
+  .side { grid-row: 1 / 3; grid-column: 3; z-index: 1; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 16px 14px; color: var(--wp-on-field); container-type: size; }
+  .side #owner { width: 100%; font-size: 0.9375rem; line-height: 1.3; text-align: center; } .side #owner b { display: block; font: 700 1.125rem/1.25 var(--wp-head); }
+  .side .phone { width: min(100cqw - 32px, (100cqh - 5rem) * 9 / 17); min-width: 232px; aspect-ratio: auto; height: min(100cqh - 5rem, 640px); }
+  .reply { display: flex; gap: 6px; padding: 8px 8px 12px; background: #fff; } .desk .reply input { min-width: 0; min-height: 38px; padding: 6px 13px; border-color: #8b7b8f; border-radius: 19px; background: #fff; color: #26132f; font-size: 0.9375rem; } .desk .reply ::placeholder { color: #6f5f75; }
+  .reply button { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; background: #2b1033; color: #fff; } .reply svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .reply :disabled { opacity: 0.5; cursor: default; }
 
   .ask { grid-area: ask; display: flex; flex-direction: column; background: var(--wp-surface); }
-  .ask > header { display: flex; align-items: center; gap: 16px; padding: 14px 24px 8px; } .ask > header > div { flex: 1; min-width: 0; }
-  .ask #path { display: block; margin-top: 3px; overflow: hidden; color: var(--wp-text-3); font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
-  .ask #send { min-width: 104px; min-height: 44px; } #choose { display: none; }
-  .views { display: flex; align-items: center; gap: 8px; padding: 0 24px; border-bottom: 1px solid var(--wp-line); } .views [role='tablist'] { display: flex; gap: 4px; margin: 0 auto 0 -10px; }
-  .views [role='tab'] { min-height: 40px; padding: 0 10px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--wp-text-2); font-weight: 600; } .views [role='tab']:hover { color: var(--wp-text); }
-  .views [aria-selected='true'] { border-color: light-dark(#ff7230, #ff8a4c); color: var(--wp-text); }
-  .view { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 24px 20px; overscroll-behavior: contain; scrollbar-width: thin; }
-  .field { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 4px 16px; align-items: start; padding: 6px 0; } .field > b, .field > label { padding-top: 9px; font-size: 0.9375rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
-  .field small { grid-column: 2; color: var(--wp-text-2); font-size: 0.8125rem; line-height: 1.4; } .field input[type='checkbox'] { width: 20px; min-height: 20px; height: 20px; margin: 10px 0; accent-color: var(--wp-text); }
-  .people { display: flex; flex-wrap: wrap; gap: 6px; } .people .one { min-height: 42px; padding: 9px 13px; border: 1.5px solid var(--wp-line); border-radius: var(--wp-radius); background: none; font-size: 1rem; font-weight: 600; line-height: 1.4; }
-  .people button.one:hover { background: var(--wp-hover); } .people .one.on { border-color: var(--wp-text); background: var(--wp-chosen); } .people + input { grid-column: 2; }
+  .ask > header { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; align-items: center; padding: 14px 24px 4px; }
+  #choose { display: flex; align-items: center; gap: 8px; max-width: 100%; min-height: 42px; margin-left: -12px; padding: 4px 10px 4px 12px; border: 1.5px solid var(--wp-edge); border-radius: var(--wp-radius); background: none; color: inherit; font: inherit; text-align: left; } #choose:hover { background: var(--wp-hover); } #choose svg { flex: none; width: 20px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+  .ask #path { grid-column: 1 / -1; overflow: hidden; color: var(--wp-text-3); font-size: 0.8125rem; text-overflow: ellipsis; white-space: nowrap; }
+  .ask #send { min-width: 104px; min-height: 44px; }
+  .views { display: flex; align-items: center; gap: 8px; padding: 0 24px; border-bottom: 1px solid var(--wp-line); } .views [role='tablist'] { margin-right: auto; }
+  .view { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 24px 18px; overscroll-behavior: contain; scrollbar-width: thin; }
+  .slot { display: grid; grid-template-columns: 116px minmax(0, 1fr); gap: 4px 16px; align-items: start; padding: 6px 0; } .slot > b, .slot > label { padding-top: 9px; font-size: 0.9375rem; font-weight: 600; line-height: 1.4; overflow-wrap: anywhere; }
+  .slot small { grid-column: 2; color: var(--wp-text-2); font-size: 0.8125rem; line-height: 1.4; } .slot input[type='checkbox'] { width: 20px; min-height: 20px; height: 20px; margin: 10px 0; accent-color: var(--wp-text); }
   .view details summary { width: max-content; padding: 10px 0; color: var(--wp-link); font-weight: 600; cursor: pointer; } .view .note { margin: 0 0 10px; padding: 10px 14px; border-radius: var(--wp-radius); background: var(--wp-attention-soft); font-size: 0.9375rem; }
   .file { display: flex; align-items: center; gap: 12px; } .file img { width: 56px; height: 56px; border: 1px solid var(--wp-line); border-radius: 8px; object-fit: contain; } .file span { color: var(--wp-text-2); font-size: 0.9375rem; overflow-wrap: anywhere; } .file label { flex: none; padding: 8px 14px; border: 1.5px solid var(--wp-edge); border-radius: var(--wp-radius); font-weight: 600; cursor: pointer; } .file label:hover { background: var(--wp-hover); } .file label:focus-within { outline: var(--wp-focus); outline-offset: 2px; }
   .langs { display: flex; flex-wrap: wrap; gap: 4px; margin-bottom: 10px; } .langs button { min-height: 34px; padding: 0 12px; border: 1.5px solid transparent; border-radius: 8px; background: none; font-size: 0.9375rem; font-weight: 600; } .langs button:hover { background: var(--wp-hover); } .langs button[aria-pressed='true'] { border-color: var(--wp-text); background: var(--wp-chosen); }
@@ -104,47 +129,36 @@ const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_'
   .job { display: flex; align-items: center; gap: 4px 18px; flex-wrap: wrap; padding: 10px 24px; border-bottom: 1px solid var(--wp-line); background: var(--wp-chosen); font-size: 0.9375rem; } .job[hidden] { display: none; }
   .job button { min-height: 32px; padding: 0; border: 0; background: none; color: var(--wp-text-2); } .job button:hover { text-decoration: underline; } .job [aria-current] { color: var(--wp-text); font-weight: 700; } .job .done::before { content: '✓ '; }
 
-  .answer { grid-area: answer; display: flex; flex-direction: column; border-top: 1px solid var(--wp-line); background: var(--wp-code); }
-  .answer header { display: flex; align-items: center; gap: 14px; min-height: 46px; padding: 6px 24px; } .answer h2 { font-size: 1.0625rem; } .answer output { font: 600 0.875rem var(--wp-mono); } .answer .no { color: var(--wp-broken); } .answer #back { margin-left: auto; }
-  .answer pre { flex: 1; min-height: 0; overflow: auto; padding: 0 24px 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8125rem; scrollbar-width: thin; }
+  .answer { grid-area: answer; display: flex; flex-direction: column; border-left: 1px solid var(--wp-line); background: var(--wp-code); }
+  .answer header { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 8px 24px 0; border-bottom: 1px solid var(--wp-line); } .answer output { overflow: hidden; font: 600 0.8125rem var(--wp-mono); text-align: right; text-overflow: ellipsis; } .answer .no { color: var(--wp-broken); } #count:not(:empty) { margin-left: 3px; padding: 1px 7px; border-radius: 9px; background: var(--wp-chosen); font-variant-numeric: tabular-nums; }
+  .answer pre { flex: 1; min-height: 0; overflow: auto; padding: 14px 24px 16px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8125rem; scrollbar-width: thin; }
 
-  .side { grid-area: side; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 14px 16px 16px; border-left: 1px solid var(--wp-line); background: var(--wp-sunk); container-type: size; }
-  .side #owner { width: 100%; font-size: 0.9375rem; line-height: 1.35; text-align: center; } .side #owner b { display: block; font: 700 1.125rem/1.25 var(--wp-head); } .side #owner span { color: var(--wp-text-2); }
-  .side .phone { width: min(100cqw - 32px, (100cqh - 86px) * 9 / 17); min-width: 232px; aspect-ratio: auto; height: min(100cqh - 86px, 640px); }
-  .reply { display: flex; gap: 6px; padding: 8px 8px 12px; background: #fff; } .desk .reply input { min-width: 0; min-height: 38px; padding: 6px 13px; border-color: #8b7b8f; border-radius: 19px; background: #fff; color: #26132f; font-size: 0.9375rem; } .desk .reply ::placeholder { color: #6f5f75; }
-  .reply button { flex: none; display: grid; place-items: center; width: 38px; height: 38px; border: 0; border-radius: 50%; background: #2b1033; color: #fff; } .reply svg { width: 20px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; } .reply :disabled { opacity: 0.5; cursor: default; }
+  .log { grid-area: log; border-top: 1px solid var(--wp-line); background: var(--wp-ground); }
+  #rows { display: flex; gap: 8px; padding: 8px 24px; overflow-x: auto; overscroll-behavior: contain; scrollbar-width: none; }
+  #rows li { flex: none; max-width: 21rem; } #rows li.fresh { animation: row-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); } @keyframes row-in { from { opacity: 0; transform: translateX(-14px); } }
+  #rows button { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 38px; padding: 0 13px; border: 1.5px solid var(--wp-line); border-radius: 19px; background: var(--wp-surface); font-size: 0.875rem; } #rows button:hover { border-color: var(--wp-edge); } #rows .on button { border-color: var(--wp-text); }
+  #rows time { flex: none; color: var(--wp-text-2); font: 400 0.8125rem var(--wp-mono); } #rows span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #rows u { flex: none; display: flex; gap: 3px; text-decoration: none; } #rows u i { width: 7px; height: 7px; border-radius: 50%; background: var(--wp-line); } #rows u .up { background: light-dark(#ff7230, #ff8a4c); } #rows u .no { background: var(--wp-broken); }
+  .desk .steps { display: none; }
 
-  .log { --cols: 74px minmax(0, 1fr) minmax(0, 1.25fr); grid-area: log; display: flex; flex-direction: column; border-top: 1px solid var(--wp-line); }
-  .log header { display: grid; grid-template-columns: 74px minmax(0, 1fr) minmax(0, 1.25fr); align-items: center; padding: 0 20px; border-bottom: 1px solid var(--wp-line); background: var(--wp-ground); }
-  .log h2 { font-size: 1rem; } .log h2 button { padding: 0; border: 0; background: none; font: inherit; pointer-events: none; }
-  .log header p { grid-column: 2; grid-row: 1; padding: 6px 160px 6px 14px; white-space: nowrap; overflow: hidden; color: var(--wp-text-2); font-size: 0.875rem; text-overflow: ellipsis; } .log header .small { grid-column: 2; grid-row: 1; justify-self: end; margin: 5px 24px 5px 0; } .log header p { padding-right: 190px; }
-  .log header ol, .way { display: grid; grid-template-columns: repeat(5, 1fr); } .log header ol { grid-column: 3; grid-row: 1; font-size: 0.875rem; font-weight: 600; text-align: center; }
-  .log.cut header { background: var(--wp-attention-soft); }
-  #rows { flex: 1; overflow-y: auto; padding: 0 20px; overscroll-behavior: contain; scrollbar-width: thin; }
-  #rows li { display: grid; grid-template-columns: var(--cols); align-items: center; min-height: 44px; border-bottom: 1px solid var(--wp-line); font-size: 0.9375rem; } #rows li.fresh { animation: row-in 0.3s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  @keyframes row-in { from { opacity: 0; transform: translateY(-8px); } }
-  #rows time { color: var(--wp-text-2); font: 400 0.8125rem var(--wp-mono); } #rows p { padding-inline: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #rows em { font-style: normal; color: var(--wp-broken); }
-  .way { position: relative; height: 44px; } .way svg { position: absolute; inset: 8px 0 auto; width: 100%; height: 28px; overflow: visible; } .way path { fill: none; stroke: var(--wp-line); stroke-width: 3; vector-effect: non-scaling-stroke; }
-  .way .done { clip-path: inset(-6px calc(110% - var(--at, 0) * 20%) -6px 0); transition: clip-path 0.4s cubic-bezier(0.3, 0.7, 0.3, 1); } .way .done path { stroke: light-dark(#ff7230, #ff8a4c); }
-  .way button { position: relative; min-width: 0; padding: 0; border: 0; background: none; font: 600 0.8125rem var(--wp-mono); } .way button:focus-visible { outline-offset: -3px; } .way button i { position: absolute; top: 5px; left: 50%; width: 14px; height: 14px; margin-left: -7px; border: 3px solid var(--wp-edge); border-radius: 50%; background: var(--wp-ground); transition: 0.2s; }
-  .way button:nth-of-type(even) i { top: 25px; } .way button span { position: absolute; top: 3px; left: calc(50% + 13px); padding: 0 3px; border-radius: 4px; background: var(--wp-ground); white-space: nowrap; } .way button:nth-of-type(even) span { top: 22px; }
-  .way .up i { border-color: var(--wp-text); background: var(--wp-text); } .way .no i { border-color: var(--wp-broken); background: var(--wp-broken); } .way .no { color: var(--wp-broken); } .way button:disabled { cursor: default; } .way .up:hover i, .way .on i { box-shadow: 0 0 0 4px var(--wp-chosen); }
-  .told { justify-self: start; min-height: 32px; padding: 0 12px; border: 1px solid var(--wp-edge); border-radius: 8px; background: none; font-size: 0.875rem; font-weight: 600; } .told:hover, .told.on { background: var(--wp-chosen); }
-  .steps { display: none; }
+  /* Every request there is. It opens over the desk and closes as soon as one is chosen. */
+  .ops { grid-area: 1 / 1 / -1 / -1; z-index: 3; display: flex; flex-direction: column; background: var(--wp-ground); visibility: hidden; opacity: 0; transform: translateY(18px); transition: opacity 0.18s, transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1), visibility 0.18s; } .choosing .ops { visibility: visible; opacity: 1; transform: none; transition: opacity 0.18s, transform 0.26s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .ops header { display: flex; gap: 12px; padding: 18px 24px 12px; } .ops header input { min-height: 50px; font-size: 1.125rem; } .ops #none { padding: 8px 24px; color: var(--wp-text-2); }
+  .ops nav { flex: 1; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 10px; align-content: start; padding: 4px 24px 32px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; } .finding .ops nav { visibility: hidden; }
+  .ops details { border: 1px solid var(--wp-line); border-radius: 14px; background: var(--wp-surface); } .ops details[open] { grid-column: 1 / -1; padding: 0 8px 12px; } .ops details[open]::details-content { columns: 15rem; column-gap: 12px; }
+  .ops summary { display: flex; justify-content: space-between; padding: 13px 16px; font: 700 1.0625rem/1.3 var(--wp-head); cursor: pointer; list-style: none; } .ops details[open] summary { padding-inline: 10px; } .ops summary::-webkit-details-marker { display: none; } .ops summary span { color: var(--wp-text-3); font: 400 0.9375rem var(--wp-sans); font-variant-numeric: tabular-nums; }
+  .ops a, .ops nav button { display: block; width: 100%; padding: 7px 10px; border: 0; border-radius: 8px; background: none; color: var(--wp-text); font: 400 1rem/1.35 var(--wp-sans); text-align: left; text-decoration: none; break-inside: avoid; } .ops a[hidden], .ops button[hidden], .ops details[hidden] { display: none; }
+  .ops a:hover, .ops nav button:hover { background: var(--wp-hover); } .ops nav .on { background: var(--wp-chosen); font-weight: 600; } .ops .whole { background: var(--wp-chosen); } .ops :focus-visible { outline-offset: -2px; }
 
-  @media (max-width: 1180px) and (min-width: 861px) { .desk { --side: 280px; grid-template-columns: 224px minmax(0, 1fr) var(--side); } .field { grid-template-columns: 90px minmax(0, 1fr); } }
-  #line button { min-height: 0; padding: 0; border: 0; background: none; color: var(--wp-link, inherit); font-weight: 600; text-decoration: underline; }
-  /* A low window: the form needs its room more than the list, which still shows two messages. */
-  @media (max-height: 780px) and (min-width: 861px) { .desk { grid-template-rows: minmax(0, 1.7fr) minmax(0, 1fr) 134px; } }
+  @media (max-width: 1240px) and (min-width: 861px) { .people i { display: none; } .people button { grid-template-columns: minmax(0, 1fr); } .slot { grid-template-columns: 90px minmax(0, 1fr); } }
   @media (max-width: 860px) {
-    #rows .way { margin-right: 30px; }
-    .desk { display: flex; flex-direction: column; } .steps { order: -1; display: grid; grid-template-columns: repeat(3, 1fr); flex: none; border-bottom: 1px solid var(--wp-line); }
-    .steps button { min-height: 46px; border: 0; border-bottom: 3px solid transparent; background: none; color: var(--wp-text-2); font-weight: 600; } .steps [aria-selected='true'] { border-color: light-dark(#ff7230, #ff8a4c); color: var(--wp-text); }
-    .ask, .answer, .side { flex: 1; } .desk:not([data-step='ask']) .ask, .desk:not([data-step='answer']) .answer, .desk:not([data-step='side']) .side { display: none; } .answer { border-top: 0; } .side { border-left: 0; }
-    #choose { display: block; order: 3; flex-basis: 100%; min-height: 44px; } .ask > header { flex-wrap: wrap; gap: 10px 12px; padding: 14px 16px 10px; } .views, .view, .answer header, .answer pre { padding-inline: 16px; }
-    .field { grid-template-columns: minmax(0, 1fr); } .field small, .people + input { grid-column: 1; } .field > b, .field > label { padding-top: 2px; }
-    .ops { display: none; position: fixed; z-index: 5; inset: 0; background: var(--wp-ground); } .desk.choosing .ops { display: flex; } .ops a, .ops nav button { padding-block: 11px; font-size: 1rem; }
-    .log { flex: none; height: 132px; } .log.open { height: 60vh; } .log header { grid-template-columns: auto minmax(0, 1fr); padding: 0 16px; } .log header p { display: none; } .log.cut header p { display: block; grid-row: 2; grid-column: 1 / -1; padding: 0 0 6px; } .log header .small { margin-right: 0; } .log header ol { display: none; } .log h2 button { min-height: 42px; pointer-events: auto; } .log h2 button::after { content: ' ▴'; } .log.open h2 button::after { content: ' ▾'; }
-    #rows { padding: 0 16px; } #rows li { grid-template-columns: 64px minmax(0, 1fr); padding-top: 8px; } #rows .way { grid-column: 1 / -1; } #rows .told { grid-column: 2; margin: 4px 14px 10px; } #rows p { padding-right: 0; }
+    .desk { display: flex; flex-direction: column; } .stage { flex: none; padding-right: 0; } .stage header { padding: 8px 16px 0; font-size: 0.875rem; line-height: 1.3; } .stage #cut { font-size: 0.8125rem; }
+    .people { gap: 6px; padding: 8px 16px 0; overflow-x: auto; scrollbar-width: none; } .people button { flex: none; } .people i { display: none; } .people button { grid-template-columns: auto; padding: 5px 11px; }
+    .way { flex: none; height: 9.25rem; } .way button { min-width: 0; } .way b { font-size: 0.8125rem; } .way time { font-size: 0.75rem; } .way .line { stroke-width: 5; } .rider { max-width: 9.5rem; font-size: 0.8125rem; } .rider.late { transform: translate(calc(-100% + 24px), -100%); border-radius: 14px 14px 4px; }
+    .desk .steps { display: grid; grid-template-columns: repeat(3, 1fr); flex: none; gap: 0; margin: 0; border-bottom: 1px solid var(--wp-line); } .steps button { min-height: 46px; }
+    .side, .ask, .answer { flex: 1; order: 1; } .log { order: 2; flex: none; } .desk:not([data-step='ask']) .ask, .desk:not([data-step='answer']) .answer, .desk:not([data-step='side']) .side { display: none; } .answer { border-left: 0; } .side { color: var(--wp-text); }
+    .ask > header, .views, .view, .answer header, .answer pre, #rows, .ops header, .ops nav, .job { padding-inline: 16px; } #choose { margin-left: 0; min-height: 44px; } .slot { grid-template-columns: minmax(0, 1fr); } .slot small { grid-column: 1; } .slot > b, .slot > label { padding-top: 2px; }
+    .ops { position: fixed; inset: 0; z-index: 5; } .ops a, .ops nav button { padding-block: 11px; }
   }
+  @media (prefers-reduced-motion: reduce) { .rider, .way .done, .ops { transition: none; } #rows li.fresh { animation: none; } }
 </style>

@@ -1613,6 +1613,11 @@ func (g MessagesAPI) Played(ctx context.Context, in MessagesPlayed, options ...O
 	return call[Done](ctx, g.c, "POST", "/v1/devices/{device}/messages/{id}/played", in, options)
 }
 
+// Write to a practice number as one of its people, to try your webhook or bot without a phone. Real numbers refuse it.
+func (g MessagesAPI) Practice(ctx context.Context, in MessagesPractice, options ...Option) (RelayTaken, error) {
+	return call[RelayTaken](ctx, g.c, "POST", "/v1/devices/{device}/messages/practice", in, options)
+}
+
 // Press a button or choose a row in a message that came in, as a person would.
 func (g MessagesAPI) Press(ctx context.Context, in MessagesPress, options ...Option) (Message, error) {
 	return call[Message](ctx, g.c, "POST", "/v1/devices/{device}/messages/{id}/press", in, options)

@@ -2779,6 +2779,20 @@ class MessagesApi(Methods):
         """
         return self._gateway.call("POST", "/v1/devices/{device}/messages/{id}/played", locals())
 
+    def practice(self, *, device: str, content: Content, from_: Address, at: int | None = UNSET, group: Address | None = UNSET, id: str | None = UNSET, name: str | None = UNSET, reply_to: str | None = UNSET, idempotency_key: str | None = None) -> RelayTaken:
+        """Write to a practice number as one of its people, to try your webhook or bot without a phone. Real numbers refuse it.
+
+        device: The id of a device, or `default` for the only one there is.
+        content: What it says, in the form that messages have everywhere here, such as `{"type": "text", "text": "Hi"}`.
+        from_: Who wrote it: a phone number with country code.
+        at: When it was written, in unix seconds. Now when left out.
+        group: The address of the group it was written in. Left out for a message to this device alone.
+        id: Your own id of the message, up to 128 characters. The same id is taken once, so you can safely send it again.
+        name: The name of the person who wrote it.
+        reply_to: The id of the message it answers.
+        """
+        return self._gateway.call("POST", "/v1/devices/{device}/messages/practice", locals())
+
     def press(self, *, device: str, id: str, option: str, wait_seconds: int = UNSET, idempotency_key: str | None = None) -> Message:
         """Press a button or choose a row in a message that came in, as a person would.
 
@@ -4240,7 +4254,7 @@ class ServerApi(Methods):
     def change_settings(self, *, settings: Dict[str, str | None], idempotency_key: str | None = None) -> List[Active]:
         """Change settings of the server. They are checked, kept in `settings.env` in its data folder, and count from its next start on. The answer shows every setting as it will be.
 
-        settings: Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them.
+        settings: Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. docs/settings.md lists all of them.
         """
         return self._gateway.call("PATCH", "/v1/server/settings", locals())
 

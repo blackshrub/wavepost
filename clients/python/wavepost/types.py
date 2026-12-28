@@ -440,7 +440,7 @@ class Change(TypedDict):
 
 class ChangeSettings(TypedDict):
     settings: Dict[str, str | None]
-    "Such as `{\"WAVEPOST_KEEP_FILES_DAYS\": \"90\"}`. `null` takes a setting away. The README lists all of them."
+    "Such as `{\"WAVEPOST_KEEP_FILES_DAYS\": \"90\"}`. `null` takes a setting away. docs/settings.md lists all of them."
 
 
 class ChangeShop(TypedDict, total=False):

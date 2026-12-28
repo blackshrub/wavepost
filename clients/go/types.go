@@ -607,7 +607,7 @@ type Change struct {
 }
 
 type ChangeSettings struct {
-	// Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them.
+	// Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. docs/settings.md lists all of them.
 	Settings map[string]*string `json:"settings"`
 }
 
@@ -13434,6 +13434,33 @@ type MessagesPlayed struct {
 
 	// The id of the message, from the answer to sending it or from an event.
 	ID string `json:"id"`
+}
+
+// MessagesPractice is what Messages.Practice takes.
+type MessagesPractice struct {
+	// The id of a device, or `default` for the only one there is.
+	Device string `json:"device"`
+
+	// When it was written, in unix seconds. Now when left out.
+	At *int64 `json:"at,omitempty"`
+
+	// What it says, in the form that messages have everywhere here, such as `{"type": "text", "text": "Hi"}`.
+	Content Content `json:"content"`
+
+	// Who wrote it: a phone number with country code.
+	From Address `json:"from"`
+
+	// The address of the group it was written in. Left out for a message to this device alone.
+	Group *Address `json:"group,omitempty"`
+
+	// Your own id of the message, up to 128 characters. The same id is taken once, so you can safely send it again.
+	ID *string `json:"id,omitempty"`
+
+	// The name of the person who wrote it.
+	Name *string `json:"name,omitempty"`
+
+	// The id of the message it answers.
+	ReplyTo *string `json:"reply_to,omitempty"`
 }
 
 // MessagesPress is what Messages.Press takes.

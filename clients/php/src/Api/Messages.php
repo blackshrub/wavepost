@@ -12,6 +12,7 @@ use WavePost\{File, Gateway, NotGiven, Types};
  * @phpstan-import-type Button from Types
  * @phpstan-import-type Card from Types
  * @phpstan-import-type ContactCard from Types
+ * @phpstan-import-type Content from Types
  * @phpstan-import-type Destination from Types
  * @phpstan-import-type Done from Types
  * @phpstan-import-type FileLink from Types
@@ -27,6 +28,7 @@ use WavePost\{File, Gateway, NotGiven, Types};
  * @phpstan-import-type ProductGroup from Types
  * @phpstan-import-type Reaction from Types
  * @phpstan-import-type Readers from Types
+ * @phpstan-import-type RelayTaken from Types
  * @phpstan-import-type SendAny from Types
  * @phpstan-import-type Sent from Types
  * @phpstan-import-type Story from Types
@@ -335,6 +337,24 @@ final class Messages
     public function played(string $device, string $id, ?string $idempotencyKey = null): array
     {
         return $this->gateway->call('POST', '/v1/devices/{device}/messages/{id}/played', get_defined_vars());
+    }
+
+    /**
+     * Write to a practice number as one of its people, to try your webhook or bot without a phone. Real numbers refuse it.
+     *
+     * @param string $device The id of a device, or `default` for the only one there is.
+     * @param Content $content What it says, in the form that messages have everywhere here, such as `{"type": "text", "text": "Hi"}`.
+     * @param Address $from Who wrote it: a phone number with country code.
+     * @param int|null|NotGiven $at When it was written, in unix seconds. Now when left out.
+     * @param Address|null|NotGiven $group The address of the group it was written in. Left out for a message to this device alone.
+     * @param string|null|NotGiven $id Your own id of the message, up to 128 characters. The same id is taken once, so you can safely send it again.
+     * @param string|null|NotGiven $name The name of the person who wrote it.
+     * @param string|null|NotGiven $reply_to The id of the message it answers.
+     * @return RelayTaken
+     */
+    public function practice(string $device, array $content, string $from, int|null|NotGiven $at = NotGiven::Value, string|null|NotGiven $group = NotGiven::Value, string|null|NotGiven $id = NotGiven::Value, string|null|NotGiven $name = NotGiven::Value, string|null|NotGiven $reply_to = NotGiven::Value, ?string $idempotencyKey = null): array
+    {
+        return $this->gateway->call('POST', '/v1/devices/{device}/messages/practice', get_defined_vars());
     }
 
     /**

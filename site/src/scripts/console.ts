@@ -1,14 +1,15 @@
 import recorded from '../parts/send.json';
 import { languages } from './code';
 import { jobs, type Job } from './jobs';
-import { ORDER, people, person, short, span, wave } from './names';
+import { ORDER, people, person, short, span } from './names';
 import { Phone, words, type Face, type Word } from './phone';
 import { call, copy, follow, openDashboard, paint, sandbox, visitor, type Told } from './sandbox';
+import { height, place } from './wave';
 import { asked, has } from './words';
 
 interface Field { name: string; type: string; about: string; required?: boolean; sample?: string }
 interface Op { id: string; verb: string; path: string; about: string; in: Field[]; query: Field[]; fields: Field[]; body?: Record<string, any>; first?: string; fills?: string; into?: string; more?: object; needs?: keyof typeof NEEDS }
-/** One line of the list below: a message with its stops, or something that happened to the connection. */
+/** One entry of the strip at the bottom: a message with its stops, or something that happened to the connection. */
 interface Row { id: string; at: number; from: 'us' | 'them' | 'line'; chat: string; content: any; stops: Record<string, { ms: number; told: any[] }>; bad?: string; recorded?: boolean }
 
 const NEEDS = {
@@ -21,7 +22,7 @@ const NEEDS = {
   more: 'The sandbox has nothing yet for this one to work on.',
 };
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
-const [desk, find, view, answer, took, list, send, reply] = [get('desk'), get<HTMLInputElement>('find'), get<HTMLFormElement>('view'), get('answer'), get('took'), get('rows'), get<HTMLButtonElement>('send'), get<HTMLFormElement>('reply')];
+const [desk, find, view, answer, took, list, send, reply] = [get('desk'), get<HTMLInputElement>('find'), get<HTMLFormElement>('view'), get('paper'), get('took'), get('rows'), get<HTMLButtonElement>('send'), get<HTMLFormElement>('reply')];
 const phone = new Phone(document.querySelector('.phone')!);
 const guest = visitor();
 const make = <K extends keyof HTMLElementTagNameMap>(tag: K, more: Record<string, unknown> = {}, ...inside: (Node | string)[]): HTMLElementTagNameMap[K] => {
@@ -55,7 +56,7 @@ let cut = false;
 const known: Record<string, string> = {};
 const KEEP = 'wavepost-console';
 
-/* ---------- the list on the left ---------- */
+/* ---------- every request there is, in a panel over the desk ---------- */
 function search() {
   const typed = asked(find.value);
   let any = false;
@@ -77,12 +78,17 @@ function search() {
   get('none').hidden = any;
 }
 function choosing(on: boolean) {
+  if (on === desk.classList.contains('choosing')) return;
   desk.classList.toggle('choosing', on);
   get('choose').setAttribute('aria-expanded', String(on));
-  if (on) find.focus();
+  for (const part of desk.children) (part as HTMLElement).inert = (part.id === 'ops') !== on;
+  if (!on) return get('choose').focus();
+  find.focus();
+  find.select();
+  document.querySelector('.ops nav .on')?.scrollIntoView({ block: 'nearest' });
 }
 
-/* ---------- the request in the middle ---------- */
+/* ---------- the request ---------- */
 const area = () => op!.path.split('/')[4] ?? '';
 function path(device = '{device}') {
   let made = op!.path.replace('{device}', device);
@@ -98,7 +104,9 @@ function choose(id: string, own?: object) {
   body = own ? structuredClone(own) : next.body && structuredClone(next.body);
   // The example says hello to Ana. The person who is chosen stays chosen.
   if (body && !own && digits(body.to) === people[0].phone) body.to = who;
-  if (id === 'messages_send_text' && !own) body!.text = 'Your order is ready.';
+  // A link can name somebody too.
+  if (own && person(digits(body?.to))) meet(digits(body!.to));
+  if (id === 'messages_send_text' && !own) body!.text = recorded.answer.text;
   places = Object.fromEntries(next.in.filter((f) => f.name !== 'device').map((f) => [f.name, known[`${area()}/${f.name}`] ?? f.sample ?? '']));
   query = Object.fromEntries(next.query.filter((f) => f.required).map((f) => [f.name, f.sample ?? '']));
   get('title').textContent = short(next);
@@ -182,24 +190,23 @@ function row(f: Field, into: Record<string, any>, hint = ''): HTMLElement {
   const now = into[f.name];
   if (isWho(f) && op!.body) {
     const box = make('input', { id, value: now ?? '', inputMode: 'tel' });
-    const chips = make('div', { className: 'people', role: 'group', ariaLabel: `${name}: one of the practice people` });
-    const light = () => chips.childNodes.forEach((one, i) => { const on = people[i].phone === digits(box.value); (one as HTMLElement).classList.toggle('on', on); (one as HTMLElement).ariaPressed = String(on); });
-    for (const one of people) chips.append(make('button', { type: 'button', className: 'one', title: one.habit, onclick: () => { box.value = one.phone; set(one.phone); light(); meet(one.phone); } }, one.name));
-    box.oninput = () => { set(box.value.trim()); light(); if (person(box.value)) meet(digits(box.value)); };
-    light();
-    return make('div', { className: 'field' }, label, chips, box);
+    const name = make('small');
+    const says = () => (name.textContent = person(box.value) ? `${person(box.value)!.name}. Press another name above to change it` : '');
+    box.oninput = () => { set(box.value.trim()); says(); if (person(box.value)) meet(digits(box.value)); };
+    says();
+    return make('div', { className: 'slot' }, label, box, name);
   }
-  if (f.type === 'boolean') return make('div', { className: 'field' }, label, make('input', { id, type: 'checkbox', checked: !!now, onchange: (e: Event) => set((e.target as HTMLInputElement).checked || undefined) }), about);
+  if (f.type === 'boolean') return make('div', { className: 'slot' }, label, make('input', { id, type: 'checkbox', checked: !!now, onchange: (e: Event) => set((e.target as HTMLInputElement).checked || undefined) }), about);
   if (/^[\w ]+( \| [\w ]+)+$/.test(f.type)) {
     const select = make('select', { id, onchange: () => set(select.value) }, ...['', ...f.type.split(' | ')].map((one) => make('option', { value: one, selected: one === (now ?? '') }, one || 'Not set')));
-    return make('div', { className: 'field' }, label, select, about);
+    return make('div', { className: 'slot' }, label, select, about);
   }
-  if (now?.base64 || (f.name === 'file' && f.type === 'object')) return make('div', { className: 'field' }, make('b', {}, name), file(now, set));
+  if (now?.base64 || (f.name === 'file' && f.type === 'object')) return make('div', { className: 'slot' }, make('b', {}, name), file(now, set));
   if (f.name === 'content' && now?.type === 'text' && Object.keys(now).length === 2) {
     // A plain text inside: people write words, and the JSON view shows how they are packed.
     const box = make('textarea', { id, value: now.text, rows: 2, oninput: () => set({ type: 'text', text: box.value }) });
     label.textContent = 'Text';
-    return make('div', { className: 'field' }, label, box);
+    return make('div', { className: 'slot' }, label, box);
   }
   if (/object|list/.test(f.type)) {
     const plain = f.type === 'list of string' && (now === undefined || now.every((one: string) => !one.includes(',')));
@@ -209,13 +216,13 @@ function row(f: Field, into: Record<string, any>, hint = ''): HTMLElement {
       if (plain) return set(text ? text.split(',').map((one) => one.trim()).filter(Boolean) : undefined);
       try { set(text ? JSON.parse(text) : undefined); box.setCustomValidity(''); } catch (e) { box.setCustomValidity(`${name}: this is not valid JSON.`); }
     };
-    return make('div', { className: 'field' }, label, box, about);
+    return make('div', { className: 'slot' }, label, box, about);
   }
   const long = ['text', 'caption', 'question', 'body', 'csv', 'message', 'description', 'footer'].includes(f.name);
   const box = make(long ? 'textarea' : 'input', { id, value: now ?? '', placeholder: hint, ...(long ? { rows: f.name === 'text' ? 2 : 1 } : {}) }) as HTMLInputElement;
   if (/integer|number/.test(f.type)) box.inputMode = 'decimal';
   box.oninput = () => set(/integer|number/.test(f.type) && box.value.trim() && !Number.isNaN(+box.value) ? +box.value : box.value);
-  return make('div', { className: 'field' }, label, box, ...(f.required && ['text', 'caption'].includes(f.name) ? [] : [about]));
+  return make('div', { className: 'slot' }, label, box, ...(f.required && ['text', 'caption'].includes(f.name) ? [] : [about]));
 }
 /** The small example file, or one of your own. It goes to the sandbox and is gone after the hour. */
 function file(now: any, set: (value: unknown) => void): HTMLElement {
@@ -239,17 +246,33 @@ function file(now: any, set: (value: unknown) => void): HTMLElement {
 }
 
 /* ---------- sending, and the answer ---------- */
-const said = { status: '', bad: false, body: '' as unknown };
+// Two sheets of paper: the answer to the request, and what a webhook gets for one stop.
+const sheets = { answer: { status: '', bad: false, body: '' as unknown }, hook: { status: '', bad: false, body: 'Send something. What your server is told about it stands here, step by step.' as unknown } };
+let sheet: keyof typeof sheets = 'answer';
+/** The stop whose webhook is shown. */
+let picked = '';
+function turn(to: keyof typeof sheets) {
+  sheet = to;
+  const { status, bad, body: value } = sheets[to];
+  took.textContent = status;
+  took.classList.toggle('no', bad);
+  for (const tab of document.querySelectorAll<HTMLElement>('[data-pane]')) {
+    const on = tab.dataset.pane === to;
+    tab.setAttribute('aria-selected', String(on));
+    tab.tabIndex = on ? 0 : -1;
+  }
+  if (typeof value === 'string') answer.textContent = value;
+  else answer.innerHTML = paint(small(value));
+  answer.scrollTop = 0;
+  drawStage();
+}
 function say(status: string, bad = false) {
-  get('says').textContent = 'Answer';
-  get('back').hidden = true;
-  took.textContent = said.status = status;
-  took.classList.toggle('no', (said.bad = bad));
+  Object.assign(sheets.answer, { status, bad });
+  turn('answer');
 }
 function show(value: unknown) {
-  said.body = value;
-  answer.innerHTML = value === '' ? 'Done. There is nothing to show for this one.' : paint(small(value));
-  answer.scrollTop = 0;
+  sheets.answer.body = value === '' ? 'Done. There is nothing to show for this one.' : value;
+  turn('answer');
 }
 /** Makes what this operation works on, with the example of the operation that makes it. */
 async function prepare(one: Op): Promise<string | undefined> {
@@ -323,7 +346,8 @@ function meet(to: string) {
   who = person(to) ? to : who;
   const one = person(who)!;
   const face = faceOf(who);
-  get('owner').replaceChildren(make('b', {}, `${one.name}'s phone`), ' ', make('span', {}, one.habit));
+  get('owner').replaceChildren(make('b', {}, `${one.name}'s phone`), ' ', make('span', {}, cut ? 'gets nothing while your number is cut off' : one.habit));
+  for (const button of get('people').children) (button as HTMLElement).ariaPressed = String((button as HTMLElement).dataset.phone === who);
   const waits = rows.findLast((r) => r.chat === who && r.from === 'us');
   phone.show(who, chats[who] ?? [], face, face === 'off' ? 'Switched off. WhatsApp keeps the message until it is on again.' : face === 'note' ? words(waits?.content) : '');
   const box = reply.querySelector('input')!;
@@ -352,8 +376,42 @@ reply.onsubmit = async (e) => {
   show(got.body);
 };
 
-/* ---------- the list of messages ---------- */
-const WAVE = wave(28);
+/* ---------- the stage: one message on its way, and the strip with all of them ---------- */
+let staged: Row | undefined;
+let heard = 0;
+const [way, rider] = [get('way'), get('rider')];
+const FAR = ['0%', '10%', '30%', '50%', '70%', '140%'];
+function drawStage() {
+  let at = 0;
+  way.querySelectorAll<HTMLButtonElement>('button').forEach((dot, i) => {
+    const state = ORDER[i];
+    const bad = !!staged?.bad && state === 'accepted';
+    const stop = staged?.stops[bad ? 'failed' : state];
+    dot.disabled = !stop;
+    dot.classList.toggle('up', !!stop && !bad);
+    dot.classList.toggle('no', bad);
+    dot.classList.toggle('on', !!stop && sheet === 'hook' && picked === (bad ? 'failed' : state));
+    dot.querySelector('b')!.textContent = bad ? 'refused' : state;
+    dot.querySelector('time')!.textContent = stop?.ms ? span(stop.ms) : '';
+    dot.ariaLabel = stop ? `${bad ? 'refused' : state}, ${span(stop.ms)} after Send. Show its webhook` : `${state}: not yet`;
+    if (stop) at = i + 1;
+  });
+  way.dataset.at = String(at);
+  way.style.setProperty('--far', FAR[at]);
+  const x = place(Math.max(0, at - 1));
+  rider.style.left = `${x * 100}%`;
+  rider.style.top = `${(height(x) - 0.16) * 100}%`;
+  rider.classList.toggle('late', at > 3);
+  for (const item of list.children) item.classList.toggle('on', (item as HTMLElement).dataset.id === staged?.id);
+}
+function stage(one: Row) {
+  staged = one;
+  rider.classList.add('still');
+  rider.textContent = words(one.content);
+  drawStage();
+  void rider.offsetWidth;
+  rider.classList.remove('still');
+}
 function begin(one: Row) {
   if (rows.some((r) => r.id === one.id)) return;
   const old = one.recorded ? undefined : rows.find((r) => r.recorded);
@@ -362,67 +420,55 @@ function begin(one: Row) {
     rows = rows.filter((r) => r !== old);
     delete chats[old.chat];
     list.replaceChildren();
+    staged = undefined;
+    heard = 0;
     meet(who);
   }
   rows.push(one);
   if (rows.length > 60) rows.shift();
-  if (one.from === 'us' && person(one.chat) && one.chat !== who) meet(one.chat);
+  if (one.from === 'us') {
+    if (person(one.chat) && one.chat !== who) meet(one.chat);
+    stage(one);
+  }
   drawRow(one, true);
   for (const event of waiting[one.id]?.splice(0) ?? []) told(event);
 }
 function drawRow(one: Row, fresh = false) {
-  const found = [...list.children].find((item) => (item as HTMLElement).dataset.id === one.id) as HTMLElement | undefined;
-  const item = found ?? make('li', { className: fresh ? 'fresh' : '' });
-  if (!found) {
+  let item = [...list.children].find((other) => (other as HTMLElement).dataset.id === one.id) as HTMLElement | undefined;
+  if (!item) {
+    item = make('li', { className: fresh ? 'fresh' : '' });
     item.dataset.id = one.id;
     const name = person(one.chat)?.name ?? (one.chat.length > 15 ? 'the group' : `+${one.chat}`);
-    const what = make('p', {}, ...(one.from === 'line' ? [make('b', {}, one.content.text)] : [make('b', {}, one.from === 'us' ? `To ${name} ` : `${name} wrote `), words(one.content)]));
-    item.append(make('time', {}, one.recorded ? 'recorded' : new Date(one.at).toLocaleTimeString('en-GB')), what);
-    if (one.from === 'us') {
-      const way = make('div', { className: 'way' });
-      way.innerHTML = ['', 'done'].map((name) => `<svg class="${name}" viewBox="0 0 1000 28" preserveAspectRatio="none" aria-hidden="true"><path d="${WAVE}"/></svg>`).join('');
-      for (const state of ORDER) way.append(make('button', { type: 'button', disabled: true, onclick: (e: Event) => inspect(one, state, e.currentTarget as HTMLElement) }, make('i'), make('span')));
-      item.append(way);
-    } else {
-      const event = one.content.told;
-      if (event) item.append(make('button', { type: 'button', className: 'told', onclick: (e: Event) => inspect(one, '', e.currentTarget as HTMLElement) }, 'See what your server is told'));
-    }
+    const what = one.from === 'line' ? [make('b', {}, one.content.text)] : [make('b', {}, one.from === 'us' ? `To ${name} ` : `${name} wrote `), words(one.content)];
+    const press = make('button', { type: 'button', onclick: () => (one.from === 'us' ? (stage(one), inspect(one, one.bad ? 'failed' : ORDER.findLast((state) => one.stops[state])!)) : inspect(one, '')) }, make('time', {}, one.recorded ? 'recorded' : new Date(one.at).toLocaleTimeString('en-GB')), make('span', {}, ...what));
+    if (one.from === 'us') press.append(make('u', { ariaHidden: 'true' }, ...ORDER.map(() => make('i'))));
+    item.append(press);
     list.prepend(item);
+    list.scrollLeft = 0;
   }
-  if (one.from !== 'us') return;
-  const way = item.querySelector<HTMLElement>('.way')!;
-  let at = 0;
-  item.querySelectorAll<HTMLButtonElement>('.way button').forEach((dot, i) => {
-    const [state, bad] = [ORDER[i], one.bad && ORDER[i] === 'accepted'];
-    const stop = one.stops[bad ? 'failed' : state];
-    dot.disabled = !stop;
-    dot.classList.toggle('up', !!stop && !bad);
-    dot.classList.toggle('no', !!bad);
-    dot.lastElementChild!.textContent = stop ? (bad ? 'refused' : stop.ms ? span(stop.ms) : '') : '';
-    dot.ariaLabel = stop ? `${bad ? 'refused' : state} after ${span(stop.ms)}. Show what your server is told` : `${state}: not yet`;
-    if (stop) at = i + 1;
+  if (one.from === 'us') item.querySelectorAll('u i').forEach((dot, i) => {
+    const bad = !!one.bad && ORDER[i] === 'accepted';
+    dot.className = bad ? 'no' : one.stops[ORDER[i]] ? 'up' : '';
   });
-  way.style.setProperty('--at', String(at));
+  if (one === staged || !staged) drawStage();
 }
-/** What your own server gets for this stop, in the place of the answer. */
-function inspect(one: Row, state: string, button: HTMLElement) {
-  const all = one.from === 'us' ? one.stops[one.bad && state === 'accepted' ? 'failed' : state].told : [one.content.told];
+/** What your own server gets for this stop. */
+function inspect(one: Row, state: string) {
+  const all = one.from === 'us' ? one.stops[state].told : [one.content.told];
   const event = all.findLast((e: any) => e?.id && e.event) ?? all.at(-1);
-  for (const other of list.querySelectorAll('.on')) other.classList.remove('on');
-  button.classList.add('on');
-  get('says').textContent = event.event ? 'What your server is told' : 'Answer';
-  took.textContent = event.event ?? '';
-  took.classList.remove('no');
-  get('back').hidden = false;
-  answer.innerHTML = paint(small(event));
-  answer.scrollTop = 0;
+  picked = state;
+  sheets.hook = { status: event.event ?? 'the answer to your request', bad: false, body: event };
+  turn('hook');
   if (innerWidth <= 860) step('answer');
 }
-get('back').onclick = () => {
-  for (const other of list.querySelectorAll('.on')) other.classList.remove('on');
-  say(said.status, said.bad);
-  show(said.body);
-};
+for (const dot of way.querySelectorAll<HTMLElement>('button')) dot.onclick = () => { const state = dot.dataset.stop!; inspect(staged!, staged!.bad && state === 'accepted' ? 'failed' : state); };
+/** The newest webhook lies on top of its sheet, and the tab counts them. */
+function hook(event: Told, state = '') {
+  get('count').textContent = String(++heard);
+  picked = state;
+  sheets.hook = { status: event.event, bad: false, body: event };
+  if (sheet === 'hook') turn('hook');
+}
 
 /* ---------- live events ---------- */
 const waiting: Record<string, Told[]> = {};
@@ -441,6 +487,7 @@ function told(event: Told) {
     const content = event.data.content ?? { text: event.data.body };
     begin({ id: event.data.id, at: Date.now(), from: 'them', chat: from, content: { ...content, told: event }, stops: {} });
     hear(from, { id: event.data.id, mine: true, content });
+    hook(event);
     return keep();
   }
   // A blast, a group or a call has an id too, and no line here.
@@ -454,7 +501,9 @@ function told(event: Told) {
       continue;
     }
     const state = event.event === 'message.state' ? event.data.state : event.event === 'message.sent' ? 'accepted' : event.event === 'message.ack' ? event.data.receipt_type : '';
-    if (state) reach(one, state, event);
+    if (!state) continue;
+    reach(one, state, event);
+    if (one === staged) hook(event, state);
   }
 }
 async function meetMessage(id: string) {
@@ -481,9 +530,8 @@ function reach(one: Row, state: string, event: any, ms = Date.now() - one.at) {
   if (state === 'read') hear(one.chat, { id: one.id, mine: false, content: one.content });
   if (state === 'failed') {
     say(one.chat.endsWith('404') ? 'Refused: nobody uses WhatsApp on this number' : 'Refused by WhatsApp. New chats are held back until it allows them', true);
-    show(event);
     if (one.chat === who) phone.face('none', one.chat.endsWith('404') ? 'Nobody uses WhatsApp on this number.' : 'Nothing arrived here.');
-    if (!one.chat.endsWith('404')) get('line').replaceChildren('This number may not start new chats now. ', make('button', { type: 'button', className: 'small', onclick: fresh }, 'Use a fresh number'));
+    if (!one.chat.endsWith('404')) get('line').replaceChildren('Your number may not start new chats now. ', make('button', { type: 'button', onclick: fresh }, 'Use a fresh number'));
   }
   keep();
 }
@@ -501,14 +549,14 @@ function line(event: Told) {
   const off = event.event === 'device.disconnected';
   if (off === cut) return;
   cut = off;
-  begin({ id: `line-${event.id}`, at: Date.now(), from: 'line', chat: '', content: { text: off ? 'Connection cut. What you send now waits on the disk' : 'Connected again. What waited goes out', told: event }, stops: {} });
+  begin({ id: `line-${event.id}`, at: Date.now(), from: 'line', chat: '', content: { text: off ? 'Connection cut' : 'Connected again', told: event }, stops: {} });
   lineShown();
   keep();
 }
 function lineShown() {
-  document.querySelector('.log')!.classList.toggle('cut', cut);
+  desk.classList.toggle('cut', cut);
   get('cut').textContent = cut ? 'Connect again' : 'Cut the connection';
-  get('line').textContent = cut ? 'Your practice number is cut off. Send something: it waits here.' : 'Press a dot to see what your server is told.';
+  get('line').textContent = cut ? 'Connection cut. What you send now waits on the disk.' : 'Six invented people. Nothing here goes to WhatsApp.';
   meet(who);
 }
 get('cut').onclick = async () => {
@@ -529,7 +577,18 @@ async function fresh() {
   location.reload();
 }
 
-/* ---------- whole jobs ---------- */
+/** Somebody else gets it: the phone changes, and the request with it. */
+function pick(to: string) {
+  if (!settle()) return;
+  meet(to);
+  const field = op!.fields.find((f) => isWho(f) && body && f.name in body);
+  if (!field) return;
+  body![field.name] = to;
+  draw();
+}
+for (const button of get('people').children) (button as HTMLElement).onclick = () => pick((button as HTMLElement).dataset.phone!);
+
+/* ---------- examples of whole jobs ---------- */
 function begins(id: string, at = 0) {
   const found = jobs.find((one) => one.id === id);
   if (!found) return false;
@@ -577,13 +636,11 @@ function open(): boolean {
   if (choose(id, given)) {
     job = undefined;
     drawJob();
-    const link = document.querySelector<HTMLElement>(`.ops a[href="#${CSS.escape(id)}"]`);
-    link?.closest('details')?.setAttribute('open', '');
-    link?.scrollIntoView({ block: 'nearest' });
+    document.querySelector(`.ops a[href="#${CSS.escape(id)}"]`)?.closest('details')?.setAttribute('open', '');
     return true;
   }
   const group = id && document.querySelector<HTMLDetailsElement>(`.ops details[id="${CSS.escape(id)}"]`);
-  if (group) { group.open = true; group.scrollIntoView(); if (innerWidth <= 860) choosing(true); }
+  if (group) { group.open = true; choosing(true); group.scrollIntoView(); }
   return false;
 }
 /** Without the files themselves, which are too large to keep. */
@@ -605,9 +662,11 @@ function example() {
   show(made);
 }
 
-for (const tab of document.querySelectorAll<HTMLElement>('[data-view]')) {
-  const to = () => { if (settle()) { shown = tab.dataset.view!; draw(); } };
-  tab.onclick = to;
+for (const tab of document.querySelectorAll<HTMLElement>('[data-view], [data-pane]')) {
+  tab.onclick = () => {
+    if (tab.dataset.pane) turn(tab.dataset.pane as keyof typeof sheets);
+    else if (settle()) { shown = tab.dataset.view!; draw(); }
+  };
   tab.onkeydown = (e) => {
     const next = e.key === 'ArrowRight' ? tab.nextElementSibling : e.key === 'ArrowLeft' ? tab.previousElementSibling : undefined;
     if (next) { (next as HTMLElement).click(); (next as HTMLElement).focus(); }
@@ -616,8 +675,8 @@ for (const tab of document.querySelectorAll<HTMLElement>('[data-view]')) {
 for (const tab of document.querySelectorAll<HTMLElement>('[data-go]')) tab.onclick = () => step(tab.dataset.go!);
 for (const button of document.querySelectorAll<HTMLElement>('[data-job]')) button.onclick = () => { shown = 'Form'; begins(button.dataset.job!); address(`#job-${button.dataset.job}`); choosing(false); step('ask'); };
 document.querySelector('.ops nav')!.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('a')) { choosing(false); step('ask'); } });
-get('choose').onclick = () => choosing(!desk.classList.contains('choosing'));
-get('more').onclick = () => get('more').setAttribute('aria-expanded', String(document.querySelector('.log')!.classList.toggle('open')));
+get('choose').onclick = () => choosing(true);
+get('close').onclick = () => choosing(false);
 get('copy').onclick = async () => {
   if (!settle()) return;
   if (shown === 'JSON') return copy(JSON.stringify(body, null, 2), get('copy'));
@@ -635,9 +694,9 @@ send.onclick = run;
 view.onsubmit = (e) => e.preventDefault();
 addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && !send.disabled) { e.preventDefault(); run(); }
-  if (e.key === 'Escape' && desk.classList.contains('choosing')) { choosing(false); get('choose').focus(); }
+  if (e.key === 'Escape') choosing(false);
   // The slash finds an operation here, and not a page of the site.
-  if (e.key === '/' && !(e.target as HTMLElement).closest('input, textarea, select')) { e.preventDefault(); e.stopImmediatePropagation(); if (innerWidth <= 860) choosing(true); find.focus(); find.select(); }
+  if (e.key === '/' && !(e.target as HTMLElement).closest('input, textarea, select')) { e.preventDefault(); e.stopImmediatePropagation(); choosing(true); }
 }, true);
 find.oninput = () => { search(); address(location.hash); };
 addEventListener('hashchange', open);
@@ -653,11 +712,11 @@ load().then(async () => {
       ({ who, cut } = was);
       for (const one of was.rows) begin(one);
       ({ who } = was);
-      say('Your messages from before');
-      answer.textContent = 'Press a dot below, or send another one.';
+      say('');
+      show('Your messages from before are back. Press one of them, or send another one.');
     } else example();
   } catch { example(); }
-  if (!open()) choose('messages_send_text');
+  if (!open()) { choose('messages_send_text'); if (find.value) choosing(true); }
   lineShown();
   send.disabled = false;
   delete send.dataset.loading;

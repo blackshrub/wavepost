@@ -623,6 +623,7 @@ export type Operations = {
   'POST /devices/{device}/messages/payment-request': { in: { device: string } & SendPaymentRequest; out: Message };
   'POST /devices/{device}/messages/phone-request': { in: { device: string } & SendPhoneRequest; out: Message };
   'POST /devices/{device}/messages/poll': { in: { device: string } & SendPoll; out: Message };
+  'POST /devices/{device}/messages/practice': { in: { device: string } & RelayMessage; out: RelayTaken };
   'POST /devices/{device}/messages/product': { in: { device: string } & SendProduct; out: Message };
   'POST /devices/{device}/messages/products': { in: { device: string } & SendProducts; out: Message };
   'POST /devices/{device}/messages/quiz': { in: { device: string } & SendQuiz; out: Message };

@@ -415,7 +415,7 @@ export type Change = {
   ok: boolean;
 };
 export type ChangeSettings = {
-  /** Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. The README lists all of them. */
+  /** Such as `{"WAVEPOST_KEEP_FILES_DAYS": "90"}`. `null` takes a setting away. docs/settings.md lists all of them. */
   settings: Record<string, string | null>;
 };
 export type ChangeShop = {
@@ -11117,6 +11117,11 @@ export interface Api {
       /** The id of the message, from the answer to sending it or from an event. */
       id: string;
     }, options?: Options): Promise<Done>;
+    /** Write to a practice number as one of its people, to try your webhook or bot without a phone. Real numbers refuse it. */
+    practice(input: {
+      /** The id of a device, or `default` for the only one there is. */
+      device: string;
+    } & RelayMessage, options?: Options): Promise<RelayTaken>;
     /** Press a button or choose a row in a message that came in, as a person would. */
     press(input: {
       /** The id of a device, or `default` for the only one there is. */
@@ -13602,6 +13607,7 @@ export const operations: Record<string, Record<string, [verb: string, path: stri
     pin: ['POST', '/v1/devices/{device}/messages/{id}/pin'],
     planCall: ['POST', '/v1/devices/{device}/messages/scheduled-call'],
     played: ['POST', '/v1/devices/{device}/messages/{id}/played'],
+    practice: ['POST', '/v1/devices/{device}/messages/practice'],
     press: ['POST', '/v1/devices/{device}/messages/{id}/press'],
     raw: ['GET', '/v1/devices/{device}/messages/{id}/raw'],
     react: ['PUT', '/v1/devices/{device}/messages/{id}/reaction'],
