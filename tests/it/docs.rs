@@ -180,6 +180,8 @@ impl Place {
         let mut shell = tokio::process::Command::new("bash");
         shell.arg("-c").arg(script).env("PROGRAM", env!("CARGO_BIN_EXE_wavepost")).env("IMAGE", IMAGE);
         shell.env("REPO", home()).env("WORK", self.at("work")).env("BACKUPS", self.at("backups"));
+        // `wavepost call` asks the gateway of this place, and not whatever else answers on port 3000.
+        shell.env("PORT", &self.port);
         shell.env("WAVEPOST_DATA", self.at("data")).env("WAVEPOST_BACKUP_PASSWORD", "a password for the test");
         let done = shell.output().await.unwrap();
         let (said, wrong) = (String::from_utf8_lossy(&done.stdout), String::from_utf8_lossy(&done.stderr));
