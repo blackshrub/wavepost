@@ -526,7 +526,12 @@ fn docker_gets_every_file_the_program_is_made_with() {
             let program = text.split("#[cfg(test)]").next().unwrap();
             for part in program.split("include_").skip(1).filter(|p| p.starts_with("str!(") || p.starts_with("bytes!("))
             {
-                let real = folder.join(part.split('"').nth(1).unwrap()).canonicalize().unwrap();
+                let named = part.split('"').nth(1).unwrap();
+                // Those build.rs writes are made inside Docker.
+                if named == "OUT_DIR" {
+                    continue;
+                }
+                let real = folder.join(named).canonicalize().unwrap();
                 let name = real.strip_prefix(home()).unwrap().to_str().unwrap();
                 let top = name.split('/').next().unwrap();
                 let kept_out = has(top) || !name.contains('/') && name.ends_with(".md");
