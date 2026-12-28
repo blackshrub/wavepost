@@ -135,7 +135,9 @@ fn routes(core: Arc<Core>) -> Router {
         .nest("/v1", crate::ops::rest::router(registry.clone(), core.clone()))
         .merge(crate::mcp::router(registry.clone(), core.clone()))
         .merge(crate::gowa::router(registry.clone(), core.clone()))
-        .merge(crate::evolution_api::router(registry, core.clone()))
+        .merge(crate::evolution_api::router(registry.clone(), core.clone()))
+        .merge(crate::waha::router(registry.clone(), core.clone()))
+        .merge(crate::openwa::router(registry, core.clone()))
         .route_layer(middleware::from_fn(move |mut request: Request, next: Next| {
             let core = guarded.clone();
             async move {
@@ -165,7 +167,10 @@ fn routes(core: Arc<Core>) -> Router {
                     let open = (core.settings.guests > 0).then_some([("x-wavepost-playground", "1")]);
                     return (open, core.access.refusal(request.headers())).into_response();
                 }
-                if let Some(answer) = crate::evolution_api::unauthorized(request.uri().path(), request.headers()) {
+                let (path, sent) = (request.uri().path(), request.headers());
+                let theirs = crate::evolution_api::unauthorized(path, sent);
+                let theirs = theirs.or_else(|| crate::waha::unauthorized(path, sent));
+                if let Some(answer) = theirs.or_else(|| crate::openwa::unauthorized(path, sent)) {
                     return answer;
                 }
                 let refusal = core.access.refusal(request.headers());

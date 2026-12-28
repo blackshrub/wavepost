@@ -1,5 +1,7 @@
 /** The routes of the other gateways, from the tables in docs/switch/routes and from the contract our tests hold GOWA to. */
 import evolution from '../../../tests/it/evolution_api/contract.json';
+import openwa from '../../../tests/it/openwa/contract.json';
+import waha from '../../../tests/it/waha/contract.json';
 import gowa from '../../../tests/it/gowa/contract.json';
 import checks from '../../../scripts/routes.mjs?raw';
 import operations from '../../public/operations.json';
@@ -12,8 +14,10 @@ const ops = new Map<string, { id: string; verb: string; path: string }>(Object.e
 const ORDER = ['evolution-api', 'waha', 'openwa', 'gowa', 'wuzapi', 'evolution-go', 'wppconnect', 'waxum'];
 const OPEN = ['/health', '/metrics', '/v1/events', '/v1/openapi.json', '/dashboard/'];
 /** Routes of others that WavePost answers under their own address, each called by a test. */
-const SAME: Record<string, Set<string>> = { 'evolution-api': new Set(evolution.map(({ method, path }) => `${method} ${path}`)) };
+const routes = (all: { method: string; path: string }[]) => new Set(all.map(({ method, path }) => `${method} ${path}`));
+const SAME: Record<string, Set<string>> = { 'evolution-api': routes(evolution), openwa: routes(openwa), waha: routes(waha) };
 const MOVES = checks.match(/const MOVES = \[(.*?)\]/)![1];
+const ENGINES: Record<string, string> = JSON.parse(checks.match(/const ENGINES = (\{.*?\});/)![1]);
 
 export function gateways(): Gateway[] {
   const all = Object.entries(tables).map(([at, text]): Gateway => {
@@ -32,7 +36,7 @@ export function gateways(): Gateway[] {
       });
       return [verb, path, kind === 'op' || kind === 'way' ? 'new' : 'none', ours, note || undefined];
     });
-    return { id, name: about.name, read: `${about.version ? `version ${about.version}, ` : ''}commit ${about.commit} of ${about.date}`, moves: MOVES.includes(`'${id}'`), rows };
+    return { id, name: about.name, read: `${about.version ? `version ${about.version}, ` : ''}commit ${about.commit} of ${about.date}`, moves: MOVES.includes(`'${id}'`), engine: ENGINES[id], rows };
   });
   all.push({ id: 'gowa', name: 'GOWA', read: 'version 10.10.0', moves: true, rows: gowa.map(({ method, path }): Row => [method.toUpperCase(), path, 'same', []]) });
   return all.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));

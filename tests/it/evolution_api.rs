@@ -50,7 +50,7 @@ const NULL: [&str; 24] = [
 const PARTS: [&str; 6] = ["Chatwoot", "Proxy", "Rabbitmq", "Nats", "Sqs", "Websocket"];
 
 /// Compares an answer with its shape. `name?` is a field that can be left out.
-fn compare(shape: &Value, value: &Value, at: &str, wrong: &mut Vec<String>) {
+pub fn compare(shape: &Value, value: &Value, at: &str, wrong: &mut Vec<String>) {
     let mut must = |fits: bool| {
         if !fits {
             wrong.push(format!("{at} is {value}, expected {shape}"));
@@ -318,10 +318,10 @@ async fn instances(c: &mut Client) {
     c.call("DELETE", "/instance/delete", Value::Null).await;
 }
 
-type Heard = Arc<Mutex<Vec<(String, Value)>>>;
+pub type Heard = Arc<Mutex<Vec<(String, Value)>>>;
 
 /// A receiver that was written for Evolution API, with the path of each request.
-async fn receiver() -> (Heard, String) {
+pub async fn receiver() -> (Heard, String) {
     let heard = Heard::default();
     let record = heard.clone();
     let hear = async move |Path(at): Path<String>, body: axum::Json<Value>| record.lock().push((at, body.0));

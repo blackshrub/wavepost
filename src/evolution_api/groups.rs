@@ -17,7 +17,7 @@ fn person(ask: &Ask, device: &str, p: &Value) -> Value {
 }
 
 /// Fields that Evolution API leaves out are left out here too, except those its clients always find.
-fn told(ask: &Ask, device: &str, g: &Value, people: bool) -> Value {
+pub(crate) fn told(ask: &Ask, device: &str, g: &Value, people: bool) -> Value {
     let settings = &g["settings"];
     let members = rows(g["participants"].clone());
     let mut group = known(json!({

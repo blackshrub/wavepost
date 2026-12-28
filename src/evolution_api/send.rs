@@ -85,7 +85,7 @@ async fn deliver(ask: &Ask, content: Value) -> Answer {
 }
 
 /// A stored message in their form.
-pub(super) fn told(ask: &Ask, device: &str, m: &Value) -> Value {
+pub(crate) fn told(ask: &Ask, device: &str, m: &Value) -> Value {
     let raw = ask.core.whole_message(device, word(&m["id"])).ok().flatten();
     let mut about = About::of(m);
     if !about.from_me {

@@ -149,6 +149,11 @@ impl Core {
         self.close(id, &line, "stopped", false).await
     }
 
+    /// Whether somebody stopped it, linked or not.
+    pub(crate) fn rests(&self, id: &str) -> bool {
+        self.line(id).is_ok_and(|line| line.stopped.load(Ordering::Relaxed))
+    }
+
     /// Whether it was stopped.
     pub(crate) async fn allow(&self, id: &str, line: &Line) -> Result<bool, ApiError> {
         let was = line.stopped.swap(false, Ordering::Relaxed);

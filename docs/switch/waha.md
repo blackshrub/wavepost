@@ -21,11 +21,13 @@
 
 How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
 
-**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.
+**Your numbers move without a new QR code when they run on NOWEB or GOWS.** `wavepost move` reads them from WAHA, with their chats, contacts and webhooks. [How it goes](../move.md).
 
 ## Route by route
 
 Counted: every route in its controllers, in version 2026.11.1, commit 985aa2d of 2026-12-02. The WavePost side follows the main branch, so an operation can be newer than the last release.
+
+**The 79 routes most apps use answer here under the address they have in WAHA** and are marked "same address" below. [What stays the same](../waha.md). For the others:
 
 Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.
 Found a mistake? [Open an issue](https://github.com/blackshrub/wavepost/issues/new) with the route, or correct [the table](routes/waha.tsv).
@@ -34,113 +36,113 @@ Found a mistake? [Open an issue](https://github.com/blackshrub/wavepost/issues/n
 
 | WAHA | WavePost |
 | --- | --- |
-| `DELETE /api/sessions/{session}` | [`DELETE /v1/devices/{device}`](https://wavepost.dev/api#devices_delete) |
+| `DELETE /api/sessions/{session}` | Same address, or [`DELETE /v1/devices/{device}`](https://wavepost.dev/api#devices_delete) |
 | `GET /api/{session}/auth/passkey/challenge` | [`GET /v1/devices/{device}/passkey`](https://wavepost.dev/api#devices_passkey) |
 | `GET /api/{session}/auth/passkey/confirmation` | [`GET /v1/devices/{device}/passkey`](https://wavepost.dev/api#devices_passkey) |
-| `GET /api/{session}/auth/qr` | [`GET /v1/devices/{device}/qr`](https://wavepost.dev/api#devices_qr) |
-| `GET /api/{session}/profile` | [`GET /v1/devices/{device}`](https://wavepost.dev/api#devices_get) |
-| `GET /api/sessions/` | [`GET /v1/devices`](https://wavepost.dev/api#devices_list) |
-| `GET /api/sessions/{session}` | [`GET /v1/devices/{device}`](https://wavepost.dev/api#devices_get) |
+| `GET /api/{session}/auth/qr` | Same address, or [`GET /v1/devices/{device}/qr`](https://wavepost.dev/api#devices_qr) |
+| `GET /api/{session}/profile` | Same address, or [`GET /v1/devices/{device}`](https://wavepost.dev/api#devices_get) |
+| `GET /api/sessions/` | Same address, or [`GET /v1/devices`](https://wavepost.dev/api#devices_list) |
+| `GET /api/sessions/{session}` | Same address, or [`GET /v1/devices/{device}`](https://wavepost.dev/api#devices_get) |
 | `GET /api/sessions/{session}/capping` | [`GET /v1/devices/{device}/new-chat-limit`](https://wavepost.dev/api#devices_new_chat_limit) |
-| `GET /api/sessions/{session}/me` | [`GET /v1/devices/{device}`](https://wavepost.dev/api#devices_get) |
+| `GET /api/sessions/{session}/me` | Same address, or [`GET /v1/devices/{device}`](https://wavepost.dev/api#devices_get) |
 | `GET /api/sessions/{session}/timelock` | [`GET /v1/devices/{device}/new-chat-limit`](https://wavepost.dev/api#devices_new_chat_limit) |
 | `POST /api/{session}/auth/passkey` | [`POST /v1/devices/{device}/passkey`](https://wavepost.dev/api#devices_answer_passkey) |
 | `POST /api/{session}/auth/passkey/confirm` | [`POST /v1/devices/{device}/passkey/confirm`](https://wavepost.dev/api#devices_confirm_passkey) |
-| `POST /api/{session}/auth/request-code` | [`POST /v1/devices/{device}/pair-code`](https://wavepost.dev/api#devices_pair_code) |
+| `POST /api/{session}/auth/request-code` | Same address, or [`POST /v1/devices/{device}/pair-code`](https://wavepost.dev/api#devices_pair_code) |
 | `POST /api/proxy/info` | [`GET /v1/devices/{device}/proxy`](https://wavepost.dev/api#devices_proxy) |
 | `POST /api/proxy/probe/connect` | [`POST /v1/devices/{device}/proxy/check`](https://wavepost.dev/api#devices_check_proxy) |
 | `POST /api/proxy/probe/http` | [`POST /v1/devices/{device}/proxy/check`](https://wavepost.dev/api#devices_check_proxy) |
 | `POST /api/proxy/probe/websocket` | [`POST /v1/devices/{device}/proxy/check`](https://wavepost.dev/api#devices_check_proxy) |
-| `POST /api/sessions` | [`POST /v1/devices`](https://wavepost.dev/api#devices_create) |
-| `POST /api/sessions/{session}/logout` | [`POST /v1/devices/{device}/logout`](https://wavepost.dev/api#devices_logout) |
+| `POST /api/sessions` | Same address, or [`POST /v1/devices`](https://wavepost.dev/api#devices_create) |
+| `POST /api/sessions/{session}/logout` | Same address, or [`POST /v1/devices/{device}/logout`](https://wavepost.dev/api#devices_logout) |
 | `POST /api/sessions/{session}/proxy/info` | [`GET /v1/devices/{device}/proxy`](https://wavepost.dev/api#devices_proxy) |
 | `POST /api/sessions/{session}/proxy/probe/connect` | [`POST /v1/devices/{device}/proxy/check`](https://wavepost.dev/api#devices_check_proxy) |
 | `POST /api/sessions/{session}/proxy/probe/exit-ip` | [`POST /v1/devices/{device}/proxy/check`](https://wavepost.dev/api#devices_check_proxy) |
 | `POST /api/sessions/{session}/proxy/probe/http` | [`POST /v1/devices/{device}/proxy/check`](https://wavepost.dev/api#devices_check_proxy) |
 | `POST /api/sessions/{session}/proxy/probe/websocket` | [`POST /v1/devices/{device}/proxy/check`](https://wavepost.dev/api#devices_check_proxy) |
-| `POST /api/sessions/{session}/restart` | [`POST /v1/devices/{device}/reconnect`](https://wavepost.dev/api#devices_reconnect) |
-| `POST /api/sessions/{session}/start` | [`POST /v1/devices/{device}/start`](https://wavepost.dev/api#devices_start) |
-| `POST /api/sessions/{session}/stop` | [`POST /v1/devices/{device}/stop`](https://wavepost.dev/api#devices_stop) |
-| `POST /api/sessions/logout/` | [`POST /v1/devices/{device}/logout`](https://wavepost.dev/api#devices_logout) |
-| `POST /api/sessions/start/` | [`POST /v1/devices/{device}/start`](https://wavepost.dev/api#devices_start) |
-| `POST /api/sessions/stop/` | [`POST /v1/devices/{device}/stop`](https://wavepost.dev/api#devices_stop) |
-| `PUT /api/sessions/{session}` | [`PATCH /v1/devices/{device}/settings`](https://wavepost.dev/api#devices_change_settings)<br>[`PATCH /v1/devices/{device}/webhook`](https://wavepost.dev/api#devices_set_webhook)<br>[`PUT /v1/devices/{device}/proxy`](https://wavepost.dev/api#devices_set_proxy) |
+| `POST /api/sessions/{session}/restart` | Same address, or [`POST /v1/devices/{device}/reconnect`](https://wavepost.dev/api#devices_reconnect) |
+| `POST /api/sessions/{session}/start` | Same address, or [`POST /v1/devices/{device}/start`](https://wavepost.dev/api#devices_start) |
+| `POST /api/sessions/{session}/stop` | Same address, or [`POST /v1/devices/{device}/stop`](https://wavepost.dev/api#devices_stop) |
+| `POST /api/sessions/logout/` | Same address, or [`POST /v1/devices/{device}/logout`](https://wavepost.dev/api#devices_logout) |
+| `POST /api/sessions/start/` | Same address, or [`POST /v1/devices/{device}/start`](https://wavepost.dev/api#devices_start) |
+| `POST /api/sessions/stop/` | Same address, or [`POST /v1/devices/{device}/stop`](https://wavepost.dev/api#devices_stop) |
+| `PUT /api/sessions/{session}` | Same address, or [`PATCH /v1/devices/{device}/settings`](https://wavepost.dev/api#devices_change_settings)<br>[`PATCH /v1/devices/{device}/webhook`](https://wavepost.dev/api#devices_set_webhook)<br>[`PUT /v1/devices/{device}/proxy`](https://wavepost.dev/api#devices_set_proxy) |
 
 ## Messages
 
 | WAHA | WavePost |
 | --- | --- |
-| `DELETE /api/{session}/chats/{chatId}/messages/{messageId}` | [`DELETE /v1/devices/{device}/messages/{id}`](https://wavepost.dev/api#messages_revoke)<br>[`POST /v1/devices/{device}/messages/{id}/delete-for-me`](https://wavepost.dev/api#messages_delete_for_me) |
-| `GET /api/{session}/chats/{chatId}/messages` | [`GET /v1/devices/{device}/messages`](https://wavepost.dev/api#messages_list) |
-| `GET /api/{session}/chats/{chatId}/messages/{messageId}` | [`GET /v1/devices/{device}/messages/{id}`](https://wavepost.dev/api#messages_get) |
+| `DELETE /api/{session}/chats/{chatId}/messages/{messageId}` | Same address, or [`DELETE /v1/devices/{device}/messages/{id}`](https://wavepost.dev/api#messages_revoke)<br>[`POST /v1/devices/{device}/messages/{id}/delete-for-me`](https://wavepost.dev/api#messages_delete_for_me) |
+| `GET /api/{session}/chats/{chatId}/messages` | Same address, or [`GET /v1/devices/{device}/messages`](https://wavepost.dev/api#messages_list) |
+| `GET /api/{session}/chats/{chatId}/messages/{messageId}` | Same address, or [`GET /v1/devices/{device}/messages/{id}`](https://wavepost.dev/api#messages_get) |
 | `GET /api/{session}/new-message-id` | [`GET /v1/devices/{device}/new-message-id`](https://wavepost.dev/api#messages_new_id) |
 | `GET /api/files/{session}/*parts` | [`GET /v1/devices/{device}/messages/{id}/file`](https://wavepost.dev/api#messages_file) |
-| `GET /api/messages` | [`GET /v1/devices/{device}/messages`](https://wavepost.dev/api#messages_list) |
+| `GET /api/messages` | Same address, or [`GET /v1/devices/{device}/messages`](https://wavepost.dev/api#messages_list) |
 | `GET /api/s3/{bucket}/*parts` | [`GET /v1/devices/{device}/messages/{id}/file`](https://wavepost.dev/api#messages_file) |
-| `GET /api/sendText` | [`POST /v1/devices/{device}/messages/text`](https://wavepost.dev/api#messages_send_text) |
+| `GET /api/sendText` | Same address, or [`POST /v1/devices/{device}/messages/text`](https://wavepost.dev/api#messages_send_text) |
 | `POST /api/{session}/chats/{chatId}/messages/{messageId}/pin` | [`POST /v1/devices/{device}/messages/{id}/pin`](https://wavepost.dev/api#messages_pin) |
 | `POST /api/{session}/chats/{chatId}/messages/{messageId}/unpin` | [`DELETE /v1/devices/{device}/messages/{id}/pin`](https://wavepost.dev/api#messages_unpin) |
 | `POST /api/{session}/events` | [`POST /v1/devices/{device}/messages/event`](https://wavepost.dev/api#messages_send_event) |
 | `POST /api/{session}/events/{id}/cancel` | [`POST /v1/devices/{device}/messages/{id}/call-off`](https://wavepost.dev/api#messages_call_off) |
-| `POST /api/forwardMessage` | [`POST /v1/devices/{device}/messages/{id}/forward`](https://wavepost.dev/api#messages_forward) |
-| `POST /api/reply` | [`POST /v1/devices/{device}/messages/text`](https://wavepost.dev/api#messages_send_text) |
+| `POST /api/forwardMessage` | Same address, or [`POST /v1/devices/{device}/messages/{id}/forward`](https://wavepost.dev/api#messages_forward) |
+| `POST /api/reply` | Same address, or [`POST /v1/devices/{device}/messages/text`](https://wavepost.dev/api#messages_send_text) |
 | `POST /api/send/buttons/reply` | [`POST /v1/devices/{device}/messages/{id}/press`](https://wavepost.dev/api#messages_press) |
 | `POST /api/send/link-custom-preview` | [`POST /v1/devices/{device}/messages/link`](https://wavepost.dev/api#messages_send_link) |
-| `POST /api/sendButtons` | [`POST /v1/devices/{device}/messages/buttons`](https://wavepost.dev/api#messages_send_buttons) |
-| `POST /api/sendContactVcard` | [`POST /v1/devices/{device}/messages/contacts`](https://wavepost.dev/api#messages_send_contacts) |
-| `POST /api/sendFile` | [`POST /v1/devices/{device}/messages/document`](https://wavepost.dev/api#messages_send_document) |
-| `POST /api/sendImage` | [`POST /v1/devices/{device}/messages/image`](https://wavepost.dev/api#messages_send_image) |
-| `POST /api/sendLinkPreview` | [`POST /v1/devices/{device}/messages/link`](https://wavepost.dev/api#messages_send_link) |
-| `POST /api/sendList` | [`POST /v1/devices/{device}/messages/list`](https://wavepost.dev/api#messages_send_list) |
-| `POST /api/sendLocation` | [`POST /v1/devices/{device}/messages/location`](https://wavepost.dev/api#messages_send_location) |
-| `POST /api/sendPoll` | [`POST /v1/devices/{device}/messages/poll`](https://wavepost.dev/api#messages_send_poll) |
+| `POST /api/sendButtons` | Same address, or [`POST /v1/devices/{device}/messages/buttons`](https://wavepost.dev/api#messages_send_buttons) |
+| `POST /api/sendContactVcard` | Same address, or [`POST /v1/devices/{device}/messages/contacts`](https://wavepost.dev/api#messages_send_contacts) |
+| `POST /api/sendFile` | Same address, or [`POST /v1/devices/{device}/messages/document`](https://wavepost.dev/api#messages_send_document) |
+| `POST /api/sendImage` | Same address, or [`POST /v1/devices/{device}/messages/image`](https://wavepost.dev/api#messages_send_image) |
+| `POST /api/sendLinkPreview` | Same address, or [`POST /v1/devices/{device}/messages/link`](https://wavepost.dev/api#messages_send_link) |
+| `POST /api/sendList` | Same address, or [`POST /v1/devices/{device}/messages/list`](https://wavepost.dev/api#messages_send_list) |
+| `POST /api/sendLocation` | Same address, or [`POST /v1/devices/{device}/messages/location`](https://wavepost.dev/api#messages_send_location) |
+| `POST /api/sendPoll` | Same address, or [`POST /v1/devices/{device}/messages/poll`](https://wavepost.dev/api#messages_send_poll) |
 | `POST /api/sendPollVote` | [`PUT /v1/devices/{device}/messages/{id}/vote`](https://wavepost.dev/api#messages_vote) |
-| `POST /api/sendSeen` | [`POST /v1/devices/{device}/messages/{id}/read`](https://wavepost.dev/api#messages_read)<br>[`DELETE /v1/devices/{device}/chats/{chat}/unread`](https://wavepost.dev/api#chats_read) |
-| `POST /api/sendSticker` | [`POST /v1/devices/{device}/messages/sticker`](https://wavepost.dev/api#messages_send_sticker) |
-| `POST /api/sendText` | [`POST /v1/devices/{device}/messages/text`](https://wavepost.dev/api#messages_send_text) |
-| `POST /api/sendVideo` | [`POST /v1/devices/{device}/messages/video`](https://wavepost.dev/api#messages_send_video)<br>[`POST /v1/devices/{device}/messages/video-note`](https://wavepost.dev/api#messages_send_video_note) |
-| `POST /api/sendVoice` | [`POST /v1/devices/{device}/messages/voice`](https://wavepost.dev/api#messages_send_voice) |
-| `PUT /api/{session}/chats/{chatId}/messages/{messageId}` | [`PUT /v1/devices/{device}/messages/{id}`](https://wavepost.dev/api#messages_edit) |
-| `PUT /api/reaction` | [`PUT /v1/devices/{device}/messages/{id}/reaction`](https://wavepost.dev/api#messages_react)<br>[`DELETE /v1/devices/{device}/messages/{id}/reaction`](https://wavepost.dev/api#messages_unreact) |
-| `PUT /api/star` | [`POST /v1/devices/{device}/messages/{id}/star`](https://wavepost.dev/api#messages_star)<br>[`DELETE /v1/devices/{device}/messages/{id}/star`](https://wavepost.dev/api#messages_unstar) |
+| `POST /api/sendSeen` | Same address, or [`POST /v1/devices/{device}/messages/{id}/read`](https://wavepost.dev/api#messages_read)<br>[`DELETE /v1/devices/{device}/chats/{chat}/unread`](https://wavepost.dev/api#chats_read) |
+| `POST /api/sendSticker` | Same address, or [`POST /v1/devices/{device}/messages/sticker`](https://wavepost.dev/api#messages_send_sticker) |
+| `POST /api/sendText` | Same address, or [`POST /v1/devices/{device}/messages/text`](https://wavepost.dev/api#messages_send_text) |
+| `POST /api/sendVideo` | Same address, or [`POST /v1/devices/{device}/messages/video`](https://wavepost.dev/api#messages_send_video)<br>[`POST /v1/devices/{device}/messages/video-note`](https://wavepost.dev/api#messages_send_video_note) |
+| `POST /api/sendVoice` | Same address, or [`POST /v1/devices/{device}/messages/voice`](https://wavepost.dev/api#messages_send_voice) |
+| `PUT /api/{session}/chats/{chatId}/messages/{messageId}` | Same address, or [`PUT /v1/devices/{device}/messages/{id}`](https://wavepost.dev/api#messages_edit) |
+| `PUT /api/reaction` | Same address, or [`PUT /v1/devices/{device}/messages/{id}/reaction`](https://wavepost.dev/api#messages_react)<br>[`DELETE /v1/devices/{device}/messages/{id}/reaction`](https://wavepost.dev/api#messages_unreact) |
+| `PUT /api/star` | Same address, or [`POST /v1/devices/{device}/messages/{id}/star`](https://wavepost.dev/api#messages_star)<br>[`DELETE /v1/devices/{device}/messages/{id}/star`](https://wavepost.dev/api#messages_unstar) |
 
 ## Chats
 
 | WAHA | WavePost |
 | --- | --- |
-| `DELETE /api/{session}/chats/{chatId}` | [`DELETE /v1/devices/{device}/chats/{chat}`](https://wavepost.dev/api#chats_delete) |
+| `DELETE /api/{session}/chats/{chatId}` | Same address, or [`DELETE /v1/devices/{device}/chats/{chat}`](https://wavepost.dev/api#chats_delete) |
 | `DELETE /api/{session}/chats/{chatId}/messages` | [`POST /v1/devices/{device}/chats/{chat}/clear`](https://wavepost.dev/api#chats_clear) |
-| `GET /api/{session}/chats` | [`GET /v1/devices/{device}/chats`](https://wavepost.dev/api#chats_list) |
-| `GET /api/{session}/chats/overview` | [`GET /v1/devices/{device}/chats`](https://wavepost.dev/api#chats_list) |
-| `POST /api/{session}/chats/{chatId}/archive` | [`POST /v1/devices/{device}/chats/{chat}/archive`](https://wavepost.dev/api#chats_archive) |
-| `POST /api/{session}/chats/{chatId}/messages/read` | [`DELETE /v1/devices/{device}/chats/{chat}/unread`](https://wavepost.dev/api#chats_read)<br>[`POST /v1/devices/{device}/messages/{id}/read`](https://wavepost.dev/api#messages_read) |
-| `POST /api/{session}/chats/{chatId}/unarchive` | [`DELETE /v1/devices/{device}/chats/{chat}/archive`](https://wavepost.dev/api#chats_unarchive) |
-| `POST /api/{session}/chats/{chatId}/unread` | [`POST /v1/devices/{device}/chats/{chat}/unread`](https://wavepost.dev/api#chats_unread) |
-| `POST /api/{session}/chats/overview` | [`GET /v1/devices/{device}/chats`](https://wavepost.dev/api#chats_list) |
-| `POST /api/startTyping` | [`POST /v1/devices/{device}/chats/{chat}/typing`](https://wavepost.dev/api#chats_typing) |
-| `POST /api/stopTyping` | [`POST /v1/devices/{device}/chats/{chat}/typing`](https://wavepost.dev/api#chats_typing) |
+| `GET /api/{session}/chats` | Same address, or [`GET /v1/devices/{device}/chats`](https://wavepost.dev/api#chats_list) |
+| `GET /api/{session}/chats/overview` | Same address, or [`GET /v1/devices/{device}/chats`](https://wavepost.dev/api#chats_list) |
+| `POST /api/{session}/chats/{chatId}/archive` | Same address, or [`POST /v1/devices/{device}/chats/{chat}/archive`](https://wavepost.dev/api#chats_archive) |
+| `POST /api/{session}/chats/{chatId}/messages/read` | Same address, or [`DELETE /v1/devices/{device}/chats/{chat}/unread`](https://wavepost.dev/api#chats_read)<br>[`POST /v1/devices/{device}/messages/{id}/read`](https://wavepost.dev/api#messages_read) |
+| `POST /api/{session}/chats/{chatId}/unarchive` | Same address, or [`DELETE /v1/devices/{device}/chats/{chat}/archive`](https://wavepost.dev/api#chats_unarchive) |
+| `POST /api/{session}/chats/{chatId}/unread` | Same address, or [`POST /v1/devices/{device}/chats/{chat}/unread`](https://wavepost.dev/api#chats_unread) |
+| `POST /api/{session}/chats/overview` | Same address, or [`GET /v1/devices/{device}/chats`](https://wavepost.dev/api#chats_list) |
+| `POST /api/startTyping` | Same address, or [`POST /v1/devices/{device}/chats/{chat}/typing`](https://wavepost.dev/api#chats_typing) |
+| `POST /api/stopTyping` | Same address, or [`POST /v1/devices/{device}/chats/{chat}/typing`](https://wavepost.dev/api#chats_typing) |
 
 ## Contacts
 
 | WAHA | WavePost |
 | --- | --- |
-| `GET /api/{session}/chats/{chatId}/picture` | [`GET /v1/devices/{device}/contacts/{contact}/picture`](https://wavepost.dev/api#contacts_picture)<br>[`GET /v1/devices/{device}/groups/{group}/picture`](https://wavepost.dev/api#groups_picture) |
+| `GET /api/{session}/chats/{chatId}/picture` | Same address, or [`GET /v1/devices/{device}/contacts/{contact}/picture`](https://wavepost.dev/api#contacts_picture)<br>[`GET /v1/devices/{device}/groups/{group}/picture`](https://wavepost.dev/api#groups_picture) |
 | `GET /api/{session}/contacts/{id}` | [`GET /v1/devices/{device}/contacts/{contact}`](https://wavepost.dev/api#contacts_get) |
 | `GET /api/{session}/lids/` | [`GET /v1/devices/{device}/contacts`](https://wavepost.dev/api#contacts_list) |
-| `GET /api/{session}/lids/{lid}` | [`GET /v1/devices/{device}/contacts/{contact}/info`](https://wavepost.dev/api#contacts_info) |
+| `GET /api/{session}/lids/{lid}` | Same address, or [`GET /v1/devices/{device}/contacts/{contact}/info`](https://wavepost.dev/api#contacts_info) |
 | `GET /api/{session}/lids/count` | [`GET /v1/devices/{device}/contacts`](https://wavepost.dev/api#contacts_list) |
-| `GET /api/{session}/lids/pn/{phoneNumber}` | [`POST /v1/devices/{device}/contacts/check`](https://wavepost.dev/api#contacts_check) |
+| `GET /api/{session}/lids/pn/{phoneNumber}` | Same address, or [`POST /v1/devices/{device}/contacts/check`](https://wavepost.dev/api#contacts_check) |
 | `GET /api/{session}/presence` | [`GET /v1/devices/{device}/contacts/{contact}/presence`](https://wavepost.dev/api#contacts_presence) |
 | `GET /api/{session}/presence/{chatId}` | [`GET /v1/devices/{device}/contacts/{contact}/presence`](https://wavepost.dev/api#contacts_presence) |
-| `GET /api/checkNumberStatus` | [`POST /v1/devices/{device}/contacts/check`](https://wavepost.dev/api#contacts_check) |
-| `GET /api/contacts/` | [`GET /v1/devices/{device}/contacts/{contact}`](https://wavepost.dev/api#contacts_get) |
-| `GET /api/contacts/about` | [`GET /v1/devices/{device}/contacts/{contact}/info`](https://wavepost.dev/api#contacts_info) |
-| `GET /api/contacts/all` | [`GET /v1/devices/{device}/contacts`](https://wavepost.dev/api#contacts_list) |
-| `GET /api/contacts/check-exists` | [`POST /v1/devices/{device}/contacts/check`](https://wavepost.dev/api#contacts_check) |
-| `GET /api/contacts/profile-picture` | [`GET /v1/devices/{device}/contacts/{contact}/picture`](https://wavepost.dev/api#contacts_picture) |
-| `POST /api/{session}/presence/{chatId}/subscribe` | [`POST /v1/devices/{device}/contacts/{contact}/watch`](https://wavepost.dev/api#contacts_watch) |
-| `POST /api/contacts/block` | [`POST /v1/devices/{device}/contacts/{contact}/block`](https://wavepost.dev/api#contacts_block) |
-| `POST /api/contacts/unblock` | [`DELETE /v1/devices/{device}/contacts/{contact}/block`](https://wavepost.dev/api#contacts_unblock) |
+| `GET /api/checkNumberStatus` | Same address, or [`POST /v1/devices/{device}/contacts/check`](https://wavepost.dev/api#contacts_check) |
+| `GET /api/contacts/` | Same address, or [`GET /v1/devices/{device}/contacts/{contact}`](https://wavepost.dev/api#contacts_get) |
+| `GET /api/contacts/about` | Same address, or [`GET /v1/devices/{device}/contacts/{contact}/info`](https://wavepost.dev/api#contacts_info) |
+| `GET /api/contacts/all` | Same address, or [`GET /v1/devices/{device}/contacts`](https://wavepost.dev/api#contacts_list) |
+| `GET /api/contacts/check-exists` | Same address, or [`POST /v1/devices/{device}/contacts/check`](https://wavepost.dev/api#contacts_check) |
+| `GET /api/contacts/profile-picture` | Same address, or [`GET /v1/devices/{device}/contacts/{contact}/picture`](https://wavepost.dev/api#contacts_picture) |
+| `POST /api/{session}/presence/{chatId}/subscribe` | Same address, or [`POST /v1/devices/{device}/contacts/{contact}/watch`](https://wavepost.dev/api#contacts_watch) |
+| `POST /api/contacts/block` | Same address, or [`POST /v1/devices/{device}/contacts/{contact}/block`](https://wavepost.dev/api#contacts_block) |
+| `POST /api/contacts/unblock` | Same address, or [`DELETE /v1/devices/{device}/contacts/{contact}/block`](https://wavepost.dev/api#contacts_unblock) |
 | `PUT /api/{session}/contacts/{chatId}` | [`PUT /v1/devices/{device}/contacts/{contact}`](https://wavepost.dev/api#contacts_save) |
 
 ## Groups
@@ -149,12 +151,12 @@ Found a mistake? [Open an issue](https://github.com/blackshrub/wavepost/issues/n
 | --- | --- | --- |
 | `DELETE /api/{session}/groups/{id}` | [`POST /v1/devices/{device}/groups/{group}/leave`](https://wavepost.dev/api#groups_leave) |  |
 | `DELETE /api/{session}/groups/{id}/picture` | [`DELETE /v1/devices/{device}/groups/{group}/picture`](https://wavepost.dev/api#groups_remove_picture) |  |
-| `GET /api/{session}/groups` | [`GET /v1/devices/{device}/groups`](https://wavepost.dev/api#groups_list) |  |
-| `GET /api/{session}/groups/{id}` | [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) |  |
-| `GET /api/{session}/groups/{id}/invite-code` | [`GET /v1/devices/{device}/groups/{group}/invite`](https://wavepost.dev/api#groups_invite) |  |
-| `GET /api/{session}/groups/{id}/participants/` | [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) |  |
+| `GET /api/{session}/groups` | Same address, or [`GET /v1/devices/{device}/groups`](https://wavepost.dev/api#groups_list) |  |
+| `GET /api/{session}/groups/{id}` | Same address, or [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) |  |
+| `GET /api/{session}/groups/{id}/invite-code` | Same address, or [`GET /v1/devices/{device}/groups/{group}/invite`](https://wavepost.dev/api#groups_invite) |  |
+| `GET /api/{session}/groups/{id}/participants/` | Same address, or [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) |  |
 | `GET /api/{session}/groups/{id}/participants/join-requests` | [`GET /v1/devices/{device}/groups/{group}/requests`](https://wavepost.dev/api#groups_requests) |  |
-| `GET /api/{session}/groups/{id}/participants/v2` | [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) |  |
+| `GET /api/{session}/groups/{id}/participants/v2` | Same address, or [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) |  |
 | `GET /api/{session}/groups/{id}/participants/v2/tags` | [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) | The field `label` of each participant |
 | `GET /api/{session}/groups/{id}/participants/v2/tags/{participantId}` | [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) | The field `label` of each participant |
 | `GET /api/{session}/groups/{id}/participants/v2/tags/my` | [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) | The field `label` of each participant, this number included |
@@ -166,18 +168,18 @@ Found a mistake? [Open an issue](https://github.com/blackshrub/wavepost/issues/n
 | `GET /api/{session}/groups/{id}/settings/security/messages-admin-only` | [`GET /v1/devices/{device}/groups/{group}`](https://wavepost.dev/api#groups_get) |  |
 | `GET /api/{session}/groups/count` | [`GET /v1/devices/{device}/groups`](https://wavepost.dev/api#groups_list) |  |
 | `GET /api/{session}/groups/join-info` | [`GET /v1/devices/{device}/groups/preview`](https://wavepost.dev/api#groups_preview) |  |
-| `POST /api/{session}/groups` | [`POST /v1/devices/{device}/groups`](https://wavepost.dev/api#groups_create) |  |
-| `POST /api/{session}/groups/{id}/admin/demote` | [`POST /v1/devices/{device}/groups/{group}/participants/demote`](https://wavepost.dev/api#groups_demote) |  |
-| `POST /api/{session}/groups/{id}/admin/promote` | [`POST /v1/devices/{device}/groups/{group}/participants/promote`](https://wavepost.dev/api#groups_promote) |  |
+| `POST /api/{session}/groups` | Same address, or [`POST /v1/devices/{device}/groups`](https://wavepost.dev/api#groups_create) |  |
+| `POST /api/{session}/groups/{id}/admin/demote` | Same address, or [`POST /v1/devices/{device}/groups/{group}/participants/demote`](https://wavepost.dev/api#groups_demote) |  |
+| `POST /api/{session}/groups/{id}/admin/promote` | Same address, or [`POST /v1/devices/{device}/groups/{group}/participants/promote`](https://wavepost.dev/api#groups_promote) |  |
 | `POST /api/{session}/groups/{id}/invite-code/revoke` | [`POST /v1/devices/{device}/groups/{group}/invite/reset`](https://wavepost.dev/api#groups_reset_invite) |  |
-| `POST /api/{session}/groups/{id}/leave` | [`POST /v1/devices/{device}/groups/{group}/leave`](https://wavepost.dev/api#groups_leave) |  |
-| `POST /api/{session}/groups/{id}/participants/add` | [`POST /v1/devices/{device}/groups/{group}/participants`](https://wavepost.dev/api#groups_add) |  |
+| `POST /api/{session}/groups/{id}/leave` | Same address, or [`POST /v1/devices/{device}/groups/{group}/leave`](https://wavepost.dev/api#groups_leave) |  |
+| `POST /api/{session}/groups/{id}/participants/add` | Same address, or [`POST /v1/devices/{device}/groups/{group}/participants`](https://wavepost.dev/api#groups_add) |  |
 | `POST /api/{session}/groups/{id}/participants/join-requests/approve` | [`POST /v1/devices/{device}/groups/{group}/requests/approve`](https://wavepost.dev/api#groups_approve) |  |
 | `POST /api/{session}/groups/{id}/participants/join-requests/reject` | [`POST /v1/devices/{device}/groups/{group}/requests/reject`](https://wavepost.dev/api#groups_reject) |  |
-| `POST /api/{session}/groups/{id}/participants/remove` | [`POST /v1/devices/{device}/groups/{group}/participants/remove`](https://wavepost.dev/api#groups_remove) |  |
+| `POST /api/{session}/groups/{id}/participants/remove` | Same address, or [`POST /v1/devices/{device}/groups/{group}/participants/remove`](https://wavepost.dev/api#groups_remove) |  |
 | `POST /api/{session}/groups/join` | [`POST /v1/devices/{device}/groups/join`](https://wavepost.dev/api#groups_join) |  |
 | `POST /api/{session}/groups/refresh` | [`GET /v1/devices/{device}/groups`](https://wavepost.dev/api#groups_list) |  |
-| `PUT /api/{session}/groups/{id}/description` | [`PUT /v1/devices/{device}/groups/{group}/description`](https://wavepost.dev/api#groups_describe) |  |
+| `PUT /api/{session}/groups/{id}/description` | Same address, or [`PUT /v1/devices/{device}/groups/{group}/description`](https://wavepost.dev/api#groups_describe) |  |
 | `PUT /api/{session}/groups/{id}/participants/v2/tags/my` | [`PUT /v1/devices/{device}/groups/{group}/member-label`](https://wavepost.dev/api#groups_member_label) |  |
 | `PUT /api/{session}/groups/{id}/picture` | [`PUT /v1/devices/{device}/groups/{group}/picture`](https://wavepost.dev/api#groups_set_picture) |  |
 | `PUT /api/{session}/groups/{id}/settings/security/info-admin-only` | [`PATCH /v1/devices/{device}/groups/{group}/settings`](https://wavepost.dev/api#groups_settings) |  |
@@ -185,7 +187,7 @@ Found a mistake? [Open an issue](https://github.com/blackshrub/wavepost/issues/n
 | `PUT /api/{session}/groups/{id}/settings/security/member-share-history-mode` | [`PATCH /v1/devices/{device}/groups/{group}/settings`](https://wavepost.dev/api#groups_settings) |  |
 | `PUT /api/{session}/groups/{id}/settings/security/membership-approval` | [`PATCH /v1/devices/{device}/groups/{group}/settings`](https://wavepost.dev/api#groups_settings) |  |
 | `PUT /api/{session}/groups/{id}/settings/security/messages-admin-only` | [`PATCH /v1/devices/{device}/groups/{group}/settings`](https://wavepost.dev/api#groups_settings) |  |
-| `PUT /api/{session}/groups/{id}/subject` | [`PUT /v1/devices/{device}/groups/{group}/name`](https://wavepost.dev/api#groups_rename) |  |
+| `PUT /api/{session}/groups/{id}/subject` | Same address, or [`PUT /v1/devices/{device}/groups/{group}/name`](https://wavepost.dev/api#groups_rename) |  |
 
 ## Channels
 
@@ -239,7 +241,7 @@ Found a mistake? [Open an issue](https://github.com/blackshrub/wavepost/issues/n
 | WAHA | WavePost |
 | --- | --- |
 | `DELETE /api/{session}/profile/picture` | [`DELETE /v1/devices/{device}/profile/picture`](https://wavepost.dev/api#profile_remove_picture) |
-| `POST /api/{session}/presence` | [`PUT /v1/devices/{device}/profile/presence`](https://wavepost.dev/api#profile_presence)<br>[`POST /v1/devices/{device}/chats/{chat}/typing`](https://wavepost.dev/api#chats_typing) |
+| `POST /api/{session}/presence` | Same address, or [`PUT /v1/devices/{device}/profile/presence`](https://wavepost.dev/api#profile_presence)<br>[`POST /v1/devices/{device}/chats/{chat}/typing`](https://wavepost.dev/api#chats_typing) |
 | `PUT /api/{session}/profile/name` | [`PUT /v1/devices/{device}/profile/name`](https://wavepost.dev/api#profile_set_name) |
 | `PUT /api/{session}/profile/picture` | [`PUT /v1/devices/{device}/profile/picture`](https://wavepost.dev/api#profile_set_picture) |
 | `PUT /api/{session}/profile/status` | [`PUT /v1/devices/{device}/profile/about`](https://wavepost.dev/api#profile_set_about) |
@@ -288,10 +290,10 @@ Found a mistake? [Open an issue](https://github.com/blackshrub/wavepost/issues/n
 | `GET /api/{session}/channels/search/categories` | `/v1/openapi.json` |  |
 | `GET /api/server/environment` | [`GET /v1/server/settings`](https://wavepost.dev/api#server_settings) |  |
 | `GET /api/server/status` | [`GET /v1/server/metrics`](https://wavepost.dev/api#server_metrics) |  |
-| `GET /api/server/version` | [`GET /v1/server`](https://wavepost.dev/api#server_info) |  |
-| `GET /api/version` | [`GET /v1/server`](https://wavepost.dev/api#server_info) |  |
+| `GET /api/server/version` | Same address, or [`GET /v1/server`](https://wavepost.dev/api#server_info) |  |
+| `GET /api/version` | Same address, or [`GET /v1/server`](https://wavepost.dev/api#server_info) |  |
 | `GET /health` | [`GET /v1/server/health`](https://wavepost.dev/api#server_health) |  |
-| `GET /ping` | `/health` |  |
+| `GET /ping` | Same address, or `/health` |  |
 | `POST /api/server/stop` | [`POST /v1/server/restart`](https://wavepost.dev/api#server_restart) |  |
 | `POST /mcp` | `/mcp` |  |
 
