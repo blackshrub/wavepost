@@ -1,36 +1,33 @@
 {
- "recorded": "2026-12-27",
+ "recorded": "2026-12-28",
  "answer": {
-  "id": "3EB064885AD3D23D4BAD83",
+  "id": "3EB03305FEE39BB546F981",
   "state": "queued",
   "chat": "6281200000001@s.whatsapp.net",
-  "text": "Your order is ready.",
-  "metadata": {
-   "order": 1042
-  }
+  "text": "Your cake is ready."
  },
  "steps": [
   [
    "queued",
-   13
+   76
   ],
   [
    "sending",
-   16
+   96
   ],
   [
    "accepted",
-   477
+   564
   ],
   [
    "delivered",
-   1200
+   1303
   ],
   [
    "read",
-   2300
+   2427
   ]
  ],
- "replied": 3800,
- "reply": "I read: Your order is ready."
+ "replied": 4060,
+ "reply": "I read: Your cake is ready."
 }

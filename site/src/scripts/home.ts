@@ -11,7 +11,7 @@ const ORDER = ['queued', 'sending', 'accepted', 'delivered', 'read'];
 const path = '/v1/devices/{device}/messages/text';
 
 const chosen = () => form.querySelector<HTMLInputElement>('input[name=to]:checked')!;
-const body = () => ({ to: chosen().value, text: text.value, metadata: { order: 1042 } });
+const body = () => ({ to: chosen().value, text: text.value });
 const shown = (device = 'shop') => curl('POST', path.replace('{device}', device), body());
 const span = (ms: number) => (ms < 1000 ? `${ms} ms` : `${(ms / 1000).toFixed(1)} s`);
 

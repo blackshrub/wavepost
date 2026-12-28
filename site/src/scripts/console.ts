@@ -110,7 +110,7 @@ function choose(id: string, own?: object) {
   places = Object.fromEntries(next.in.filter((f) => f.name !== 'device').map((f) => [f.name, known[`${area()}/${f.name}`] ?? f.sample ?? '']));
   query = Object.fromEntries(next.query.filter((f) => f.required).map((f) => [f.name, f.sample ?? '']));
   get('title').textContent = short(next);
-  get('path').textContent = `${next.verb} ${next.path}`;
+  get('path').textContent = `${next.verb} ${next.path.replace('{device}', 'shop')}`;
   for (const one of document.querySelectorAll('.ops nav a')) {
     const on = (one as HTMLAnchorElement).hash === `#${id}`;
     one.classList.toggle('on', on);
@@ -400,7 +400,7 @@ function drawStage() {
   way.style.setProperty('--far', FAR[at]);
   const x = place(Math.max(0, at - 1));
   rider.style.left = `${x * 100}%`;
-  rider.style.top = `${(height(x) - 0.16) * 100}%`;
+  rider.style.top = `${(height(x) - 0.12) * 100}%`;
   rider.classList.toggle('late', at > 3);
   for (const item of list.children) item.classList.toggle('on', (item as HTMLElement).dataset.id === staged?.id);
 }
@@ -430,7 +430,7 @@ function begin(one: Row) {
     if (person(one.chat) && one.chat !== who) meet(one.chat);
     stage(one);
   }
-  drawRow(one, true);
+  drawRow(one, !one.recorded);
   for (const event of waiting[one.id]?.splice(0) ?? []) told(event);
 }
 function drawRow(one: Row, fresh = false) {
@@ -705,6 +705,8 @@ load().then(async () => {
   find.value = new URLSearchParams(location.search).get('find') ?? '';
   if (find.value) search();
   document.documentElement.classList.remove('finding');
+  // The page came with the recorded example on it. From here on this script draws it.
+  list.replaceChildren();
   try {
     const was = guest.has() && JSON.parse(sessionStorage.getItem(KEEP) ?? 'null');
     if (was?.rows.length) {
