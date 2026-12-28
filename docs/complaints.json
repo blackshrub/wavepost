@@ -1011,9 +1011,12 @@
    "id": "lists-on-phones",
    "area": "buttons",
    "trouble": "A list gets a success answer but does not arrive, or shows only in WhatsApp Web, not on an iPhone or not in a group",
-   "state": "open",
-   "answer": "WavePost sends lists with sections and rows in the current format and not in the old one that WhatsApp refuses. What an iPhone, Android and WhatsApp Web show, in a private chat and in a group, still has to be checked with a real number.",
-   "tests": [],
+   "state": "done",
+   "answer": "Seen on an iPhone on 28 December 2026: a list with sections and rows shows in a private chat and in a group. So do buttons that open a link, call a number or copy a code, also below a photo. An Android phone was not at hand.",
+   "tests": [
+    "every_kind_of_message_says_the_same_on_the_other_side",
+    "what_is_sent_reads_the_same_on_the_other_side"
+   ],
    "issues": {
     "evo": [
      1926,
