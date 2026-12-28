@@ -38,6 +38,7 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | `WAVEPOST_KEY` | the file `api-key` | The key that `wavepost mcp` and `wavepost call` use. The gateway itself does not read it |
 | `WAVEPOST_THREADS` | up to 8 | Worker threads |
 | `WAVEPOST_LOG` | `wavepost=info,warn` | How much is logged |
+| `WAVEPOST_AUTO_UPDATE` | `whatsapp` | Which updates install themselves, at a quiet moment. `whatsapp`: only those that follow a change of WhatsApp. `all`: every update. `no`: none, you press the button. If your numbers do not connect again within five minutes, the version before comes back |
 | `WAVEPOST_UPDATE_CHECK` | `yes` | Looks once a day whether a newer version is out. The question goes to GitHub and says nothing about your server. `no` turns it off |
 
 `GET /v1/server/settings` lists what is in use, with every secret left out. `GET /v1/server/log` has the last

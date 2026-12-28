@@ -44,6 +44,19 @@ pass go into the main branch. A new release of the WhatsApp library is built and
 
 There is no support contract and no promised time for an answer.
 
+## When WhatsApp changes, your gateway follows
+
+Some releases do one thing only: they follow a change of WhatsApp. Your gateway installs those by itself.
+
+1. Once a day it looks for a new version. It installs one within six hours, when nobody is on a call and no message is waiting to go out.
+2. It checks our signature and lets the new version open a copy of your data. Then it switches.
+3. Numbers that were connected have to connect again within five minutes. If one does not, the version before comes back, and the version
+   that failed is not tried again. "This server" in the dashboard tells you about it. The button still installs it when you want that.
+
+`WAVEPOST_AUTO_UPDATE=all` does the same with every update, and `no` leaves all of them to you. A version that changes the tables of the
+database is tried on the copy only, because going back later would lose the messages that came since. Where the button cannot update, such as on
+Windows and macOS, nothing installs itself either.
+
 ## If the work stops, this stays yours
 
 - **The right to go on.** WavePost is under the [MIT licence](../LICENSE). You may change it, sell it and publish your own version.

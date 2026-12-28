@@ -77,6 +77,7 @@ pub fn logins(text: &str) -> Vec<String> {
 
 /// Every setting there is. A name that is not here does nothing, and `unknown` finds it.
 const KNOWN: &[&str] = &[
+    "WAVEPOST_AUTO_UPDATE",
     "WAVEPOST_BACKUP_KEY",
     "WAVEPOST_BACKUP_PASSWORD",
     "WAVEPOST_BASE_PATH",
@@ -273,6 +274,17 @@ pub fn yes(name: &str) -> Result<bool> {
     }
 }
 
+/// Which updates are installed without anybody asking for it.
+pub fn alone() -> Result<crate::update::Alone> {
+    use crate::update::Alone;
+    match env(&["WAVEPOST_AUTO_UPDATE"]).map(|v| v.trim().to_lowercase()).as_deref() {
+        None | Some("whatsapp") => Ok(Alone::WhatsApp),
+        Some("all") => Ok(Alone::All),
+        Some("no") => Ok(Alone::No),
+        Some(other) => anyhow::bail!("WAVEPOST_AUTO_UPDATE is whatsapp, all or no, not \"{other}\"."),
+    }
+}
+
 /// Where the newest version is looked up. Nothing when somebody turned that off.
 pub fn releases() -> Result<Option<String>> {
     // A test build may look elsewhere, and a release never.
@@ -394,6 +406,7 @@ pub fn server(demo: bool, key: &str, webhook_secret: &str) -> Result<Settings> {
         name_on_phone: env(&["WAVEPOST_DEVICE_NAME", "APP_OS"]),
         closed_reference: turned_off("WAVEPOST_OPEN_REFERENCE"),
         no_names: turned_off("WAVEPOST_KEEP_CONTACTS"),
+        alone: alone()?,
         releases: releases()?.filter(|at| !demo || at != crate::update::RELEASES),
         speech: speech()?,
         face: face(&crate::cli::data())?.into(),

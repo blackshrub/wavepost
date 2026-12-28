@@ -26,6 +26,16 @@ pub struct Release {
     pub page: String,
 }
 
+/// Which releases are installed without anybody asking for it.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Alone {
+    /// Those that only follow a change of WhatsApp.
+    #[default]
+    WhatsApp,
+    All,
+    No,
+}
+
 /// When somebody answered the last time, and with what.
 pub(crate) type Known = Mutex<Option<(i64, Release)>>;
 

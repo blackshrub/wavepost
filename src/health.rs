@@ -339,7 +339,7 @@ impl Core {
         let failed = crate::renew::failed(&self.store.folder);
         if let Some(failed) = failed.filter(|f| crate::update::newer(&f.version, crate::update::running())) {
             let text = format!(
-                "WavePost {} was installed and did not start here, so {} goes on.",
+                "WavePost {} was installed and did not work here, so {} goes on.",
                 failed.version,
                 crate::update::running()
             );

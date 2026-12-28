@@ -1,10 +1,12 @@
 //! The button that updates. It fetches the newest release, checks that we signed it, lets it open a copy of the data, and
 //! starts it. The program that Docker or systemd starts stays as it is: a newer one lies in the data folder, and every
-//! start hands over to it. One that does not come up is left behind, and the version before goes on.
+//! start hands over to it. One that does not come up is left behind, and the version before goes on. So does one with which
+//! the numbers do not come back. A release that only follows WhatsApp is installed without anybody pressing the button.
 
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::sync::Weak;
+use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
 use base64::Engine as _;
@@ -15,7 +17,7 @@ use sha2::{Digest, Sha256};
 
 use crate::core::{ApiError, Core, now};
 use crate::former;
-use crate::update::{newer, running};
+use crate::update::{Alone, Release, newer, running};
 
 const FOLDER: &str = "program";
 const STATE: &str = "state.json";
@@ -30,6 +32,13 @@ const SIGNERS: &str = include_str!("../docs/release-signers");
 const LARGEST: usize = 200 << 20;
 /// A big database takes its time to be copied and opened.
 const TRIAL: Duration = Duration::from_secs(300);
+/// So long the numbers have to connect again with a new version.
+const PATIENCE: Duration = Duration::from_secs(300);
+/// Not every gateway fetches a release in the same hour.
+const SPREAD: Duration = Duration::from_secs(6 * 3600);
+const DAY: Duration = Duration::from_secs(86_400);
+/// A release that only follows WhatsApp has a file with this name and the version it builds on in its signed list.
+const FOLLOWS: &str = "follows-whatsapp-after-";
 
 /// An update that was tried here and did not come up.
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
@@ -40,6 +49,7 @@ pub struct Failed {
 }
 
 #[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 struct State {
     /// The version every start hands over to.
     now: Option<String>,
@@ -52,6 +62,12 @@ struct State {
     /// It changes the tables, so the database is copied first. The version before could not read them.
     copies: bool,
     failed: Option<Failed>,
+    /// The numbers that were connected before. The update stays when they are connected again.
+    connected: Vec<String>,
+    /// The program that ran before, and after going back the one to start.
+    by: Option<PathBuf>,
+    /// The version that could not work with a copy of the data. Nobody but the button tries it again.
+    refused: Option<String>,
 }
 
 impl State {
@@ -193,6 +209,14 @@ pub fn did_not_start(data: &Path) -> bool {
     trying
 }
 
+/// The program to start after an update was taken back while it ran.
+pub fn way_back(data: &Path) -> Option<PathBuf> {
+    let mut state = State::read(data);
+    let by = state.by.take().filter(|_| !state.trying && state.failed.is_some())?;
+    state.write(data).ok()?;
+    Some(by)
+}
+
 fn go_back(data: &Path, state: &mut State) {
     let version = state.now.take().unwrap_or_default();
     let copy = data.join(FOLDER).join(COPY);
@@ -208,10 +232,11 @@ fn go_back(data: &Path, state: &mut State) {
             eprintln!("The database of before the update could not be put back, it is {}: {e:#}", copy.display());
         }
     }
-    eprintln!("WavePost {version} did not start here. The version before goes on with everything it had.");
+    eprintln!("WavePost {version} did not work here. The version before goes on with everything it had.");
     *state = State {
         now: state.before.take(),
         failed: Some(Failed { version: version.clone(), at: now() }),
+        by: state.by.take(),
         ..State::default()
     };
     if let Err(e) = state.write(data) {
@@ -220,13 +245,51 @@ fn go_back(data: &Path, state: &mut State) {
     let _ = std::fs::remove_dir_all(place(data, &version));
 }
 
-/// The gateway is ready. If it is an update, it stays, and what was kept for going back goes.
-pub fn is_ready(data: &Path) {
-    let folder = data.join(FOLDER);
-    if !folder.exists() {
+/// The gateway is ready. If it is an update, it stays, and what was kept for going back goes. True when its numbers have to
+/// connect first, which `watch` waits for. A version that changed the tables stays at once: the database of before would
+/// not have the messages that came since.
+pub fn is_ready(data: &Path) -> bool {
+    if !data.join(FOLDER).exists() {
+        return false;
+    }
+    let state = State::read(data);
+    let waits = state.trying && !state.copies && !state.connected.is_empty() && state.now.as_deref() == Some(running());
+    if !waits {
+        settle(data, state);
+    }
+    waits
+}
+
+/// Waits until the numbers that were connected before the update are connected again. If one stays away, the version
+/// before goes on.
+pub async fn watch(core: Weak<Core>) {
+    let until = Instant::now() + waits(PATIENCE, 20);
+    loop {
+        tokio::time::sleep(Duration::from_millis(500)).await;
+        let Some(core) = core.upgrade() else { return };
+        let data = &core.store.folder;
+        let mut state = State::read(data);
+        // A number that was removed since is not missed.
+        let away = core
+            .devices()
+            .await
+            .map(|all| all.iter().filter(|d| d.state != "logged_in" && state.connected.contains(&d.id)).count());
+        if matches!(away, Ok(0)) {
+            return settle(data, state);
+        }
+        if Instant::now() < until {
+            continue;
+        }
+        let away = away.map_or_else(|_| "The".into(), |n| format!("{n} of {}", state.connected.len()));
+        tracing::warn!("{away} numbers did not connect again with WavePost {}.", running());
+        go_back(data, &mut state);
+        core.again.notify_one();
         return;
     }
-    let mut state = State::read(data);
+}
+
+fn settle(data: &Path, mut state: State) {
+    let folder = data.join(FOLDER);
     if state.now.as_deref() == Some(running()) && state.trying {
         let before = state.before.take().map_or_else(|| "The one before".into(), |v| format!("WavePost {v}"));
         tracing::info!("Updated to WavePost {}. {before} is not needed any more.", running());
@@ -304,21 +367,44 @@ fn unpack(archive: &[u8], name: &str) -> Result<Vec<u8>> {
     bail!("there is no program in {name}.tar.gz")
 }
 
-/// Everything up to the moment the new version can start. Nothing that runs is touched.
-async fn prepare(data: &Path, release: &crate::update::Release) -> Result<()> {
-    let version = &release.version;
-    let name = name_of(version)?;
-    let at = release.page.replacen("/releases/tag/", "/releases/download/", 1);
+fn client(release: &Release) -> Result<(reqwest::Client, String)> {
     let client = crate::tls::client(crate::tls::trusting())
         .timeout(Duration::from_secs(600))
         .connect_timeout(Duration::from_secs(20))
         .user_agent("WavePost")
         .build()?;
-    let archive = format!("{name}.tar.gz");
-    let (sums, seal, packed) =
-        tokio::try_join!(fetch(&client, &at, SUMS), fetch(&client, &at, SEAL), fetch(&client, &at, &archive))?;
+    Ok((client, release.page.replacen("/releases/tag/", "/releases/download/", 1)))
+}
+
+/// The list of files in a release and its signature, which is ours.
+async fn list(client: &reqwest::Client, at: &str) -> Result<(String, String)> {
+    let (sums, seal) = tokio::try_join!(fetch(client, at, SUMS), fetch(client, at, SEAL))?;
     let (sums, seal) = (String::from_utf8(sums)?, String::from_utf8(seal)?);
     is_ours(sums.as_bytes(), &seal, &signers()).context("the list of files is not signed by us")?;
+    Ok((sums, seal))
+}
+
+/// Whether nothing but following WhatsApp lies between this version and the release with this list.
+fn follows(sums: &str, version: &str) -> bool {
+    let file = |l: &str| l.split_once("  ").map(|(_, file)| file.to_owned());
+    let after = |file: String| Some(file.strip_prefix(FOLLOWS)?.strip_suffix(".txt")?.to_owned());
+    sums.lines().filter_map(file).filter_map(after).any(|after| after == version || newer(version, &after))
+}
+
+/// How long something waits. A test build may be told to be quick, and a release never.
+fn waits(usual: Duration, times: u32) -> Duration {
+    let told = cfg!(debug_assertions).then(|| std::env::var("TRY_SOON").ok()?.parse().ok()).flatten();
+    told.map_or(usual, |ms| Duration::from_millis(ms) * times)
+}
+
+/// Everything up to the moment the new version can start. Nothing that runs is touched. With `same_tables` a version that
+/// changes the tables of the database is refused.
+async fn prepare(data: &Path, release: &Release, same_tables: bool) -> Result<()> {
+    let version = &release.version;
+    let name = name_of(version)?;
+    let (client, at) = client(release)?;
+    let archive = format!("{name}.tar.gz");
+    let ((sums, seal), packed) = tokio::try_join!(list(&client, &at), fetch(&client, &at, &archive))?;
     ensure!(hex::encode(Sha256::digest(&packed)) == sum_of(&sums, &archive)?, "{archive} is not the file we signed");
 
     let folder = place(data, version);
@@ -348,6 +434,10 @@ async fn prepare(data: &Path, release: &crate::update::Release) -> Result<()> {
     });
     written.await??;
     let program = is_whole(data, version)?;
+    // Until it has shown that it works with the copy.
+    let mut state = State::read(data);
+    state.refused = Some(version.clone());
+    state.write(data)?;
     let run = tokio::process::Command::new(&program).arg("check").arg(&trial).kill_on_drop(true).output();
     let ended = match tokio::time::timeout(TRIAL, run).await.context("it did not open a copy of your data in time")? {
         Ok(ended) => ended,
@@ -360,14 +450,45 @@ async fn prepare(data: &Path, release: &crate::update::Release) -> Result<()> {
     let last = said.lines().rfind(|l| !l.trim().is_empty()).unwrap_or("it ended without a word");
     ensure!(ended.status.success(), "it cannot work with a copy of your data: {last}");
     let copies = tables(&trial.join(DATABASE))? != tables(&former::database(data)?)?;
+    ensure!(!(same_tables && copies), "it changes the tables of the database, which waits for the button");
     std::fs::remove_dir_all(&trial)?;
-    let before = State::read(data).now.filter(|before| before == running());
-    State { now: Some(version.clone()), before, trying: true, copies, ..State::default() }.write(data)
+    let before = state.now.filter(|before| before == running());
+    let by = std::env::current_exe().ok();
+    State { now: Some(version.clone()), before, trying: true, copies, by, ..State::default() }.write(data)
+}
+
+/// Installs a release that nobody has to press a button for, at a quiet moment.
+pub(crate) async fn alone(core: Weak<Core>) {
+    let mut turn: Option<(String, Instant)> = None;
+    loop {
+        tokio::time::sleep(waits(Duration::from_secs(60), 1)).await;
+        let Some(core) = core.upgrade() else { return };
+        let Some(release) = core.update() else { continue };
+        let at = match &turn {
+            Some((version, at)) if *version == release.version => *at,
+            _ => {
+                let mut some = [0; 2];
+                let _ = aws_lc_rs::rand::fill(&mut some);
+                let at = Instant::now() + waits(SPREAD, 1).mul_f64(f64::from(u16::from_be_bytes(some)) / 65_535.0);
+                turn = Some((release.version.clone(), at));
+                at
+            }
+        };
+        if Instant::now() < at || !core.is_quiet().await {
+            continue;
+        }
+        match core.renew_alone(&release).await {
+            Ok(true) => return,
+            Ok(false) => {}
+            Err(e) => tracing::warn!("{}", e.message),
+        }
+        turn = Some((release.version, Instant::now() + waits(DAY, 1)));
+    }
 }
 
 impl Core {
     /// Fetches and tries the newest release. After this the program has to start again.
-    pub async fn renew(&self) -> Result<crate::update::Release, ApiError> {
+    pub async fn renew(&self) -> Result<Release, ApiError> {
         if kind().is_none() || self.settings.releases.is_none() {
             let text = "This WavePost cannot update itself. Update it the way you installed it.";
             return Err(ApiError::new(409, "UPDATE_NOT_HERE", text));
@@ -379,6 +500,59 @@ impl Core {
         let Some(release) = self.update() else {
             return Err(ApiError::new(409, "UPDATE_NONE", "No newer version is known. This is the newest one."));
         };
+        self.install(&release, false).await?;
+        self.remember_connected().await?;
+        Ok(release)
+    }
+
+    /// The same without anybody who asked for it. False when this release is not one to take alone.
+    async fn renew_alone(&self, release: &Release) -> Result<bool, ApiError> {
+        let Ok(_only) = self.renewing.try_lock() else { return Ok(false) };
+        let state = State::read(&self.store.folder);
+        let tried = [state.refused.as_deref(), state.failed.as_ref().map(|f| f.version.as_str())];
+        if tried.contains(&Some(release.version.as_str())) {
+            return Ok(false);
+        }
+        let follows_only = self.settings.alone == Alone::WhatsApp;
+        if follows_only {
+            let (client, at) = client(release)?;
+            if !follows(&list(&client, &at).await?.0, running()) {
+                return Ok(false);
+            }
+        }
+        self.install(release, follows_only).await?;
+        // Fetching it took a while, and somebody may have called since.
+        while !self.is_quiet().await {
+            tokio::time::sleep(waits(Duration::from_secs(5), 1)).await;
+        }
+        self.remember_connected().await?;
+        tracing::info!("WavePost {} takes over now, by itself. What is new: {}", release.version, release.page);
+        self.again.notify_one();
+        Ok(true)
+    }
+
+    async fn connected(&self) -> Result<Vec<String>, ApiError> {
+        Ok(self.devices().await?.into_iter().filter(|d| d.state == "logged_in").map(|d| d.id).collect())
+    }
+
+    async fn remember_connected(&self) -> Result<(), ApiError> {
+        let mut state = State::read(&self.store.folder);
+        state.connected = self.connected().await?;
+        Ok(state.write(&self.store.folder)?)
+    }
+
+    /// Nobody is on the phone, and no message is on its way or due.
+    async fn is_quiet(&self) -> bool {
+        let Ok(connected) = self.connected().await else { return false };
+        let connected = serde_json::json!(connected).to_string();
+        let sql = "SELECT NOT EXISTS (SELECT 1 FROM calls WHERE state IN ('ringing', 'answered') AND ended_at IS NULL
+                    AND started_at > unixepoch() - 14400)
+                AND NOT EXISTS (SELECT 1 FROM messages WHERE from_me = 1 AND state IN (0, 1)
+                    AND not_before <= unixepoch() AND device_id IN (SELECT value FROM json_each(?1)))";
+        self.store.read_now(|c| c.query_row(sql, [&connected], |r| r.get(0))).unwrap_or(false)
+    }
+
+    async fn install(&self, release: &Release, same_tables: bool) -> Result<(), ApiError> {
         let data = &self.store.folder;
         let size = |name: &str| {
             let about = former::place(data, name).ok().and_then(|file| std::fs::metadata(file).ok());
@@ -395,13 +569,13 @@ impl Core {
             );
             return Err(ApiError::new(507, "DISK_FULL", text));
         }
-        if let Err(e) = prepare(data, &release).await {
+        if let Err(e) = prepare(data, release, same_tables).await {
             tracing::warn!("WavePost {} was not installed: {e:#}", release.version);
             let _ = std::fs::remove_dir_all(place(data, &release.version));
             let text = format!("WavePost {} was not installed, and nothing was changed: {e:#}.", release.version);
             return Err(ApiError::new(502, "UPDATE_FAILED", text));
         }
-        Ok(release)
+        Ok(())
     }
 }
 
@@ -428,6 +602,26 @@ mod tests {
         for end in (0..inside.len()).step_by(4) {
             assert!(is_ours(TEXT, &inside[..end], SIGNER).is_err());
         }
+    }
+
+    #[test]
+    fn a_release_says_from_which_version_on_it_only_follows_whatsapp() {
+        let sums = "00  wavepost-1.4.2-linux-amd64.tar.gz\n00  follows-whatsapp-after-1.4.0.txt\n";
+        assert!(follows(sums, "1.4.0") && follows(sums, "1.4.1"));
+        assert!(!follows(sums, "1.3.9"), "what came with 1.4.0 is more than following");
+        for odd in ["", "00  follows-whatsapp-after-.txt\n", "follows-whatsapp-after-1.4.0.txt\n"] {
+            assert!(!follows(odd, "1.4.0"), "{odd}");
+        }
+    }
+
+    #[test]
+    fn what_a_version_before_this_one_wrote_down_is_still_read() {
+        let data = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(data.path().join(FOLDER)).unwrap();
+        let old = r#"{"now":"1.3.1","before":null,"trying":true,"started":true,"copies":false,"failed":null}"#;
+        std::fs::write(data.path().join(FOLDER).join(STATE), old).unwrap();
+        let state = State::read(data.path());
+        assert!(state.now.as_deref() == Some("1.3.1") && state.trying && state.connected.is_empty());
     }
 
     #[test]

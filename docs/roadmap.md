@@ -46,6 +46,7 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 - [x] A live copy of messages, chats and contacts in PostgreSQL
 - [x] Nodes for n8n, one for every operation and one that starts a workflow
 - [x] An update that goes back by itself when the new version does not start
+- [x] When WhatsApp changes, a running gateway follows by itself, and goes back when its numbers do not connect again
 - [x] A second server that takes over
 - [x] Rules for how long messages, events and files stay
 - [x] A path in front of every address, for a server behind a shared proxy

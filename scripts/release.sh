@@ -82,6 +82,13 @@ build() {
     (cd "$out" && tr -d '\r' <"$file.sha256" | sha256sum --check --quiet)
     files="$files $other.zip"
   done
+  # FOLLOWS=1.4.0 says that nothing but following WhatsApp came after 1.4.0. Gateways from 1.4.0 on then install this release
+  # by themselves. The name stands in the signed list, which older ones read past. Never for a release that changes the tables.
+  rm -f "$out"/follows-whatsapp-after-*.txt
+  if [ -n "${FOLLOWS:-}" ]; then
+    echo "After WavePost $FOLLOWS this release only follows changes of WhatsApp." >"$out/follows-whatsapp-after-$FOLLOWS.txt"
+    files="$files follows-whatsapp-after-$FOLLOWS.txt"
+  fi
   # The programs inside stand in the list too: a WavePost that updated itself looks at its own at every start.
   # shellcheck disable=SC2086
   (cd "$out" && sha256sum $files wavepost-"$version"-linux-*/wavepost "$win/wavepost.exe" "$mac/wavepost" >SHA256SUMS && cat SHA256SUMS)
