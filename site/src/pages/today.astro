@@ -16,11 +16,11 @@ const first = answer(now);
   <section class="top">
     <div class="wrap">
       <div aria-live="polite">
-        <h1>Does it work today?</h1>
+        <h1>Does it connect to WhatsApp today?</h1>
         <p class="short" id="short" data-state={first.state}>{first.short}</p>
         <p id="long" set:html={first.long} />
       </div>
-      <div>
+      <div class="strip">
       <table class="days">
         <caption class="hidden">The checks of the last days, one box for every three hours, in UTC</caption>
         <colgroup><col class="day" /><col span="8" /></colgroup>
@@ -42,7 +42,7 @@ const first = answer(now);
         <p class="more"><a href="https://github.com/blackshrub/wavepost/blob/main/scripts/watch-whatsapp.mjs">How the check works</a><a href="/checks.json">The checks as JSON</a></p>
       </div>
       <div class="scroll"><table class="last">
-        <caption>The last checks</caption>
+        <caption>The last checks, and every failure</caption>
         <thead><tr><th scope="col">Time in UTC</th><th scope="col">Connected in</th><th scope="col">WhatsApp Web</th></tr></thead>
         <tbody id="latest" set:html={latest(now)} />
       </table></div>
@@ -61,6 +61,7 @@ const first = answer(now);
     put('long', long);
     const strip = days(now, Date.now());
     put('days', strip);
+    put('sums', sums(now, Date.now()));
     put('legend', legend(strip));
     by('short').dataset.state = state;
   }
@@ -68,7 +69,7 @@ const first = answer(now);
     try {
       const found = await fetch('/checks.json', { cache: 'no-cache' });
       const next: Checks = await found.json();
-      if (next.list.at(-1)?.at !== now.list.at(-1)?.at) { now = next; put('sums', sums(now)); put('latest', latest(now)); }
+      if (next.list.at(-1)?.at !== now.list.at(-1)?.at) { now = next; put('latest', latest(now)); }
     } catch {}
     speak();
   }
@@ -84,13 +85,15 @@ const first = answer(now);
   .short { margin-top: 0.16em; font: var(--wp-display); letter-spacing: var(--wp-tight); text-wrap: balance; }
   .top #long { max-width: 40ch; min-height: 3.1em; margin-top: 20px; font-size: 1.125rem; overflow-wrap: anywhere; }
   .days { width: 100%; border-spacing: 5px; border-collapse: separate; table-layout: fixed; }
-  .day { width: 62px; }
+  .strip { container-type: inline-size; }
+  .day { width: 3.9rem; }
   .days :global(th) { padding: 0; font-weight: 600; font-size: 0.9375rem; text-align: left; white-space: nowrap; }
   .days :global(td) { padding: 0; }
   .days :global(i) { display: grid; place-items: center; height: 40px; border-radius: 8px; font-style: normal; font-size: 0.8125rem; font-variant-numeric: tabular-nums; }
   .top :global(.ok) { background: var(--wp-on-field); color: var(--wp-field); }
   .top :global(.bad) { background: var(--wp-surface); color: var(--wp-broken); font-weight: 700; }
-  .days :global(.bad) { box-shadow: 0 0 0 2.5px var(--wp-broken); }
+  .days :global(.both) { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+  .days :global(.bad), .legend :global(.bad) { box-shadow: 0 0 0 2.5px var(--wp-broken); }
   .top :global(.missed) { border: 2px solid color-mix(in srgb, currentColor 55%, transparent); font-weight: 600; }
   .top :global(.later) { background: color-mix(in srgb, currentColor 9%, transparent); }
   .top .legend { display: flex; flex-wrap: wrap; gap: 4px 18px; max-width: none; margin: 10px 5px 0; font-size: 0.9375rem; }
@@ -109,9 +112,11 @@ const first = answer(now);
   .last th { padding: 14px 16px 10px 0; font-weight: 600; text-align: left; color: var(--wp-text-2); }
   .last :global(td) { padding: 10px 16px 10px 0; border-top: 1px solid var(--wp-line); }
   .last :global(td:last-child), .last th:last-child { padding-right: 0; }
+  /* The times need room. With larger text in the browser they go away on a wide screen too. */
+  @container (max-width: 26rem) { .days :global(time) { display: none; } .days :global(.missed) { font-size: 0; } .day { width: 3.5rem; } }
   @media (max-width: 860px) {
     .top { padding: 28px 0 36px; } .top .wrap, .two { grid-template-columns: minmax(0, 1fr); } .two { margin-top: 36px; padding-top: 32px; }
-    .days { border-spacing: 3px; } .days :global(.missed) { font-size: 0; } .day { width: 3.5rem; } .days :global(i) { height: 34px; border-radius: 6px; } .days :global(time) { display: none; }
+    .days { border-spacing: 3px; } .days :global(i) { height: 34px; border-radius: 6px; }
     .facts { padding-top: 32px; } dl { grid-template-columns: minmax(0, 1fr); gap: 20px; }
     .scroll { overflow-x: auto; } .last { font-size: 0.875rem; } .last :global(td) { padding-right: 10px; }
   }

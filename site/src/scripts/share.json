@@ -1,7 +1,7 @@
 {
   "/comparison": ["Nine WhatsApp gateways, measured", "Memory, crashes, webhooks and limits, side by side"],
   "/fit": ["Does your app fit?", "Paste a log. See what each request becomes"],
-  "/today": ["Does it work today?", "Checked against the real WhatsApp, every three hours"],
+  "/today": ["Does it connect to WhatsApp today?", "Checked every three hours, against the real WhatsApp"],
   "/console": ["Try a WhatsApp API in your browser", "No account, no phone, nothing to install"],
   "/docs/reference": ["The whole WhatsApp REST API", "Every operation with its fields and an example"],
   "/docs/install": ["Your own WhatsApp API, one command", "Docker, Linux, Windows and macOS"],
