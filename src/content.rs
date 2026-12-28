@@ -205,6 +205,12 @@ pub struct Extras {
     /// Show "typing" for this many seconds before it goes out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub typing_seconds: Option<u32>,
+    /// It goes through the device in `important_via` while this number is restricted or logged out.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub important: bool,
+    /// The device that carried it instead of this one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
 }
 
 macro_rules! kinds {
@@ -279,6 +285,10 @@ macro_rules! kinds {
                 /// somebody writes on the phone.
                 #[serde(default)]
                 pub by_person: bool,
+                /// This has to arrive, such as a login code. While WhatsApp restricts this number or its phone is logged
+                /// out, it goes through the device named in the setting `important_via`.
+                #[serde(default)]
+                pub important: bool,
                 /// Show "typing" for this many seconds first, or "recording" before a voice note. At most 60.
                 #[serde(default)]
                 pub typing_seconds: Option<u32>,
@@ -300,6 +310,7 @@ macro_rules! kinds {
                         forwarded: self.forwarded,
                         any_hour: self.any_hour,
                         by_person: self.by_person,
+                        important: self.important,
                         typing_seconds: self.typing_seconds.filter(|s| *s > 0),
                         ..Extras::default()
                     };

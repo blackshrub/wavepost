@@ -12,6 +12,7 @@ use crate::core::{ApiError, Core, NewMessage, Settings, now};
 use crate::engine::Inbound;
 use crate::ops::types::{Address, Key};
 use crate::ops::whatsapp::{LabelAdd, MarkRead, React};
+use crate::other_way::ImportantTemplate;
 use crate::schedule::zone;
 use crate::template::{self, Variables};
 
@@ -94,6 +95,12 @@ pub struct DeviceSettings {
     /// Keep only so many of the newest messages in each chat. Older ones are removed once an hour. Without a number the
     /// settings of the server decide.
     pub keep_per_chat: Option<u32>,
+    /// The device that carries the messages marked `important` while WhatsApp restricts this number or its phone is logged
+    /// out: one on the official API, or one that hands its messages to your program, for SMS for example.
+    pub important_via: Option<String>,
+    /// For `important_via` on the official API: a template at Meta with one blank, which takes the whole text. Meta wants one
+    /// for people who did not write to that number in the last 24 hours.
+    pub important_template: Option<ImportantTemplate>,
     /// Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them.
     pub fields: Map<String, Value>,
 }
@@ -156,6 +163,8 @@ impl Default for DeviceSettings {
             link_previews: false,
             reconnect_tries: None,
             keep_per_chat: None,
+            important_via: None,
+            important_template: None,
             fields: Map::new(),
         }
     }
@@ -534,6 +543,9 @@ impl Core {
             ));
         }
         let old = self.device_settings(device)?;
+        if old.important_via != new.important_via || old.important_template != new.important_template {
+            self.check_other_way(device, &mut new)?;
+        }
         let shown = |s: &DeviceSettings| (s.name_on_phone.clone(), s.icon_on_phone, s.history_days, s.history_mb);
         let renamed = shown(&old) != shown(&new);
         self.keep_settings(device, &new).await?;

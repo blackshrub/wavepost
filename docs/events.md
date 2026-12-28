@@ -145,6 +145,7 @@ A program or an agent sent a message, and WhatsApp took it. A webhook gets this 
 | `metadata` | object, null | What you gave with it when you sent it |
 | `is_from_me` | yes or no | Always yes |
 | `timestamp` | time | When it went out |
+| `via` | text, not always | The device that carried it, when an important message [went another way](keep-your-number.md) |
 
 ### `message.ack`
 

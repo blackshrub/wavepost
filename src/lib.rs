@@ -55,6 +55,7 @@ pub mod moves;
 pub mod numbers;
 pub mod oauth;
 pub mod ops;
+mod other_way;
 pub mod outbox;
 pub mod own_bucket;
 pub mod pdf;

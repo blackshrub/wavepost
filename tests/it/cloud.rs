@@ -534,6 +534,43 @@ async fn chatwoot_works_for_an_official_number_with_its_files() {
     assert_eq!((&said[0]["content"], &said[0]["file"]), (&json!("our roof"), &json!("image.jpg")));
 }
 
+#[tokio::test]
+async fn an_important_message_goes_through_the_official_api_while_the_number_may_not() {
+    let (meta, home) = meta().await;
+    let mut api = Api::linked().await;
+    api.ask("owner", "POST", "/v1/devices", json!({ "id": "official" })).await;
+    assert_eq!(api.ask("owner", "PUT", "/v1/devices/official/cloud", account(&home)).await.0, 200);
+    until("the official number is ready", async || api.core.is_online("official")).await;
+    api.call("devices.change_settings", json!({ "important_via": "official" })).await;
+    // This restricts the number.
+    let refused = json!({ "to": "6281200000463", "text": "Hello", "wait_seconds": 5 });
+    assert_eq!(api.call("messages.send_text", refused).await["state"], "failed");
+
+    // Meta takes only a template for somebody who did not write.
+    let code = json!({ "to": FRIEND, "text": "Your code:\n1234", "important": true, "wait_seconds": 5 });
+    let sent = api.call("messages.send_text", code.clone()).await;
+    assert_eq!((&sent["state"], &sent["error_code"]), (&json!("failed"), &json!("NEEDS_TEMPLATE")), "{sent}");
+    let template = json!({ "name": "notice", "language": "en" });
+    api.call("devices.change_settings", json!({ "important_template": template })).await;
+    let sent = api.call("messages.send_text", code.clone()).await;
+    assert_eq!((&sent["state"], &sent["via"]), (&json!("accepted"), &json!("official")), "{sent}");
+    let out = &meta.messages()[0];
+    assert_eq!((&out["type"], &out["template"]["name"]), (&json!("template"), &json!("notice")), "{out}");
+    assert_eq!(out["template"]["components"][0]["parameters"][0]["text"], "Your code: 1234");
+    // Here it still says what was sent.
+    assert_eq!(sent["text"], "Your code:\n1234");
+    let read = json!({ "statuses": [{ "id": "wamid.1", "status": "read", "timestamp": "1798361201", "recipient_id": FRIEND }] });
+    assert_eq!(knock(&api, SECRET, "messages", read).await, 200);
+    state_of(&mut api, &sent["id"], "read").await;
+
+    // Somebody who just wrote to the official number gets the text itself.
+    let mut said = from_friend("wamid.IN", "text", json!({ "body": "Thanks" }));
+    said["messages"][0]["timestamp"] = json!(wavepost::core::now().to_string());
+    assert_eq!(knock(&api, SECRET, "messages", said).await, 200);
+    assert_eq!(api.call("messages.send_text", code).await["state"], "accepted");
+    assert_eq!(meta.messages()[1]["text"]["body"], "Your code:\n1234");
+}
+
 /// Calls every operation about the official API once.
 pub async fn every_operation() -> BTreeSet<String> {
     let (meta, mut api) = start().await;

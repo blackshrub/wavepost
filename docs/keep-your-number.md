@@ -28,9 +28,40 @@ do `WAVEPOST_NEW_CHATS_PER_MINUTE` and `WAVEPOST_NEW_CHATS_PER_DAY` for all of t
 ## When it happens
 
 - **Restricted.** The device shows `restricted_reason`, and new chats wait. What to do stands under [Error 463](words.md#error-463).
+- **What cannot wait.** Login codes and order updates go on through another way while the number is restricted or logged out. See below.
 - **Logged out.** Somebody removed the device on the phone, or WhatsApp did. The event `device.logged_out` tells you. Link it again once. When it
   happens a second time, stop and wait a day.
 - **Banned.** The phone shows it too. Ask for a review in the app. No gateway can lift it.
+
+## Important messages go another way
+
+Mark a message as important, and it does not stop with the number:
+
+```sh
+curl -X POST http://localhost:3000/v1/devices/shop/messages/text -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' -d '{"to": "447700900123", "text": "Your code is 1234", "important": true}'
+```
+
+As long as the number works, nothing is different. When WhatsApp does not let it start new chats, or its phone is logged out, the message goes through a second
+device that you named before. It keeps its id and its place in the chat, receipts and webhooks come as always, and `via` says who carried it. All
+other messages are refused or wait, as before.
+
+Name the second device once, in the settings of the number:
+
+```sh
+curl -X PATCH http://localhost:3000/v1/devices/shop/settings -H "Authorization: Bearer $KEY" \
+  -H 'Content-Type: application/json' -d '{"important_via": "official", "important_template": {"name": "notice", "language": "en"}}'
+```
+
+| The second device | Good to know |
+| --- | --- |
+| A number on the [official API](official-api.md) | Meta charges for templates. Somebody who did not write to that number in the last 24 hours gets only a template. Make one at Meta with a single blank, and WavePost puts the whole text in it |
+| [A program of yours](relay.md), for SMS for example | It gets the message like any other, with the `device` that carries it |
+
+- It works for people, not for groups.
+- An answer arrives at the number that the person sees, so at the second device.
+- Without a template, the message fails with `NEEDS_TEMPLATE`.
+- A second linked number is refused here. Writing on from another number is what makes WhatsApp restrict that one too.
 
 ## When to use the official Cloud API
 

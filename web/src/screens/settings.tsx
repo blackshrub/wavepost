@@ -4,6 +4,7 @@ import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { ask } from '../api';
 import type { DeviceSettings, Icon, ServerInfo } from '../types';
 import { Amount, Field, Fold, Switch, tell, wrong } from '../ui/parts';
+import { devices } from '../state';
 import { many } from '../words';
 import { Days, here } from './schedules';
 
@@ -35,6 +36,14 @@ export const Settings = (p: { device: string; way: string; may: boolean }) => {
       (all) => (set(same(all)), tell('Saved.')),
       (e) => (wrong(e), set(before)),
     );
+  };
+  /** Devices with a way of their own. A second linked number is none. */
+  const others = () => devices.filter((d) => d.id !== p.device && d.connection !== 'phone');
+  const official = () => devices.some((d) => d.id === s.important_via && d.connection === 'cloud');
+  const template = (change: { name?: string; language?: string }) => {
+    const all = { name: s.important_template?.name ?? '', language: s.important_template?.language ?? 'en', ...change };
+    // The language alone names no template.
+    if (all.name || s.important_template) save({ important_template: all.name ? all : null });
   };
   const words = (e: Event) =>
     (e.currentTarget as HTMLInputElement).value
@@ -227,6 +236,50 @@ export const Settings = (p: { device: string; way: string; may: boolean }) => {
             />
           </Show>
         </Fold>
+        <Show when={byPhone()}>
+          <Fold title="Important messages" now={s.important_via ? `Also through ${s.important_via}` : 'Only through this number'}>
+            <Field
+              label="When this number is restricted or logged out, send them through"
+              hint={
+                others().length
+                  ? 'Only messages your program marks as important, such as login codes. All others wait or are refused.'
+                  : 'Link a number on the official API or your own program first, for SMS for example. It then stands here.'
+              }
+            >
+              <select class="in" onChange={(e) => save({ important_via: e.currentTarget.value || null })}>
+                <option value="" selected={!s.important_via}>
+                  Nothing else
+                </option>
+                <For each={others()}>
+                  {(d) => (
+                    <option value={d.id} selected={s.important_via === d.id}>
+                      {d.id} ({d.connection === 'cloud' ? 'official API' : 'your program'})
+                    </option>
+                  )}
+                </For>
+              </select>
+            </Field>
+            <Show when={official()}>
+              <div class="two">
+                <Field label="Template at Meta" hint="It needs one blank, which takes the whole text.">
+                  <input
+                    class="in"
+                    value={s.important_template?.name ?? ''}
+                    placeholder="notice"
+                    onChange={(e) => template({ name: e.currentTarget.value.trim() })}
+                  />
+                </Field>
+                <Field label="Its language" hint="As Meta writes it, such as en or pt_BR.">
+                  <input
+                    class="in"
+                    value={s.important_template?.language ?? 'en'}
+                    onChange={(e) => template({ language: e.currentTarget.value.trim() || 'en' })}
+                  />
+                </Field>
+              </div>
+            </Show>
+          </Fold>
+        </Show>
         <Fold title="New people" now={newPeople()}>
           <div class="two">
             <Amount
