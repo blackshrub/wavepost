@@ -1,9 +1,9 @@
 # WavePost against eight other gateways
 
-WavePost is the first of nine self-hosted WhatsApp gateways to answer after a start, and the only one that finishes a plain
-send after a crash. This page is the proof. The facts about the others were read in their source code on 25 and 26 December 2026, and
-the numbers were measured on one machine with a script you can run, those of the four lightest again on
-28 December. [Every route of seven of them](routes.md) stands next to ours. Something out of date? Open an issue and it gets corrected.
+WavePost is the only one of nine self-hosted WhatsApp gateways that finishes a plain send after a crash, and the only one that takes over
+the numbers of others without a new QR code. This page is the proof. The facts about the others were read in their source code on 25 and
+26 December 2026, and the numbers were measured on one server with a script you can run.
+[Every route of seven of them](routes.md) stands next to ours. Something out of date? Open an issue and it gets corrected.
 
 ## Only in WavePost
 
@@ -32,7 +32,7 @@ and it starts again at once. A message counts from the moment the API has answer
 | --- | ---: |
 | Messages the API promised | 10,000 |
 | Times the gateway was killed | 100 |
-| Messages under way at each kill, on average | 2,428 |
+| Messages under way at each kill, on average | 1,993 |
 | Messages accepted, each under its promised id | 10,000 |
 | **Messages lost** | **0** |
 
@@ -41,8 +41,8 @@ and it starts again at once. A message counts from the moment the API has answer
 | Requests, three at the same moment for each message | 30,000 |
 | Messages they became, each with one id | 10,000 |
 | Times the gateway was killed | 20 |
-| Webhook calls | 16,425 |
-| Calls that failed: the receiver hung up, answered with an error, or took the event and then hung up | 6,422 |
+| Webhook calls | 17,437 |
+| Calls that failed: the receiver hung up, answered with an error, or took the event and then hung up | 7,423 |
 | Times the receiver was gone altogether | 10 |
 | **Duplicates** | **0** |
 | **Events lost** | **0** |
@@ -50,34 +50,64 @@ and it starts again at once. A message counts from the moment the API has answer
 After a crash WavePost hands a message to WhatsApp again under the same id, and WhatsApp drops the repeat. A webhook that is repeated has the
 same `X-Webhook-Request-Id`.
 
-Both use the numbers of `--demo`, so anyone can repeat them:
+Both use the numbers of `--demo`, so anyone can repeat them. The first one is also in the program, as part of [`wavepost bench`](#check-it-yourself):
 
 ```sh
 node bench/crash.mjs ./wavepost 10000 100
 node bench/storm.mjs ./wavepost 10000 20
 ```
 
+## Check it yourself
+
+One command measures WavePost on your computer, and another one the gateway you use now. Neither needs a linked number.
+
+```sh
+wavepost bench
+sudo wavepost bench gowa
+```
+
+`wavepost bench` starts a second copy of the program with 40 practice numbers in a folder of its own. It measures the first answer, the
+memory at rest, the answers per second and the messages per second into the outbox. Then it takes in 10,000 messages while `kill -9` ends it
+20 times, and counts what was lost and what went out twice.
+
+`wavepost bench <gateway>` knows `gowa`, `wuzapi`, `evolution-api`, `evolution-go`, `waha`, `waha-gows`, `openwa`, `waxum` and `wppconnect`.
+It starts the gateway in Docker with the settings in [`field.yml`](../bench/gateways/field.yml) and the database it asks for. It measures the
+first answer, the memory of all its containers, the answers per second, and whether it answers again after `kill -9`. Then it removes its
+containers and volumes. The downloaded images stay. This needs Linux, and root to read the memory. The kill test on messages needs a linked
+number, so `wavepost bench` does it for WavePost only and says so.
+
+For a gateway with your own settings, give a copy of its Compose file and one address that needs the key:
+
+```sh
+sudo wavepost bench --compose ./copy.yml --url http://127.0.0.1:8080/devices --header "authorization: my-key"
+```
+
+It refuses a file that writes into a folder of your computer, or that has a `container_name`, or a volume or network with a name of its own,
+because those may belong to the gateway you use every day. It cannot see where a database address leads, so take those out of the copy.
+
+`--json` gives the result to a program. A busy computer changes every number, so run it a few times and compare only what ran on the same one.
+
 ## Measured
 
-Five starts of each gateway on an empty folder, middle value, on the same busy machine with 64 cores. Each one ran from its own image with the
-settings of its quick start, together with the database it needs. No number was linked. Memory grows with the chats of the numbers you link.
+Each gateway started 5 times on an empty folder, and the four lightest 25 times. The table has the middle value. They ran one after the other
+on a rented server with nothing else on it (Intel Xeon Gold 6336Y, 96 threads, Ubuntu 24.04), on 28 December 2026. Each one ran from its own image with
+the settings of its quick start, together with the database it needs. No number was linked. Memory grows with the chats of the numbers you link.
 
 | Gateway | Memory at rest | With one browser open | First answer after | Download |
 | --- | ---: | ---: | ---: | ---: |
-| **WavePost** | **28 MB** | none needed | **0.48 s** | 115 MB |
-| WuzAPI | 27 MB | none needed | 0.54 s | 243 MB |
-| waxum | 31 MB | none needed | 0.57 s | 80 MB |
-| GOWA | 34 MB | none needed | 0.62 s | 101 MB |
-| Evolution Go with PostgreSQL | 90 MB | none needed | 5.2 s | 206 MB |
-| WPPConnect Server | 148 MB | 489 MB | 2.2 s | 1,080 MB |
-| OpenWA | 183 MB | not measured | 4.6 s | 597 MB |
-| Evolution API with PostgreSQL and Redis | 310 MB | none needed | 26.7 s | 679 MB |
-| WAHA, engine GOWS | 528 MB | none needed | 7.8 s | 757 MB |
-| WAHA as it comes | 574 MB | 939 MB | 7.4 s | 1,070 MB |
+| **WavePost** | **30 MB** | none needed | **0.14 s** | 115 MB |
+| WuzAPI | 28 MB | none needed | 0.14 s | 243 MB |
+| waxum | 32 MB | none needed | 0.13 s | 80 MB |
+| GOWA | 44 MB | none needed | 0.17 s | 101 MB |
+| Evolution Go with PostgreSQL | 92 MB | none needed | 1.6 s | 206 MB |
+| WPPConnect Server | 115 MB | 459 MB | 0.85 s | 1,080 MB |
+| OpenWA | 182 MB | not measured | 1.6 s | 597 MB |
+| Evolution API with PostgreSQL and Redis | 311 MB | none needed | 15.2 s | 679 MB |
+| WAHA, engine GOWS | 537 MB | none needed | 3.7 s | 757 MB |
+| WAHA as it comes | 580 MB | 945 MB | 2.7 s | 1,070 MB |
 
-- WavePost ran from the image of version 1.3.0. Version 1.2.0 took about 6 MB less.
-- The first answers of the four quickest lie close together, so on 28 December each started 24 more times on a busier hour. The middle was
-  0.58 s for WavePost, 0.68 s for WuzAPI, 0.71 s for waxum and 0.74 s for GOWA.
+- WavePost ran as version 1.3.1.
+- The four quickest answer almost together: waxum after 131 ms, WuzAPI after 138 ms, WavePost after 139 ms and GOWA after 173 ms.
 - The first answer is the list of devices, asked with a login. The two Evolution gateways refuse every request with
   `503 LICENSE_REQUIRED` until the server is registered online, so for them that refusal is the first answer. Evolution API asks for this
   from the candidates of 2.4 on. Its stable release, 2.3.8, does not.
@@ -87,21 +117,20 @@ settings of its quick start, together with the database it needs. No number was 
 - waxum ran with SQLite and without NATS, its lightest way.
 - The download is the compressed image with its database.
 
-Repeat it with [`bench/gateways/field.mjs`](../bench/gateways/field.mjs). Every single value is in
+Repeat it with [`wavepost bench`](#check-it-yourself) for one gateway, or [`bench/gateways/field.mjs`](../bench/gateways/field.mjs) for all. Every single value is in
 [`field.json`](../bench/gateways/field.json).
 
 ## How many numbers fit
 
-Measured on 27 December 2026 with an earlier build of 1.3.0 on a rented server (Intel Xeon Gold 6336Y, Ubuntu 24.04), all numbers in one
-program. Another system counts a little differently, so the first row is not the one of the table above.
-Practice numbers go through the same queue, database and webhooks as real ones:
+Measured on 28 December 2026 with version 1.3.1 on the same rented server, all numbers in one program. It ran without a container here, so the
+first row is a little lower than the one of the table above. Practice numbers go through the same queue, database and webhooks as real ones:
 
 | Practice numbers | Memory | One processor core, at rest | One core, 10 messages a second |
 | ---: | ---: | ---: | ---: |
-| 0 | 21 MB | | |
-| 100 | 31 MB | under 0.1% | 2.7% |
-| 300 | 36 MB | 0.1% | 2.6% |
-| 1,000 | 46 MB | 1.0% | 2.7% |
+| 0 | 27 MB | | |
+| 100 | 37 MB | under 0.1% | 2.2% |
+| 300 | 43 MB | 0.1% | 2.2% |
+| 1,000 | 58 MB | 1.0% | 2.4% |
 
 A practice number has no connection to WhatsApp. A real one adds an encrypted connection and the keys of the people it writes with, so plan
 with more. The real number we test with, one linked phone in a gateway of its own, held 21 MB of memory after five and a half hours with an earlier build, the

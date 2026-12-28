@@ -42,6 +42,7 @@ const HELP: &str = "WavePost, a self-hosted WhatsApp gateway
   wavepost --demo          Start without a phone, to try and to build. Nothing is sent
   wavepost doctor          Look at this installation and say what to repair
   wavepost check           Connect to WhatsApp once without a number and report what happened
+  wavepost bench [gateway] Measure this program or another gateway on this computer. `wavepost bench --help` says more
   wavepost move [folder]   Bring numbers here from another gateway. `wavepost move --help` says more
   wavepost history <device> <file>
                          Put the chats of an Android backup into the history of a number. `wavepost history --help` says more
@@ -87,8 +88,8 @@ fn main() -> Result<()> {
     match std::env::args().nth(1).as_deref() {
         None
         | Some(
-            "--demo" | "backup" | "call" | "check" | "dashboard" | "doctor" | "export" | "health" | "history" | "mcp"
-            | "move" | "restore",
+            "--demo" | "backup" | "bench" | "call" | "check" | "dashboard" | "doctor" | "export" | "health" | "history"
+            | "mcp" | "move" | "restore",
         ) => {}
         Some("--help" | "-h" | "help") => {
             println!("{HELP}");
@@ -107,6 +108,12 @@ fn main() -> Result<()> {
             eprintln!("WavePost does not know \"{other}\".\n\n{HELP}");
             std::process::exit(2);
         }
+    }
+    // Before the settings are read, because it measures a copy with none of them.
+    if std::env::args().nth(1).as_deref() == Some("bench") {
+        let args: Vec<String> = std::env::args().skip(2).collect();
+        let runtime = tokio::runtime::Builder::new_multi_thread().enable_all().build()?;
+        return runtime.block_on(wavepost::bench::run(&args));
     }
     wavepost::settings::load(&wavepost::cli::data())?;
     wavepost::settings::certificates()?;

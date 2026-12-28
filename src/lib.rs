@@ -5,6 +5,7 @@ pub mod access;
 pub mod audit;
 mod away;
 pub mod backup;
+pub mod bench;
 pub mod bill;
 pub mod blast;
 pub mod bot;

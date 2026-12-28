@@ -16,8 +16,8 @@
 | Signed webhooks | JWT in a header | yes |
 | Limit on new chats | no | on by default, waits |
 | Send with an idempotency key | no | yes |
-| Memory at rest | 310 MB | 28 MB |
-| First answer after a start | 26.7 s | 0.48 s |
+| Memory at rest | 311 MB | 30 MB |
+| First answer after a start | 15.2 s | 0.14 s |
 
 How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
 

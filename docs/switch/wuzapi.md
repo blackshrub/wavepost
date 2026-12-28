@@ -16,8 +16,8 @@
 | Signed webhooks | yes | yes |
 | Limit on new chats | no | on by default, waits |
 | Send with an idempotency key | no | yes |
-| Memory at rest | 27 MB | 28 MB |
-| First answer after a start | 0.54 s | 0.48 s |
+| Memory at rest | 28 MB | 30 MB |
+| First answer after a start | 0.14 s | 0.14 s |
 
 How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
 

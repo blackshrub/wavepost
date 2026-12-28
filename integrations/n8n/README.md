@@ -1,7 +1,7 @@
 # n8n-nodes-wavepost
 
 WhatsApp in [n8n](https://n8n.io), through [WavePost](https://github.com/blackshrub/wavepost): the only one of nine self-hosted WhatsApp
-gateways that finishes a send after a crash, and the first of them to answer after a start.
+gateways that finishes a send after a crash.
 
 - **WavePost** does everything the gateway can: messages, pictures and files, polls, groups, contacts, blasts, schedules, calls and the rest of
   its 428 operations. It also works as a tool for an AI agent.

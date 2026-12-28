@@ -2,13 +2,13 @@
 
 ## 10,000 messages. 100 crashes. 0 lost.
 
-WavePost is also the first of the nine to answer after a start. We tried to break it:
+We tried to break it:
 
 | What we did to it | What it lost |
 | --- | --- |
 | Killed it 100 times while 10,000 messages went out | **0 messages.** Each went out under the id it was promised |
 | Asked for each of 10,000 messages three times at the same moment, and killed it 20 times | **0 duplicates.** 30,000 requests became 10,000 messages |
-| Broke 6,422 webhook calls on purpose and took the receiver away ten times | **0 events.** A repeat has the same id, so your app can tell |
+| Broke 7,423 webhook calls on purpose and took the receiver away ten times | **0 events.** A repeat has the same id, so your app can tell |
 
 [Repeat it on your machine](comparison.md#we-tried-to-break-it). One line starts each test, on the practice numbers that come with WavePost.
 
@@ -23,8 +23,8 @@ We read the source of the eight other gateways and measured all nine on one mach
 | | WavePost | The other eight |
 | --- | --- | --- |
 | The server dies during a send | **The message goes out** | Seven lose it, one marks it as failed |
-| Memory at rest | **28 MB** | 27 to 574 MB |
-| First answer after a start | **0.48 s, the fastest** | 0.54 to 26.7 s |
+| Memory at rest | **30 MB** | 28 to 580 MB |
+| First answer after a start | **0.14 s** | 0.13 to 15.2 s |
 | Moving in from another gateway | **No new QR code**, today from GOWA, WuzAPI and Evolution Go | A new QR code for every number |
 | Testing without a phone | **Practice people who read, answer, stay silent or refuse** | None |
 | Your app was offline | **The live stream goes on after the last event you saw** | The stream starts at now, or there is none |
@@ -79,12 +79,12 @@ are the ones that hurt most. The links are to people who ran into them.
 | The bot loses the first message, so the customer has to write twice. [1](https://github.com/evolution-foundation/evolution-api/issues/129) [2](https://github.com/evolution-foundation/evolution-api/issues/729) | The first message starts the conversation and gets its answer, also when the gateway restarts in between. |
 | Changing gateway means asking every customer to scan again. | `wavepost move` brings the keys, chats, contacts, webhooks and logins here. |
 
-## The first of nine to answer, in 28 MB
+## 30 MB, and nothing beside it
 
-<p align="center"><picture><source media="(max-width: 600px)" srcset="images/numbers-narrow.svg"><img src="images/numbers.svg" width="100%" alt="Memory before a number is linked: WavePost 28 MB, WuzAPI 27, waxum 31, GOWA 34, Evolution Go with PostgreSQL 90, WPPConnect Server 148, OpenWA 183, Evolution API with PostgreSQL and Redis 310, WAHA with its GOWS engine 528, WAHA as it comes 574"></picture></p>
+<p align="center"><picture><source media="(max-width: 600px)" srcset="images/numbers-narrow.svg"><img src="images/numbers.svg" width="100%" alt="Memory before a number is linked: WavePost 30 MB, WuzAPI 28, waxum 32, GOWA 44, Evolution Go with PostgreSQL 92, WPPConnect Server 115, OpenWA 182, Evolution API with PostgreSQL and Redis 311, WAHA, engine GOWS 537, WAHA as it comes 580"></picture></p>
 
-Nine gateways, five starts each, on the same busy machine, each with the database it needs. WavePost is ready 0.48 seconds after the start.
-The slowest takes 27. Under load, measured with version 1.1.0, WavePost answered more than 112,000 requests a second, 99 of 100 within 1.2 milliseconds. Every value and all features side by side
+Nine gateways on the same server, each with the database it needs. WavePost answers 0.14 s after the start, the slowest after 15.2 s. Under load it
+answered 209,000 requests a second, 99 of 100 within 0.6 milliseconds. Every value and all features side by side
 are in [docs/comparison.md](comparison.md). Run it yourself with `bench/gateways/field.mjs`.
 
 **The next step is our own storage engine.** In the trial it confirmed 27,043 writes per second, 2.6 times the best of four well-known
