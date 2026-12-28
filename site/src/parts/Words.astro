@@ -1,7 +1,8 @@
 ---
 import { pages } from '../scripts/links.mjs';
+const art = import.meta.glob<string>('../../../docs/images/**/*.{svg,webp}', { eager: true, query: '?url', import: 'default' });
 interface Props { from: string }
-const html = pages(await Astro.slots.render('default'), Astro.props.from);
+const html = pages(await Astro.slots.render('default'), Astro.props.from).replace(/((?:src|srcset)=")(images\/[^"]+)"/g, (_, start, file) => `${start}${art[`../../../docs/${file}`]}"`);
 ---
 <div class="words" set:html={html} />
 <style is:global>

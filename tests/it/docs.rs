@@ -200,7 +200,8 @@ impl Place {
 #[tokio::test]
 async fn the_commands_of_the_readme_and_its_pages_work() {
     // One topic a page. Together they are one story, from the first start to the settings.
-    let pages = ["reliability", "practice", "move", "features", "webhooks", "chatwoot", "bots", "ai-agents", "settings"];
+    let pages =
+        ["reliability", "practice", "move", "features", "webhooks", "chatwoot", "bots", "ai-agents", "settings"];
     let all: Vec<_> = pages.iter().flat_map(|name| blocks(&page(&format!("docs/{name}.md")))).collect();
     for block in blocks(&page("README.md")) {
         assert!(all.iter().any(|b| b.text == block.text), "no page of the docs tries this: {}", block.text);

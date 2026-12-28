@@ -20,7 +20,7 @@ kubectl port-forward wavepost-0 3000:3000`, 'The guide has the file: one gateway
 <section class="run" id="run">
   <div class="wrap">
     <h2>Run your own</h2>
-    <p class="lead">One program and one folder. No database server, no Redis, no browser to look after.</p>
+    <p class="lead">One program, one folder.</p>
     <div class="ways" role="tablist" aria-label="Where it runs">
       {ways.map(([id, name], i) => <button type="button" role="tab" id={`tab-${id}`} aria-controls={`way-${id}`} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>{name}</button>)}
     </div>
@@ -33,9 +33,9 @@ kubectl port-forward wavepost-0 3000:3000`, 'The guide has the file: one gateway
       ))}
     </div>
     <ol class="next">
-      <li><b>Open the link in the log</b><p>It signs you in to the dashboard. It works once, within an hour.</p></li>
-      <li><b>Link a number</b><p>Scan the code with the phone, or type eight letters there. Add <code>--demo</code> to begin with practice phones.</p></li>
-      <li><b>Write to a practice phone</b><p>Or to your own. From the dashboard, or with the request you saw above. <a href="/docs/first-steps">First steps</a></p></li>
+      <li><b>Open the link in the log</b><p>It signs you in.</p></li>
+      <li><b>Link a number</b><p>Scan the code, or add <code>--demo</code> for practice phones.</p></li>
+      <li><b>Send</b><p><a href="/docs/first-steps">First steps</a></p></li>
     </ol>
   </div>
 </section>

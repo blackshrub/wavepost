@@ -20,7 +20,7 @@ for (let x = 10; x <= 1000; x += 10) wave += `L${x} ${(20 - 14 * Math.cos(Math.P
 ---
 <section class="wrap" id="send-one">
   <h2 id="send">Send one and watch it arrive</h2>
-  <p class="lead">Behind this page runs a real gateway with six practice phones. Nothing goes to WhatsApp, and you need no account.</p>
+  <p class="lead">A real gateway with six practice phones. Nothing goes to WhatsApp.</p>
   <div class="stage">
     <form id="send-form" autocomplete="off">
       <fieldset>
@@ -52,12 +52,14 @@ for (let x = 10; x <= 1000; x += 10) wave += `L${x} ${(20 - 14 * Math.cos(Math.P
       </ol>
     </div>
   </div>
+  <details class="code"><summary>Show the request, the answer and the events</summary>
   <div class="sheets" tabindex="0" role="group" aria-label="The request, its answer and the events">
     <figure><figcaption>Your request <button type="button" class="small" id="copy">Copy</button></figcaption><pre id="asked"></pre></figure>
     <figure><figcaption>The answer <span id="took"></span></figcaption><pre id="answered"><span class="quiet">Press Send to see it.</span></pre></figure>
     <figure><figcaption>Events to your server</figcaption><ol id="events"><li class="quiet">Each step comes here live, the way a webhook gets it.</li></ol></figure>
   </div>
-  <p class="desk"><button type="button" class="plain" id="dashboard">See it in the dashboard</button> <span id="dashboard-said" role="status">Chats, blasts, bots and keys, on a computer or a phone. You are signed in for an hour.</span></p>
+  </details>
+  <p class="desk"><button type="button" class="plain" id="dashboard">See it in the dashboard</button> <span id="dashboard-said" role="status">You are signed in for an hour.</span></p>
   <picture class="board">
     <source media="(prefers-color-scheme: dark)" srcset="/dashboard-dark.webp" />
     <img src="/dashboard.webp" width="1920" height="1200" loading="lazy" alt="The inbox of WavePost: the chats, one conversation with Ana, and beside it when each message was queued, sent, delivered and read" />
@@ -145,4 +147,5 @@ for (let x = 10; x <= 1000; x += 10) wave += `L${x} ${(20 - 14 * Math.cos(Math.P
     fieldset { grid-template-columns: minmax(0, 1fr); } .line { flex-wrap: wrap; } #text { flex-basis: 100%; }
     .way svg { display: none; } .stations { grid-template-columns: 1fr; } .stations li { display: flex; gap: 12px; padding: 4px 0; text-align: left; } .stations li > i { position: static; flex: none; margin: 4px 0 0; } .stations b { font-size: 1rem; }
   }
+  .code { margin-top: 20px; } .code summary { width: fit-content; padding: 8px 0; font-weight: 600; cursor: pointer; }
 </style>
