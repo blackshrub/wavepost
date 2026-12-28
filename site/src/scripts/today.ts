@@ -27,7 +27,7 @@ export function answer({ list }: Checks, now?: number): { state: 'yes' | 'no' | 
   const when = now === undefined ? `on ${day(last.at)} at ${clock(last.at)} UTC` : ago(last.at, now);
   const web = last.version ? `WhatsApp Web ${safe(last.version)}` : 'WhatsApp Web';
   if (!last.ok) return { state: 'no', short: 'Not right now.', long: `WavePost could not connect to ${web} ${when}. We got an alert. <a href="https://github.com/blackshrub/wavepost/issues">See what is known</a>, or <a href="/releases">look for an update</a>.` };
-  return { state: 'yes', short: `Yes, ${when}.`, long: `WavePost connected to ${web}, the version WhatsApp served at that moment.` };
+  return { state: 'yes', short: 'Yes.', long: `WavePost connected ${when}, to ${web}, and got the QR code that links a number.` };
 }
 
 /** One row a day, also for a day without a check, and one cell for every three hours. `now` tells what is still to come. */
@@ -43,11 +43,17 @@ export function days({ list }: Checks, now?: number): string {
     const cells = Array.from({ length: 8 }, (_, slot) => {
       const begin = from + slot * 3 * HOUR, end = begin + 3 * HOUR;
       const here = list.filter((one) => Date.parse(one.at) >= begin && Date.parse(one.at) < end);
-      const shown = here.find((one) => !one.ok) ?? here.at(-1);
+      // A failure is never hidden behind a later check in the same three hours: then the box has two halves.
+      const failed = here.find((one) => !one.ok);
+      const shown = failed && here.at(-1)!.ok ? [failed, here.at(-1)!] : [failed ?? here.at(-1)];
       // Three hours that are not over yet may still get their check.
-      if (!shown) return end <= until && begin > start ? '<td><i class="missed" title="No check in these three hours">none</i></td>' : '<td><i class="later"></i></td>';
-      const said = shown.ok ? `connected in ${shown.ms} ms` : 'did not connect';
-      return `<td><i class="${shown.ok ? 'ok' : 'bad'}" title="${clock(shown.at)} UTC: ${said}${shown.version ? `, WhatsApp Web ${safe(shown.version)}` : ''}"><time datetime="${safe(shown.at)}">${clock(shown.at)}</time></i><span class="hidden">${said}</span></td>`;
+      if (!shown[0]) return end <= until && begin > start ? '<td><i class="missed" title="No check in these three hours">none</i></td>' : '<td><i class="later"></i></td>';
+      const boxes = shown.map((one) => {
+        const said = one!.ok ? `connected in ${one!.ms} ms` : 'did not connect';
+        const time = shown.length > 1 ? '' : `<time datetime="${safe(one!.at)}">${clock(one!.at)}</time>`;
+        return `<i class="${one!.ok ? 'ok' : 'bad'}" title="${clock(one!.at)} UTC: ${said}${one!.version ? `, WhatsApp Web ${safe(one!.version)}` : ''}">${time}</i><span class="hidden">${said}</span>`;
+      });
+      return `<td${shown.length > 1 ? ' class="both"' : ''}>${boxes.join('')}</td>`;
     });
     rows.push(`<tr><th scope="row">${say(`${date}T00:00Z`, { day: 'numeric', month: 'short' })}</th>${cells.join('')}</tr>`);
   }
@@ -59,14 +65,17 @@ export function legend(html: string): string {
   return `<span><i class="ok"></i>Connected</span>${html.includes('class="bad"') ? '<span><i class="bad"></i>Did not connect</span>' : ''}${html.includes('class="missed"') ? '<span><i class="missed"></i>No check</span>' : ''}<span>One box for every three hours, in UTC</span>`;
 }
 
-/** The sums since the first check, and the last checks one by one. */
-export function sums({ since, checks, connected, versions, list }: Checks): string {
+/** The sums since the first check. Checks that did not happen are named too: the sums speak only of those that did. */
+export function sums({ since, checks, connected, versions, list }: Checks, now?: number): string {
   if (!checks) return '';
+  const missed = days({ since, checks, connected, versions, list }, now).split('class="missed"').length - 1;
+  const how = connected < checks ? 'connected' : checks === 1 ? 'and it connected' : 'and every one connected';
   const quick = list.filter((one) => one.ok && one.ms).map((one) => one.ms!).sort((a, b) => a - b);
   const middle = quick[Math.floor(quick.length / 2)];
-  return `<div><dt>${connected === checks ? `${many(checks, 'check')}` : `${connected} of ${many(checks, 'check')}`}</dt><dd>${connected === checks ? 'and every one connected' : 'connected'}, since ${day(since)}</dd></div>
-    <div><dt>${many(versions, 'version')}</dt><dd>of WhatsApp Web came by in that time</dd></div>
-    ${middle ? `<div><dt>${(middle / 1000).toFixed(1)} seconds</dt><dd>from the start to WhatsApp's QR code</dd></div>` : ''}`;
+  return `<div><dt>${connected === checks ? `${many(checks, 'check')}` : `${connected} of ${many(checks, 'check')}`}</dt><dd>${how}, since ${day(since)}.${missed ? ` ${many(missed, 'check')} did not take place in the last ${DAYS} days.` : ''}</dd></div>
+    <div><dt>${many(versions, 'version')}</dt><dd>of WhatsApp Web came by in that time.</dd></div>
+    ${middle ? `<div><dt>${(middle / 1000).toFixed(1)} seconds</dt><dd>from the start to WhatsApp's QR code.</dd></div>` : ''}`;
 }
 
-export const latest = ({ list }: Checks) => list.slice(-8).reverse().map((one) => `<tr><td><time datetime="${safe(one.at)}">${say(one.at, { day: 'numeric', month: 'short' })}, ${clock(one.at)}</time></td><td>${one.ok ? `${one.ms} ms` : 'Did not connect'}</td><td>${safe(one.version ?? 'unknown')}</td></tr>`).join('');
+/** The last eight checks one by one, and before them every one that failed. */
+export const latest = ({ list }: Checks) => list.filter((one, n) => !one.ok || n >= list.length - 8).reverse().map((one) => `<tr><td><time datetime="${safe(one.at)}">${say(one.at, { day: 'numeric', month: 'short' })}, ${clock(one.at)}</time></td><td>${one.ok ? `${one.ms} ms` : 'Did not connect'}</td><td>${safe(one.version ?? 'unknown')}</td></tr>`).join('');
