@@ -44,8 +44,8 @@ This uses its own volume, so the demo from above does not get mixed in. Remove t
 
 </details>
 
-Stop the old gateway first, and never run a number in both. Its folder stays as it was, but once WavePost has used a number, going back
-needs a new QR code, so begin with one number. What comes along:
+Stop the old gateway first, and never run a number in both. Its folder stays as it was. Once WavePost has used a number, the keys in that
+folder are out of date, so do not start the number there again by itself: see [Going back](#going-back). What comes along:
 
 - the keys of every number and the session of every conversation
 - chats, contacts and message history
@@ -72,3 +72,20 @@ sender, the message they answer and the caption of a file. The link with WhatsAp
 What stays out: the photos, videos and documents themselves, which are not in this file; the names in your address book; reactions, places,
 contact cards, polls and calls; stories and channels. A backup with a password or passkey, an older crypt14 file and the backup of an iPhone
 cannot be read. The file is opened in memory, so a backup of 1 GB needs about that much free memory, and its messages need room too.
+
+## Going back
+
+A number that came from GOWA or WuzAPI with SQLite can return without a new QR code. Stop WavePost and the old gateway, then run:
+
+```sh
+wavepost move back shop /path/to/gowa --dry-run    # shows what would go back, changes nothing
+wavepost move back shop /path/to/gowa
+```
+
+`shop` is the device in WavePost. Its current keys replace the old ones of that number in the folder, and other numbers there stay as they
+are. A copy of the file as it was lies beside it, for example `whatsapp.before-1798416000.db`. It holds keys, so delete it once the number
+works. In WavePost the number stays, stopped. Do not start it there again while the old gateway uses it.
+
+Messages, contacts and settings from WavePost do not go along. A new QR code is needed when the old gateway keeps its keys in PostgreSQL or
+in a second database (`DB_KEYS_URI`), as Evolution Go does with PostgreSQL, when it is Evolution API, or when the number was linked again
+after the move.

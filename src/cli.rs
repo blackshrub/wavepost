@@ -20,6 +20,7 @@ use crate::store::Store;
 const HELP: &str = "Moves the numbers of another gateway here, without a new QR code.
 
   wavepost move [folder] [address...] [--dry-run] [--yes] [--untested] [--stopped]
+  wavepost move back device folder [--dry-run] [--yes] [--stopped]
 
   folder      Where the other gateway keeps its data, or the name of its container. Leave it
               out and WavePost looks for it, also in Docker.
@@ -34,7 +35,10 @@ const HELP: &str = "Moves the numbers of another gateway here, without a new QR 
               program.
 
 What the old gateway keeps is only read. It moves GOWA, WuzAPI and Evolution Go, with SQLite and
-with PostgreSQL, and Evolution API with PostgreSQL.";
+with PostgreSQL, and Evolution API with PostgreSQL.
+
+`move back` returns a number to the gateway it came from, with its keys as they are now. Stop both
+programs first. It works for a gateway that keeps its keys in SQLite. The number stays here, stopped.";
 
 const HISTORY: &str = "Puts the chats of an Android phone into the history of a number that is linked here.
 
@@ -151,7 +155,7 @@ fn show(old: &Old, out: &mut impl Write) -> Result<()> {
     }
     writeln!(
         out,
-        "\nThe old gateway keeps everything. After the move its link is used up, so going back needs a QR code."
+        "\nThe old gateway keeps everything. Do not start a moved number there again by itself.\nTo return one to a gateway with SQLite, run: wavepost move back. Otherwise it needs a new QR code."
     )?;
     let doubts = old.doubts();
     if !doubts.is_empty() {
@@ -162,11 +166,77 @@ fn show(old: &Old, out: &mut impl Write) -> Result<()> {
     Ok(())
 }
 
+/// `wavepost move back`. The number stops here first, because two programs must never use the same keys.
+pub(crate) async fn back(args: &[String], data: &Path, engine: Arc<dyn Engine>) -> Result<()> {
+    let flag = |name: &str| args.iter().any(|a| a == name);
+    let named: Vec<&str> = args.iter().filter(|a| !a.starts_with('-')).map(String::as_str).collect();
+    let [device, to @ ..] = &named[..] else { bail!("name the device and the folder of the old gateway\n\n{HELP}") };
+    if to.is_empty() {
+        bail!("name the folder of the old gateway: wavepost move back {device} /path/to/gowa");
+    }
+    let _alone = crate::store::alone(data).context("stop WavePost first, because it may still use this number")?;
+    let store = Store::open(&former::database(data)?)?;
+    let wanted = (*device).to_owned();
+    let (id, session): (String, i32) = store
+        .read(move |c| {
+            c.query_row("SELECT id, session FROM devices WHERE id = ?1", [wanted], |r| Ok((r.get(0)?, r.get(1)?)))
+        })
+        .await
+        .with_context(|| format!("there is no device \"{device}\" here"))?;
+    let old = find(to, data)?;
+    let keys = moves::back::current(&*engine, session, data).await?;
+    let file = moves::back::ready(&old, &keys.jid, flag("--stopped"))?;
+    let conversations = counted(keys.sessions.len(), "conversation");
+    println!("{device} goes back to {} with the keys of {conversations}.\n  {}", old.name, file.display());
+    println!("Messages and settings from here do not go along. The number stays here, stopped.");
+    if flag("--dry-run") {
+        return Ok(());
+    }
+    if !flag("--yes") {
+        if !std::io::stdin().is_terminal() {
+            bail!("add --yes to move without being asked");
+        }
+        print!("\nMove back now? [Y/n] ");
+        std::io::stdout().flush()?;
+        let mut answer = String::new();
+        std::io::stdin().lock().read_line(&mut answer)?;
+        if !["", "y", "yes"].contains(&answer.trim().to_lowercase().as_str()) {
+            println!("Nothing was changed.");
+            return Ok(());
+        }
+        // Somebody may have started it while the question stood there.
+        moves::back::ready(&old, &keys.jid, flag("--stopped"))?;
+    }
+    let own = id.clone();
+    let sql = "INSERT OR IGNORE INTO stopped (device_id, at) VALUES (?1, ?2)";
+    let new = store.write(move |c| c.execute(sql, rusqlite::params![own, crate::core::now()])).await?;
+    let done = match moves::back::write(&keys, &file) {
+        Ok(done) => done,
+        Err(e) => {
+            // Nothing went there, so the number can go on here.
+            if new > 0 {
+                store.write(move |c| c.execute("DELETE FROM stopped WHERE device_id = ?1", [id])).await?;
+            }
+            return Err(e);
+        }
+    };
+    println!("\nDone. {} went back. Start {} now.", counted(done.conversations, "conversation"), old.name);
+    if done.anew > 0 {
+        println!("{} will start with new keys.", counted(done.anew, "conversation"));
+    }
+    println!("Its file as it was before: {}", done.copy.display());
+    println!("Do not start {device} here again. WhatsApp ends a link that two programs use at once.");
+    Ok(())
+}
+
 /// `wavepost move`. `engine` holds the sessions of this gateway.
 pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, settings: Settings) -> Result<()> {
     if args.iter().any(|a| a == "--help" || a == "-h") {
         println!("{HELP}");
         return Ok(());
+    }
+    if args.first().is_some_and(|a| a == "back") {
+        return back(&args[1..], data, engine).await;
     }
     let flag = |name: &str| args.iter().any(|a| a == name);
     let named: Vec<&str> = args.iter().filter(|a| !a.starts_with('-')).map(String::as_str).collect();

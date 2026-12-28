@@ -163,6 +163,31 @@ impl Peer {
         Some(Self { user: user.into(), server, device: device.parse().ok()? })
     }
 
+    /// The form that `from_signal` reads.
+    pub fn to_signal(&self) -> String {
+        let kind = match self.server {
+            "lid" => "_1",
+            "hosted" => "_128",
+            "hosted.lid" => "_129",
+            _ => "",
+        };
+        format!("{}{kind}:{}", self.user, self.device)
+    }
+
+    /// Reads the address of our own store, `user:device@server.0`, where the phone itself has no device.
+    fn from_ours(address: &str) -> Option<Self> {
+        let (user, server) = address.strip_suffix(".0")?.split_once('@')?;
+        let (user, device) = user.split_once(':').unwrap_or((user, "0"));
+        let server = match server {
+            "c.us" | "s.whatsapp.net" => "s.whatsapp.net",
+            "lid" => "lid",
+            "hosted" => "hosted",
+            "hosted.lid" => "hosted.lid",
+            _ => return None,
+        };
+        Some(Self { user: user.into(), server, device: device.parse().ok()? })
+    }
+
     fn jid(&self) -> Result<Jid> {
         let device = if self.device == 0 { String::new() } else { format!(":{}", self.device) };
         let text = format!("{}{device}@{}", self.user, self.server);
@@ -314,6 +339,115 @@ pub(super) async fn store(keys: &Keys, to: &dyn Backend) -> Result<(usize, usize
     }
     to.save(&ready).await?;
     Ok((sessions.len(), unreadable))
+}
+
+/// The other way round: everything about the one number in a file of `hand_out`, as it is now.
+pub async fn keys(file: &Path) -> Result<Keys> {
+    let engine = super::linked::Linked::open(file).await?;
+    let (session, mut keys, sync_keys, collections) = rows(file)?;
+    let store = engine.db.store(session);
+    let store: &dyn Backend = &store;
+    let device = store.load().await?.context("there are no keys of this number")?;
+    keys.jid = device.pn.as_ref().context("this number is not linked")?.to_string();
+    keys.lid = device.lid.as_ref().map(ToString::to_string);
+    keys.name.clone_from(&device.push_name);
+    keys.registration_id = device.registration_id;
+    keys.noise = sized(&device.noise_key.private_key.serialize()[..], "noise key")?;
+    keys.identity = sized(&device.identity_key.private_key.serialize()[..], "identity key")?;
+    keys.signed_pre_key = sized(&device.signed_pre_key.private_key.serialize()[..], "signed key")?;
+    keys.signed_pre_key_id = device.signed_pre_key_id;
+    keys.signed_pre_key_signature = device.signed_pre_key_signature.to_vec();
+    keys.adv_secret = device.adv_secret_key.to_vec();
+    let account = device.account.as_ref().context("the phone never signed this link")?;
+    keys.account = Signed {
+        details: account.details.clone().unwrap_or_default(),
+        account_signature: account.account_signature.clone().unwrap_or_default(),
+        account_key: account.account_signature_key.clone().unwrap_or_default(),
+        device_signature: account.device_signature.clone().unwrap_or_default(),
+    };
+    keys.hidden_ids = device.lid_migrated;
+    keys.nct_salt.clone_from(&device.nct_salt);
+    // The library counts what WhatsApp has by the number of the key, also where the mark at the key is missing.
+    for (id, _, uploaded) in &mut keys.pre_keys {
+        *uploaded |= *id < device.first_unupload_pre_key_id;
+    }
+    for id in sync_keys {
+        let Some(key) = store.get_sync_key(&id).await? else { continue };
+        keys.sync_keys.push(SyncKey { id, data: key.key_data, fingerprint: key.fingerprint, at: key.timestamp });
+    }
+    for name in collections {
+        let Some(state) = store.get_version(&name).await? else { continue };
+        // Without a version the old gateway asks for the whole collection by itself.
+        if state.version > 0 {
+            keys.collections.push((name, state.version, state.hash.to_vec()));
+        }
+    }
+    let known: Vec<&String> = keys.collections.iter().map(|c| &c.0).collect();
+    keys.macs.retain(|m| known.contains(&&m.0));
+    Ok(keys)
+}
+
+/// A record as it stands after the last message that may have gone out. The store writes ahead which counters it can use,
+/// so the record on disk can lag behind them, and a counter that is used twice makes the other side drop the message.
+fn settled_session(record: Vec<u8>) -> Vec<u8> {
+    SessionRecord::deserialize(&record).and_then(|all| all.serialize()).unwrap_or(record)
+}
+
+fn settled_writer(record: Vec<u8>) -> Vec<u8> {
+    SenderKeyRecord::deserialize(&record).and_then(|all| all.serialize()).unwrap_or(record)
+}
+
+type Rows = (i32, Keys, Vec<Vec<u8>>, Vec<String>);
+
+/// What the tables of such a file tell by themselves, the names of its sync keys and those of its collections.
+fn rows(file: &Path) -> Result<Rows> {
+    type Pairs = Vec<(String, Vec<u8>)>;
+    let c = rusqlite::Connection::open(file)?;
+    let session = c.query_row("SELECT id FROM device LIMIT 1", [], |r| r.get(0))?;
+    let pairs = |sql: &str| -> rusqlite::Result<Pairs> {
+        c.prepare(sql)?.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
+    };
+    let mut keys = Keys::default();
+    let peers = |all: Pairs| all.into_iter().filter_map(|(a, bytes)| Some((Peer::from_ours(&a)?, bytes))).collect();
+    keys.sessions = peers(pairs("SELECT address, record FROM sessions")?);
+    keys.sessions.iter_mut().for_each(|(_, record)| *record = settled_session(std::mem::take(record)));
+    keys.identities = peers(pairs("SELECT address, key FROM identities")?);
+    for (name, record) in pairs("SELECT address, record FROM sender_keys")? {
+        // The name of a group key is the group, a colon and the writer.
+        let Some((group, writer)) = name.split_once(':') else { continue };
+        keys.sender_keys
+            .extend(Peer::from_ours(writer).map(|writer| (group.to_owned(), writer, settled_writer(record))));
+    }
+    let pre_keys: Vec<(u32, Vec<u8>, bool)> = c
+        .prepare("SELECT id, key, uploaded FROM prekeys ORDER BY id")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    for (id, record, uploaded) in pre_keys {
+        let private = crate::moves::signal::fields(&record)?.into_iter().find(|f| f.0 == 3);
+        let private = private.with_context(|| format!("the one-time key {id} has no private half"))?.2;
+        keys.pre_keys.push((id, private.to_vec(), uploaded));
+    }
+    keys.macs = c
+        .prepare("SELECT name, version, index_mac, value_mac FROM app_state_mutation_macs")?
+        .query_map([], |r| Ok((r.get(0)?, r.get::<_, i64>(1)? as u64, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    keys.hidden = c
+        .prepare("SELECT lid, phone_number FROM lid_pn_mapping ORDER BY updated_at DESC")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    keys.secrets = c
+        .prepare("SELECT chat, sender, msg_id, secret FROM msg_secrets")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    keys.tokens = c
+        .prepare("SELECT jid, token, token_timestamp FROM tc_tokens")?
+        .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?
+        .collect::<rusqlite::Result<_>>()?;
+    let sync_keys =
+        c.prepare("SELECT key_id FROM app_state_keys")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    let collections =
+        c.prepare("SELECT name FROM app_state_versions")?.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok((session, keys, sync_keys, collections))
 }
 
 /// Prepares the sessions of a backup. The old server may have used its keys after the backup was made, and a message
@@ -487,6 +621,130 @@ mod tests {
         }
         assert_eq!(others, 2, "the file holds this number and no other");
         assert!(from.hand_out(999, &dir.path().join("none.db")).await.is_err());
+    }
+
+    async fn sealed(from: &mut SignalProtocolStoreAdapter, to: &Jid, text: &[u8]) -> Vec<u8> {
+        let (sessions, people) = (&mut from.session_store, &mut from.identity_store);
+        message_encrypt(text, &to.to_protocol_address(), sessions, people).await.unwrap().serialize().to_vec()
+    }
+
+    /// There and back: the old gateway goes on with the keys as they are now, not as they were when the number left.
+    #[tokio::test]
+    async fn a_number_moved_back_goes_on_with_its_current_keys() {
+        use crate::store::Store;
+        let dir = tempfile::tempdir().unwrap();
+        let (home, data) = (dir.path().join("gowa"), dir.path().join("data"));
+        std::fs::create_dir_all(&home).unwrap();
+        std::fs::create_dir_all(&data).unwrap();
+        folder(&home);
+        let old = crate::moves::read(&*home, dir.path()).unwrap();
+        let engine = Arc::new(Linked::open(&data.join("sessions.db")).await.unwrap());
+        let mut numbers = Vec::new();
+        for number in &old.numbers[..2] {
+            numbers.push(engine.adopt(&number.keys).await.unwrap().session);
+        }
+        let ids = |n: usize| old.numbers[n].keys.lid.as_deref().unwrap().parse::<Jid>().unwrap();
+        let cache = Arc::new(SignalStoreCache::new());
+        let keeper = PersistenceManager::new(Arc::new(engine.db.store(numbers[0]))).await.unwrap();
+        let mut shop = SignalProtocolStoreAdapter::new(Arc::new(keeper), cache.clone());
+        let mut office = hands(engine.db.store(numbers[1])).await;
+        open_all(&mut shop, |hidden| hidden.into()).await;
+        let out = sealed(&mut shop, &ids(1), b"from here").await;
+        assert_eq!(open(&mut office, &ids(0), "msg", &out).await, b"from here");
+        // The first of these two is still under way when the number goes back.
+        let late = sealed(&mut office, &ids(0), b"late").await;
+        let in_time = sealed(&mut office, &ids(0), b"in time").await;
+        assert_eq!(open(&mut shop, &ids(1), "msg", &in_time).await, b"in time");
+        let last = sealed(&mut shop, &ids(1), b"last from here").await;
+        assert_eq!(open(&mut office, &ids(0), "msg", &last).await, b"last from here");
+        cache.flush(&engine.db.store(numbers[0])).await.unwrap();
+        // One of the one-time keys was used here.
+        let direct = rusqlite::Connection::open(data.join("sessions.db")).unwrap();
+        let sql = "SELECT max(id) FROM prekeys WHERE device_id = ?1";
+        let used: u32 = direct.query_row(sql, [numbers[0]], |r| r.get(0)).unwrap();
+        let sql = "DELETE FROM prekeys WHERE device_id = ?1 AND id = ?2";
+        direct.execute(sql, rusqlite::params![numbers[0], used]).unwrap();
+        drop(direct);
+        let store = Store::open(&crate::former::database(&data).unwrap()).unwrap();
+        let session = numbers[0];
+        let sql = "INSERT INTO devices (id, session, jid, business, created_at) VALUES ('shop', ?1, 'a', 0, 0)";
+        store.write(move |c| c.execute(sql, [session])).await.unwrap();
+
+        let words = |more: &[&str]| -> Vec<String> {
+            ["shop", home.to_str().unwrap(), "--stopped"].iter().chain(more).map(ToString::to_string).collect()
+        };
+        let stopped = || async {
+            let sql = "SELECT count(*) FROM stopped WHERE device_id = 'shop'";
+            store.read(move |c| c.query_row(sql, [], |r| r.get::<_, i64>(0))).await.unwrap()
+        };
+        // Refused while the old gateway has its file open. Nothing changes, here or there.
+        #[cfg(target_os = "linux")]
+        {
+            let running = rusqlite::Connection::open(home.join("whatsapp.db")).unwrap();
+            running.query_row("SELECT count(*) FROM whatsmeow_device", [], |r| r.get::<_, i64>(0)).unwrap();
+            let refused = crate::cli::back(&words(&["--yes"]), &data, engine.clone()).await.unwrap_err();
+            assert!(refused.to_string().contains("still runs"), "{refused}");
+        }
+        crate::cli::back(&words(&["--dry-run"]), &data, engine.clone()).await.unwrap();
+        assert_eq!(stopped().await, 0);
+        crate::cli::back(&words(&["--yes"]), &data, engine.clone()).await.unwrap();
+        assert_eq!(stopped().await, 1, "a restart does not connect it here again");
+        let copies = std::fs::read_dir(&home).unwrap().flatten();
+        let copies = copies.filter(|f| f.file_name().to_string_lossy().starts_with("whatsapp.before-")).count();
+        assert_eq!(copies, 1);
+
+        let again = crate::moves::read(&*home, dir.path()).unwrap();
+        let (was, is) = (&old.numbers[0].keys, &again.numbers[0].keys);
+        assert_eq!((&was.jid, &was.lid, was.noise, was.identity), (&is.jid, &is.lid, is.noise, is.identity));
+        assert_eq!((&was.adv_secret, &was.account.details), (&is.adv_secret, &is.account.details));
+        assert!(!is.pre_keys.is_empty() && is.pre_keys.iter().all(|k| k.0 != used && was.pre_keys.contains(k)));
+        assert_eq!((was.sync_keys.len(), &was.collections), (is.sync_keys.len(), &is.collections));
+        assert_eq!((was.macs.len(), was.hidden.len()), (is.macs.len(), is.hidden.len()));
+        let (was, is) = (&old.numbers[1].keys, &again.numbers[1].keys);
+        assert_eq!((&was.sessions, &was.pre_keys), (&is.sessions, &is.pre_keys), "the other number stays as it was");
+
+        let there = Linked::open(&dir.path().join("there.db")).await.unwrap();
+        let adopted = there.adopt(&again.numbers[0].keys).await.unwrap();
+        assert_eq!(adopted.unreadable, 0);
+        let mut shop = hands(there.db.store(adopted.session)).await;
+        assert_eq!(open(&mut shop, &ids(1), "msg", &late).await, b"late");
+        let after = sealed(&mut office, &ids(0), b"after").await;
+        assert_eq!(open(&mut shop, &ids(1), "msg", &after).await, b"after");
+        // The office would drop a message under a key that was used before.
+        let next = sealed(&mut shop, &ids(1), b"home again").await;
+        assert_eq!(open(&mut office, &ids(0), "msg", &next).await, b"home again");
+        // The keys of the group went on too, so what was read here does not open a second time.
+        let read = include_str!("../../tests/moves/gowa/sealed.json");
+        let read: Vec<Value> = serde_json::from_str(read).unwrap();
+        let read = read.iter().find(|m| m["group"].is_string()).unwrap();
+        let writer: Jid = read["from"].as_str().unwrap().parse().unwrap();
+        let name = make_sender_key_name_for_jid(&read["group"].as_str().unwrap().parse().unwrap(), &writer);
+        let bytes = STANDARD.decode(read["sealed"].as_str().unwrap()).unwrap();
+        assert!(group_decrypt(&bytes, &mut shop.sender_key_store, &name).await.is_err());
+    }
+
+    /// What cannot go back changes nothing in the old gateway.
+    #[tokio::test]
+    async fn a_number_is_not_moved_back_into_tables_we_do_not_know() {
+        use crate::moves::back;
+        let dir = tempfile::tempdir().unwrap();
+        let home = folder(dir.path());
+        let read = || crate::moves::read(&*home, dir.path()).unwrap();
+        let old = read();
+        let keys = &old.numbers[0].keys;
+        let refused = back::ready(&old, "6281100001001:99@s.whatsapp.net", true).unwrap_err().to_string();
+        assert!(refused.contains("does not know the link"), "{refused}");
+        let file = back::ready(&old, &keys.jid, true).unwrap();
+        let direct = |sql: &str| rusqlite::Connection::open(&file).unwrap().execute_batch(sql).unwrap();
+        direct("ALTER TABLE whatsmeow_app_state_version RENAME TO something_new");
+        assert!(back::write(keys, &file).is_err());
+        assert_eq!(read().numbers[0].keys.sessions, keys.sessions);
+        let left = std::fs::read_dir(&home).unwrap().flatten();
+        assert!(!left.into_iter().any(|f| f.file_name().to_string_lossy().contains("before-")));
+        direct("ALTER TABLE something_new RENAME TO whatsmeow_app_state_version");
+        direct("UPDATE whatsmeow_version SET version = 99");
+        let refused = back::ready(&read(), &keys.jid, true).unwrap_err().to_string();
+        assert!(refused.contains("version 99"), "{refused}");
     }
 
     /// The danger of a backup that is older than the last message, and what `renew` does about it.

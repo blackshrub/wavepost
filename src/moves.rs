@@ -2,6 +2,7 @@
 //!
 //! The old folder is only read, from a copy. One session never runs in two programs: WhatsApp would end it for both.
 
+pub mod back;
 mod baileys;
 mod docker;
 mod evolution;
@@ -9,7 +10,7 @@ mod evolution_api;
 mod gowa;
 pub mod phone;
 pub(crate) mod postgres;
-mod signal;
+pub(crate) mod signal;
 mod wuzapi;
 
 use std::collections::{BTreeMap, HashMap};
