@@ -323,7 +323,7 @@ def tiles():
     cell = lambda x, y: box(x, y, 40, 40, "edge", 9) + box(x + 10, y + 10, 20, 20, "field", 4)
     art = cell(52, 50) + cell(110, 50) + cell(52, 108) + "".join(box(x, y, 13, 13, "edge", 3) for x, y in ((110, 108), (137, 108), (123, 122), (110, 135), (137, 135))) + line("M36 164L166 34", "card", 18) + line("M36 164L166 34", "edge", 6)
     art += line("M200 99h56M238 80l19 19l-19 19") + mark(294, 50, 98)
-    tile("no-scan-move", "No-Scan Move", "switch without a new QR code", art)
+    tile("no-scan-move", "No-Scan Move", "from GOWA, WuzAPI and Evolution Go", art)
 
     art = "".join(person(x, y, 31, l, c) for x, y, l, c in ((78, 62, "A", "paper"), (166, 62, "B", "paper"), (254, 62, "C", "paper"), (78, 140, "D", "more"), (166, 140, "E", "more"), (254, 140, "D", "more")))
     art += box(306, 40, 104, 44, "paper", 15) + box(322, 58, 62, 8, "ours", 4) + box(306, 120, 104, 40, "edge", 15) + dots((338, 140), (358, 140), (378, 140), size=5, colour="stop")
@@ -332,7 +332,7 @@ def tiles():
     cloud = "M60 158a25 25 0 0 1 3 -50a34 34 0 0 1 65 -7a29 29 0 0 1 5 57z"
     art = '<rect x="76" y="16" width="42" height="64" rx="10" class="paper"/><rect x="76" y="16" width="42" height="64" rx="10" class="edge-line" stroke-width="5"/>' + f'<g transform="translate(18 56) scale(.8)"><path d="{cloud}" class="paper"/>' + line(cloud, width=6) + "</g>"
     art += line("M138 48c70 0 60 52 130 52M152 152c60 0 50 -52 116 -52") + mark(286, 52, 96)
-    tile("phone-and-cloud", "Phone and Cloud", "linked phones and Meta's official API", art)
+    tile("phone-and-cloud", "Phone and Cloud", "a linked phone or Meta's official API", art)
 
     art = mark(36, 54, 92) + line("M148 100h92", "edge") + line("M262 66l-34 68M228 66l34 68", "edge", 7) + line("M245 158c-40 26 -96 18 -112 -10M133 148l-4 22M133 148l22 3", "quiet", 4) + line("M276 100h30M292 86l14 14l-14 14")
     art += box(326, 56, 84, 38, "edge", 10) + box(326, 104, 84, 38, "edge", 10) + dots((344, 75), (344, 123), size=5, colour="ours")
@@ -351,7 +351,7 @@ def tiles():
     tile("ask-first-ai", "Ask-First AI", "agents wait for your yes", art)
 
     sheet = "M70 26h72l40 40v104a10 10 0 0 1 -10 10h-102a10 10 0 0 1 -10 -10v-134a10 10 0 0 1 10 -10z"
-    art = f'<path d="{sheet}" class="paper"/>' + line(sheet) + line("M142 28v38h38") + mark(88, 92, 64) + text("28", 226, 118, 84, "onfield", 700, "head") + text("MB", 330, 118, 34, "onfield", 700, "head") + text("ready in 0.48 s", 228, 154, 22, "quiet", 600)
+    art = f'<path d="{sheet}" class="paper"/>' + line(sheet) + line("M142 28v38h38") + mark(88, 92, 64) + text("28", 226, 118, 84, "onfield", 700, "head") + text("MB", 330, 118, 34, "onfield", 700, "head") + text("of memory", 228, 154, 22, "quiet", 600)
     tile("one-file-server", "One-File Server", "no database, no Redis, no browser", art)
 
     art = box(52, 74, 104, 54, "paper", 14) + text("1.3", 104, 111, 30, "ink", 700, "head", "middle") + box(284, 74, 104, 54, "edge", 14) + text("1.4", 336, 111, 30, "paper", 700, "head", "middle")

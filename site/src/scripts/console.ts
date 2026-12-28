@@ -355,19 +355,19 @@ function faceOf(to: string): Face {
   if (last?.stops.delivered && !last.stops.read) return 'note';
   return chats[to]?.length ? 'chat' : 'lock';
 }
-/** Why nothing arrived: in a few words, and in a sentence for the screen of the phone. */
+/** Why nothing arrived: for the stop where it ended, and in a sentence for the screen of the phone. */
 const refusal = (chat: string) =>
-  chat.endsWith('404') ? ['Not on WhatsApp', 'Nobody uses WhatsApp on this number.'] : chat.endsWith('463') ? ['Refused by WhatsApp', 'WhatsApp refused the message.'] : ['Held back', 'Not sent, because your number may start no new chats for a moment.'];
+  chat.endsWith('404') ? ['no WhatsApp', 'Nobody uses WhatsApp on this number.'] : chat.endsWith('463') ? ['refused', 'WhatsApp refused the message.'] : ['held back', 'Not sent, because your number may start no new chats for a moment.'];
 function meet(to: string) {
   who = person(to) ? to : who;
   const one = person(who)!;
   const face = faceOf(who);
-  get('owner').replaceChildren(make('b', {}, `${one.name}'s phone`), ' ', make('span', {}, cut ? 'gets nothing while your number is cut off' : one.habit));
+  get('owner').replaceChildren(make('b', {}, `${one.name}'s phone`), ' ', make('span', {}, cut ? (rows.some((r) => r.chat === who && r.from === 'us' && !r.stops.accepted && !r.bad) ? 'your last message waits on the disk' : 'gets nothing new while you are cut off') : one.habit));
   for (const button of get('people').children) (button as HTMLElement).ariaPressed = String((button as HTMLElement).dataset.phone === who);
   const waits = rows.findLast((r) => r.chat === who && r.from === 'us');
   phone.show(who, chats[who] ?? [], face, face === 'off' ? 'Switched off. WhatsApp keeps the message until it is on again.' : face === 'note' ? words(waits?.content) : face === 'none' ? refusal(who)[1] : '');
   const box = reply.querySelector('input')!;
-  box.placeholder = cut ? 'Your number is cut off' : `Write back as ${one.name}`;
+  box.placeholder = cut ? 'Cut off' : `Write back as ${one.name}`;
   for (const part of reply.querySelectorAll<HTMLInputElement>('input, button')) part.disabled = cut;
 }
 function hear(to: string, word: Word) {
@@ -399,6 +399,7 @@ const [way, rider] = [get('way'), get('rider')];
 const FAR = ['0%', '10%', '30%', '50%', '70%', '140%'];
 function drawStage() {
   let at = 0;
+  const ended = staged?.bad ? refusal(staged.chat)[0] : '';
   way.querySelectorAll<HTMLButtonElement>('button').forEach((dot, i) => {
     const state = ORDER[i];
     const bad = !!staged?.bad && state === 'accepted';
@@ -407,9 +408,9 @@ function drawStage() {
     dot.classList.toggle('up', !!stop && !bad);
     dot.classList.toggle('no', bad);
     dot.classList.toggle('on', !!stop && sheet === 'hook' && picked === (bad ? 'failed' : state));
-    dot.querySelector('b')!.textContent = bad ? 'refused' : state;
+    dot.querySelector('b')!.textContent = bad ? ended : state;
     dot.querySelector('time')!.textContent = stop?.ms ? span(stop.ms) : '';
-    dot.ariaLabel = stop ? `${bad ? 'refused' : state}, ${span(stop.ms)} after Send. Show its webhook` : `${state}: not yet`;
+    dot.ariaLabel = stop ? `${bad ? ended : state}, ${span(stop.ms)} after Send. Show its webhook` : `${state}: not yet`;
     if (stop) at = i + 1;
   });
   way.dataset.at = String(at);
@@ -443,7 +444,7 @@ function begin(one: Row) {
   rows.push(one);
   if (rows.length > 60) rows.shift();
   if (one.from === 'us') {
-    if (person(one.chat) && one.chat !== who) meet(one.chat);
+    if (person(one.chat) && (cut || one.chat !== who)) meet(one.chat);
     stage(one);
   }
   drawRow(one, !one.recorded);
@@ -546,9 +547,7 @@ function reach(one: Row, state: string, event: any, ms = Date.now() - one.at) {
   if (state === 'delivered' && one.chat === who && !one.stops.read) phone.face('note', words(one.content));
   if (state === 'read') hear(one.chat, { id: one.id, mine: false, content: one.content });
   if (state === 'failed') {
-    const why = refusal(one.chat);
-    say(why[0], true);
-    if (one.chat === who) phone.face('none', why[1]);
+    if (one.chat === who) phone.face('none', refusal(one.chat)[1]);
   }
   keep();
 }
@@ -573,7 +572,7 @@ function line(event: Told) {
 function lineShown() {
   desk.classList.toggle('cut', cut);
   get('cut').textContent = cut ? 'Connect again' : 'Cut the connection';
-  get('line').textContent = cut ? 'Connection cut. What you send now waits on the disk.' : held ? 'No new chats for 15 seconds now. With a real number: days.' : 'Six practice people. Nothing here goes to WhatsApp.';
+  get('line').textContent = cut ? 'Connection cut. What you send now waits on the disk.' : held ? 'No new chats for 15 seconds. A real number waits for days.' : 'Six practice people. Nothing here goes to WhatsApp.';
   meet(who);
 }
 get('cut').onclick = async () => {

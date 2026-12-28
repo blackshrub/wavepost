@@ -29,7 +29,7 @@ function words(now: number): string {
   if (now >= run.up) return `The server is back. ${count(now, 4)} of 40 read, and the rest goes on by itself.`;
   if (now >= run.down) return `We kill the server. ${40 - count(run.down, 4)} messages are still on their way.`;
   if (!count(now, 0)) return 'An app is about to send 40 messages.';
-  return count(now, 4) ? `${count(now, 4)} of 40 read.` : `${count(now, 0)} messages on disk, on their way.`;
+  return count(now, 4) ? `${count(now, 4)} of 40 read.` : `${count(now, 0)} messages saved, on their way.`;
 }
 
 let [wide, high, ink, paper, sea] = [0, 0, '', '', ''];

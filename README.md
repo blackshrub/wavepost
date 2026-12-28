@@ -28,13 +28,13 @@ Open the link it prints. Practice people are there already, so you need no phone
   <a href="docs/reliability.md"><img src="docs/images/features/crash-proof-queue.svg" width="262" alt="Crash-Proof Queue: 100 crashes, 0 messages lost"></a>
   <a href="docs/words.md"><img src="docs/images/features/message-tracking.svg" width="262" alt="Message Tracking: every stop with its time"></a>
   <a href="docs/keep-your-number.md"><img src="docs/images/features/number-guard.svg" width="262" alt="Number Guard: paces new chats to avoid a ban"></a>
-  <a href="docs/move.md"><img src="docs/images/features/no-scan-move.svg" width="262" alt="No-Scan Move: switch without a new QR code"></a>
+  <a href="docs/move.md"><img src="docs/images/features/no-scan-move.svg" width="262" alt="No-Scan Move: from GOWA, WuzAPI and Evolution Go"></a>
   <a href="docs/practice.md"><img src="docs/images/features/practice-people.svg" width="262" alt="Practice People: test everything without a phone"></a>
   <a href="docs/ai-agents.md"><img src="docs/images/features/ask-first-ai.svg" width="262" alt="Ask-First AI: agents wait for your yes"></a>
   <a href="docs/bots.md"><img src="docs/images/features/bot-handover.svg" width="262" alt="Bot Handover: the bot steps aside for a person"></a>
   <a href="docs/dashboard.md"><img src="docs/images/features/team-inbox.svg" width="262" alt="Team Inbox: the whole team on one number"></a>
   <a href="docs/webhooks.md"><img src="docs/images/features/zero-loss-webhooks.svg" width="262" alt="Zero-Loss Webhooks: 6,422 failed tries, 0 events lost"></a>
-  <a href="docs/official-api.md"><img src="docs/images/features/phone-and-cloud.svg" width="262" alt="Phone and Cloud: linked phones and Meta's official API"></a>
+  <a href="docs/official-api.md"><img src="docs/images/features/phone-and-cloud.svg" width="262" alt="Phone and Cloud: a linked phone or Meta's official API"></a>
   <a href="docs/install.md#update"><img src="docs/images/features/safe-update.svg" width="262" alt="Safe Update: goes back by itself if it fails"></a>
   <a href="docs/install.md"><img src="docs/images/features/one-file-server.svg" width="262" alt="One-File Server: no database, no Redis, no browser"></a>
 </p>
@@ -54,7 +54,7 @@ Open the link it prints. Practice people are there already, so you need no phone
 | Memory at rest | **28 MB** | 27 to 574 MB |
 | Runs beside it | **Nothing** | Up to PostgreSQL, Redis and a browser |
 
-We answered [1,392 of their routes](docs/routes.md), [259 features](docs/switch/features.tsv) and [5,348 issues](docs/complaints.md). [How we measured](docs/comparison.md).
+It covers [1,392 of their routes](docs/routes.md), [259 features](docs/switch/features.tsv) and [5,348 issues](docs/complaints.md). [How we measured](docs/comparison.md).
 
 ## See it
 
