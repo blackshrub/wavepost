@@ -5,6 +5,7 @@ import { height, place } from './wave';
 const trip = document.getElementById('trip')!;
 const canvas = trip.querySelector('canvas')!;
 const pen = canvas.getContext('2d')!;
+const names = trip.querySelectorAll<HTMLElement>('.state');
 const again = document.getElementById('trip-play') as HTMLButtonElement;
 const [clock, said] = [document.getElementById('trip-clock')!, document.getElementById('trip-said')!];
 const calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -68,6 +69,8 @@ function draw(now: number, swell: number) {
     pen.fill();
     pen.lineWidth = big * 0.6;
     pen.stroke();
+    // The name stands where the calm water has it, and goes up and down with its stop.
+    names[state].style.translate = `0 ${(y(place(state)) - height(place(state)) * high).toFixed(1)}px`;
   }
   // Ten in a row and four rows, so that anybody can count them.
   const gap = Math.min(15, wide / 5 / 10.6);
