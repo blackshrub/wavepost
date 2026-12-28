@@ -25,6 +25,7 @@ for WhatsApp goes through it, and calls are refused.
 | Webhooks, queues, Chatwoot, a bucket, PostgreSQL | The address you gave. `WAVEPOST_CALL_INSIDE=no` refuses webhooks, queues, Chatwoot, bots and the relay an address inside your own network |
 | A bot | The address you gave. `api.openai.com`, `dialogflow.googleapis.com` with `oauth2.googleapis.com`, `general-runtime.voiceflow.com` and `directline.botframework.com` are asked when you choose that service |
 | Speech | The address in `WAVEPOST_SPEECH_URL`, or `api.openai.com` when you gave only a key. Texts to speak and voice notes to write down, only when you ask for it |
+| Voice to text [without a server](settings.md#voice-to-text-without-a-server) | `huggingface.co`, once, to fetch the model. It sends the file from an address of its own. Your voice notes stay on your server |
 | The test of a proxy | `www.cloudflare.com`, through that proxy. The answer names the address the world sees |
 | A file you send by its address | That address. Addresses inside your own network are refused, see `WAVEPOST_MEDIA_HOSTS` |
 | A link you send with a preview | The page behind the link |
