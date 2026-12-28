@@ -8,9 +8,9 @@
 
 | | Evolution API | WavePost |
 | --- | --- | --- |
-| Version | 2.4 | 1.3 |
+| Version | 2.4 candidate | 1.3 |
 | Runs beside it | PostgreSQL or MySQL, Redis | nothing |
-| Works without registering online | no | yes |
+| Works without registering online | up to 2.3.8 | yes |
 | A plain send after a crash | lost | goes out |
 | Failed webhook | 10 tries, in memory | tries for hours, on disk |
 | Signed webhooks | JWT in a header | yes |

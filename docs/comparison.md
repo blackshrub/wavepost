@@ -79,7 +79,8 @@ settings of its quick start, together with the database it needs. No number was 
 - The first answers of the four quickest lie close together, so on 28 December each started 24 more times on a busier hour. The middle was
   0.58 s for WavePost, 0.68 s for WuzAPI, 0.71 s for waxum and 0.74 s for GOWA.
 - The first answer is the list of devices, asked with a login. The two Evolution gateways refuse every request with
-  `503 LICENSE_REQUIRED` until the server is registered online, so for them that refusal is the first answer.
+  `503 LICENSE_REQUIRED` until the server is registered online, so for them that refusal is the first answer. Evolution API asks for this
+  from the candidates of 2.4 on. Its stable release, 2.3.8, does not.
 - Memory is the share of every process the gateway needs, 20 seconds after the first answer. Pages that two processes use count once.
 - The browser of WAHA and WPPConnect could not load WhatsApp Web, because the test network has no way out. Their real figure is higher.
   OpenWA's browser did not start without internet, so there is no figure.
@@ -116,11 +117,11 @@ Repeat it with [`bench/numbers.mjs`](../bench/numbers.mjs): `node bench/numbers.
 
 | | WavePost | OpenWA | Evolution API | WAHA | GOWA | WuzAPI | WPPConnect Server | Evolution Go | waxum |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Version | 1.3 | 0.42 | 2.4 | 2026.11 | 10.9 | 1.1 | 2.10 | 0.7 | 0.19 |
+| Version | 1.3 | 0.42 | 2.4 candidate | 2026.11 | 10.9 | 1.1 | 2.10 | 0.7 | 0.19 |
 | On GitHub since | 2026 | 2026 | 2023 | 2020 | 2022 | 2022 | 2021 | 2026 | 2025 |
 | Stars | new | 18,069 | 10,423 | 8,164 | 5,354 | 1,088 | 1,075 | 1,028 | 160 |
 | Runs beside it | nothing | a browser, or none with the other engine | PostgreSQL or MySQL, Redis | a browser, or none with other engines | nothing | nothing | a browser | PostgreSQL | nothing |
-| Works without registering online | yes | yes | no | yes | yes | yes | yes | no | yes |
+| Works without registering online | yes | yes | up to 2.3.8 | yes | yes | yes | yes | no | yes |
 | A plain send after a crash | goes out | marked failed | lost | lost | lost | lost | lost | lost | lost |
 | Limit on new chats | on by default, waits | setting, refuses | no | no | setting, refuses | no | no | no | setting, refuses |
 | Send with an idempotency key | yes | yes | no | no | yes | no | no | no | no |
