@@ -25,7 +25,7 @@ this installation, or `WAVEPOST_KEY` and the address of another one:
 { "mcpServers": { "wavepost": { "command": "wavepost", "args": ["mcp", "https://wa.example.com"], "env": { "WAVEPOST_KEY": "YOUR_KEY" } } } }
 ```
 
-Behind the address you choose what the agent gets: `/mcp?areas=messages,contacts` gives it fewer tools, and `&timezone=Asia/Jakarta` writes
+Behind the address you choose what the agent gets: `/mcp?areas=messages,contacts` gives it fewer tools, and `&timezone=Europe/London` writes
 every time the way people there read it. It looks at pictures and listens to voice notes with `messages_file`, and `events_list` with
 `wait_seconds` waits for the next message. An answer that is too long for a model is cut, and says so.
 
@@ -43,9 +43,9 @@ Add `limits` when you do not want to trust it with the whole number:
   "name": "agent",
   "permissions": ["read", "send"],
   "limits": {
-    "only_to": ["+62 812 0000 0001", "120363025246125486@g.us"],
+    "only_to": ["+44 7700 900001", "120363025246125486@g.us"],
     "messages_per_day": 50,
-    "hours": { "timezone": "Asia/Jakarta", "days": [1, 2, 3, 4, 5], "from": "08:00", "until": "17:00" },
+    "hours": { "timezone": "Europe/London", "days": [1, 2, 3, 4, 5], "from": "08:00", "until": "17:00" },
     "approval": true
   }
 }

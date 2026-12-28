@@ -10,12 +10,12 @@ export const short = (op: { id: string; about: string }) => OWN[op.id] ?? op.abo
 
 /** The six who live behind the sandbox, and what each of them shows. */
 export const people = [
-  { phone: '6281200000001', name: 'Ana', brief: 'writes back', habit: 'reads it and writes back' },
-  { phone: '6281200000002', name: 'Ben', brief: 'stays silent', habit: 'reads it and stays silent' },
-  { phone: '6281200000100', name: 'Citra', brief: 'leaves it unread', habit: 'gets it and does not open it' },
-  { phone: '6281200000200', name: 'Dimas', brief: 'phone is off', habit: 'has the phone switched off' },
-  { phone: '6281200000463', name: 'Eka', brief: 'is refused', habit: 'is new, and WhatsApp refuses the chat' },
-  { phone: '6281200000404', name: 'Dewi', brief: 'no WhatsApp', habit: 'has no WhatsApp' },
+  { phone: '447700900001', name: 'Ana', brief: 'writes back', habit: 'reads it and writes back' },
+  { phone: '447700900002', name: 'Ben', brief: 'stays silent', habit: 'reads it and stays silent' },
+  { phone: '447700900100', name: 'Chloe', brief: 'leaves it unread', habit: 'gets it and does not open it' },
+  { phone: '447700900200', name: 'Diego', brief: 'phone is off', habit: 'has the phone switched off' },
+  { phone: '447700900463', name: 'Elena', brief: 'is refused', habit: 'is new, and WhatsApp refuses the chat' },
+  { phone: '447700900404', name: 'Felix', brief: 'no WhatsApp', habit: 'has no WhatsApp' },
 ];
 export const person = (at: string) => people.find((one) => one.phone === at.split('@')[0].replace(/\D/g, ''));
 export const ORDER = ['queued', 'sending', 'accepted', 'delivered', 'read'];

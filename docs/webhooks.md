@@ -12,7 +12,7 @@ curl -X POST localhost:3000/v1/webhooks -H "Authorization: Bearer $KEY" -H 'Cont
   "timestamp": "2026-12-25T17:02:58Z",
   "payload": {
     "ids": ["3EB0A5D14E9E1BF4493DBF"],
-    "chat_id": "6281200000001@s.whatsapp.net",
+    "chat_id": "447700900001@s.whatsapp.net",
     "receipt_type": "read"
   }
 }
@@ -82,6 +82,6 @@ The answer has the `path` of the address, only this once. `POST .../incoming/{id
 address takes JSON or a form. `only_when` sends for some calls only.
 For Shopify or WooCommerce, add your `secret` and the `signature_header`: `X-Shopify-Hmac-Sha256` or `X-WC-Webhook-Signature`.
 
-To try it, choose **Calls and test** in the dashboard, or send `{"fields": {"customer": {"phone": "6281234567890"}, "id": 7}}` to
+To try it, choose **Calls and test** in the dashboard, or send `{"fields": {"customer": {"phone": "447700900123"}, "id": 7}}` to
 `POST .../incoming/{id}/test`. Both send a real message. `GET .../incoming/{id}` shows the newest 10 calls with the fields they brought and
 the ones your message missed. A value is cut at 80 characters.

@@ -46,8 +46,8 @@ The routes are the ones you know. Two kinds of message exist only here:
 ```sh
 curl -X POST http://localhost:3000/v1/devices/support/messages/template -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{
-    "to": "+6281234567890", "name": "order_ready", "language": "id",
-    "components": [{"type": "body", "parameters": [{"type": "text", "text": "Budi"}]}]
+    "to": "+447700900123", "name": "order_ready", "language": "en",
+    "components": [{"type": "body", "parameters": [{"type": "text", "text": "Ben"}]}]
   }'
 ```
 

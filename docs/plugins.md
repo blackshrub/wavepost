@@ -39,7 +39,7 @@ The `kind` of a field says which values fit. WavePost refuses the others when so
 | `number` | A number |
 | `yes_no` | `true` or `false` |
 | `choice` | One of the texts in `choices` |
-| `zone` | A time zone, such as `Asia/Jakarta` |
+| `zone` | A time zone, such as `Europe/London` |
 | `days` | Days of the week in one text, such as `mon, tue, fri` |
 | `dates` | Dates in one text, such as `2027-01-01, 2027-03-10` |
 | `time` | A time of day, such as `08:30` |
@@ -53,7 +53,7 @@ The `kind` of a field says which values fit. WavePost refuses the others when so
 | `await wavepost.fetch(url, { method, headers, body })` | Asks another server. The answer has `ok`, `status`, `headers`, `body`, `text()` and `json()` |
 | `await wavepost.keep(name, value)` | Keeps a value for later. `null` removes it |
 | `await wavepost.kept(name)` | Gives it back, or `null` |
-| `await wavepost.time("Asia/Jakarta")` | The time there, such as `2026-12-27T14:05:00` |
+| `await wavepost.time("Europe/London")` | The time there, such as `2026-12-27T14:05:00` |
 | `console.log(...)` | Writes a line that `GET /v1/plugins/{id}/log` shows. The last 50 lines stay until WavePost restarts |
 
 Every event starts the file again, so variables do not last. Use `wavepost.keep` for that. There are no timers, no imports, no files and no `Intl`.

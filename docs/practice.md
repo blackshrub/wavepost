@@ -64,7 +64,7 @@ curl localhost:3000/v1/devices/shop/qr -H "Authorization: Bearer $KEY"
 
 curl -X POST localhost:3000/v1/devices/shop/messages/text -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' \
-  -d '{"to": "6281200000001", "text": "Your order is ready.",
+  -d '{"to": "447700900001", "text": "Your order is ready.",
        "metadata": {"order": 1042}, "wait_seconds": 5}'
 ```
 
@@ -72,7 +72,7 @@ curl -X POST localhost:3000/v1/devices/shop/messages/text -H "Authorization: Bea
 {
   "id": "3EB0A5D14E9E1BF4493DBF",
   "state": "accepted",
-  "chat": "6281200000001@s.whatsapp.net",
+  "chat": "447700900001@s.whatsapp.net",
   "text": "Your order is ready.",
   "metadata": { "order": 1042 }
 }

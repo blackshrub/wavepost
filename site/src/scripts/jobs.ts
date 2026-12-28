@@ -2,7 +2,7 @@
 export interface Step { op: string; note: string; body: object }
 export interface Job { id: string; title: string; after: string; steps: Step[] }
 
-const ANA = '6281200000001';
+const ANA = '447700900001';
 export const jobs: Job[] = [
   {
     id: 'ready', title: 'Tell a customer the cake is ready',
@@ -11,8 +11,8 @@ export const jobs: Job[] = [
   },
   {
     id: 'table', title: 'Remind everybody in a spreadsheet',
-    after: 'Each person got their own words. Ana answered, Citra has not opened hers yet.',
-    steps: [{ op: 'blasts_create', note: 'Send the reminders', body: { name: 'Appointments of tomorrow', content: { type: 'text', text: 'Hi {{name}}, we see you tomorrow at {{time}}. Does that still suit you?' }, csv: `phone,name,time\n${ANA},Ana,10:00\n6281200000002,Ben,11:30\n6281200000100,Citra,14:00`, interval_seconds: 1 } }],
+    after: 'Each person got their own words. Ana answered, Chloe has not opened hers yet.',
+    steps: [{ op: 'blasts_create', note: 'Send the reminders', body: { name: 'Appointments of tomorrow', content: { type: 'text', text: 'Hi {{name}}, we see you tomorrow at {{time}}. Does that still suit you?' }, csv: `phone,name,time\n${ANA},Ana,10:00\n447700900002,Ben,11:30\n447700900100,Chloe,14:00`, interval_seconds: 1 } }],
   },
   {
     id: 'question', title: 'Answer the question that everybody asks',

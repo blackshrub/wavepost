@@ -94,7 +94,7 @@ in December 2026. None of them has these:
 ```sh
 wavepost backup /backups          # numbers, messages, settings and files, sealed with a password
 wavepost restore /backups/wavepost-2026-12-26-0400.tar.gz.age    # on a new server, without a new QR code
-wavepost call messages.send_text to=6281234567890 text="Good morning"   # every operation from a shell
+wavepost call messages.send_text to=447700900123 text="Good morning"   # every operation from a shell
 wavepost export                   # messages, chats and contacts as JSON Lines, for other programs
 ```
 

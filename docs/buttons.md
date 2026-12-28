@@ -8,9 +8,9 @@ Each request goes to `/v1/devices/shop/messages/...` with your key, like the one
 
 ```json
 {
-  "to": "6281200000001",
+  "to": "447700900001",
   "text": "Your table for four is free at 19:00.",
-  "footer": "Warung Sari",
+  "footer": "Harbour Kitchen",
   "buttons": [
     { "type": "reply", "id": "yes", "text": "Book it" },
     { "type": "reply", "id": "no", "text": "Another time" },
@@ -37,14 +37,14 @@ group everybody gets the card, so WavePost also writes the code under the text w
 
 ```json
 {
-  "to": "6281200000001",
+  "to": "447700900001",
   "text": "What would you like to eat?",
   "button": "See the menu",
   "sections": [
     {
       "title": "Rice",
       "rows": [
-        { "id": "nasgor", "title": "Fried rice", "description": "With egg, Rp 25.000" },
+        { "id": "fried-rice", "title": "Fried rice", "description": "With egg, $6" },
         { "id": "uduk", "title": "Coconut rice" }
       ]
     }
@@ -60,17 +60,17 @@ Up to 10 rows in all. A row has up to 24 letters, the button that opens the list
 
 ```json
 {
-  "to": "6281200000001",
+  "to": "447700900001",
   "text": "New this week",
   "cards": [
     {
       "file": { "url": "https://wavepost.dev/og.png" },
-      "text": "Batik shirt",
+      "text": "Linen shirt",
       "buttons": [{ "type": "url", "text": "Order", "url": "https://example.com/1" }]
     },
     {
       "file": { "url": "https://wavepost.dev/og.png" },
-      "text": "Batik scarf",
+      "text": "Linen scarf",
       "buttons": [{ "type": "url", "text": "Order", "url": "https://example.com/2" }]
     }
   ]

@@ -14,7 +14,7 @@ docker logs wavepost
 
 Log menampilkan tautan untuk membuka dashboard. Tautan itu berlaku satu kali, dalam satu jam. Tekan **Tautkan nomor**, isi **Nama** dengan `toko`,
 lalu tekan **Lanjut**. Ponsel tiruan memindai kodenya sendiri, jadi Anda bisa langsung [mengirim pesan](#kirim-pesan-pertama).
-Nomor `6281200000001` membaca dan membalas. Nomor yang berakhiran 463 menunjukkan seperti apa pesan yang ditolak.
+Nomor `447700900001` membaca dan membalas. Nomor yang berakhiran 463 menunjukkan seperti apa pesan yang ditolak.
 
 Selesai mencoba? Hapus semuanya, supaya port 3000 bebas lagi: `docker rm -f wavepost && docker volume rm wavepost`
 
@@ -49,7 +49,7 @@ B=http://localhost:3000/v1
 KEY=$(docker compose exec wavepost cat /data/api-key)    # saat mencoba dengan --demo: docker exec wavepost cat /data/api-key
 
 curl -X POST $B/devices/toko/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"to": "6281200000001", "text": "Pesanan Anda sudah siap.", "wait_seconds": 5}'
+  -d '{"to": "447700900001", "text": "Pesanan Anda sudah siap.", "wait_seconds": 5}'
 ```
 
 Tulis nomor dengan kode negara. `state` di jawabannya menjadi `accepted` setelah WhatsApp menerima pesan, kemudian `delivered` dan `read`.

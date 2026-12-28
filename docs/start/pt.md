@@ -14,7 +14,7 @@ docker logs wavepost
 
 O log mostra um link que abre o painel. Ele funciona uma única vez e vale por uma hora. Clique em **Conectar um número**, escreva `loja` em **Nome**
 e clique em **Continuar**. O celular simulado escaneia o código sozinho, então você já pode [enviar uma mensagem](#envie-a-primeira-mensagem).
-O número `6281200000001` lê e responde. Um número terminado em 463 mostra como fica uma mensagem recusada.
+O número `447700900001` lê e responde. Um número terminado em 463 mostra como fica uma mensagem recusada.
 
 Terminou o teste? Apague tudo para liberar a porta 3000: `docker rm -f wavepost && docker volume rm wavepost`
 
@@ -49,7 +49,7 @@ B=http://localhost:3000/v1
 KEY=$(docker compose exec wavepost cat /data/api-key)    # no teste com --demo: docker exec wavepost cat /data/api-key
 
 curl -X POST $B/devices/loja/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"to": "6281200000001", "text": "Seu pedido está pronto.", "wait_seconds": 5}'
+  -d '{"to": "447700900001", "text": "Seu pedido está pronto.", "wait_seconds": 5}'
 ```
 
 Escreva o número com o código do país. Na resposta, `state` vira `accepted` quando o WhatsApp aceita a mensagem, e depois `delivered` e `read`.

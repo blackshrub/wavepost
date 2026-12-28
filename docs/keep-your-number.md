@@ -5,7 +5,7 @@ tell you how large the risk is. People who did not expect you can report you wit
 
 ## Before you send
 
-1. **Let people write first.** Put a link, `https://wa.me/6281200000001`, on your page or a QR code on the counter. An answer is never a new chat.
+1. **Let people write first.** Put a link, `https://wa.me/447700900001`, on your page or a QR code on the counter. An answer is never a new chat.
 2. **Try with another number.** Build your program with `--demo`, then with a number you can lose. The number of your business comes last.
 3. **Start slowly.** WavePost does that by itself, 6 new chats in a minute and this many in a day:
 

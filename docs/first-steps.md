@@ -20,7 +20,7 @@ A code lives for less than a minute, so ask again when it is old. In the dashboa
 No camera at hand? Type a code on the phone instead, under Link with phone number:
 
 ```sh
-curl -X POST $B/devices/shop/pair-code -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"phone": "6281200000009"}'
+curl -X POST $B/devices/shop/pair-code -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"phone": "447700900009"}'
 ```
 
 `GET /v1/devices/shop` says `logged_in` when it is done, and `jid` there is the address of your own number.
@@ -31,10 +31,10 @@ WavePost fetches a file from an address, takes it from your disk, or reads it as
 
 ```sh
 curl -X POST $B/devices/shop/messages/image -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"to": "6281200000001", "file": {"url": "https://wavepost.dev/og.png"}, "caption": "Our new shop"}'
+  -d '{"to": "447700900001", "file": {"url": "https://wavepost.dev/og.png"}, "caption": "Our new shop"}'
 
 curl -X POST $B/devices/shop/messages/document -H "Authorization: Bearer $KEY" \
-  -F to=6281200000001 -F file=@offer.pdf -F "caption=The offer"
+  -F to=447700900001 -F file=@offer.pdf -F "caption=The offer"
 ```
 
 A phone number is written with its country code. Plus signs, spaces and dashes do no harm.
@@ -105,7 +105,7 @@ curl -X POST $B/devices -H "Authorization: Bearer $KEY" -H 'Content-Type: applic
 
 ```sh
 curl "$B/devices/shop/messages/search?query=order" -H "Authorization: Bearer $KEY"
-curl "$B/devices/shop/messages?chat=6281200000001&limit=20" -H "Authorization: Bearer $KEY"
+curl "$B/devices/shop/messages?chat=447700900001&limit=20" -H "Authorization: Bearer $KEY"
 ```
 
 ## Next

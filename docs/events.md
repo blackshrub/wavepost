@@ -8,7 +8,7 @@ from this page, and every test compares the events it sees with these tables, so
 **A webhook** calls your address. [How to make one](webhooks.md). The body looks like this:
 
 ```json
-{ "event": "message", "device_id": "shop", "device_jid": "6281200000001@s.whatsapp.net", "timestamp": "2026-12-27T09:00:00Z", "payload": { } }
+{ "event": "message", "device_id": "shop", "device_jid": "447700900001@s.whatsapp.net", "timestamp": "2026-12-27T09:00:00Z", "payload": { } }
 ```
 
 **A live stream** stays open, and your program needs no address of its own. Over HTTP it is a stream of server-sent events:
@@ -29,7 +29,7 @@ Your program can also ask over the same WebSocket. Every operation of the API wo
 from the [description](http://localhost:3000/v1/openapi.json), with a dot or with an underscore, and the answer carries your `id`:
 
 ```js
-live.send(JSON.stringify({ id: 7, call: "messages.send_text", input: { device: "shop", to: "+6281234567890", text: "Hello" } }));
+live.send(JSON.stringify({ id: 7, call: "messages.send_text", input: { device: "shop", to: "+447700900123", text: "Hello" } }));
 // { "answer": 7, "ok": true, "result": { "id": "3EB0...", "state": "queued" } }
 // { "answer": 7, "ok": false, "error": { "code": "DEVICE_OFFLINE", "message": "..." } }
 ```

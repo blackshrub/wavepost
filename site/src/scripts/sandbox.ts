@@ -7,7 +7,7 @@ export const reason = (body: any): string | undefined => body?.error?.message ??
 
 export interface Told { id: number | null; event: string; device: string; at: number; ids?: string[]; data: any }
 
-/** One pretend number of this visitor. Eka gets one of its own, because a refusal there holds back new chats. */
+/** One pretend number of this visitor. Elena gets one of its own, because a refusal there holds back new chats. */
 export function visitor(name = '') {
   const KEEP = `wavepost-sandbox${name}`;
   let current: Promise<Guest> | undefined;

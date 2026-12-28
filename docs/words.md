@@ -29,8 +29,8 @@ Give a phone number with its country code wherever a request wants a person. The
 
 | Address | What it is |
 | --- | --- |
-| `6281200000001@s.whatsapp.net` | A person |
-| `6281200000001@c.us` | The same person in the old spelling. WavePost takes it |
+| `447700900001@s.whatsapp.net` | A person |
+| `447700900001@c.us` | The same person in the old spelling. WavePost takes it |
 | `120363041234567890@g.us` | A group |
 | `123456789012345@lid` | A person whose number WhatsApp hides, mostly in groups. The digits are no phone number |
 | `120363041234567890@newsletter` | A channel |

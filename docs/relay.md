@@ -15,7 +15,7 @@ curl -X POST http://localhost:3000/v1/devices -H "Authorization: Bearer $KEY" \
 curl -X PUT http://localhost:3000/v1/devices/webchat/relay -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{
     "url": "https://chat.example.com/wavepost",
-    "number": "628111111111",
+    "number": "447700900111",
     "name": "Web chat",
     "gateway": "https://wavepost.example.com"
   }'
@@ -33,7 +33,7 @@ Each message is a POST:
   "type": "message",
   "device": "webchat",
   "id": "3EB0C431C26A1916E07E",
-  "chat": "6281234567890@s.whatsapp.net",
+  "chat": "447700900123@s.whatsapp.net",
   "content": { "type": "text", "text": "Your table is ready" },
   "reply_to": null,
   "mentions": []
@@ -63,7 +63,7 @@ Somebody wrote:
 ```sh
 curl -X POST http://localhost:3000/v1/devices/webchat/relay/messages -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{
-    "id": "web-1", "from": "6281234567890", "name": "Ana",
+    "id": "web-1", "from": "447700900123", "name": "Ana",
     "content": { "type": "text", "text": "Do you have a table for two?" }
   }'
 ```

@@ -13,7 +13,7 @@ docker logs wavepost
 ```
 
 日志里有一个打开控制台的链接，一小时内有效，只能用一次。点击**关联号码**，在**名称**中填写 `shop`，再点击**继续**。
-模拟手机会自动扫码，接着就可以[发送消息](#发送第一条消息)。号码 `6281200000001` 会阅读并回复；发给以 463 结尾的号码，可以看到消息被拒绝时的样子。
+模拟手机会自动扫码，接着就可以[发送消息](#发送第一条消息)。号码 `447700900001` 会阅读并回复；发给以 463 结尾的号码，可以看到消息被拒绝时的样子。
 
 试完以后全部删除，把 3000 端口空出来：`docker rm -f wavepost && docker volume rm wavepost`
 
@@ -47,7 +47,7 @@ B=http://localhost:3000/v1
 KEY=$(docker compose exec wavepost cat /data/api-key)    # 用 --demo 试用时：docker exec wavepost cat /data/api-key
 
 curl -X POST $B/devices/shop/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"to": "6281200000001", "text": "你的订单已经准备好了。", "wait_seconds": 5}'
+  -d '{"to": "447700900001", "text": "你的订单已经准备好了。", "wait_seconds": 5}'
 ```
 
 号码要带国家代码。WhatsApp 接受消息后，返回结果中的 `state` 变为 `accepted`，之后依次变为 `delivered` 和 `read`。
