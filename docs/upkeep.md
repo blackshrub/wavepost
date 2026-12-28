@@ -11,6 +11,7 @@ The GitHub account [blackshrub](https://github.com/blackshrub) maintains WavePos
 
 | Version | Day |
 | --- | --- |
+| [1.4.0](releases/1.4.0.md) | 28 December 2026 |
 | [1.3.1](releases/1.3.1.md) | 28 December 2026 |
 | [1.3.0](releases/1.3.0.md) | 28 December 2026 |
 | [1.2.0](releases/1.2.0.md) | 27 December 2026 |

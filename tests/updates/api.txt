@@ -8226,6 +8226,11 @@ POST /v1/devices/{device}/messages/poll 202 gives as Message
 POST /v1/devices/{device}/messages/poll takes as SendPoll
 POST /v1/devices/{device}/messages/poll takes.device as string
 POST /v1/devices/{device}/messages/poll takes.device needed
+POST /v1/devices/{device}/messages/practice
+POST /v1/devices/{device}/messages/practice 200 gives as RelayTaken
+POST /v1/devices/{device}/messages/practice takes as RelayMessage
+POST /v1/devices/{device}/messages/practice takes.device as string
+POST /v1/devices/{device}/messages/practice takes.device needed
 POST /v1/devices/{device}/messages/product
 POST /v1/devices/{device}/messages/product 202 gives as Message
 POST /v1/devices/{device}/messages/product takes as SendProduct
