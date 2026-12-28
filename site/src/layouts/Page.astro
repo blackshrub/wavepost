@@ -4,9 +4,10 @@ import gabarito from '../../../brand/fonts/gabarito.woff2?url';
 import reddit from '../../../brand/fonts/reddit-sans.woff2?url';
 import square from '../../../brand/logo/mark-light.svg?raw';
 import free from '../../../brand/logo/mark-on-orange.svg?raw';
+import share from '../scripts/share.json';
 
-interface Props { title: string; about: string; at: string; early?: string; field?: boolean; wide?: boolean; bare?: boolean; lang?: string; others?: { lang: string; to: string }[] }
-const { title, about, at, early, field, wide, bare, lang = 'en', others = [] } = Astro.props;
+interface Props { title: string; about: string; at: string; early?: string; field?: boolean; wide?: boolean; bare?: boolean; lang?: string; others?: { lang: string; to: string }[]; name?: string; on?: string; trail?: [string, string][] }
+const { title, about, at, early, field, wide, bare, lang = 'en', others = [], name, on, trail } = Astro.props;
 // The name stands beside the mark, so the mark itself says nothing.
 const mute = (svg: string, name: string) => svg.replace('role="img" aria-label="WavePost"', `class="${name}" aria-hidden="true"`);
 const mark = mute(square, 'square');
@@ -16,9 +17,21 @@ const ways = [['Features', '/#features'], ['Docs', '/docs'], ['Console', '/conso
 const here = (to: string) => (at === to || at.startsWith(`${to}/`) ? 'page' : undefined);
 const foot = [
   ['Product', [['Features', '/#features'], ['Console', '/console'], ['Comparison', '/comparison'], ['Releases', '/releases']]],
-  ['Docs', [['Install', '/docs/install'], ['First steps', '/docs/first-steps'], ['Reference', '/docs/reference'], ['Events', '/docs/events'], ['Move from another gateway', '/docs/switch']]],
+  ['Docs', [['Install', '/docs/install'], ['First steps', '/docs/first-steps'], ['Send a message', '/docs/send'], ['n8n', '/docs/n8n'], ['Reference', '/docs/reference'], ['Events', '/docs/events'], ['Move from another gateway', '/docs/switch']]],
   ['Project', [['Source on GitHub', code], ['Roadmap', '/docs/roadmap'], ['Report a problem', `${code}/issues`], ['Report a security hole', `${code}/security`]]],
 ] as const;
+const full = (to: string) => new URL(to, Astro.site).href;
+const picture = full(at in share ? `/share${at.replaceAll('/', '-').replace('-', '/')}.png` : '/og.png');
+// What a search engine reads: who makes this, what it is, and where a page stands.
+const maker = { '@type': 'Organization', '@id': full('/#maker'), name: 'WavePost', url: full('/'), logo: full('/icon-512.png'), sameAs: [code, 'https://www.npmjs.com/package/n8n-nodes-wavepost'] };
+const known = at === '/'
+  ? [maker, { '@type': 'WebSite', '@id': full('/#site'), name: 'WavePost', url: full('/'), description: about, publisher: { '@id': maker['@id'] } },
+      { '@type': 'SoftwareApplication', name: 'WavePost', url: full('/'), description: about, applicationCategory: 'DeveloperApplication', applicationSubCategory: 'WhatsApp gateway', operatingSystem: 'Linux, Windows, macOS, Docker',
+        offers: { '@type': 'Offer', price: '0', priceCurrency: 'USD' }, license: `${code}/blob/main/LICENSE`, downloadUrl: `${code}/releases`, softwareHelp: full('/docs'), screenshot: full('/dashboard.webp'), author: { '@id': maker['@id'] } }]
+  : trail ? [
+      { '@type': 'BreadcrumbList', itemListElement: [['WavePost', '/'], ...trail, [name, at]].map(([label, to], n) => ({ '@type': 'ListItem', position: n + 1, name: label, item: full(to!) })) },
+      { '@type': 'TechArticle', headline: title.replace(/ · WavePost$/, ''), description: about, inLanguage: lang, url, image: picture, ...(on && { dateModified: on }), author: maker, publisher: maker }]
+  : [];
 ---
 <!doctype html>
 <html lang={lang}>
@@ -40,8 +53,11 @@ const foot = [
     <meta property="og:description" content={about} />
     <meta property="og:url" content={url} />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content={new URL('/og.png', Astro.site).href} />
+    <meta property="og:image" content={picture} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta name="twitter:card" content="summary_large_image" />
+    {known.length > 0 && <script is:inline type="application/ld+json" set:html={JSON.stringify({ '@context': 'https://schema.org', '@graph': known }).replaceAll('<', '\\u003c')} />}
   </head>
   <body>
     <a class="hidden skip" href="#main">Skip to the page</a>

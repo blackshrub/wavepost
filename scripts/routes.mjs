@@ -2,6 +2,7 @@
 //
 //   node scripts/routes.mjs           check the tables and write docs/routes.md and docs/switch/*.md
 //   node scripts/routes.mjs --check   check the tables, and that the pages are what the tables say
+// The part "At a glance" of each page comes from docs/comparison.md.
 //
 // A table has one line for each route of another gateway: route, kind, wavepost, note. The kinds:
 //   op         one or more operations of WavePost do it, as listed in site/public/operations.json
@@ -149,6 +150,31 @@ const version = ({ version: at, commit, date }) => `${at ? `version ${at}, ` : '
 const REPORT = 'https://github.com/blackshrub/wavepost/issues/new';
 const MADE = '<!-- Made by scripts/routes.mjs from docs/switch/routes. Change the table there and run the script. -->\n\n';
 
+// What differs, read from the tables of docs/comparison.md, so that no figure stands in two places.
+const rowsOf = (heading) => read('docs/comparison.md').split(`\n## ${heading}\n`)[1].split('\n## ')[0].split('\n')
+  .filter((line) => line.startsWith('|') && !line.startsWith('| ---')).map((line) => line.slice(1, -1).split('|').map((text) => text.trim().replaceAll('**', '')));
+const [heads, ...facts] = rowsOf('Side by side');
+const measured = rowsOf('Measured');
+const GLANCE = ['Version', 'Runs beside it', 'Works without registering online', 'A plain send after a crash', 'Failed webhook', 'Signed webhooks', 'Limit on new chats', 'Send with an idempotency key'];
+// Those that `wavepost move` reads. The others follow, see docs/move.md.
+const MOVES = ['evolution-go', 'wuzapi'];
+const glance = ({ id, name }) => {
+  const at = heads.findIndex((head) => head.toLowerCase() === name.toLowerCase());
+  const [ours, theirs] = ['WavePost', name].map((who) => measured.find(([row]) => row.toLowerCase().startsWith(who.toLowerCase())));
+  if (at < 0 || !theirs) return void wrong.push(`docs/comparison.md: ${name} is missing in a table`);
+  let part = `\n## At a glance\n\n| | ${name} | WavePost |\n| --- | --- | --- |\n`;
+  for (const fact of GLANCE) {
+    const row = facts.find(([head]) => head === fact);
+    if (row) part += `| ${fact} | ${row[at]} | ${row[1]} |\n`;
+    else wrong.push(`docs/comparison.md: no row "${fact}"`);
+  }
+  part += `| Memory at rest | ${theirs[1]} | ${ours[1]} |\n| First answer after a start | ${theirs[3]} | ${ours[3]} |\n`;
+  part += `\nHow each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.\n\n`;
+  return part + (MOVES.includes(id)
+    ? `**Your numbers move without a new QR code.** \`wavepost move\` reads them from ${name}, with their chats, contacts and webhooks. [How it goes](../move.md).\n`
+    : `**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.\n`);
+};
+
 const pageOf = (gateway) => {
   const { id, name, source, rows, counted } = gateway;
   const [op, way, forbidden, inner] = ['op', 'way', 'forbidden', 'inner'].map((kind) => count(gateway, kind));
@@ -157,7 +183,8 @@ const pageOf = (gateway) => {
   page += way ? `, and for ${way} another way, such as an address or a command.` : '.';
   if (forbidden) page += ` WhatsApp itself no longer allows ${forbidden} of them.`;
   if (inner) page += ` The other ${inner} ${inner === 1 ? 'has' : 'have'} [no counterpart](#no-counterpart-in-wavepost).`;
-  page += `\n\nCounted: ${counted}, in ${version(gateway)}. The WavePost side follows the main branch, so an operation can be newer than the last release.\n\n`;
+  page += `\n${glance(gateway) ?? ''}`;
+  page += `\n## Route by route\n\nCounted: ${counted}, in ${version(gateway)}. The WavePost side follows the main branch, so an operation can be newer than the last release.\n\n`;
   page += `Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.\n`;
   page += `Found a mistake? [Open an issue](${REPORT}) with the route, or correct [the table](routes/${id}.tsv).\n`;
   const same = rows.filter(({ kind }) => kind !== 'inner');

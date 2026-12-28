@@ -4,6 +4,27 @@
 
 [Evolution API](https://github.com/EvolutionAPI/evolution-api) has 209 routes. For 183 of them WavePost has an operation, and for 8 another way, such as an address or a command. The other 18 have [no counterpart](#no-counterpart-in-wavepost).
 
+## At a glance
+
+| | Evolution API | WavePost |
+| --- | --- | --- |
+| Version | 2.4 candidate | 1.3 |
+| Runs beside it | PostgreSQL or MySQL, Redis | nothing |
+| Works without registering online | up to 2.3.8 | yes |
+| A plain send after a crash | lost | goes out |
+| Failed webhook | 10 tries, in memory | tries for hours, on disk |
+| Signed webhooks | JWT in a header | yes |
+| Limit on new chats | no | on by default, waits |
+| Send with an idempotency key | no | yes |
+| Memory at rest | 310 MB | 28 MB |
+| First answer after a start | 26.7 s | 0.48 s |
+
+How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
+
+**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.
+
+## Route by route
+
 Counted: every route in its router files, with the full path, in version 2.4.0, commit 43079e4 of 2026-12-18. The WavePost side follows the main branch, so an operation can be newer than the last release.
 
 Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.

@@ -4,6 +4,27 @@
 
 [OpenWA](https://github.com/rmyndharis/OpenWA) has 208 routes. For 169 of them WavePost has an operation, and for 11 another way, such as an address or a command. The other 28 have [no counterpart](#no-counterpart-in-wavepost).
 
+## At a glance
+
+| | OpenWA | WavePost |
+| --- | --- | --- |
+| Version | 0.42 | 1.3 |
+| Runs beside it | a browser, or none with the other engine | nothing |
+| Works without registering online | yes | yes |
+| A plain send after a crash | marked failed | goes out |
+| Failed webhook | tries again, on disk | tries for hours, on disk |
+| Signed webhooks | yes | yes |
+| Limit on new chats | setting, refuses | on by default, waits |
+| Send with an idempotency key | yes | yes |
+| Memory at rest | 183 MB | 28 MB |
+| First answer after a start | 4.6 s | 0.48 s |
+
+How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
+
+**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.
+
+## Route by route
+
 Counted: every route in its controllers, in version 0.42.0, commit e16fa52 of 2026-12-25. The WavePost side follows the main branch, so an operation can be newer than the last release.
 
 Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.

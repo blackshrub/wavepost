@@ -4,6 +4,27 @@
 
 [WPPConnect server](https://github.com/wppconnect-team/wppconnect-server) has 159 routes. For 149 of them WavePost has an operation, and for 6 another way, such as an address or a command. WhatsApp itself no longer allows 1 of them. The other 3 have [no counterpart](#no-counterpart-in-wavepost).
 
+## At a glance
+
+| | WPPConnect server | WavePost |
+| --- | --- | --- |
+| Version | 2.10 | 1.3 |
+| Runs beside it | a browser | nothing |
+| Works without registering online | yes | yes |
+| A plain send after a crash | lost | goes out |
+| Failed webhook | 3 tries, in memory | tries for hours, on disk |
+| Signed webhooks | no | yes |
+| Limit on new chats | no | on by default, waits |
+| Send with an idempotency key | no | yes |
+| Memory at rest | 148 MB | 28 MB |
+| First answer after a start | 2.2 s | 0.48 s |
+
+How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
+
+**Your numbers** link again with a QR code today. [Moving them without one](../move.md) comes next.
+
+## Route by route
+
 Counted: every route in its route file, in version 2.10.117, commit 00a0e57 of 2026-12-25. The WavePost side follows the main branch, so an operation can be newer than the last release.
 
 Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.

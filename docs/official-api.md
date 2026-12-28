@@ -6,6 +6,8 @@ your own and the dashboard work as before. One gateway can hold both kinds side 
 
 [When a number belongs there](keep-your-number.md#when-to-use-the-official-cloud-api) is on the page about keeping your number.
 
+Not sure which of the two you need? [Both ways, side by side](whatsapp-api.md).
+
 ## Connect a number
 
 In the dashboard, press **Link a number** and choose **Meta's official API**. With the API it goes like this.

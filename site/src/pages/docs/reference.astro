@@ -10,7 +10,7 @@ const total = areas.reduce((sum, [, list]) => sum + list.length, 0);
 const words = (text: string) => text.split('`');
 const name = (area: string) => area[0].toUpperCase() + area.slice(1).replace('_', ' ');
 ---
-<Page title={`Reference: all ${total} operations of WavePost`} about="Every operation of the WavePost WhatsApp gateway with its address, its fields and an example." at="/docs/reference" wide early="/find.js">
+<Page title={`WhatsApp REST API reference: all ${total} operations · WavePost`} about="Every operation of the WavePost WhatsApp gateway with its address, its fields and an example." at="/docs/reference" wide early="/find.js">
   <div class="page">
     <aside>
       <label class="hidden" for="find">Search the operations</label>

@@ -34,7 +34,7 @@ Every value, and how to measure it yourself, is in [the comparison](comparison.m
 
 **Try it now.** [wavepost.dev](https://wavepost.dev) gives you a gateway of your own for an hour, with the whole API and [the dashboard](https://wavepost.dev/dashboard/). No account, no phone.
 
-**Plug it into what you run.** [Thirteen kinds of bot](bots.md), [n8n](settings.md#n8n) for workflows, [Chatwoot](chatwoot.md) for a team that answers together, [PostgreSQL or MySQL](settings.md#a-copy-in-postgresql-or-mysql) for reports, an S3 bucket for files, and [AI agents](ai-agents.md) over MCP.
+**Plug it into what you run.** [Thirteen kinds of bot](bots.md), [n8n](n8n.md) for workflows, [Chatwoot](chatwoot.md) for a team that answers together, [PostgreSQL or MySQL](settings.md#a-copy-in-postgresql-or-mysql) for reports, an S3 bucket for files, and [AI agents](ai-agents.md) over MCP.
 
 <p align="center">
 <picture>

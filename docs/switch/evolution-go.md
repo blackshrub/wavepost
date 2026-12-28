@@ -4,6 +4,27 @@
 
 [Evolution Go](https://github.com/EvolutionAPI/evolution-go) has 91 routes. For 88 of them WavePost has an operation. The other 3 have [no counterpart](#no-counterpart-in-wavepost).
 
+## At a glance
+
+| | Evolution Go | WavePost |
+| --- | --- | --- |
+| Version | 0.7 | 1.3 |
+| Runs beside it | PostgreSQL | nothing |
+| Works without registering online | no | yes |
+| A plain send after a crash | lost | goes out |
+| Failed webhook | 5 tries, in memory | tries for hours, on disk |
+| Signed webhooks | no | yes |
+| Limit on new chats | no | on by default, waits |
+| Send with an idempotency key | no | yes |
+| Memory at rest | 90 MB | 28 MB |
+| First answer after a start | 5.2 s | 0.48 s |
+
+How each line was read or measured stands in [the comparison](../comparison.md), with everything else the two can do.
+
+**Your numbers move without a new QR code.** `wavepost move` reads them from Evolution Go, with their chats, contacts and webhooks. [How it goes](../move.md).
+
+## Route by route
+
 Counted: every route that its program registers, in version 0.7.3, commit 80d7c72 of 2026-11-12. The WavePost side follows the main branch, so an operation can be newer than the last release.
 
 Names of fields and the shape of an answer differ. Follow a link to see the fields. Where we know that a part is missing in WavePost, the note says so.

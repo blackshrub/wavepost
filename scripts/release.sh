@@ -32,14 +32,18 @@ build() {
     unzip -p "$macos.zip" "$mac/wavepost" | grep -aq "Developer ID Certification Authority" || {
       echo "$macos.zip works only on the Mac that made it. Make it with MAC_SIGNER and MAC_NOTARY_PROFILE." >&2; exit 1; }
   fi
+  # Docker builds the commit from nothing, as somebody does who has only the code. It takes a quarter of an hour, so it runs beside
+  # everything else. A rehearsal leaves it out for the commit in SOURCE_TRIED, which had it already. A release never does.
+  source=""
+  if [ "${1:-}" = publish ] || [ "${SOURCE_TRIED:-}" != "$(git rev-parse HEAD)" ]; then scripts/try-release.sh source & source=$!; fi
   # These take seconds, so they come before the long part.
   node scripts/libraries.mjs
   scripts/try-release.sh parts
   # Real PostgreSQL, MySQL, MariaDB and S3 servers. TESTS is a test program that is there already, or one is built.
   scripts/try-servers.sh "${TESTS:-}"
 
-  # Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. One after the other, because the last
-  # step of each takes about 10 GB of memory. The full link-time optimisation of Cargo.toml takes minutes longer than "thin" and makes the program 18 MB smaller.
+  # Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. All three at once, because the
+  # last step of each takes ten to twenty minutes on a single core. Together they need about 25 GB of memory. The full link-time optimisation of Cargo.toml takes minutes longer than "thin" and makes the program 18 MB smaller.
   if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.html web/package.json -newer web/dist/index.html)" ]; then
     (cd web && npx --yes pnpm@12.23.0 install --frozen-lockfile --silent && npx pnpm@12.23.0 run --silent build)
   fi
@@ -50,11 +54,12 @@ build() {
     cp "$out/$2/wavepost" "$out/$2/programs/" && ln -sf wavepost "$out/$2/programs/wigwag" # former-name
     cp /etc/ssl/certs/ca-certificates.crt "$out/$2/etc/ssl/certs/"
   }
-  make x86_64-unknown-linux-gnu amd64
-  make aarch64-unknown-linux-gnu arm64
-  make armv7-unknown-linux-gnueabihf armv7
-  # While these are tried, Docker builds the commit from nothing, as somebody does who has only the code.
-  scripts/try-release.sh source & source=$!
+  make x86_64-unknown-linux-gnu amd64 & amd64=$!
+  make aarch64-unknown-linux-gnu arm64 & arm64=$!
+  make armv7-unknown-linux-gnueabihf armv7 & armv7=$!
+  wait $amd64
+  wait $arm64
+  wait $armv7
 
   # The name Docker has for it.
   platform() { if [ "$1" = armv7 ]; then echo linux/arm/v7; else echo "linux/$1"; fi; }
@@ -91,7 +96,7 @@ build() {
   docker exec "$box" sh -c 'test -s /data/api-key && ffmpeg -version | head -1'
   scripts/try-release.sh image
   scripts/try-release.sh programs "$out"
-  wait $source
+  [ -z "$source" ] || wait $source
 
   [ "${1:-}" = publish ] || exit 0
   gh auth token | docker login ghcr.io --username blackshrub --password-stdin >/dev/null
