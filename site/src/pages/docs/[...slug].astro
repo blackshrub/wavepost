@@ -2,7 +2,7 @@
 import { getCollection, render } from 'astro:content';
 import Page from '../../layouts/Page.astro';
 import Words from '../../parts/Words.astro';
-import { shelf, slug, title } from '../../scripts/shelf';
+import { about, shelf, slug, title, tongue, tongues } from '../../scripts/shelf';
 
 export async function getStaticPaths() {
   const docs = await getCollection('docs');
@@ -16,7 +16,7 @@ const at = doc ? `/docs/${slug(doc.id)}` : '/docs';
 const parts = headings.filter((one) => one.depth === 2);
 const name = doc ? title(doc) : 'Documentation';
 ---
-<Page title={`${name} · WavePost`} about={doc ? `${name}. From the documentation of WavePost, the WhatsApp gateway you run yourself.` : 'How to install WavePost, link a number, send, receive events and run it for years.'} at={at}>
+<Page title={name.includes('WavePost') ? name : `${name} · WavePost WhatsApp gateway`} about={doc ? about(doc) : 'How to install WavePost, link a number, send, receive events and run it for years.'} lang={doc && tongue(doc.id)} others={doc && tongue(doc.id) ? tongues : []} at={at}>
   <div class:list={['wrap', 'docs', { list: !doc }]}>
     <nav class="shelf" aria-label="Documentation">
       <details open={!doc}><summary>All pages</summary>

@@ -5,8 +5,8 @@ import reddit from '../../../brand/fonts/reddit-sans.woff2?url';
 import square from '../../../brand/logo/mark-light.svg?raw';
 import free from '../../../brand/logo/mark-on-orange.svg?raw';
 
-interface Props { title: string; about: string; at: string; early?: string; field?: boolean; wide?: boolean; bare?: boolean }
-const { title, about, at, early, field, wide, bare } = Astro.props;
+interface Props { title: string; about: string; at: string; early?: string; field?: boolean; wide?: boolean; bare?: boolean; lang?: string; others?: { lang: string; to: string }[] }
+const { title, about, at, early, field, wide, bare, lang = 'en', others = [] } = Astro.props;
 // The name stands beside the mark, so the mark itself says nothing.
 const mute = (svg: string, name: string) => svg.replace('role="img" aria-label="WavePost"', `class="${name}" aria-hidden="true"`);
 const mark = mute(square, 'square');
@@ -21,19 +21,21 @@ const foot = [
 ] as const;
 ---
 <!doctype html>
-<html lang="en">
+<html lang={lang}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{title}</title>
     <meta name="description" content={about} />
     <link rel="canonical" href={url} />
+    {others.map((one) => <link rel="alternate" hreflang={one.lang} href={new URL(one.to, Astro.site).href} />)}
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="preload" href={gabarito} as="font" type="font/woff2" crossorigin />
     <link rel="preload" href={reddit} as="font" type="font/woff2" crossorigin />
     {early && <script is:inline src={early} />}
     <meta name="theme-color" content={field ? '#ff8a4c' : '#fbf7f3'} media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content={field ? '#3b1748' : '#1a111f'} media="(prefers-color-scheme: dark)" />
+    <meta property="og:site_name" content="WavePost" />
     <meta property="og:title" content={title} />
     <meta property="og:description" content={about} />
     <meta property="og:url" content={url} />
