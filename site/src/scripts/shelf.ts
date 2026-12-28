@@ -84,7 +84,7 @@ const ABOUT: Record<string, string> = {
   buttons: 'Send WhatsApp buttons, lists and cards with one request, and what to send when every phone has to show it.',
   chatwoot: 'Answer WhatsApp from Chatwoot. Every person becomes one conversation, with files, replies and ticks, and messages wait when Chatwoot is away.',
   'keep-your-number': 'How to lower the risk that WhatsApp restricts or bans your number, and what WavePost does for it from the first start.',
-  parity: 'All 146 operations of GOWA answer in WavePost with the same paths. Each one is tested against the contract of GOWA.',
+  parity: 'All 150 operations of GOWA answer in WavePost with the same paths. Each one is tested against the contract of GOWA.',
   relay: 'Let your own program carry the messages: a web chat, SMS or the inbox of an app, next to your WhatsApp numbers in one gateway.',
   roadmap: 'What WavePost does today, each point covered by a test, and what comes next.',
   'several-machines': 'Run WavePost on Kubernetes or Docker Swarm, with a second server that takes over, and spread many numbers over several gateways.',

@@ -6,8 +6,10 @@ mod chatwoot;
 mod devices;
 pub mod event;
 mod groups;
+mod keys;
 mod people;
 mod send;
+pub mod socket;
 
 use std::sync::Arc;
 
@@ -298,10 +300,18 @@ async fn ask(
 }
 
 fn all() -> Vec<Route> {
-    [devices::routes(), send::routes(), people::routes(), calls::routes(), groups::routes(), chatwoot::routes()]
-        .into_iter()
-        .flatten()
-        .collect()
+    [
+        devices::routes(),
+        keys::routes(),
+        send::routes(),
+        people::routes(),
+        calls::routes(),
+        groups::routes(),
+        chatwoot::routes(),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// Expects a `Caller` in the request, put there by the access check.

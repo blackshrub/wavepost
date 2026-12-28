@@ -1,6 +1,6 @@
 # GOWA parity
 
-Every operation in GOWA's OpenAPI file (commit 88ccf69, 2026-12-25): 146 in total.
+Every operation in GOWA's OpenAPI file (version 10.10.0, 2026-12-28): 150 in total.
 Tick a line only when a test calls it and compares the answer with GOWA's contract.
 Coming from another gateway? [Its routes are here](routes.md).
 
@@ -17,12 +17,16 @@ Coming from another gateway? [Its routes are here](routes.md).
 
 - [x] `GET /metrics` Prometheus metrics
 
-## devices (20)
+## devices (24)
 
 - [x] `GET /devices` List registered devices
 - [x] `POST /devices` Add a new device
 - [x] `GET /devices/{device_id}` Get device info
 - [x] `DELETE /devices/{device_id}` Remove a device
+- [x] `POST /devices/{device_id}/api-key` Generate the first API key for a registered device
+- [x] `DELETE /devices/{device_id}/api-key` Revoke the device's API key
+- [x] `POST /devices/{device_id}/api-key/rotate` Replace an active Device API key
+- [x] `GET /ws` Subscribe to one device's events over WebSocket
 - [x] `GET /devices/{device_id}/login` Login a device with QR code
 - [x] `POST /devices/{device_id}/login/code` Login a device with pairing code
 - [x] `POST /devices/{device_id}/logout` Logout device
@@ -191,6 +195,18 @@ Coming from another gateway? [Its routes are here](routes.md).
 - [x] `POST /chatwoot/webhook` Chatwoot webhook endpoint
 - [x] `POST /chatwoot/webhook/{device_id}` Per-device Chatwoot webhook endpoint
 - [x] `GET /chatwoot/configs` List per-device Chatwoot configs
+
+## Device API keys and `/ws`
+
+What differs from GOWA:
+
+| GOWA | Here | Why |
+| --- | --- | --- |
+| A device with a key opens only with that key | The owner's key opens it too | The dashboard and your other keys go on working |
+| `whatsapp:delete` and `whatsapp:delete_chat` are two scopes | Ask for both or for none | One permission covers both here, and a key never gets more than was asked for |
+| `/ws` without `events` still sends logins and passkeys | It answers `FETCH_DEVICES` and sends nothing else | `GET /devices/{device_id}/login` gives the code |
+| `/ws` has `device.qr` | Not sent | As above |
+| `authorization` in the address of `/ws` | Not read | Addresses end up in logs. Send the header, or the protocol `gowa.device` with the key |
 
 ## Webhooks
 

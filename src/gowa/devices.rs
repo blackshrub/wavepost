@@ -4,7 +4,7 @@ use axum::http::header;
 use axum::response::IntoResponse;
 use serde_json::{Map, Value, json};
 
-use super::{Answer, Ask, Reply, Route, done, owner, routes, rows, time, word, wrong};
+use super::{Answer, Ask, Reply, Route, done, keys, owner, routes, rows, time, word, wrong};
 use crate::core::{ApiError, now};
 
 pub(super) fn routes() -> Vec<Route> {
@@ -42,7 +42,7 @@ async fn info(ask: Ask) -> Answer {
         "group_membership_settings": true, "poll_vote": true, "chat_mute": true, "delete_chat": true,
         "privacy_update": true, "video_note": true, "status_styling": true, "custom_link_preview": true,
         "blast_sends": true, "scheduled_sends": true, "device_proxy": true, "login_code_body": true,
-        "ws_events": false, "chatwoot_device_auto_create": true, "labels": true, "webhook_headers": true,
+        "ws_events": true, "device_api_keys": true, "chatwoot_device_auto_create": true, "labels": true, "webhook_headers": true,
         "voip": { "enabled": true, "available": true, "state": "available", "version": env!("CARGO_PKG_VERSION") },
         "voice_calls": true, "video_calls": true, "call_media": true,
     });
@@ -90,6 +90,13 @@ async fn list(ask: Ask) -> Answer {
     let mut all: Vec<Value> = rows(ask.call("devices.list", json!({})).await?).iter().map(as_gowa).collect();
     if !ask.is("include_sender_ref") {
         all.iter_mut().for_each(|d| d["sender_ref"] = Value::Null);
+    }
+    if ask.is("include_api_key_scopes") {
+        let ids: Vec<String> = all.iter().map(|d| word(&d["id"]).to_owned()).collect();
+        let ids: Vec<&str> = ids.iter().map(String::as_str).collect();
+        for (device, key) in all.iter_mut().zip(keys::of(&ask, &ids).await?) {
+            device["api_key_scopes"] = key.map(|key| keys::scopes(&key)).into();
+        }
     }
     done("List devices", ask.page(all)?)
 }
@@ -145,11 +152,19 @@ async fn add(mut ask: Ask) -> Answer {
 }
 
 async fn get(ask: Ask) -> Answer {
-    done("Device info", as_gowa(&ask.call("devices.get", json!({})).await?))
+    let mut device = as_gowa(&ask.call("devices.get", json!({})).await?);
+    // Which key a device has is told only to who may see the keys.
+    if owner(&ask).is_ok() {
+        let key = keys::of(&ask, &[word(&device["id"])]).await?.remove(0);
+        device["api_key_scopes"] = key.map(|key| keys::scopes(&key)).into();
+    }
+    done("Device info", device)
 }
 
 async fn remove(ask: Ask) -> Answer {
+    let device = ask.device()?;
     ask.call("devices.delete", json!({})).await?;
+    keys::forget(&ask, &device).await;
     done("Device removed", Value::Null)
 }
 

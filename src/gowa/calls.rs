@@ -34,6 +34,19 @@ fn shape(call: &LiveCall) -> Value {
     })
 }
 
+/// Why a call ended, in GOWA's words.
+fn why(reason: &str) -> &'static str {
+    match reason {
+        "hung_up" | "file_ended" => "local_hangup",
+        "peer_hung_up" => "peer_ended",
+        "declined" => "declined",
+        "no_answer" => "no_answer",
+        "no_media" => "no_media",
+        "socket_closed" => "browser_disconnected",
+        _ => "unknown",
+    }
+}
+
 /// The answer of start and answer, the only place with the tokens.
 fn opened(ask: &Ask, live: &Live) -> Value {
     let call = live.opened();
@@ -111,7 +124,11 @@ async fn status(ask: Ask) -> Answer {
         return done("Call status", ringing);
     }
     let idle = json!({ "state": "idle", "received_frames": 0, "audio_detected": false });
-    done("Call status", live.as_ref().map_or(idle, shape))
+    let mut shown = live.as_ref().map_or(idle, shape);
+    if let Some(reason) = live.as_ref().and_then(|call| call.reason.as_deref()).filter(|_| ask.is("details")) {
+        shown["details"] = json!({ "end_reason": why(reason) });
+    }
+    done("Call status", shown)
 }
 
 /// The call, when the request carries the token that start or answer gave.

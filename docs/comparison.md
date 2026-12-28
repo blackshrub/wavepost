@@ -167,7 +167,7 @@ WavePost's slowest answers come back 5.7 times sooner, on less than half of the 
 
 ## Coming from GOWA
 
-All 146 paths in GOWA's OpenAPI file answer in WavePost with GOWA's own fields, and a test compares each answer with that file. The full
+All 150 paths in GOWA's OpenAPI file answer in WavePost with GOWA's own fields, and a test compares each answer with that file. The full
 list is in [parity.md](parity.md).
 
 ## Where the facts come from

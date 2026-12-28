@@ -1,5 +1,5 @@
 //! Every path of GOWA's REST contract, called the way its clients do, with the answer compared to the contract.
-//! gowa/contract.json was made from docs/openapi.yaml of go-whatsapp-web-multidevice at commit 88ccf69
+//! gowa/contract.json was made from docs/openapi.yaml of go-whatsapp-web-multidevice at version 10.10.0
 //! (MIT, copyright 2022 Aldino Kemal).
 
 use std::collections::BTreeSet;
@@ -21,11 +21,12 @@ const FRIEND: &str = "6281234567890";
 const FRIEND_JID: &str = "6281234567890@s.whatsapp.net";
 const PNG: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
-/// Chatwoot calls these itself, and the contract names no answer for them. chatwoot.rs has their tests.
-const ELSEWHERE: [&str; 2] = ["POST /chatwoot/webhook", "POST /chatwoot/webhook/{device_id}"];
+/// Chatwoot calls these itself, and the contract names no answer for them. chatwoot.rs has their tests. The WebSocket has its
+/// own test below.
+const ELSEWHERE: [&str; 3] = ["POST /chatwoot/webhook", "POST /chatwoot/webhook/{device_id}", "GET /ws"];
 
 /// Fields of the answers that this test never sees, by the end of their path.
-const NEVER: [&str; 30] = [
+const NEVER: [&str; 40] = [
     // Only the answer that makes the inbox says so.
     "GET /chatwoot/configs.results.data.inbox_created",
     "GET /devices/{device_id}/chatwoot/config.results.inbox_created",
@@ -41,6 +42,17 @@ const NEVER: [&str; 30] = [
     "POST /call/media.results.media_token",
     // Only for who asks with `include_sender_ref`, which the contract does not name. The plans below do ask.
     "GET /devices.results.data.sender_ref",
+    // What the voice program of GOWA counts, and the number WhatsApp gives a failed call.
+    "details.end_code",
+    "details.media",
+    "media.relay_port",
+    "media.codec",
+    "media.packets_sent",
+    "media.packets_received",
+    "media.auth_failures",
+    "media.unknown_payloads",
+    "media.late_audio",
+    "media.decode_failures",
     // They describe a Go program.
     "go_version",
     "heap_alloc_bytes",
@@ -313,6 +325,8 @@ async fn server_and_devices(c: &mut Client) {
     let all = c.call("GET", "/devices", json!({ "limit": 1, "offset": 1 })).await;
     assert_eq!((&all["data"].as_array().unwrap().len(), &all["pagination"]["total"]), (&1, &json!(2)));
 
+    device_keys(c).await;
+
     let second = json!({ "device_id": "second" });
     let login = c.call("GET", "/devices/{device_id}/login", second.clone()).await;
     let picture = c.api.http.get(login["qr_link"].as_str().unwrap()).bearer_auth("owner").send().await.unwrap();
@@ -378,6 +392,122 @@ async fn server_and_devices(c: &mut Client) {
     for device in ["second", "third"] {
         c.call("DELETE", "/devices/{device_id}", json!({ "device_id": device })).await;
     }
+}
+
+/// One key for one device. It opens that device and nothing else, and the old one ends when a new one is made.
+async fn device_keys(c: &mut Client) {
+    const KEY: &str = "/devices/{device_id}/api-key";
+    let with = |scopes: Value| json!({ "device_id": "second", "scopes": scopes });
+    for (scopes, status) in [
+        (json!([]), 400),
+        (json!(["whatsapp:read", "whatsapp:read"]), 400),
+        (json!(["whatsapp:admin"]), 400),
+        (json!(["whatsapp:delete"]), 400),
+    ] {
+        let (is, refused) = c.ask("POST", KEY, with(scopes)).await;
+        assert_eq!((is, &refused["code"]), (status, &json!("INVALID_DEVICE_API_SCOPES")), "{refused}");
+    }
+    let none = json!({ "device_id": "nobody", "scopes": ["whatsapp:read"] });
+    assert_eq!(c.ask("POST", KEY, none).await.0, 404);
+    let second = json!({ "device_id": "second" });
+    for (method, path) in [("DELETE", KEY.to_owned()), ("POST", format!("{KEY}/rotate"))] {
+        let (is, refused) = c.ask(method, &path, second.clone()).await;
+        assert_eq!((is, &refused["code"]), (409, &json!("DEVICE_API_KEY_CONFLICT")), "{refused}");
+    }
+
+    let first = c.call("POST", KEY, with(json!(["whatsapp:send", "whatsapp:read"]))).await;
+    assert_eq!(first["scopes"], json!(["whatsapp:read", "whatsapp:send"]));
+    assert_eq!(c.ask("POST", KEY, with(json!(["whatsapp:read"]))).await.0, 409, "a device has one key");
+    let status = async |c: &Client, key: &Value, path: &str| {
+        let asked = c.api.http.get(format!("{}{path}", c.api.base)).bearer_auth(key.as_str().unwrap());
+        asked.send().await.unwrap().status().as_u16()
+    };
+    // The key picks its own device, and no other one opens with it.
+    assert_eq!(status(c, &first["api_key"], "/devices/second/status").await, 200);
+    assert_eq!(status(c, &first["api_key"], "/chats").await, 200);
+    assert_eq!(status(c, &first["api_key"], "/devices/shop/status").await, 403);
+    let own = c.api.http.post(format!("{}/devices/second/api-key/rotate", c.api.base));
+    let own = own.bearer_auth(first["api_key"].as_str().unwrap()).send().await.unwrap();
+    assert_eq!(own.status(), 403, "a device key makes no keys");
+
+    let same = c.call("POST", &format!("{KEY}/rotate"), second.clone()).await;
+    assert_eq!(same["scopes"], first["scopes"]);
+    assert_eq!(status(c, &first["api_key"], "/devices/second/status").await, 401);
+    assert_eq!(status(c, &same["api_key"], "/devices/second/status").await, 200);
+    let less = c.call("POST", &format!("{KEY}/rotate"), with(json!(["whatsapp:read"]))).await;
+    assert_eq!(less["scopes"], json!(["whatsapp:read"]));
+    let all = c.call("GET", "/devices", json!({ "include_api_key_scopes": true })).await;
+    let shown: Vec<_> = all["data"].as_array().unwrap().iter().map(|d| (&d["id"], &d["api_key_scopes"])).collect();
+    assert_eq!(shown, [(&json!("shop"), &Value::Null), (&json!("second"), &json!(["whatsapp:read"]))]);
+    assert_eq!(c.call("GET", "/devices/{device_id}", second.clone()).await["api_key_scopes"], json!(["whatsapp:read"]));
+
+    c.call("DELETE", KEY, second.clone()).await;
+    assert_eq!(status(c, &less["api_key"], "/devices/second/status").await, 401);
+    // A new device under an old name does not open with the old key.
+    let third = json!({ "device_id": "brief", "scopes": ["whatsapp:read"] });
+    c.call("POST", "/devices", json!({ "device_id": "brief" })).await;
+    let brief = c.call("POST", KEY, third).await;
+    c.call("DELETE", "/devices/{device_id}", json!({ "device_id": "brief" })).await;
+    c.call("POST", "/devices", json!({ "device_id": "brief" })).await;
+    assert_eq!(status(c, &brief["api_key"], "/devices/brief/status").await, 401);
+    c.call("DELETE", "/devices/{device_id}", json!({ "device_id": "brief" })).await;
+}
+
+/// `/ws` in the frames of GOWA: only the events that were asked for, only of this device.
+#[tokio::test]
+async fn the_socket_tells_the_events_of_one_device() {
+    use futures_util::StreamExt;
+    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+    let api = Api::linked().await;
+    let place = api.base.replace("http://", "ws://");
+    let open = async |path: &str, headers: &[(&'static str, &str)]| {
+        let mut request = format!("{place}{path}").into_client_request().unwrap();
+        for (name, value) in headers {
+            request.headers_mut().insert(*name, value.parse().unwrap());
+        }
+        tokio_tungstenite::connect_async(request).await
+    };
+    let owner = ("authorization", "Bearer owner");
+    let plain = api.http.get(format!("{}/ws?device_id=shop", api.base)).bearer_auth("owner").send().await.unwrap();
+    assert_eq!(plain.status(), 426);
+    assert!(open("/ws?device_id=shop", &[]).await.unwrap_err().to_string().contains("401"));
+    assert!(open("/ws?device_id=nobody", &[owner]).await.unwrap_err().to_string().contains("404"));
+
+    // A page in a browser names the key as the second protocol.
+    let made = api.http.post(format!("{}/devices/shop/api-key", api.base)).bearer_auth("owner");
+    let made = made.json(&json!({ "scopes": ["whatsapp:read"] })).send().await.unwrap();
+    let key = made.json::<Value>().await.unwrap()["results"]["api_key"].as_str().unwrap().to_owned();
+    let named = format!("gowa.device, {key}");
+    let (mut page, answer) = open("/ws?events=MESSAGE", &[("sec-websocket-protocol", &named)]).await.unwrap();
+    assert_eq!(answer.headers()["sec-websocket-protocol"], "gowa.device", "the key is not sent back");
+    let (mut quiet, _) = open("/ws?device_id=shop", &[owner]).await.unwrap();
+
+    let text = async |socket: &mut tokio_tungstenite::WebSocketStream<_>| loop {
+        match tokio::time::timeout(Duration::from_secs(10), socket.next()).await.unwrap() {
+            Some(Ok(Message::Text(text))) => return serde_json::from_str::<Value>(&text).unwrap(),
+            Some(Ok(Message::Ping(_))) => {}
+            other => return json!({ "end": format!("{other:?}") }),
+        }
+    };
+    api.whatsapp.deliver("shop", received("WS1", words("Hello"), None)).await.unwrap();
+    let told = text(&mut page).await;
+    assert_eq!((&told["code"], &told["message"]), (&json!("WEBHOOK_EVENT"), &json!("message")), "{told}");
+    let body = &told["result"];
+    assert_eq!((&body["event"], &body["device_id"]), (&json!("message"), &json!("shop")));
+    assert_eq!((&body["payload"]["id"], &body["payload"]["body"]), (&json!("WS1"), &json!("Hello")));
+    assert!(body["device_jid"].as_str().unwrap().ends_with("@s.whatsapp.net") && body["timestamp"].is_string());
+
+    // Without names it answers questions and stays silent about the message above.
+    quiet.send(Message::text(r#"{"code":"FETCH_DEVICES"}"#)).await.unwrap();
+    let list = text(&mut quiet).await;
+    assert_eq!((&list["code"], &list["result"][0]["device"]), (&json!("LIST_DEVICES"), &json!("shop")), "{list}");
+
+    let gone = api.http.delete(format!("{}/devices/shop/api-key", api.base)).bearer_auth("owner").send().await.unwrap();
+    assert_eq!(gone.status(), 200);
+    assert!(
+        text(&mut page).await["end"].as_str().unwrap().contains("no longer works"),
+        "a key that ends closes its sockets"
+    );
 }
 
 async fn linked(c: &mut Client, device: &str) {
@@ -735,6 +865,8 @@ async fn calls(c: &mut Client) {
     c.call("POST", "/call/media", act("discard_recording")).await;
     c.call_token = None;
     assert_eq!(c.call("POST", "/call/hangup", id).await["state"], "ended");
+    let over = c.call("GET", "/call/status", json!({ "details": true })).await;
+    assert_eq!(over["details"]["end_reason"], "local_hangup", "{over}");
     status(c, "ended").await;
 
     c.api.whatsapp.tell("shop", LinkEvent::Call(CallNews { video: true, ..ring("C2", "offer") })).await;

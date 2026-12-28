@@ -222,7 +222,7 @@ struct ChangeKey {
 }
 
 /// Whether the one who asks may give a key like this away. Nobody can make a key that does more than their own.
-fn may_give(caller: &super::Caller, key: &mut Key) -> Result<(), ApiError> {
+pub(crate) fn may_give(caller: &super::Caller, key: &mut Key) -> Result<(), ApiError> {
     let wrong = |text: String| Err(ApiError::new(400, "VALIDATION_ERROR", text));
     if key.permissions.is_empty() {
         return wrong("permissions: give the key at least one permission.".into());

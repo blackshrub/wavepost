@@ -30,6 +30,6 @@ export function gateways(): Gateway[] {
     });
     return { id, name: about.name, read: `${about.version ? `version ${about.version}, ` : ''}commit ${about.commit} of ${about.date}`, moves: MOVES.includes(`'${id}'`), rows };
   });
-  all.push({ id: 'gowa', name: 'GOWA', read: 'version 10.9.0', moves: true, rows: gowa.map(({ method, path }): Row => [method.toUpperCase(), path, 'same', []]) });
+  all.push({ id: 'gowa', name: 'GOWA', read: 'version 10.10.0', moves: true, rows: gowa.map(({ method, path }): Row => [method.toUpperCase(), path, 'same', []]) });
   return all.sort((a, b) => ORDER.indexOf(a.id) - ORDER.indexOf(b.id));
 }

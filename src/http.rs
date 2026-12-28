@@ -127,6 +127,7 @@ fn routes(core: Arc<Core>) -> Router {
         .route("/v1/events", get(events).layer(Extension(registry.clone())))
         .route("/v1/session", get(crate::session::look).patch(crate::session::choose).delete(crate::session::leave))
         .route("/statics/media/{device}/{file}", get(message_file))
+        .route("/ws", get(crate::gowa::socket::open))
         .route("/call/audio", get(gowa_sound))
         .route("/call/video", get(gowa_pictures))
         .merge(crate::oauth::private(registry.clone()))
@@ -368,7 +369,7 @@ struct Follow {
 }
 
 /// A page in a browser cannot send headers with a WebSocket. It names one of these protocols, and its key after it.
-pub(crate) const PROTOCOLS: [&str; 2] = ["wavepost", former::PROTOCOL];
+pub(crate) const PROTOCOLS: [&str; 3] = ["wavepost", former::PROTOCOL, "gowa.device"];
 /// Programs that were written for 1.2 look for the version here.
 const VERSION: HeaderName = HeaderName::from_static(former::VERSION);
 
