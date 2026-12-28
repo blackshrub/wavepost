@@ -21,7 +21,8 @@ WhatsApp does not let this number start new chats for now. It answers people who
 2. Answer whoever writes. Those chats stay open.
 3. Wait until the time in `restricted_until`, which `GET /v1/devices/{device}` shows when WhatsApp names one. WavePost holds new chats back until then
    and tries one after that.
-4. Read [Keep your number](keep-your-number.md) before you write to strangers again.
+4. Send what cannot wait, such as a login code, as an [important message](keep-your-number.md#important-messages-go-another-way). It goes another way.
+5. Read [Keep your number](keep-your-number.md) before you write to strangers again.
 
 ## Addresses
 

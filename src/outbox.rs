@@ -25,7 +25,7 @@ use crate::limits::{self, Bound, WAITS};
 use crate::ops::numbers::{Incident, NewChatDay, NewChats};
 use crate::ops::types::{Address, Key, Media, Origin};
 use crate::ops::whatsapp::{ChannelRaw, CommunityGroups, GroupGet};
-use crate::{convert, people, preview, rules, webhook};
+use crate::{convert, other_way, people, preview, rules, webhook};
 
 pub const FAILED: i64 = -1;
 pub const QUEUED: i64 = 0;
@@ -87,6 +87,9 @@ pub struct Message {
     pub state: &'static str,
     pub error_code: Option<String>,
     pub error: Option<String>,
+    /// The device that carried it, when it went another way than through this number.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub via: Option<String>,
     /// Your own data from the request that sent it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadata: Option<Value>,
@@ -161,6 +164,7 @@ pub fn message(r: &Row) -> rusqlite::Result<Message> {
         audience: Some(extras.audience.len()).filter(|people| *people > 0),
         mentions: extras.mentions,
         origin: extras.origin,
+        via: extras.via,
         parts: Vec::new(),
         reactions: Vec::new(),
     })
@@ -855,8 +859,9 @@ impl Core {
                         let blast = blast.unwrap_or_default();
                         c.prepare_cached(
                             "INSERT INTO chats (device_id, chat, first_out_at, last_out_at, last_at)
-                             SELECT device_id, chat, ?3, ?3, ?3 FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1
-                             ON CONFLICT DO UPDATE SET first_out_at = coalesce(first_out_at, ?3),
+                             SELECT device_id, chat, iif(extras ->> '$.via' IS NULL, ?3, NULL), ?3, ?3 FROM messages
+                             WHERE device_id = ?1 AND id = ?2 AND from_me = 1
+                             ON CONFLICT DO UPDATE SET first_out_at = coalesce(first_out_at, excluded.first_out_at),
                                 last_out_at = iif(?4 AND last_at IS NOT NULL, last_out_at, ?3), last_at = iif(?4, coalesce(last_at, ?3), ?3)",
                         )?
                         .execute(params![row, id, now(), blast])?;
@@ -868,12 +873,15 @@ impl Core {
                         let sent = c.prepare_cached(&sql)?.query_row([&row, id], message).optional()?;
                         if let Some(m) = sent {
                             let agent = m.metadata.as_ref().is_some_and(|own| !own["chatwoot"].is_null());
-                            let payload = json!({
+                            let mut payload = json!({
                                 "id": id, "chat_id": m.chat, "is_from_me": true, "timestamp": webhook::rfc3339(now()),
                                 "type": m.kind, "body": m.text, "content": m.content.as_ref().map(inbox::light),
                                 "replied_to_id": m.reply_to, "metadata": m.metadata,
                                 "source": if agent { "chatwoot" } else { "api" },
                             });
+                            if let Some(via) = &m.via {
+                                payload["via"] = via.as_str().into();
+                            }
                             webhook::enqueue(c, &hooks, &row, "message.sent", &payload)?;
                         }
                     }
@@ -927,7 +935,8 @@ impl Core {
     /// The official API takes a message first and says later that it did not go out. That is the only way back from
     /// "accepted".
     pub(crate) async fn fail_late(&self, device: &str, id: &str, code: &str, reason: &str) -> Result<()> {
-        self.fail_from(device, id, code, reason, true).await
+        let owner = self.owner_of(device, id)?;
+        self.fail_from(owner.as_deref().unwrap_or(device), id, code, reason, true).await
     }
 
     async fn fail_from(&self, device: &str, id: &str, code: &str, reason: &str, late: bool) -> Result<()> {
@@ -1033,8 +1042,8 @@ pub(crate) fn quick_text(c: &Connection, device: &str, chat: &str, text: &str) -
     Ok(())
 }
 
-struct Due {
-    out: Outgoing,
+pub(crate) struct Due {
+    pub(crate) out: Outgoing,
     attempts: i64,
     seq: i64,
     claimed_at: i64,
@@ -1042,20 +1051,25 @@ struct Due {
 
 enum Plan {
     Send(Box<Due>),
+    /// Through another device.
+    Carry(Box<Due>, String),
     Refuse(String),
-    GiveUp(String),
+    GiveUp(String, Option<String>),
 }
 
 type Claimed = (Vec<(String, Vec<Plan>)>, Option<i64>);
 
 /// Claims the next messages of a device, leaving out chats that are still busy with earlier ones. They are marked on
-/// disk before anything is sent.
-fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str) -> rusqlite::Result<Claimed> {
+/// disk before anything is sent. Without a phone only the important ones go, through another device.
+fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str, no_phone: bool) -> rusqlite::Result<Claimed> {
     let at = now();
     let (blocked, linked_at): (bool, Option<i64>) = c
         .prepare_cached("SELECT coalesce(restricted_until, 0) > ?2, linked_at FROM devices WHERE id = ?1")?
         .query_row(params![device, at], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let own = rules::settings(c, device)?;
+    if no_phone && own.important_via.is_none() {
+        return Ok((Vec::new(), None));
+    }
     let opens = own.opens(at);
     let (per_minute, per_day) = rules::chosen_limits(c, device, &own, settings)?;
     let per_day = rules::daily_limit(per_day, linked_at, at);
@@ -1069,16 +1083,20 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str) -> rusql
         .prepare_cached(
             "SELECT m.id, m.chat, m.content, m.extras, m.reply_to, m.attempts, m.seq, m.raw,
                 coalesce(q.sender, q.chat), q.raw, q.body,
-                m.chat NOT LIKE '%@g.us' AND m.chat NOT LIKE '%@broadcast' AND k.chat IS NULL,
+                m.chat NOT LIKE '%@g.us' AND m.chat NOT LIKE '%@broadcast' AND (k.chat IS NULL OR
+                    (EXISTS (SELECT 1 FROM carried WHERE device_id = ?1 AND chat = m.chat AND was_new = 1)
+                        AND k.first_out_at IS NULL AND k.last_in_at IS NULL)),
                 nullif(k.disappearing, 0), coalesce(k.last_in_at, 0)
              FROM messages m LEFT JOIN chats k ON k.device_id = m.device_id AND k.chat = m.chat
              LEFT JOIN messages q ON m.reply_to IS NOT NULL
                 AND q.seq = (SELECT seq FROM messages WHERE device_id = m.device_id AND id = m.reply_to LIMIT 1)
              WHERE m.device_id = ?1 AND m.from_me = 1 AND m.state IN (0, 1) AND m.not_before <= ?2
                 AND (m.state = 0 OR m.updated_at <= ?3) AND m.chat NOT IN (SELECT value FROM json_each(?5))
+                AND (NOT ?6 OR (m.extras ->> '$.important' AND m.chat LIKE '%@s.whatsapp.net'
+                    AND (m.attempts = 0 OR m.extras ->> '$.via' IS NOT NULL)))
              ORDER BY m.seq LIMIT ?4",
         )?
-        .query_map(params![device, at, at - settings.answer_within, BATCH, busy], |r| {
+        .query_map(params![device, at, at - settings.answer_within, BATCH, busy, no_phone], |r| {
             let broken = || Content::Other { kind: "broken".into(), text: None };
             let (reply_to, author): (Option<String>, Option<String>) = (r.get(4)?, r.get(8)?);
             let (raw, text) = (r.get(9)?, r.get(10)?);
@@ -1098,15 +1116,30 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str) -> rusql
         .collect::<rusqlite::Result<_>>()?;
     let mut order: Vec<(String, Vec<Plan>)> = Vec::new();
     let mut place: HashMap<String, usize> = HashMap::new();
-    for (due, is_new, heard_at) in rows {
+    for (mut due, is_new, heard_at) in rows {
+        let mut via = due.out.extras.via.clone();
+        let may_go = due.out.extras.important && due.attempts == 0 && due.out.chat.ends_with("@s.whatsapp.net");
+        if via.is_none()
+            && may_go
+            && (no_phone || (is_new && blocked))
+            && let Some(other) = &own.important_via
+            && other_way::note(c, device, &due.out.id, &due.out.chat, other, is_new)?
+        {
+            via = Some(other.clone());
+            due.out.raw = None;
+        }
+        if no_phone && via.is_none() {
+            continue;
+        }
         let chat = due.out.chat.clone();
         let wait = |until: i64, code: &str, why: &str| {
             c.prepare_cached("UPDATE messages SET not_before = ?2, error_code = ?3, error = ?4 WHERE seq = ?1")?
                 .execute(params![due.seq, until, code, why])
         };
         let plan = if due.attempts >= MAX_ATTEMPTS {
-            Plan::GiveUp(due.out.id)
+            Plan::GiveUp(due.out.id, via)
         } else if let Some(opens) = opens
+            && via.is_none()
             && due.attempts == 0
             && !due.out.extras.any_hour
             && heard_at <= at - TALKING
@@ -1118,9 +1151,10 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str) -> rusql
             );
             wait(opens, CLOSED, &why)?;
             continue;
-        } else if is_new && blocked {
+        } else if is_new && blocked && via.is_none() {
             Plan::Refuse(due.out.id)
         } else if is_new
+            && via.is_none()
             && due.attempts == 0
             && (per_minute.is_some_and(|most| new_chats >= most) || per_day.is_some_and(|most| today >= most))
         {
@@ -1135,20 +1169,26 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str) -> rusql
             wait(at + pause, code, why)?;
             continue;
         } else {
-            let counts = i64::from(is_new && due.attempts == 0);
+            let counts = i64::from(is_new && due.attempts == 0 && via.is_none());
             (new_chats, today) = (new_chats + counts, today + counts);
             c.prepare_cached(
                 "UPDATE messages SET state = 1, attempts = attempts + 1, updated_at = ?2, error = NULL, error_code = NULL
                  WHERE seq = ?1",
             )?
                 .execute([due.seq, at])?;
-            Plan::Send(Box::new(due))
+            match via {
+                Some(via) => Plan::Carry(Box::new(due), via),
+                None => Plan::Send(Box::new(due)),
+            }
         };
         let index = *place.entry(chat.clone()).or_insert_with(|| {
             order.push((chat, Vec::new()));
             order.len() - 1
         });
         order[index].1.push(plan);
+    }
+    if no_phone {
+        return Ok((order, None));
     }
     let next: Option<i64> = c
         .prepare_cached(
@@ -1168,10 +1208,13 @@ pub(crate) async fn run_queue((core, device, line): (Weak<Core>, String, Weak<Li
         let link = line.link.lock().await.clone();
         let typing = line.typers.load(Ordering::Relaxed);
         let free = working.len() < CHATS_TYPING && working.len().saturating_sub(typing) < CHATS_AT_ONCE;
-        if let Some(link) = link.filter(|_| line.online.load(Ordering::Relaxed) && free) {
+        let link = link.filter(|_| line.online.load(Ordering::Relaxed));
+        // A cut that ends by itself keeps the messages here. A phone that is logged out does not come back alone.
+        let no_phone = link.is_none() && !core.is_linked(&device).unwrap_or(true);
+        if free && (link.is_some() || no_phone) {
             let (row, settings) = (device.clone(), core.settings.clone());
             let taken = serde_json::to_string(&busy).unwrap_or_else(|_| "[]".into());
-            match core.store.write(move |c| claim(c, &row, &settings, &taken)).await {
+            match core.store.write(move |c| claim(c, &row, &settings, &taken, no_phone)).await {
                 Ok((chats, next)) => {
                     if let Some(at) = next {
                         pause = Duration::from_secs((at - now()).clamp(0, 30) as u64).max(Duration::from_millis(20));
@@ -1180,7 +1223,7 @@ pub(crate) async fn run_queue((core, device, line): (Weak<Core>, String, Weak<Li
                         busy.insert(chat.clone());
                         let (core, device, link) = (core.clone(), device.clone(), link.clone());
                         working.spawn(async move {
-                            if let Err(e) = core.serve(&device, link.as_ref(), plans).await {
+                            if let Err(e) = core.serve(&device, link.as_deref(), plans).await {
                                 tracing::error!(device, error = %format!("{e:#}"), "sending stopped for a moment");
                                 tokio::time::sleep(Duration::from_secs(2)).await;
                             }
@@ -1209,13 +1252,16 @@ pub(crate) async fn run_queue((core, device, line): (Weak<Core>, String, Weak<Li
 
 impl Core {
     /// The messages of one chat, one after the other.
-    async fn serve(&self, device: &str, link: &dyn Link, plans: Vec<Plan>) -> Result<()> {
+    async fn serve(&self, device: &str, link: Option<&dyn Link>, plans: Vec<Plan>) -> Result<()> {
         let Ok(line) = self.line(device) else { return Ok(()) };
         for plan in plans {
-            let mut due = match plan {
-                Plan::GiveUp(id) => {
-                    let reason = "WhatsApp never confirmed this message. It may have arrived.";
-                    self.fail(device, &id, "NO_ANSWER", reason).await?;
+            let (mut due, via) = match plan {
+                Plan::GiveUp(id, via) => {
+                    let reason = match via {
+                        Some(via) => format!("The device \"{via}\" did not take this message. It may have arrived."),
+                        None => "WhatsApp never confirmed this message. It may have arrived.".into(),
+                    };
+                    self.fail(device, &id, "NO_ANSWER", &reason).await?;
                     continue;
                 }
                 Plan::Refuse(id) => {
@@ -1223,14 +1269,24 @@ impl Core {
                     self.fail(device, &id, "WA_REACHOUT_TIMELOCK", reason).await?;
                     continue;
                 }
-                Plan::Send(due) => due,
+                Plan::Send(due) => (due, None),
+                Plan::Carry(due, via) => (due, Some(via)),
             };
             self.tell("message.state", device, vec![due.out.id.clone()], json!({ "state": state_name(SENDING) }));
             line.typing.lock().remove(&due.out.chat).inspect(tokio::task::AbortHandle::abort);
-            if let Some(seconds) = due.out.extras.typing_seconds.filter(|_| due.attempts == 0) {
+            if let (Some(link), None, Some(seconds)) = (link, &via, due.out.extras.typing_seconds)
+                && due.attempts == 0
+            {
                 line.type_first(link, &due.out, seconds.min(MOST_TYPING)).await;
             }
-            let handed = guard::task(self.hand_over(link, &mut due))
+            let hand = async {
+                match (&via, link) {
+                    (Some(via), _) => self.carry_through(device, via, &mut due).await,
+                    (None, Some(link)) => self.hand_over(link, &mut due).await,
+                    (None, None) => Ok(Err(SendFailure::Retry("This number is not connected.".into()))),
+                }
+            };
+            let handed = guard::task(hand)
                 .await
                 .unwrap_or_else(|broken| Ok(Err(SendFailure::Permanent { code: "FAULT", reason: broken.to_string() })));
             match handed? {
@@ -1248,7 +1304,7 @@ impl Core {
         Ok(())
     }
 
-    async fn hand_over(&self, link: &dyn Link, due: &mut Due) -> Result<Result<(), SendFailure>> {
+    pub(crate) async fn hand_over(&self, link: &dyn Link, due: &mut Due) -> Result<Result<(), SendFailure>> {
         // A long upload before this one used up the time to wait for the answer, so that time starts again.
         if now() - due.claimed_at > 3 {
             let (seq, at) = (due.seq, now());

@@ -455,7 +455,9 @@ impl Core {
         }
         let mut chats = Vec::new();
         for id in &wish.ids {
-            let sql = "SELECT chat FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1";
+            // It can be a message that this device carries for another one.
+            let sql = "SELECT chat FROM messages WHERE id = ?2 AND from_me = 1 AND device_id =
+                coalesce((SELECT device_id FROM carried WHERE via = ?1 AND id = ?2), ?1)";
             let chat: Option<String> = self
                 .store
                 .read_now(|c| c.prepare_cached(sql)?.query_row([device, id.as_str()], |r| r.get(0)).optional())?;

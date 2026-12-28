@@ -1252,6 +1252,8 @@ impl Core {
                 return Ok(());
             }
         }
+        let owner = self.owner_of_news(device, &event)?;
+        let device = owner.as_deref().unwrap_or(device);
         match event {
             LinkEvent::Broken => {
                 let pause = {
@@ -1446,7 +1448,9 @@ impl Core {
                 let reason = "WhatsApp is not letting this number start new chats for now. Existing chats still work.";
                 // First the number, so whoever sees the message fail also sees why.
                 self.restrict(device, None, Some("463".into())).await?;
-                self.fail(device, &id, "WA_REACHOUT_TIMELOCK", reason).await?;
+                if !self.go_other_way(device, &id).await? {
+                    self.fail(device, &id, "WA_REACHOUT_TIMELOCK", reason).await?;
+                }
                 // WhatsApp knows when it ends.
                 let (core, device) = (self.arc(), device.to_owned());
                 tokio::spawn(async move { core.act(&device, DeviceNewChatLimit {}).await });

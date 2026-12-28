@@ -40,7 +40,7 @@ how WavePost stands beside the other gateways is in [comparison.md](comparison.m
 - [x] One person, one chat: phone number and hidden id merged in history, mentions and events
 - [x] Usernames in place of phone numbers
 - [ ] Old media of a chat fetched and kept before WhatsApp deletes it
-- [ ] Important messages through the official Cloud API while a number is restricted
+- [x] Important messages through the official Cloud API, or a program of yours, while a number is restricted or logged out
 - [x] One encrypted backup file, restored elsewhere without a QR code
 - [x] Files in a bucket on S3, with a copy on the disk for a day
 - [x] A live copy of messages, chats and contacts in PostgreSQL

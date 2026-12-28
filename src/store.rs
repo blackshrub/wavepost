@@ -462,7 +462,7 @@ impl Store {
             conn.execute_batch(QUESTIONS_BEFORE_A_MAILING)?;
         }
         conn.execute_batch(&format!(
-            "{SCHEMA} {} {}{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
+            "{SCHEMA} {} {} {}{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
             crate::story::SCHEMA,
             crate::receipts::SCHEMA,
             crate::limits::SCHEMA,
@@ -482,6 +482,7 @@ impl Store {
             crate::own_bucket::SCHEMA,
             crate::cloud::SCHEMA,
             crate::relay::SCHEMA,
+            crate::other_way::SCHEMA,
             crate::plugins::SCHEMA
         ))?;
         if of_before {

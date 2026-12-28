@@ -56,6 +56,11 @@ A message can reach you twice when your answer gets lost, so keep the `id` and p
 Four other types arrive the same way: `reaction` (`message`, `emoji`), `read` (`messages`), `typing` (`state`), and `test` when somebody presses the
 self test. Answer 2xx to a type you do not use.
 
+## SMS when WhatsApp is closed
+
+Name such a device in the setting `important_via` of a linked number. [Important messages](keep-your-number.md#important-messages-go-another-way) then go to your
+program while that number is restricted or logged out.
+
 ## What your program sends
 
 Somebody wrote:
