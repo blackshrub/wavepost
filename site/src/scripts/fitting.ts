@@ -1,5 +1,5 @@
 // The page "Does your app fit?": reads what was pasted or opened, and shows the answer at once.
-import { type Asked, type Fit, type Gateway, EXAMPLE, beside, fit, read, show, task } from './fit';
+import { type Asked, type Fit, type Gateway, EXAMPLE, about, fit, read, show, task } from './fit';
 
 const by = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const log = by<HTMLTextAreaElement>('log'), choice = by<HTMLSelectElement>('gateway'), result = by('result'), what = by('what'), copy = by<HTMLButtonElement>('copy'), file = by<HTMLInputElement>('file');
@@ -41,12 +41,12 @@ async function answer() {
   const chosen = gateways.find((one) => one.id === choice.value);
   choice.options[0].text = now && !chosen ? `${now.gateway.name}, ${now.sure ? 'recognised' : 'a guess'}` : 'Recognise it';
   copy.disabled = !now;
-  by('read').textContent = chosen ? `${chosen.name}: ${chosen.read}. ${beside(chosen)}` : '';
+  by('read').innerHTML = chosen ? about(chosen) : '';
   if (!now) return log.value.trim()
     ? say(`No request of ${chosen?.name ?? 'a gateway we know'} in this text.`, `${chosen ? 'Choose another gateway, or paste' : 'Paste'} lines with a verb and a path, such as ${lines(chosen)}, or code with the address in it.`)
     : say('Paste something above to see what fits.', 'Lines of nginx, Caddy or Traefik work, and so do curl and code.');
   result.innerHTML = show(now);
-  by('read').textContent = `${now.gateway.name}: ${now.gateway.read}. ${beside(now.gateway)}`;
+  by('read').innerHTML = about(now.gateway);
   by('said').textContent = result.querySelector('h2')!.textContent;
 }
 
