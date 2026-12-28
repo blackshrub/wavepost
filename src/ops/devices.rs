@@ -153,7 +153,7 @@ pub fn ops() -> Vec<Op> {
             "devices.reconnect",
             Post,
             "/devices/{device}/reconnect",
-            Admin,
+            Session,
             "Close the connection to WhatsApp and open a new one.",
             |cx, _: Nothing| async move { cx.core.reconnect(&cx.device).await.map(|()| DONE) },
         ),
