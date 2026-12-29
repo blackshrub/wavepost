@@ -80,7 +80,8 @@ export async function begin(early: Promise<Response | null> | undefined) {
   const code = location.hash.match(/^#start=(\w+)/)?.[1];
   if (code) {
     history.replaceState(null, '', location.pathname);
-    return signIn({ code });
+    await signIn({ code });
+    return firstLook();
   }
   let answer = await early;
   // A line that drops once is no reason to stop here.
@@ -96,6 +97,27 @@ export async function begin(early: Promise<Response | null> | undefined) {
   }
   lookAtDoor(answer);
   setMe(null);
+}
+/** The people who write first on a `--demo` server. @as-is */
+const ANA = 'Ana Lopez';
+/** @as-is */
+const BEN = 'Ben Carter';
+/** The first look at a `--demo` server finds a number that works and two people who wait for an answer. */
+async function firstLook() {
+  const who = me();
+  if (!who?.demo || !who.all_devices || who.devices.length) return;
+  const device = 'main';
+  await ask('POST /devices', { id: device });
+  await ask('GET /devices/{device}/qr', { device });
+  for (let tries = 0; tries < 50 && !devices.some((d) => d.id === device && d.state === 'logged_in'); tries++) {
+    await new Promise((done) => setTimeout(done, 100));
+    await readDevices();
+  }
+  const [ana, ben] = who.demo;
+  const write = (from: string, name: string, text: string) =>
+    ask('POST /devices/{device}/messages/practice', { device, from, name, content: { type: 'text', text } });
+  if (ben) await write(ben.phone, BEN, 'Can I pick up 12 rolls on Saturday morning?');
+  if (ana) await write(ana.phone, ANA, 'Hi! Are you open on Sunday?');
 }
 /** Begins three chats for a guest who has none, so that there is something to look at. */
 async function greet() {

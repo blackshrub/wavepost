@@ -12,8 +12,8 @@ docker run -d --name wavepost -p 127.0.0.1:3000:3000 -v wavepost:/data -e WAVEPO
 docker logs wavepost
 ```
 
-O log mostra um link que abre o painel. Ele funciona uma única vez e vale por uma hora. Clique em **Conectar um número**, escreva `loja` em **Nome**
-e clique em **Continuar**. O celular simulado escaneia o código sozinho, então você já pode [enviar uma mensagem](#envie-a-primeira-mensagem).
+O log mostra um link que abre o painel. Ele funciona uma única vez e vale por uma hora. Lá dentro já há um número
+simulado, `main`, e duas pessoas esperando resposta. Responda a uma delas ou [envie uma mensagem pela API](#envie-a-primeira-mensagem).
 O número `447700900001` lê e responde. Um número terminado em 463 mostra como fica uma mensagem recusada.
 
 Terminou o teste? Apague tudo para liberar a porta 3000: `docker rm -f wavepost && docker volume rm wavepost`
@@ -28,19 +28,19 @@ docker compose logs wavepost
 
 Abra o link do log. Depois disso, você entra com a chave de API, que aparece com `docker compose exec wavepost cat /data/api-key`.
 
-A porta 3000 só abre a partir do próprio servidor. No seu notebook, rode antes `ssh -L 3000:127.0.0.1:3000 usuario@servidor` e então abra o link.
-Para um endereço público com HTTPS, veja os [exemplos com Caddy, nginx e Traefik](../install.md#behind-a-proxy).
+Vai instalar em um servidor alugado? Use [o arquivo compose para servidores](../install.md#on-a-server). O WavePost cuida do certificado HTTPS
+sozinho, e o painel abre direto no seu navegador.
 
 Todos os dados ficam no volume `wavepost`. Se você apagar o volume, vai precisar escanear o código de novo.
 
 ## Conecte um número de verdade
 
-1. No painel, clique em **Conectar um número**, escolha **Um celular com WhatsApp**, escreva `loja` em **Nome** e clique em **Continuar**.
+1. No painel, clique em **Conectar um número**. O código aparece na hora.
 2. No celular, abra o WhatsApp, entre em **Dispositivos conectados** e toque em **Conectar dispositivo**.
 3. Escaneie o código da tela. Se não der para usar a câmera, clique em **Digitar um código**.
 
-O nome `loja` faz parte de todos os endereços da API. Comece com um número que você possa perder: o WhatsApp pode restringir quem manda
-mensagem para muita gente que nunca escreveu para esse número.
+Na API, o primeiro número se chama `main`. O WhatsApp pode restringir quem manda mensagem para muita gente que nunca escreveu para esse número.
+[Como manter o seu](../keep-your-number.md).
 
 ## Envie a primeira mensagem
 
@@ -48,7 +48,7 @@ mensagem para muita gente que nunca escreveu para esse número.
 B=http://localhost:3000/v1
 KEY=$(docker compose exec wavepost cat /data/api-key)    # no teste com --demo: docker exec wavepost cat /data/api-key
 
-curl -X POST $B/devices/loja/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X POST $B/devices/main/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"to": "447700900001", "text": "Seu pedido está pronto.", "wait_seconds": 5}'
 ```
 
@@ -69,7 +69,7 @@ Responda primeiro e processe depois: um receptor que leva mais de 15 segundos re
 próprio contêiner, então use um endereço que o contêiner alcance. Ainda não tem um endereço público? Veja as mensagens chegando no terminal:
 
 ```sh
-curl -N "$B/events?device=loja&events=message" -H "Authorization: Bearer $KEY"
+curl -N "$B/events?device=main&events=message" -H "Authorization: Bearer $KEY"
 ```
 
 ## O painel em português

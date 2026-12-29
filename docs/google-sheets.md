@@ -31,7 +31,7 @@ curl -X POST localhost:3000/v1/webhooks -H "Authorization: Bearer $KEY" -H 'Cont
 Send yourself a message. The tab **Messages** appears with its first row.
 
 Rows are written for messages that come in and for those you send. `"skip_own": true` leaves out yours, `"skip_groups": true` leaves
-out groups, and `"device": "shop"` takes one number only. You may move the columns and add your own, such as Notes. Keep the names in
+out groups, and `"device": "main"` takes one number only. You may move the columns and add your own, such as Notes. Keep the names in
 the first line, because the script finds its columns by them.
 
 ## Send a blast to a tab

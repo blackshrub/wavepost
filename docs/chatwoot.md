@@ -4,7 +4,7 @@ Your team can answer from [Chatwoot](https://www.chatwoot.com). Open a number in
 this:
 
 ```sh
-curl -X PATCH localhost:3000/v1/devices/shop/chatwoot -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X PATCH localhost:3000/v1/devices/main/chatwoot -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"url": "https://chat.example.com", "account_id": 1, "token": "your access token", "gateway": "https://whatsapp.example.com"}'
 ```
 
@@ -15,7 +15,7 @@ network unless its own setting `SAFE_FETCH_ALLOW_PRIVATE_NETWORK` is `true`.
 - What an agent writes goes out once, also when Chatwoot asks twice. When WhatsApp refuses it, the agent sees why at that message.
 - The ticks of WhatsApp show up in Chatwoot.
 - When Chatwoot is away, messages wait and arrive in order.
-- `POST /v1/devices/shop/chatwoot/history` brings the messages of up to 365 days, with a line above each day.
+- `POST /v1/devices/main/chatwoot/history` brings the messages of up to 365 days, with a line above each day.
 - Contacts come with their name, number and picture, and keep up when those change. Brazilian, Mexican and Argentine numbers that are
   written in two ways stay one contact.
 - Quotes, forwarded messages, missed calls, pinned messages and the ad a customer came from are all in the conversation.

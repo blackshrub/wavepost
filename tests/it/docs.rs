@@ -23,6 +23,9 @@ const PRELUDE: &str = r#"
 set -eu -o pipefail
 curl() {
   case " $* " in
+    # What it does on a computer is tried by hand, on a new one.
+    *" https://wavepost.dev/install.sh "*) test -f "$REPO/site/public/install.sh" ;;
+    *" -o compose.yaml "*) local file="${!#}"; test -f "$REPO/${file#*/main/}" ;;
     *" -O "*|*" -fO "*) local file="${!#}"; test -f "$REPO/${file#*/main/}" ;;
     *" -N "*) command curl -sS --fail-with-body --max-time 4 "$@" || [ $? = 28 ] ;;
     *) command curl -sS --fail-with-body "$@"; echo ;;
@@ -40,10 +43,12 @@ wavepost() {
 }
 # It would install it on the computer that runs the tests. It has tests of its own, in a home of their own.
 sudo() { [ "$*" = "./wavepost setup" ]; }
+ssh() { [ "$1" = -L ]; }
 docker() {
   case "$*" in
     *" cat $WAVEPOST_DATA/api-key") cat "$WAVEPOST_DATA/api-key" ;;
     "compose exec wavepost wavepost "*) shift 4; wavepost "$@" ;;
+    "compose run --rm -v "*" wavepost move "*) shift 6; wavepost "$@" ;;
     "compose up -d"|"compose pull"|"compose logs wavepost") grep -q '^  wavepost:' "$REPO/compose.yaml" ;;
     "run -d --name wavepost"*" $IMAGE"|"run -d --name wavepost"*" $IMAGE --demo"|"run -p 127.0.0.1:3000:3000 $IMAGE --demo"|"logs wavepost") ;;
     "run --rm -it "*) while [ "$1" != "$IMAGE" ]; do shift; done; shift; wavepost "$@" ;;
@@ -168,7 +173,7 @@ impl Place {
             .replace(" /data/", &format!(" {}/", folder("data")))
             .replace(" /data ", &format!(" {} ", folder("data")))
             // On the page it is another way to link the same number, here that one is linked already.
-            .replace("shop/pair-code", "till/pair-code")
+            .replace("main/pair-code", "till/pair-code")
     }
 
     /// Runs commands one after the other, as a reader would, and gives what each block printed.
@@ -235,7 +240,7 @@ async fn the_commands_of_the_readme_and_its_pages_work() {
 
     // The webhook on the page is there now, so the next message is told to it.
     let text = json!({ "to": "6281200000001", "text": "Once more", "wait_seconds": 5 });
-    place.ask("POST", "/v1/devices/shop/messages/text", &text).await;
+    place.ask("POST", "/v1/devices/main/messages/text", &text).await;
     let example = json("message.ack");
     for _ in 0..200 {
         let told = place.events.lock().unwrap().iter().find(|e| e["event"] == "message.ack").cloned();
@@ -267,23 +272,23 @@ async fn receives(place: &Place, program: &str, how: &[&str], code: &str) {
     assert_eq!(place.ask("POST", "/v1/webhooks", &hook).await.0, 201);
     let words = format!("Hello {program}");
     let text = json!({ "to": "6281200000001", "text": words });
-    place.ask("POST", "/v1/devices/shop/messages/text", &text).await;
+    place.ask("POST", "/v1/devices/main/messages/text", &text).await;
     let out = child.0.stdout.take().unwrap();
     let answer = format!("I read: {words}");
     let read = tokio::task::spawn_blocking(move || {
         BufReader::new(out).lines().map_while(Result::ok).find(|line| line.contains(&answer))
     });
     let line = tokio::time::timeout(Duration::from_secs(20), read).await.expect("the receiver hears of it").unwrap();
-    assert!(line.unwrap().starts_with("shop 6281200000001"), "device, person and text stand in one line");
+    assert!(line.unwrap().starts_with("main 6281200000001"), "device, person and text stand in one line");
 }
 
 /// The line and the socket on the page both hear what happens, the second with the key a browser can give.
 #[tokio::test]
 async fn the_streams_on_the_page_of_events_work() {
     let (place, all) = (Place::new().await, blocks(&page("docs/events.md")));
-    let device = json!({ "id": "shop" });
+    let device = json!({ "id": "main" });
     assert_eq!(place.ask("POST", "/v1/devices", &device).await.0, 201);
-    place.ask("GET", "/v1/devices/shop/qr", &Value::Null).await;
+    place.ask("GET", "/v1/devices/main/qr", &Value::Null).await;
     let key = std::fs::read_to_string(place.at("data/api-key")).unwrap().trim().to_owned();
     let code = |kind: &str| place.here(&all.iter().find(|b| b.kind == kind).unwrap().text);
     let mut line = Command::new("bash");
@@ -305,7 +310,7 @@ async fn the_streams_on_the_page_of_events_work() {
     }
     let text = json!({ "to": "6281200000001", "text": "Hello stream", "wait_seconds": 5 });
     for _ in 0..100 {
-        if place.ask("POST", "/v1/devices/shop/messages/text", &text).await.0 < 300 {
+        if place.ask("POST", "/v1/devices/main/messages/text", &text).await.0 < 300 {
             break;
         }
         tokio::time::sleep(Duration::from_millis(50)).await;
@@ -323,7 +328,7 @@ async fn the_commands_of_the_first_steps_work() {
     let out = place.run("docs/first-steps.md", &all).await;
     let last = &out.last().unwrap().1;
     assert!(last.contains("\"messages\"") || last.contains("3EB0"), "the search and the list show messages: {last}");
-    let device = place.ask("GET", "/v1/devices/shop", &Value::Null).await.1;
+    let device = place.ask("GET", "/v1/devices/main", &Value::Null).await.1;
     let state = format!("says `{}` when it is done", device["state"].as_str().unwrap());
     assert!(page("docs/first-steps.md").contains(&state), "{state}");
     assert!(device["jid"].as_str().unwrap().ends_with("@s.whatsapp.net"));
@@ -354,8 +359,8 @@ async fn the_requests_for_buttons_and_the_steps_of_an_update_work() {
     let place = Place::new().await;
     let made = blocks(
         "```sh\nB=http://localhost:3000/v1\nKEY=$(docker exec wavepost cat /data/api-key)\n\
-         curl -X POST $B/devices -H \"Authorization: Bearer $KEY\" -H 'Content-Type: application/json' -d '{\"id\": \"shop\"}'\n\
-         curl $B/devices/shop/qr -H \"Authorization: Bearer $KEY\"\n```\n",
+         curl -X POST $B/devices -H \"Authorization: Bearer $KEY\" -H 'Content-Type: application/json' -d '{\"id\": \"main\"}'\n\
+         curl $B/devices/main/qr -H \"Authorization: Bearer $KEY\"\n```\n",
     );
     // The install page speaks of a number that is there already.
     let steps: Vec<Block> = made.into_iter().chain(blocks(&page("docs/install.md"))).collect();
@@ -386,7 +391,7 @@ async fn the_requests_for_buttons_and_the_steps_of_an_update_work() {
         let route = request.above.trim_matches('`').strip_prefix("POST ...").expect("the route stands above it");
         let mut body: Value = serde_json::from_str(&place.here(&request.text)).unwrap();
         body["wait_seconds"] = json!(10);
-        let (status, answer) = place.ask("POST", &format!("/v1/devices/shop{route}"), &body).await;
+        let (status, answer) = place.ask("POST", &format!("/v1/devices/main{route}"), &body).await;
         assert!(
             status < 300 && answer["state"] != "failed" && answer["error"].is_null(),
             "docs/buttons.md:{}: {answer}",

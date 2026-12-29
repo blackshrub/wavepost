@@ -38,7 +38,7 @@ do `WAVEPOST_NEW_CHATS_PER_MINUTE` and `WAVEPOST_NEW_CHATS_PER_DAY` for all of t
 Mark a message as important, and it does not stop with the number:
 
 ```sh
-curl -X POST http://localhost:3000/v1/devices/shop/messages/text -H "Authorization: Bearer $KEY" \
+curl -X POST http://localhost:3000/v1/devices/main/messages/text -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{"to": "447700900123", "text": "Your code is 1234", "important": true}'
 ```
 
@@ -49,7 +49,7 @@ other messages are refused or wait, as before.
 Name the second device once, in the settings of the number:
 
 ```sh
-curl -X PATCH http://localhost:3000/v1/devices/shop/settings -H "Authorization: Bearer $KEY" \
+curl -X PATCH http://localhost:3000/v1/devices/main/settings -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' -d '{"important_via": "official", "important_template": {"name": "notice", "language": "en"}}'
 ```
 

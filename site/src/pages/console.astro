@@ -47,7 +47,7 @@ const line = Array.from({ length: 70 }, (_, i) => `${i ? 'L' : 'M'}${i * 20 - 20
       <header>
         <h2><button type="button" id="choose" aria-expanded="false" aria-controls="ops"><span id="title">Send a text</span><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" /></svg></button></h2>
         <button type="button" class="go" id="send" disabled data-loading>Send</button>
-        <code id="path">POST /v1/devices/shop/messages/text</code>
+        <code id="path">POST /v1/devices/main/messages/text</code>
       </header>
       <div class="views">
         <div role="tablist" aria-label="How the request is shown">{['Form', 'JSON', 'Code'].map((view, i) => <button type="button" role="tab" aria-selected={i ? 'false' : 'true'} aria-controls="view" tabindex={i ? -1 : 0} data-view={view}>{view}</button>)}</div>

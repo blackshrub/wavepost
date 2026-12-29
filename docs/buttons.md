@@ -1,6 +1,6 @@
 # Buttons and lists
 
-Each request goes to `/v1/devices/shop/messages/...` with your key, like the ones in [First steps](first-steps.md).
+Each request goes to `/v1/devices/main/messages/...` with your key, like the ones in [First steps](first-steps.md).
 
 ## Buttons
 

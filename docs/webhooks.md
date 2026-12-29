@@ -8,7 +8,7 @@ curl -X POST localhost:3000/v1/webhooks -H "Authorization: Bearer $KEY" -H 'Cont
 ```json
 {
   "event": "message.ack",
-  "device_id": "shop",
+  "device_id": "main",
   "timestamp": "2026-12-25T17:02:58Z",
   "payload": {
     "ids": ["3EB0A5D14E9E1BF4493DBF"],
@@ -81,7 +81,7 @@ Every message becomes a row in a sheet of yours. In the dashboard open **Webhook
 Your shop, form or monitor calls an address, and WavePost sends a WhatsApp message with what stood in the call.
 
 ```sh
-curl -X POST localhost:3000/v1/devices/shop/incoming -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X POST localhost:3000/v1/devices/main/incoming -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"to": "{{customer.phone}}", "content": {"type": "text", "text": "Thank you for order {{id}}."}, "once_by": "{{id}}"}'
 ```
 

@@ -209,7 +209,8 @@ async function walk(browser, look, told) {
   const page = await browser.page(look);
   const tell = (where, what) => told.add(`${where} | ${what} | ${look.name}`);
   const check = async (where) => {
-    for (const fault of page.faults.splice(0)) tell(where, fault);
+    // 404 is how the API says that nobody has made a link for this number.
+    for (const fault of page.faults.splice(0)) if (!/^404 from .*\/link-page$/.test(fault)) tell(where, fault);
     for (const what of await page.run(judge, look.width)) tell(where, what);
     for (const what of await page.nameless()) tell(where, what);
     if (!pictures) return;
@@ -234,7 +235,7 @@ async function walk(browser, look, told) {
   await page.press('Sign in');
   page.faults.length = 0;
 
-  const queue = ['', 'n/shop/number', 'link'];
+  const queue = ['', 'n/shop/number', 'connect', 'link'];
   const seen = new Map();
   while (queue.length) {
     const path = queue.shift();

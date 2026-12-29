@@ -33,7 +33,7 @@ An agent does not have to get your main key. This one can read and send on a sin
 
 ```sh
 curl -X POST localhost:3000/v1/keys -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
-  -d '{"name": "agent", "permissions": ["read", "send"], "devices": ["shop"]}'
+  -d '{"name": "agent", "permissions": ["read", "send"], "devices": ["main"]}'
 ```
 
 Add `limits` when you do not want to trust it with the whole number:

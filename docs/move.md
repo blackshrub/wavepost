@@ -38,12 +38,13 @@ Stop Evolution API before the move and leave PostgreSQL and Redis on.
 <summary>With Docker</summary>
 
 ```sh
-docker run --rm -it -v /path/to/gowa/storages:/gowa:ro -v wavepost-real:/data ghcr.io/blackshrub/wavepost move /gowa --dry-run
-docker run --rm -it -v /path/to/gowa/storages:/gowa:ro -v wavepost-real:/data ghcr.io/blackshrub/wavepost move /gowa
-docker run -d --name wavepost-real -p 127.0.0.1:3000:3000 -v wavepost-real:/data ghcr.io/blackshrub/wavepost
+docker compose run --rm -v /path/to/gowa/storages:/gowa:ro wavepost move /gowa --dry-run
+docker compose run --rm -v /path/to/gowa/storages:/gowa:ro wavepost move /gowa
+docker compose up -d
 ```
 
-This uses its own volume, so the demo from above does not get mixed in. Remove that one first with `docker rm -f wavepost`.
+Run this in the folder with your [`compose.yaml`](install.md#with-docker). When WavePost runs there already, stop it for the move with
+`docker compose stop`.
 
 </details>
 
@@ -86,8 +87,8 @@ open Settings, Chats, Chat backup, End-to-end encrypted backup, choose the 64-di
 it in `Android/media/com.whatsapp.w4b/WhatsApp Business/Databases`. Stop WavePost and run:
 
 ```bash
-wavepost history shop msgstore.db.crypt15 --dry-run    # shows what the backup holds, changes nothing
-wavepost history shop msgstore.db.crypt15              # puts it into the history of the number "shop"
+wavepost history main msgstore.db.crypt15 --dry-run    # shows what the backup holds, changes nothing
+wavepost history main msgstore.db.crypt15              # puts it into the history of the number "main"
 ```
 
 WavePost asks for the key, or reads it from `WAVEPOST_BACKUP_KEY`. It takes over chats with people and groups, and their messages with time,
@@ -102,11 +103,11 @@ cannot be read. The file is opened in memory, so a backup of 1 GB needs about th
 A number that came from GOWA or WuzAPI with SQLite can return without a new QR code. Stop WavePost and the old gateway, then run:
 
 ```sh
-wavepost move back shop /path/to/gowa --dry-run    # shows what would go back, changes nothing
-wavepost move back shop /path/to/gowa
+wavepost move back main /path/to/gowa --dry-run    # shows what would go back, changes nothing
+wavepost move back main /path/to/gowa
 ```
 
-`shop` is the device in WavePost. Its current keys replace the old ones of that number in the folder, and other numbers there stay as they
+`main` is the device in WavePost. Its current keys replace the old ones of that number in the folder, and other numbers there stay as they
 are. A copy of the file as it was lies beside it, for example `whatsapp.before-1798416000.db`. It holds keys, so delete it once the number
 works. In WavePost the number stays, stopped. Do not start it there again while the old gateway uses it.
 

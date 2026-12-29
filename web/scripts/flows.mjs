@@ -172,10 +172,38 @@ const FLOWS = {
     assert.equal(await page.run(() => window.sent.length), 1);
   },
 
+  /** Whoever opens the link of a new demo finds people who wait for an answer, and answers one. */
+  async first(browser) {
+    const { code } = await ask('POST', 'session/link');
+    const page = await browser.page(PHONE);
+    await page.open(`${at}/dashboard/#start=${code}`);
+    await until('two people have written', () => page.run(() => document.querySelectorAll('.chats li').length === 2));
+    const ana = (await ask('GET', 'devices/main/chats')).chats[0];
+    assert.equal(ana.unread, 1);
+    const text = await page.run(() => document.querySelector('.chats li')?.textContent);
+    assert.match(text, /Ana Lopez/);
+    // A second look makes no second one.
+    await page.open(`${at}/dashboard/`);
+    await page.rest();
+    assert.equal((await ask('GET', 'devices')).length, 1);
+  },
+
+  /** One press leads to the code. The number has a name by then, which can still be another one. */
+  async scan(browser) {
+    const had = (await ask('GET', 'devices')).map((one) => one.id);
+    const page = await enter(browser, PHONE, 'link');
+    const made = await until('a number was begun', async () => (await ask('GET', 'devices')).find((one) => !had.includes(one.id)));
+    assert.match(made.id, /^(main|number-\d+)$/);
+    const linked = async (id) => (await ask('GET', 'devices')).find((one) => one.id === id)?.state === 'logged_in';
+    await until('it is linked', () => linked(made.id));
+    await until('its page is open', () => page.run((id) => location.pathname.includes(`/n/${id}/`), made.id));
+    assert.equal((await ask('GET', 'devices')).length, had.length + 1, 'one press makes one number');
+  },
+
   /** A program of the owner gets a number of its own, and its secret is shown once. */
   async program(browser) {
     const mine = await pretend(() => [200, {}]);
-    const page = await enter(browser, DESKTOP, 'link');
+    const page = await enter(browser, DESKTOP, 'connect');
     await page.press('Your own program', false);
     await page.press('Connect');
     assert.equal((await ask('GET', 'devices')).length, 1, 'an empty form makes nothing');
@@ -233,7 +261,7 @@ const FLOWS = {
       return [200, { success: true }];
     });
     // The form has no field for another server, so the page asks for it here.
-    const page = await enter(browser, DESKTOP, 'link', () => {
+    const page = await enter(browser, DESKTOP, 'connect', () => {
       const fetched = window.fetch;
       window.fetch = (to, how) => {
         if (how?.method === 'PUT' && window.name) how.body = JSON.stringify({ ...JSON.parse(how.body), server: window.name });

@@ -12,8 +12,8 @@ docker run -d --name wavepost -p 127.0.0.1:3000:3000 -v wavepost:/data -e WAVEPO
 docker logs wavepost
 ```
 
-日志里有一个打开控制台的链接，一小时内有效，只能用一次。点击**关联号码**，在**名称**中填写 `shop`，再点击**继续**。
-模拟手机会自动扫码，接着就可以[发送消息](#发送第一条消息)。号码 `447700900001` 会阅读并回复；发给以 463 结尾的号码，可以看到消息被拒绝时的样子。
+日志里有一个打开控制台的链接，一小时内有效，只能用一次。里面已经有一个模拟号码 `main`，还有两个人在等你回复。
+回复其中一位，或者[通过 API 发送消息](#发送第一条消息)。号码 `447700900001` 会阅读并回复；发给以 463 结尾的号码，可以看到消息被拒绝时的样子。
 
 试完以后全部删除，把 3000 端口空出来：`docker rm -f wavepost && docker volume rm wavepost`
 
@@ -27,18 +27,17 @@ docker compose logs wavepost
 
 打开日志里的链接。以后用 API 密钥登录，运行 `docker compose exec wavepost cat /data/api-key` 可以查看密钥。
 
-3000 端口只能从服务器本机访问。如果你用的是自己的电脑，先运行 `ssh -L 3000:127.0.0.1:3000 user@server`，再打开链接。
-需要带 HTTPS 的公网地址时，请参考 [Caddy、nginx 和 Traefik 的示例](../install.md#behind-a-proxy)。
+装在租用的服务器上？请使用[服务器版 compose 文件](../install.md#on-a-server)。WavePost 会自己获取 HTTPS 证书，控制台可以直接在你的浏览器里打开。
 
 所有数据都在 `wavepost` 卷里。删除这个卷之后，需要重新扫码。
 
 ## 关联真实号码
 
-1. 在控制台点击**关联号码**，选择**装有 WhatsApp 的手机**，在**名称**中填写 `shop`，再点击**继续**。
+1. 在控制台点击**关联号码**，二维码会立刻出现。
 2. 在手机上打开 WhatsApp，进入**已关联的设备**，点按**关联设备**。
 3. 扫描屏幕上的二维码。如果摄像头不方便使用，点击**改为输入代码**。
 
-`shop` 这个名称会出现在每个 API 地址里。建议先用一个丢了也没关系的号码：如果大量发消息给从未联系过你的人，WhatsApp 可能会限制这个号码。
+在 API 中，第一个号码叫 `main`。如果大量发消息给从未联系过你的人，WhatsApp 可能会限制这个号码。[如何保住你的号码](../keep-your-number.md)。
 
 ## 发送第一条消息
 
@@ -46,7 +45,7 @@ docker compose logs wavepost
 B=http://localhost:3000/v1
 KEY=$(docker compose exec wavepost cat /data/api-key)    # 用 --demo 试用时：docker exec wavepost cat /data/api-key
 
-curl -X POST $B/devices/shop/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X POST $B/devices/main/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"to": "447700900001", "text": "你的订单已经准备好了。", "wait_seconds": 5}'
 ```
 
@@ -67,7 +66,7 @@ curl -X POST $B/webhooks -H "Authorization: Bearer $KEY" -H 'Content-Type: appli
 还没有公网地址？可以直接在终端里查看收到的消息：
 
 ```sh
-curl -N "$B/events?device=shop&events=message" -H "Authorization: Bearer $KEY"
+curl -N "$B/events?device=main&events=message" -H "Authorization: Bearer $KEY"
 ```
 
 ## 把控制台设为中文

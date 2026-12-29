@@ -4,11 +4,11 @@ Your app sends a login code over WhatsApp with two requests. WavePost makes the 
 app keeps nothing.
 
 ```sh
-curl -X POST localhost:3000/v1/devices/shop/codes -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X POST localhost:3000/v1/devices/main/codes -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{ "to": "447700900123", "app": "Bakery" }'
 # "482913 is your code for Bakery. It works for 5 minutes. Do not share it with anybody."
 
-curl -X POST localhost:3000/v1/devices/shop/codes/check -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X POST localhost:3000/v1/devices/main/codes/check -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{ "to": "447700900123", "code": "482913" }'
 # {"ok": true, "tries_left": 0}
 ```

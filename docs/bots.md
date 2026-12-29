@@ -25,7 +25,7 @@ restart is answered after it. Voice messages become text, pictures reach the bot
 service fails, you see why, and the customer gets the words you wrote for that.
 
 ```sh
-curl -X POST localhost:3000/v1/devices/shop/bots -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X POST localhost:3000/v1/devices/main/bots -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"name": "Bakery", "service": {"type": "typebot", "url": "https://typebot.example.com", "typebot": "bakery"},
        "person_words": ["person"], "quiet_minutes_after_person": 60}'
 ```

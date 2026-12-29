@@ -255,6 +255,10 @@ async fn run() -> Result<bool> {
     // Before any database is opened, because opening one can change its tables.
     let _alone = (!moving).then(|| wavepost::store::alone(&data)).transpose()?;
     if let (false, Some(address)) = (moving, wavepost::cluster::wanted()?) {
+        anyhow::ensure!(
+            env(&["WAVEPOST_HTTPS"]).is_none(),
+            "WAVEPOST_HTTPS is for one machine. Several of them share a certificate: name it in WAVEPOST_TLS_CERT and WAVEPOST_TLS_KEY."
+        );
         return wavepost::cluster::run(&data, address, &listen, asked_to_stop()).await.map(|()| false);
     }
     let stand = if moving { None } else { wavepost::stand::Stand::open(&data, leave)? };
@@ -272,6 +276,7 @@ async fn run() -> Result<bool> {
         }
     }
 
+    let wish = if moving { None } else { wavepost::settings::own_https()? };
     let webhook_secret = match env(&["WAVEPOST_WEBHOOK_SECRET", "WHATSAPP_WEBHOOK_SECRET"]) {
         Some(secret) => secret,
         None => kept_secret(&data.join("webhook-secret"), "")?.0,
@@ -334,14 +339,22 @@ async fn run() -> Result<bool> {
     // With port 0 the system picks one, and nobody finds it when the log says 0.
     let listen = listen.strip_suffix(":0").map_or(listen.clone(), |host| format!("{host}:{port}"));
     let look_every = std::time::Duration::from_secs(60);
-    let (plain, secure) = match wavepost::settings::https()? {
+    let (plain, mut secure) = match wavepost::settings::https()? {
         None => (Some(socket), None),
         Some(files) => (None, Some(wavepost::https::Listener::new(socket, files, look_every)?)),
     };
+    let mut own = None;
+    if let Some((wish, at)) = wish {
+        match own_address(wish, &at, data.join("certificates")).await {
+            Ok((listener, step, open)) => (secure, own) = (Some(listener), Some((open, step))),
+            // Messages are worth more than the dashboard, so the gateway runs all the same.
+            Err(e) => tracing::error!("There is no HTTPS: {e:#}"),
+        }
+    }
     // Before the first word that it is ready: whoever reads that may ask it to stop at once.
     let stopped = early.unwrap_or_else(|| Box::pin(asked_to_stop()));
     let gateway = core.clone();
-    let http = if secure.is_some() { "https" } else { "http" };
+    let http = if plain.is_some() { "http" } else { "https" };
     tracing::info!("WavePost {} is ready on {http}://{listen}", wavepost::update::running());
     if wavepost::renew::is_ready(&data) {
         tokio::spawn(wavepost::renew::watch(Arc::downgrade(&core)));
@@ -354,12 +367,14 @@ async fn run() -> Result<bool> {
     // In a cluster the first shard answers for the dashboard, at the address of its machine.
     let place = std::env::var("WAVEPOST_SHARD_PUBLIC").unwrap_or_else(|_| format!("{http}://{place}"));
     if wavepost::cluster::shard().is_none_or(|n| n == 1) {
-        if core.access.is_new() {
-            let code = core.access.link(&key);
-            tracing::info!("Open the dashboard with this link. It works once, within an hour:");
-            tracing::info!("{place}{}/dashboard/#start={code}", core.settings.base_path);
-        } else {
-            tracing::info!("Dashboard: {place}{}/dashboard/", core.settings.base_path);
+        let base = core.settings.base_path.clone();
+        let code = core.access.is_new().then(|| core.access.link(&key));
+        let near = format!("{place}{base}/dashboard/");
+        match own {
+            Some((open, step)) => {
+                drop(tokio::spawn(say_when_open(step, format!("{open}{base}/dashboard/"), near, code)))
+            }
+            None => say(&near, code.as_deref()),
         }
     }
     // Docker and systemd start a program again when it ends, but not when it hangs.
@@ -373,24 +388,31 @@ async fn run() -> Result<bool> {
     let stop = told.clone();
     let (again, asked) = (core.again.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)));
     let once_more = asked.clone();
-    let ending = async move {
+    let (close, closing) = tokio::sync::watch::channel(false);
+    tokio::spawn(async move {
         tokio::select! {
             () = stopped => {}
             () = again.notified() => once_more.store(true, std::sync::atomic::Ordering::Relaxed),
         }
         stop.notify_one();
+        let _ = close.send(true);
+    });
+    let closed = |mut closing: tokio::sync::watch::Receiver<bool>| async move {
+        let _ = closing.wait_for(|now| *now).await;
     };
     let app = router(core).with_state(());
     let serve = async move {
-        if let Some(socket) = plain {
-            let app = app.into_make_service_with_connect_info::<Visitor>();
-            axum::serve(socket, app).with_graceful_shutdown(ending).await
-        } else if let Some(socket) = secure {
-            let app = wavepost::https::told(app).into_make_service_with_connect_info::<Visitor>();
-            axum::serve(socket, app).with_graceful_shutdown(ending).await
-        } else {
-            Ok(())
-        }
+        let near = async {
+            let Some(socket) = plain else { return Ok(()) };
+            let app = app.clone().into_make_service_with_connect_info::<Visitor>();
+            axum::serve(socket, app).with_graceful_shutdown(closed(closing.clone())).await
+        };
+        let open = async {
+            let Some(socket) = secure else { return Ok(()) };
+            let app = wavepost::https::told(app.clone()).into_make_service_with_connect_info::<Visitor>();
+            axum::serve(socket, app).with_graceful_shutdown(closed(closing.clone())).await
+        };
+        tokio::try_join!(near, open)
     };
     // A live stream of events never ends by itself, and Docker kills a program that takes ten seconds.
     let patience = async {
@@ -398,7 +420,7 @@ async fn run() -> Result<bool> {
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
     };
     tokio::select! {
-        ended = serve => ended?,
+        ended = serve => { ended?; }
         () = patience => {}
     }
     let mut all_there = true;
@@ -413,6 +435,84 @@ async fn run() -> Result<bool> {
         anyhow::bail!("The last changes of this shard are only in its own folder.");
     }
     Ok(asked.load(std::sync::atomic::Ordering::Relaxed))
+}
+
+/// The address with a certificate of its own, and how far that is.
+async fn own_address(
+    wish: wavepost::https::Own,
+    at: &str,
+    folder: std::path::PathBuf,
+) -> Result<(wavepost::https::Listener, tokio::sync::watch::Receiver<wavepost::https::Step>, String)> {
+    let wish = wish.found().await?;
+    let socket = open_to_all(at).await.with_context(|| {
+        format!(
+            "{at} cannot be used. Another program such as nginx may hold that port: end it, or let it pass the visitors on, \
+             as docs/install.md shows"
+        )
+    })?;
+    let open = wish.address(socket.local_addr()?.port());
+    let (listener, step) = wavepost::https::Listener::own(socket, wish, folder)?;
+    Ok((listener, step, open))
+}
+
+/// Every address of this computer. One without IPv6 has only the other kind.
+async fn open_to_all(at: &str) -> std::io::Result<tokio::net::TcpListener> {
+    match tokio::net::TcpListener::bind(at).await {
+        Err(e) if at.starts_with("[::]") && e.kind() != std::io::ErrorKind::AddrInUse => {
+            tokio::net::TcpListener::bind(at.replace("[::]", "0.0.0.0")).await
+        }
+        socket => socket,
+    }
+}
+
+/// Where the dashboard is, with the code of the first visit when there was none.
+fn say(place: &str, code: Option<&str>) {
+    match code {
+        Some(code) => {
+            tracing::info!("Open the dashboard with this link. It works once, within an hour:");
+            tracing::info!("{place}#start={code}");
+            if place.starts_with("http://localhost") || place.starts_with("http://127.0.0.1") {
+                tracing::info!(
+                    "Is this a server somewhere else? https://wavepost.dev/docs/install#on-a-server opens it from your browser."
+                );
+            }
+        }
+        None => tracing::info!("Dashboard: {place}"),
+    }
+}
+
+/// A link that opens nothing yet helps nobody, so it is told when the certificate is there.
+async fn say_when_open(
+    mut step: tokio::sync::watch::Receiver<wavepost::https::Step>,
+    open: String,
+    near: String,
+    code: Option<String>,
+) {
+    use wavepost::https::Step;
+    // One of an earlier start is there at once.
+    let soon = std::time::Duration::from_secs(1);
+    if tokio::time::timeout(soon, step.wait_for(|now| *now == Step::Here)).await.is_err() {
+        tracing::info!("Getting a certificate for {open} It takes some seconds.");
+    }
+    let mut told = false;
+    loop {
+        let now = step.borrow_and_update().clone();
+        match now {
+            Step::Here => return say(&open, code.as_deref()),
+            Step::Missing(why) if !told => {
+                told = true;
+                tracing::warn!(
+                    "There is no certificate for {open} yet: {why}. Two things have to be right: the name points to this \
+                     server, and port 443 is open, also in the firewall of your provider. WavePost goes on trying."
+                );
+                say(&near, code.as_deref());
+            }
+            _ => {}
+        }
+        if step.changed().await.is_err() {
+            return;
+        }
+    }
 }
 
 /// Ctrl+C and Ctrl+Break, and when somebody closes the window or the computer shuts down.

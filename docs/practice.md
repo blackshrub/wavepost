@@ -57,12 +57,12 @@ Everything you do there is a request you can copy as curl, TypeScript, Python, P
 ```sh
 KEY=$(docker exec wavepost cat /data/api-key)   # without Docker: KEY=$(cat data/api-key)
 curl -X POST localhost:3000/v1/devices -H "Authorization: Bearer $KEY" \
-  -H 'Content-Type: application/json' -d '{"id": "shop"}'
+  -H 'Content-Type: application/json' -d '{"id": "main"}'
 
 # With a real number you would scan this code. The pretend phone scans it by itself.
-curl localhost:3000/v1/devices/shop/qr -H "Authorization: Bearer $KEY"
+curl localhost:3000/v1/devices/main/qr -H "Authorization: Bearer $KEY"
 
-curl -X POST localhost:3000/v1/devices/shop/messages/text -H "Authorization: Bearer $KEY" \
+curl -X POST localhost:3000/v1/devices/main/messages/text -H "Authorization: Bearer $KEY" \
   -H 'Content-Type: application/json' \
   -d '{"to": "447700900001", "text": "Your order is ready.",
        "metadata": {"order": 1042}, "wait_seconds": 5}'
@@ -86,4 +86,4 @@ refused message looks. For 15 seconds your practice number may start no other ne
 operation is a method with typed answers.
 
 **With a real number**, leave out `--demo`, press "Link a number" in the dashboard and scan the code with WhatsApp under Linked devices. A
-code to type and passkeys are there as well. For a program it is `GET /v1/devices/shop/qr`.
+code to type and passkeys are there as well. For a program it is `GET /v1/devices/main/qr`.

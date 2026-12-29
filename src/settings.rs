@@ -93,6 +93,9 @@ const KNOWN: &[&str] = &[
     "WAVEPOST_DATA",
     "WAVEPOST_DEVICE_NAME",
     "WAVEPOST_GUESTS",
+    "WAVEPOST_HTTPS",
+    "WAVEPOST_HTTPS_CA",
+    "WAVEPOST_HTTPS_LISTEN",
     "WAVEPOST_KEEP_CONTACTS",
     "WAVEPOST_KEEP_CONTENT",
     "WAVEPOST_KEEP_EVENTS_DAYS",
@@ -266,6 +269,33 @@ pub fn https() -> Result<Option<crate::https::Files>> {
     }
 }
 
+/// How somebody at another computer names this server for ssh. The address they came in through is the best guess.
+pub fn ssh_target() -> String {
+    let came = std::env::var("SSH_CONNECTION").ok().filter(|text| !text.is_empty());
+    let at = came.as_deref().and_then(|text| text.split(' ').nth(2));
+    let who = std::env::var("SUDO_USER").or_else(|_| std::env::var("USER")).ok();
+    match (who, at) {
+        (Some(who), Some(at)) => format!("{who}@{at}"),
+        _ => "YOUR-SERVER".into(),
+    }
+}
+
+pub fn base_path_now() -> Result<String> {
+    base_path(&env(&["WAVEPOST_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())
+}
+
+/// The certificate that WavePost gets itself, and the address where it shows it. It stands beside `WAVEPOST_LISTEN`, which
+/// stays plain for programs on this computer.
+pub fn own_https() -> Result<Option<(crate::https::Own, String)>> {
+    let Some(names) = env(&["WAVEPOST_HTTPS"]).filter(|text| text.trim() != "no") else { return Ok(None) };
+    anyhow::ensure!(
+        https()?.is_none(),
+        "WAVEPOST_HTTPS gets a certificate, and WAVEPOST_TLS_CERT names one that is there. Set one of the two."
+    );
+    let own = crate::https::Own::read(&names, env(&["WAVEPOST_HTTPS_CA"]))?;
+    Ok(Some((own, env(&["WAVEPOST_HTTPS_LISTEN"]).unwrap_or_else(|| "[::]:443".into()))))
+}
+
 /// The first of these names that has a value. The environment wins over the file.
 pub fn env(names: &[&str]) -> Option<String> {
     let kept = |name: &&str| {
@@ -350,6 +380,7 @@ pub fn change(data: &Path, changes: BTreeMap<String, Option<String>>) -> Result<
         for file in https()?.into_iter().flat_map(|f| [f.certificate, f.key]) {
             std::fs::read(&file).with_context(|| format!("cannot read {}", file.display()))?;
         }
+        own_https()?;
         if let Some(file) = env(&["WAVEPOST_CA_FILE"]) {
             std::fs::read(&file).with_context(|| format!("cannot read {file}"))?;
         }
@@ -652,6 +683,7 @@ mod tests {
             ("WAVEPOST_LISTEN", "everywhere", "SETTING_INVALID"),
             ("WAVEPOST_TLS_CERT", "/no/such/file", "SETTING_INVALID"),
             ("WAVEPOST_CA_FILE", "/no/such/file", "SETTING_INVALID"),
+            ("WAVEPOST_HTTPS", "my server", "SETTING_INVALID"),
             ("WAVEPOST_THREADS", "many", "SETTING_INVALID"),
             ("WAVEPOST_SPEECH_URL", "my server", "SETTING_INVALID"),
             ("WAVEPOST_GUESTS", "5", "SETTING_INVALID"),

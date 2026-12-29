@@ -346,6 +346,12 @@ impl Core {
             let next = Some("Look into the log of that moment, then try it again, or wait for the version after it.");
             all.push(Fact { about: "update", state: Mood::Attention, text, next, at: Some(failed.at) });
         }
+        if let Some((address, crate::https::Step::Missing(why))) = crate::https::open() {
+            let text = format!("There is no certificate for {address} yet: {why}.");
+            let next =
+                Some("Check that the name points to this server and that port 443 is open, also at your provider.");
+            all.push(Fact { about: "certificate", state: Mood::Attention, text, next, at: None });
+        }
         let sql = "SELECT count(*) FILTER (WHERE state >= 2),
                 count(*) FILTER (WHERE state = -1 AND error_code NOT IN ('CANCELLED', 'REFUSED'))
              FROM messages NOT INDEXED WHERE seq > (SELECT coalesce(max(seq), 0) FROM messages) - ?2 AND from_me = 1

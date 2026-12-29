@@ -55,5 +55,5 @@ itself, and the message then fails with `FILE_TOO_LARGE`.
 
 ## Device, chat, key
 
-A **device** is one linked number, with a name you choose, such as `shop`. A **chat** is one person, group or channel on that device. A **key** opens the API. It
+A **device** is one linked number, with a name you choose, such as `main`. A **chat** is one person, group or channel on that device. A **key** opens the API. It
 can be limited to one device, to reading, to some people or to some hours.

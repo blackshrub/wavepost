@@ -266,6 +266,15 @@ main.door img {
 .elsewhere > div:first-child {
   flex: 1 1 300px;
 }
+.other {
+  display: grid;
+  gap: 10px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+  & .link {
+    min-height: 24px;
+  }
+}
 .steps {
   display: grid;
   gap: 10px;

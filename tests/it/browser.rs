@@ -117,6 +117,11 @@ async fn saving_a_webhook_in_the_browser_leaves_its_headers_alone() {
     look(&gateway().await, "flows", "headers").await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn one_press_leads_to_the_code_of_a_new_number() {
+    look(&gateway().await, "flows", "scan").await;
+}
+
 #[tokio::test]
 async fn a_program_is_connected_in_the_browser_and_its_secret_is_shown_once() {
     look(&gateway().await, "flows", "program").await;

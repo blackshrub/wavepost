@@ -15,7 +15,7 @@ No. There is no telemetry and no server of ours that it needs. [What your server
 of your firewall, and a test compares that list with the source.
 
 **Was it not called Wigwag?** <!-- former-name -->
-Yes, up to version 1.2. [The guide](install.md#update) says what to do when you come from there. Your data, your keys and your
+Yes, up to version 1.2. [This page](former-name.md) says what to do when you come from there. Your data, your keys and your
 links with the phones stay.
 
 ## What is not there yet

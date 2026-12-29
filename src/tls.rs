@@ -7,6 +7,7 @@ use tokio_rustls::rustls::client::danger::{HandshakeSignatureValid, ServerCertVe
 use tokio_rustls::rustls::crypto::{CryptoProvider, aws_lc_rs, verify_tls12_signature, verify_tls13_signature};
 use tokio_rustls::rustls::pki_types::pem::PemObject;
 use tokio_rustls::rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use tokio_rustls::rustls::server::ResolvesServerCert;
 use tokio_rustls::rustls::{ClientConfig, DigitallySignedStruct, Error, RootCertStore, ServerConfig, SignatureScheme};
 
 static PROVIDER: LazyLock<Arc<CryptoProvider>> = LazyLock::new(|| Arc::new(aws_lc_rs::default_provider()));
@@ -66,6 +67,16 @@ pub fn serving(chain: Vec<CertificateDer<'static>>, key: PrivateKeyDer<'static>)
     let mut config = config.with_no_client_auth().with_single_cert(chain, key)?;
     config.alpn_protocols = vec![b"http/1.1".to_vec()];
     Ok(config)
+}
+
+/// Shows the certificate that this one chooses, and answers the question of an authority under a protocol of its own.
+pub fn choosing(which: Arc<dyn ResolvesServerCert>, question: &[u8]) -> ServerConfig {
+    let config = ServerConfig::builder_with_provider(PROVIDER.clone())
+        .with_safe_default_protocol_versions()
+        .expect("the provider knows TLS 1.2 and 1.3");
+    let mut config = config.with_no_client_auth().with_cert_resolver(which);
+    config.alpn_protocols = vec![b"http/1.1".to_vec(), question.to_vec()];
+    config
 }
 
 /// Accepts any certificate. Only for a receiver whose owner asked for it, and for this computer itself.

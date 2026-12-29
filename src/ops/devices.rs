@@ -99,6 +99,8 @@ struct ServerInfo {
     os: &'static str,
     /// The kind of processor, such as `x86_64`, `aarch64` or `arm`.
     arch: &'static str,
+    /// The address with a certificate of its own, from `WAVEPOST_HTTPS`, once that works.
+    https_address: Option<String>,
     /// The largest file it takes, in bytes.
     max_file_bytes: u64,
     /// Whether sound and video can be converted here, which needs ffmpeg. Pictures always can.
@@ -317,6 +319,9 @@ pub fn ops() -> Vec<Op> {
                     whatsapp_web_version: crate::engine::linked::WEB,
                     os: std::env::consts::OS,
                     arch: std::env::consts::ARCH,
+                    https_address: crate::https::open()
+                        .filter(|(_, step)| *step == crate::https::Step::Here)
+                        .map(|(address, _)| address),
                     max_file_bytes: crate::media::LARGEST,
                     can_convert,
                     can_speak: cx.core.settings.speech.as_ref().is_some_and(|s| s.speaks()),

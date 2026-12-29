@@ -10,7 +10,7 @@ Not sure which of the two you need? [Both ways, side by side](whatsapp-api.md).
 
 ## Connect a number
 
-In the dashboard, press **Link a number** and choose **Meta's official API**. With the API it goes like this.
+In the dashboard, press **Link a number**, then **Use Meta’s official API or your own program**. With the API it goes like this.
 
 You need four things from [Meta's dashboard](https://developers.facebook.com/apps): the token of a system user with the rights
 `whatsapp_business_messaging` and `whatsapp_business_management`, the id of the phone number, the id of the WhatsApp Business account, and the

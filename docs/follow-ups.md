@@ -16,14 +16,14 @@ You can also start one from two other places:
 ## Through the API
 
 ```sh
-curl -X POST localhost:3000/v1/devices/shop/follow-ups -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{
+curl -X POST localhost:3000/v1/devices/main/follow-ups -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{
   "name": "After a quote",
   "steps": [
     { "after_seconds": 0, "content": { "type": "text", "text": "Hi {{name|there}}, here is your quote." } },
     { "after_seconds": 172800, "content": { "type": "text", "text": "Did you have a chance to look at it?" } }
   ]
 }'
-curl -X POST localhost:3000/v1/devices/shop/follow-ups/ID/start -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X POST localhost:3000/v1/devices/main/follow-ups/ID/start -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{ "people": [{ "to": "447700900123" }] }'
 ```
 

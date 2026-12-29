@@ -6,7 +6,10 @@ its own: put `_FILE` behind any name and give the path, the way Docker and Kuber
 | Setting | Default | What it does |
 | --- | --- | --- |
 | `WAVEPOST_LISTEN` | `127.0.0.1:3000` | Address and port. Without it, a `PORT` from a hosting panel is used on every address |
-| `WAVEPOST_TLS_CERT`, `WAVEPOST_TLS_KEY` | none | The paths of a certificate and its key, for [HTTPS without a proxy](install.md#https-without-a-proxy) |
+| `WAVEPOST_HTTPS` | none | The name that people open, such as `wa.example.com`, or the public address of this server. WavePost gets the certificate for it and renews it. `yes` finds the address by itself. [HTTPS by itself](install.md#https-by-itself) |
+| `WAVEPOST_HTTPS_LISTEN` | `[::]:443` | Where it answers with that certificate. `WAVEPOST_LISTEN` stays beside it for programs on this computer |
+| `WAVEPOST_HTTPS_CA` | Let's Encrypt | The directory of another authority that speaks ACME |
+| `WAVEPOST_TLS_CERT`, `WAVEPOST_TLS_KEY` | none | The paths of a certificate that you have and its key, for [HTTPS with your own certificate](install.md#https-with-your-own-certificate) |
 | `WAVEPOST_BASE_PATH` | none | A path in front of every address, such as `/whatsapp`, for a server behind a proxy that shares its name |
 | `WAVEPOST_CALL_INSIDE` | `yes` | Whether webhooks, bots, Chatwoot and other services may have an address inside your own network. `no` allows public addresses and the hosts in `WAVEPOST_MEDIA_HOSTS`, for a server that others have keys for. Those calls then go out without a proxy from the environment |
 | `WAVEPOST_DATA` | `data` | The folder everything is kept in |
@@ -62,7 +65,7 @@ systemd see no end. What stands in the environment is stronger and is changed th
 
 ## Moving a number
 
-`POST /v1/devices/shop/export` packs one number into a file that is locked with your password: the link with WhatsApp, chats, messages,
+`POST /v1/devices/main/export` packs one number into a file that is locked with your password: the link with WhatsApp, chats, messages,
 rules, webhooks and files. `POST /v1/devices/import` on another gateway unpacks it, and the number goes on there without a new QR code.
 Stop it on the old one first, because WhatsApp lets only one of them in.
 
@@ -101,7 +104,7 @@ WhatsApp when it is first opened. When WhatsApp no longer has it, WavePost asks 
 number, such as 20, and each file up to that size comes at once. A backup holds the files on the disk. Those in the bucket stay where
 they are.
 
-One number can have a bucket of its own, with `PUT /v1/devices/shop/bucket`. Its files go there and nowhere else. The answer to the first
+One number can have a bucket of its own, with `PUT /v1/devices/main/bucket`. Its files go there and nowhere else. The answer to the first
 try comes at once, so a wrong key is found before a file is lost.
 
 ## Speech
@@ -137,7 +140,7 @@ the other, and a minute after the last one the memory is free again. Files that 
 A bot can listen the same way: give `inside` as the `model` of its `listen`.
 
 `POST /v1/speech` turns words into a file that you send as a voice note. `say` on a call speaks the words as soon as the other side answers.
-`POST /v1/devices/shop/messages/{id}/words` writes down a voice note, and the same on a recorded call gives the words of each side alone.
+`POST /v1/devices/main/messages/{id}/words` writes down a voice note, and the same on a recorded call gives the words of each side alone.
 
 ## n8n
 

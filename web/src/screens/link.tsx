@@ -1,9 +1,9 @@
 // Linking a number. The code on the screen is always one that still works.
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
-import { ask, miss, type Out, Refusal, root } from '../api';
+import { ask, kept, miss, type Out, Refusal, root } from '../api';
 import { listen } from '../live';
 import { go, href, parts } from '../route';
-import { devices, readDevices } from '../state';
+import { devices, helpAt, readDevices } from '../state';
 import { Icon, type IconName } from '../ui/icons';
 import { Act, copy, Field, Head, Note, Sheet, tell, wrong } from '../ui/parts';
 import { atWhatsApp, PairSteps, PasskeySteps, ScanSteps } from '../ui/steps';
@@ -103,24 +103,107 @@ const Elsewhere = (p: { device: string }) => {
   );
 };
 
-type How = 'phone' | 'cloud' | 'relay';
+type How = 'cloud' | 'relay';
 const HOW: [How, IconName, string, string][] = [
-  ['phone', 'number', 'A phone with WhatsApp', 'Scan a code, as for WhatsApp Web. Free, and ready in a minute.'],
   ['cloud', 'cloud', 'Meta’s official API', 'For a number you registered at Meta. Meta charges for some messages.'],
   ['relay', 'code', 'Your own program', 'It carries the messages, for example for a web chat or SMS.'],
 ];
 
-export const Link = () => {
-  const [how, setHow] = createSignal<How>('phone');
+/** What a person wrote, as a name that fits into an address. */
+const asId = (text: string) =>
+  text
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+const newId = (text: string) => {
+  const id = asId(text);
+  if (!id) throw miss('id', 'Give it a short name, such as shop.');
+  if (devices.some((d) => d.id === id)) throw miss('id', `There is a number with the name ${id} already.`);
+  return id;
+};
+const freeId = () => {
+  for (let n = 1; ; n++) {
+    const id = n === 1 ? 'main' : `number-${n}`;
+    if (!devices.some((d) => d.id === id)) return id;
+  }
+};
+/** The number this browser began and has not linked yet. Coming back goes on with it, so none is left over. */
+const BEGUN = kept('begun');
+const begun = () => devices.find((d) => d.id === localStorage.getItem(BEGUN) && d.connection === 'phone' && !d.jid)?.id;
+
+/** A number that does not travel through a linked phone. */
+export const Connect = () => {
+  const [how, setHow] = createSignal<How>('cloud');
   let form!: HTMLFormElement;
+  let name!: HTMLInputElement;
+  const make = async () => {
+    const id = newId(name.value);
+    await ask('POST /devices', { id });
+    const read = reader(() => form);
+    try {
+      if (how() === 'cloud') await connectMeta(id, read);
+      else keepSecret(id, await connectProgram(id, read));
+    } catch (e) {
+      // Nothing half done stays behind, so the same name can be tried again.
+      await ask('DELETE /devices/{device}', { device: id }, { quiet: true }).catch(() => {});
+      throw e;
+    }
+    const left = begun();
+    if (left) await ask('DELETE /devices/{device}', { device: left }, { quiet: true }).catch(() => {});
+    await readDevices();
+    go(href('n', id, 'number'), true);
+  };
+  return (
+    <div class="page narrow">
+      <Head title="Connect a number without a phone" about="Choose how its messages come in and go out." />
+      <form class="form" ref={form} onSubmit={(e) => e.preventDefault()}>
+        <fieldset class="ways">
+          <legend class="hidden">How it connects</legend>
+          <For each={HOW}>
+            {([value, icon, word, what]) => (
+              <label>
+                <input type="radio" name="how" value={value} checked={how() === value} onChange={() => setHow(value)} />
+                <Icon name={icon} />
+                <span>
+                  <b>{word}</b>
+                  <small class="quiet">{what}</small>
+                </span>
+              </label>
+            )}
+          </For>
+        </fieldset>
+        <Field label="Name" hint="Only for you and your programs. It stands in every address of the API.">
+          <input class="in" ref={name} name="id" maxlength="40" placeholder="shop" autocapitalize="none" autocomplete="off" />
+        </Field>
+        <Show when={how() === 'cloud'} fallback={<ProgramFields />}>
+          <MetaFields />
+        </Show>
+        <div class="row">
+          <Act class="go" submit run={make}>
+            Connect
+          </Act>
+          <a class="btn plain" href={href('link')}>
+            Link a phone instead
+          </a>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+export const Link = () => {
   const [device, setDevice] = createSignal(parts()[1] ?? '');
   const [picture, setPicture] = createSignal('');
   const [code, setCode] = createSignal('');
   const [way, setWay] = createSignal<'scan' | 'type'>('scan');
   const [error, setError] = createSignal('');
   const [failed, setFailed] = createSignal<{ message: string; todo: string }>();
+  const [stuck, setStuck] = createSignal('');
+  const [naming, setNaming] = createSignal(false);
   const [passkey, setPasskey] = createSignal<Out<'GET /devices/{device}/passkey'>>();
   const waits = () => !!passkey() && passkey()!.status !== 'none';
+  const fresh = () => !!device() && begun() === device();
   let name!: HTMLInputElement;
   let number!: HTMLInputElement;
   let next: ReturnType<typeof setTimeout> | undefined;
@@ -128,6 +211,7 @@ export const Link = () => {
 
   const done = async () => {
     clearTimeout(next);
+    localStorage.removeItem(BEGUN);
     await readDevices();
     go(href('n', device(), 'number'), true);
   };
@@ -182,33 +266,33 @@ export const Link = () => {
       if (e.event === 'device.connected') done().catch(wrong);
     }),
   );
-  onMount(() => (device() ? readPasskey().then(scan, scan) : name.focus()));
-
-  const make = async () => {
-    const id = name.value
-      .trim()
-      .toLowerCase()
-      .replace(/[^a-z0-9_-]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-    if (!id) throw miss('id', 'Give it a short name, such as shop.');
-    if (devices.some((d) => d.id === id)) throw miss('id', `There is a number with the name ${id} already.`);
-    await ask('POST /devices', { id });
-    if (how() === 'phone') {
+  /** The code comes first. The name fills itself in and can be changed under the code. */
+  const begin = async (id = begun() ?? freeId()) => {
+    setStuck('');
+    try {
+      if (!devices.some((d) => d.id === id)) {
+        await ask('POST /devices', { id }, { quiet: true });
+        localStorage.setItem(BEGUN, id);
+        await readDevices();
+      }
       setDevice(id);
       go(href('link', id), true);
-      return scan();
-    }
-    const read = reader(() => form);
-    try {
-      if (how() === 'cloud') await connectMeta(id, read);
-      else keepSecret(id, await connectProgram(id, read));
+      await scan();
     } catch (e) {
-      // Nothing half done stays behind, so the same name can be tried again.
-      await ask('DELETE /devices/{device}', { device: id }, { quiet: true }).catch(() => {});
-      throw e;
+      setStuck(e instanceof Refusal ? e.message : 'The gateway does not answer.');
     }
+  };
+  onMount(() => (device() ? readPasskey().then(scan, scan) : begin()));
+
+  const rename = async () => {
+    const id = newId(name.value);
+    const before = device();
+    clearTimeout(next);
+    setPicture('');
+    setNaming(false);
+    await begin(id);
+    if (device() === id) await ask('DELETE /devices/{device}', { device: before }, { quiet: true });
     await readDevices();
-    go(href('n', id, 'number'), true);
   };
   const type = async () => {
     const digits = number.value.replace(/\D/g, '');
@@ -220,46 +304,19 @@ export const Link = () => {
     <div class="page narrow">
       <Head
         title="Link a number"
-        about={
-          device()
-            ? 'Your phone stays the owner of the number. WavePost becomes one of its linked devices, like WhatsApp Web.'
-            : 'Choose how its messages come in and go out. You can link as many numbers as you like.'
-        }
+        about="Your phone stays the owner of the number. WavePost becomes one of its linked devices, like WhatsApp Web."
       />
       <Show
-        when={device()}
+        when={!stuck()}
         fallback={
-          <form class="form" ref={form} onSubmit={(e) => e.preventDefault()}>
-            <fieldset class="ways">
-              <legend class="hidden">How it connects</legend>
-              <For each={HOW}>
-                {([value, icon, word, what]) => (
-                  <label>
-                    <input type="radio" name="how" value={value} checked={how() === value} onChange={() => setHow(value)} />
-                    <Icon name={icon} />
-                    <span>
-                      <b>{word}</b>
-                      <small class="quiet">{what}</small>
-                    </span>
-                  </label>
-                )}
-              </For>
-            </fieldset>
-            <Field label="Name" hint="Only for you and your programs. It stands in every address of the API.">
-              <input class="in" ref={name} name="id" maxlength="40" placeholder="shop" autocapitalize="none" autocomplete="off" />
-            </Field>
-            <Show when={how() === 'cloud'}>
-              <MetaFields />
-            </Show>
-            <Show when={how() === 'relay'}>
-              <ProgramFields />
-            </Show>
+          <>
+            <Note kind="bad">{stuck()}</Note>
             <div class="row">
-              <Act class="go" submit run={make}>
-                {how() === 'phone' ? 'Continue' : 'Connect'}
+              <Act class="go" run={() => begin()}>
+                Try again
               </Act>
             </div>
-          </form>
+          </>
         }
       >
         <Show when={failed()}>
@@ -323,8 +380,54 @@ export const Link = () => {
             </div>
           </Show>
         </Show>
-        <Elsewhere device={device()} />
-        <Note kind="ask">Begin with a number you can spare. WhatsApp may restrict numbers that use unofficial programs.</Note>
+        <Show when={device()}>
+          <Elsewhere device={device()} />
+        </Show>
+        <Show when={fresh()}>
+          <ul class="other">
+            <li>
+              In the API this number is called <code>{device()}</code>.{' '}
+              <button type="button" class="link" onClick={() => setNaming(true)}>
+                Change the name
+              </button>
+            </li>
+            <li>
+              Coming from another gateway?{' '}
+              <a href={helpAt('https://github.com/blackshrub/wavepost/blob/main/docs/move.md')} target="_blank" rel="noreferrer">
+                Bring your numbers along
+              </a>
+            </li>
+            <li>
+              No phone for this number? <a href={href('connect')}>Use Meta’s official API or your own program</a>
+            </li>
+          </ul>
+        </Show>
+        <Note kind="ask">
+          WhatsApp may restrict numbers that use unofficial programs.{' '}
+          <a href={helpAt('https://github.com/blackshrub/wavepost/blob/main/docs/keep-your-number.md')} target="_blank" rel="noreferrer">
+            How to keep yours
+          </a>
+        </Note>
+        <Show when={naming()}>
+          <Sheet
+            title="Name in the API"
+            onClose={() => setNaming(false)}
+            foot={
+              <Act class="go" run={rename}>
+                Save
+              </Act>
+            }
+          >
+            <div class="form">
+              <Field
+                label="Name"
+                hint="Only for you and your programs. It stands in every address of the API, and stays once the number is linked."
+              >
+                <input class="in" ref={name} name="id" maxlength="40" value={device()} autocapitalize="none" autocomplete="off" />
+              </Field>
+            </div>
+          </Sheet>
+        </Show>
       </Show>
     </div>
   );

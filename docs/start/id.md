@@ -12,8 +12,8 @@ docker run -d --name wavepost -p 127.0.0.1:3000:3000 -v wavepost:/data -e WAVEPO
 docker logs wavepost
 ```
 
-Log menampilkan tautan untuk membuka dashboard. Tautan itu berlaku satu kali, dalam satu jam. Tekan **Tautkan nomor**, isi **Nama** dengan `toko`,
-lalu tekan **Lanjut**. Ponsel tiruan memindai kodenya sendiri, jadi Anda bisa langsung [mengirim pesan](#kirim-pesan-pertama).
+Log menampilkan tautan untuk membuka dashboard. Tautan itu berlaku satu kali, dalam satu jam. Di sana sudah ada
+satu nomor tiruan bernama `main` dan dua orang yang menunggu balasan. Balas salah satunya, atau [kirim pesan lewat API](#kirim-pesan-pertama).
 Nomor `447700900001` membaca dan membalas. Nomor yang berakhiran 463 menunjukkan seperti apa pesan yang ditolak.
 
 Selesai mencoba? Hapus semuanya, supaya port 3000 bebas lagi: `docker rm -f wavepost && docker volume rm wavepost`
@@ -28,19 +28,19 @@ docker compose logs wavepost
 
 Buka tautan dari log. Setelah itu Anda masuk dengan API key, yang ditampilkan oleh `docker compose exec wavepost cat /data/api-key`.
 
-Port 3000 hanya bisa dibuka dari server itu sendiri. Dari laptop, jalankan dulu `ssh -L 3000:127.0.0.1:3000 anda@server`, lalu buka
-tautannya. Untuk alamat publik dengan HTTPS, lihat [contoh Caddy, nginx, dan Traefik](../install.md#behind-a-proxy).
+Memasang di server sewaan? Pakai [berkas compose untuk server](../install.md#on-a-server). WavePost mengurus sertifikat HTTPS sendiri, dan
+dashboard langsung terbuka dari browser Anda.
 
 Semua data ada di volume `wavepost`. Jika volume itu dihapus, nomor Anda harus dipindai ulang.
 
 ## Tautkan nomor WhatsApp
 
-1. Di dashboard, tekan **Tautkan nomor**, pilih **Ponsel dengan WhatsApp**, isi **Nama** dengan `toko`, lalu tekan **Lanjut**.
+1. Di dashboard, tekan **Tautkan nomor**. Kodenya langsung muncul.
 2. Di ponsel, buka WhatsApp, masuk ke **Perangkat tertaut**, lalu ketuk **Tautkan perangkat**.
 3. Pindai kode di layar. Kalau kamera tidak bisa dipakai, tekan **Ketik kode saja**.
 
-Nama `toko` menjadi bagian dari setiap alamat API. Coba dulu dengan nomor yang boleh hilang, karena WhatsApp bisa membatasi nomor yang
-banyak mengirim ke orang yang belum pernah menghubungi Anda.
+Di API nomor pertama bernama `main`. WhatsApp bisa membatasi nomor yang banyak mengirim ke orang yang belum pernah menghubungi Anda.
+[Cara menjaga nomor Anda](../keep-your-number.md).
 
 ## Kirim pesan pertama
 
@@ -48,7 +48,7 @@ banyak mengirim ke orang yang belum pernah menghubungi Anda.
 B=http://localhost:3000/v1
 KEY=$(docker compose exec wavepost cat /data/api-key)    # saat mencoba dengan --demo: docker exec wavepost cat /data/api-key
 
-curl -X POST $B/devices/toko/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X POST $B/devices/main/messages/text -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"to": "447700900001", "text": "Pesanan Anda sudah siap.", "wait_seconds": 5}'
 ```
 
@@ -69,7 +69,7 @@ Jawab dulu, baru kerjakan sisanya: penerima yang butuh lebih dari 15 detik akan 
 berarti container itu sendiri, jadi pakai alamat yang bisa dijangkau dari container. Belum punya alamat publik? Baca pesan masuk langsung di terminal:
 
 ```sh
-curl -N "$B/events?device=toko&events=message" -H "Authorization: Bearer $KEY"
+curl -N "$B/events?device=main&events=message" -H "Authorization: Bearer $KEY"
 ```
 
 ## Dashboard berbahasa Indonesia

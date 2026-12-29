@@ -13,9 +13,12 @@ use crate::settings;
 
 const HELP: &str = "Installs WavePost on this computer and links your first number.
 
-  wavepost setup [--listen address] [--yes]
+  wavepost setup [--https name] [--listen address] [--yes]
   wavepost setup --remove
 
+  --https name      Open the dashboard from any browser, at https://name. The name points to this
+                    server, such as wa.example.com. `yes` takes the public address of the server, and
+                    `no` keeps it closed. WavePost gets and renews the certificate itself.
   --listen address  Where it answers, such as 0.0.0.0:3000 for other computers too. Left out:
                     127.0.0.1:3000, which only this computer reaches.
   --yes             Do not ask, and leave the number for the dashboard.
@@ -101,6 +104,7 @@ Environment=WAVEPOST_DATA={data}
 DynamicUser=yes
 StateDirectory=wavepost
 StateDirectoryMode=0700
+AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=always
 RestartSec=2
 
@@ -220,9 +224,6 @@ fn starter() -> Result<Starter> {
     if cfg!(target_os = "macos") {
         return Ok(Starter::Launchd);
     }
-    if Path::new("/.dockerenv").exists() || Path::new("/run/.containerenv").exists() {
-        bail!("This is a container, and whoever started it also starts it again. Run `wavepost` here, without setup.");
-    }
     ensure!(
         Path::new("/run/systemd/system").is_dir(),
         "This system has no systemd, so setup cannot make it start WavePost. Run `wavepost`, and let your system start it."
@@ -255,14 +256,113 @@ fn free(wanted: &str, exact: bool) -> Result<String> {
 }
 
 fn ask(question: &str) -> Result<bool> {
-    print!("{question} [Y/n] ");
+    // The end of the input is no yes.
+    Ok(answer(&format!("{question} Press Enter, or type no: "))?
+        .is_some_and(|a| ["", "y", "yes"].contains(&a.as_str())))
+}
+
+/// Whoever started a container also starts it again, so nothing is installed in it.
+fn in_container() -> bool {
+    Path::new("/.dockerenv").exists() || Path::new("/run/.containerenv").exists()
+}
+
+/// Colour helps a person at a terminal and disturbs in a file.
+fn bold(text: &str) -> String {
+    let shown = std::io::stdout().is_terminal() && std::env::var_os("NO_COLOR").is_none();
+    if shown { format!("\x1b[1m{text}\x1b[0m") } else { text.to_owned() }
+}
+
+/// One line from the keyboard. Nothing means that the input has ended.
+fn answer(prompt: &str) -> Result<Option<String>> {
+    print!("{prompt}");
     std::io::stdout().flush()?;
     let mut answer = String::new();
-    // The end of the input is no yes.
-    if std::io::stdin().read_line(&mut answer)? == 0 {
-        return Ok(false);
+    let there = std::io::stdin().read_line(&mut answer)? > 0;
+    Ok(there.then(|| answer.trim().to_lowercase()))
+}
+
+/// Where people open the dashboard of a server that has no screen. Nothing means only through ssh.
+async fn ask_where() -> Result<Option<String>> {
+    let free = std::net::TcpListener::bind("[::]:443").or_else(|_| std::net::TcpListener::bind("0.0.0.0:443"));
+    if free.is_err() {
+        println!(
+            "Port 443 belongs to another program here, so the dashboard opens through ssh, or through that program:"
+        );
+        println!("https://wavepost.dev/docs/install#behind-a-proxy");
+        return Ok(None);
     }
-    Ok(["", "y", "yes"].contains(&answer.trim().to_lowercase().as_str()))
+    let own = crate::https::seen_from_outside().await.ok();
+    println!("{}\n", bold("Where do you want to open the dashboard?"));
+    match &own {
+        Some(own) => println!("  1  At https://{own}, from any browser"),
+        None => println!("  1  At the public address of this server, once it has one"),
+    }
+    println!("  2  At a name of yours, such as wa.example.com");
+    println!("  3  Only from here, through ssh\n");
+    loop {
+        let Some(choice) = answer("Press Enter for 1, or type 2 or 3: ")? else { return Ok(None) };
+        match choice.as_str() {
+            "" | "1" => return Ok(Some(own.unwrap_or_else(|| "yes".into()))),
+            "2" => return ask_name(own.as_deref()).await,
+            "3" => return Ok(None),
+            // Somebody who types the name at once is right too.
+            name if name.contains('.') => match crate::https::Own::read(name, None) {
+                Ok(one) => return Ok(Some(one.names.join(","))),
+                Err(e) => println!("{e}"),
+            },
+            _ => {}
+        }
+    }
+}
+
+/// A name, once it points to this server or the person says that it will.
+async fn ask_name(own: Option<&str>) -> Result<Option<String>> {
+    let mut kept = None;
+    loop {
+        let Some(text) = answer("The name: ")? else { return Ok(None) };
+        let name = match (text.as_str(), kept.take()) {
+            ("", Some(name)) => return Ok(Some(name)),
+            ("", None) => continue,
+            _ => match crate::https::Own::read(&text, None) {
+                Ok(one) => one.names[0].clone(),
+                Err(e) => {
+                    println!("{e}");
+                    continue;
+                }
+            },
+        };
+        let found = tokio::net::lookup_host((name.as_str(), 443)).await;
+        let found: Vec<String> = found.into_iter().flatten().map(|at| at.ip().to_string()).collect();
+        match own {
+            Some(own) if !found.iter().any(|at| at == own) => {
+                println!(
+                    "\n{name} does not point to this server yet. Where you manage the name, set its A record to {own}."
+                );
+                println!("Press Enter when that is done, or type another name.");
+                kept = Some(name);
+            }
+            _ => return Ok(Some(name)),
+        }
+    }
+}
+
+/// Waits for the certificate. The address when it is there, and otherwise why not.
+async fn opened(here: &Here) -> Result<String> {
+    let begun = Instant::now();
+    loop {
+        let server = here.call(reqwest::Method::GET, "/v1/server", Value::Null).await?;
+        if let Some(address) = server["https_address"].as_str() {
+            return Ok(address.to_owned());
+        }
+        let health = here.call(reqwest::Method::GET, "/v1/server/health", Value::Null).await?;
+        let facts = health["facts"].as_array().into_iter().flatten();
+        let why = facts.into_iter().find(|fact| fact["about"] == "certificate");
+        if let Some(why) = why.filter(|_| begun.elapsed() > Duration::from_secs(20)) {
+            bail!("{} {}", why["text"].as_str().unwrap_or_default(), why["next"].as_str().unwrap_or_default());
+        }
+        ensure!(begun.elapsed() < Duration::from_secs(90), "The certificate takes longer than usual.");
+        tokio::time::sleep(Duration::from_millis(500)).await;
+    }
 }
 
 fn done(what: &str) {
@@ -290,10 +390,10 @@ fn place(program: &Path) -> Result<()> {
     std::fs::rename(&new, program).with_context(|| format!("write {}", program.display()))
 }
 
-/// Keeps the address where the program reads it. The file belongs to whoever has the folder, which is the user that
+/// Keeps a setting where the program reads it. The file belongs to whoever has the folder, which is the user that
 /// systemd made for the service.
-fn keep(data: &Path, listen: &str) -> Result<()> {
-    settings::set(data, "WAVEPOST_LISTEN", listen)?;
+fn keep(data: &Path, name: &str, value: &str) -> Result<()> {
+    settings::set(data, name, value)?;
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -479,13 +579,14 @@ async fn link(here: &Here) -> Result<bool> {
     let device = match waits {
         Some(id) => id,
         None => {
-            let made = here.call(reqwest::Method::POST, "/v1/devices", json!({ "id": "phone" })).await?;
+            let made = here.call(reqwest::Method::POST, "/v1/devices", json!({ "id": "main" })).await?;
             made["id"].as_str().context("a device without a name")?.to_owned()
         }
     };
     let path =
         format!("/v1/devices/{}", percent_encoding::utf8_percent_encode(&device, percent_encoding::NON_ALPHANUMERIC));
-    println!("\nOn your phone open WhatsApp, Settings, Linked devices, Link a device, and scan this code.");
+    println!("\n{}\n", bold("Link your WhatsApp number"));
+    println!("On your phone open WhatsApp, Settings, Linked devices, Link a device, and scan this code.");
     println!("Press Enter to do it later in the dashboard.\n");
     #[cfg(windows)]
     crate::system::colours();
@@ -536,7 +637,7 @@ pub async fn run(args: &[String]) -> Result<()> {
         println!("{HELP}");
         return Ok(());
     }
-    let mut wanted = None;
+    let (mut wanted, mut open) = (None, None);
     let (mut yes, mut away) = (false, false);
     let mut left = args.iter();
     while let Some(arg) = left.next() {
@@ -546,8 +647,22 @@ pub async fn run(args: &[String]) -> Result<()> {
             "--listen" => {
                 wanted = Some(left.next().context("--listen needs an address, such as 0.0.0.0:3000")?.clone())
             }
+            "--https" => {
+                let name = left.next().context("--https needs a name, such as wa.example.com, or yes")?;
+                open = Some(match name.as_str() {
+                    "no" => "no".to_owned(),
+                    name => crate::https::Own::read(name, None)?.found().await?.names.join(","),
+                });
+            }
             other => bail!("There is no option {other}. `wavepost setup --help` shows what there is."),
         }
+    }
+    if in_container() {
+        ensure!(
+            !away,
+            "In a container there is nothing to remove. `docker compose down` ends it, and the volume keeps your data."
+        );
+        return welcome(&crate::cli::data(), None, yes).await;
     }
     let starter = starter()?;
     let mut plan = Plan::new(starter, &home(starter)?, String::new());
@@ -573,25 +688,36 @@ pub async fn run(args: &[String]) -> Result<()> {
         None if ours => usual,
         None => free(&usual, false)?,
     };
-    println!("{} WavePost {}\n", if ours { "Update to" } else { "Install" }, crate::update::running());
+    println!(
+        "{}\n",
+        bold(&format!("{} WavePost {}", if ours { "Update to" } else { "Install" }, crate::update::running()))
+    );
     println!("  Program  {}", plan.program.display());
     println!("  Data     {}", plan.data.display());
     println!("  Starts   {}", plan.how());
-    let reach = if is_near_only(&plan.listen) {
-        "only from this computer"
-    } else {
-        "from every computer that reaches this one"
-    };
-    println!("  Address  {}, {reach}", plan.listen);
-    if wanted.is_none() && kept.is_none() && !ours && !plan.listen.ends_with(":3000") {
-        println!("           Port 3000 belongs to another program.");
+    if ours || wanted.is_some() || !plan.listen.ends_with(":3000") {
+        let reach = if is_near_only(&plan.listen) {
+            "only from this computer"
+        } else {
+            "from every computer that reaches this one"
+        };
+        println!("  Address  {}, {reach}", plan.listen);
     }
-    println!();
-    if !yes && !ask("Go on?")? {
+    println!(
+        "\nYour numbers and messages stay on this computer. `wavepost setup --remove` takes the program away again.\n"
+    );
+    if !yes && !ask(if ours { "Update it?" } else { "Install it?" })? {
         println!("Nothing was changed.");
         return Ok(());
     }
     println!();
+    let opened_before = settings::read(&plan.data).is_ok_and(|all| all.contains_key("WAVEPOST_HTTPS"));
+    let has_screen =
+        ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|name| std::env::var_os(name).is_some_and(|v| !v.is_empty()));
+    if open.is_none() && !opened_before && !ours && !yes && starter == Starter::System && !has_screen {
+        open = ask_where().await?;
+        println!();
+    }
     if ours {
         stop(&plan);
     }
@@ -599,7 +725,10 @@ pub async fn run(args: &[String]) -> Result<()> {
     done("The program is in its place");
     private(&plan)?;
     if kept.as_deref() != Some(&plan.listen) && (kept.is_some() || plan.listen != "127.0.0.1:3000") {
-        keep(&plan.data, &plan.listen)?;
+        keep(&plan.data, "WAVEPOST_LISTEN", &plan.listen)?;
+    }
+    if let Some(name) = &open {
+        keep(&plan.data, "WAVEPOST_HTTPS", name)?;
     }
     if !ours && !yes && crate::cli::has_other() {
         // It shows what would come along, and asks by itself. Whatever it says, the installation goes on.
@@ -614,28 +743,48 @@ pub async fn run(args: &[String]) -> Result<()> {
     if plan.starter == Starter::User && tell("loginctl", &["enable-linger"]).is_err() {
         println!("  look  It ends when you log out. Run `sudo loginctl enable-linger {}` to keep it on.", user());
     }
+    // Windows keeps a replaced program for as long as it ran.
+    let _ = std::fs::remove_file(plan.program.with_extension("old"));
+    welcome(&plan.data, Some(&plan), yes).await
+}
+
+/// From a program that starts to a linked number and an open dashboard. Without a plan it runs in a container.
+async fn welcome(data: &Path, plan: Option<&Plan>, yes: bool) -> Result<()> {
     // From here on it reads what the new gateway reads.
-    settings::load(&plan.data)?;
+    settings::load(data)?;
     let (listen, https) = (settings::listen()?, settings::https()?.is_some());
     let begun = Instant::now();
     while crate::doctor::answers(&listen, https).is_err() {
         ensure!(
             begun.elapsed() < Duration::from_secs(60),
-            "WavePost is installed and gives no answer yet. Its last words: {}",
-            words(&plan)
+            "WavePost gives no answer yet. Its last words: {}",
+            plan.map_or("docker compose logs wavepost".into(), words)
         );
         tokio::time::sleep(Duration::from_millis(200)).await;
     }
-    done("WavePost runs and starts by itself");
-    // Windows keeps a replaced program for as long as it ran.
-    let _ = std::fs::remove_file(plan.program.with_extension("old"));
-    if !has_ffmpeg() {
-        println!("  look  Voice notes and video need ffmpeg. Install it when you want to send them.");
+    if plan.is_some() {
+        done("WavePost runs and starts by itself");
+        if !has_ffmpeg() {
+            println!("  look  Voice notes and video need ffmpeg. Install it when you want to send them.");
+        }
     }
     let base = crate::call::here()?;
     let http = crate::call::client(false, &base.parse()?)?;
-    let here = Here { http, base, key: crate::call::key(&plan.data)? };
-    if !yes {
+    let here = Here { http, base, key: crate::call::key(data)? };
+    // In a container the address of this network means nothing to anybody outside it.
+    let mut place = if plan.is_some() { seen(&here.base) } else { here.base.replace("127.0.0.1", "localhost") };
+    let mut tunnel = plan.is_some_and(|plan| plan.starter == Starter::System) && is_near_only(&listen);
+    if settings::own_https()?.is_some() {
+        println!("  ...   Getting the certificate for HTTPS, some seconds");
+        match opened(&here).await {
+            Ok(address) => {
+                done(&format!("{address} is open, and WavePost renews its certificate"));
+                (place, tunnel) = (address + &settings::base_path_now()?, false);
+            }
+            Err(e) => println!("  look  {e} WavePost goes on trying."),
+        }
+    }
+    if !yes && std::io::stdin().is_terminal() {
         match link(&here).await {
             Ok(true) => {}
             Ok(false) => println!("Choose \"Link a number\" in the dashboard when you are ready."),
@@ -645,14 +794,21 @@ pub async fn run(args: &[String]) -> Result<()> {
     }
     let start = here.call(reqwest::Method::POST, "/v1/session/link", Value::Null).await?;
     let code = start["code"].as_str().unwrap_or_default();
-    println!("\nOpen the dashboard. This link works once, within an hour:");
-    println!("  {}/dashboard/#start={code}", seen(&here.base));
-    if plan.starter == Starter::System && is_near_only(&listen) {
+    println!("\n{}\n", bold("Open the dashboard"));
+    if tunnel {
         let port = listen.rsplit(':').next().unwrap_or("3000");
-        println!("\nFrom another computer, begin there with: ssh -L {port}:127.0.0.1:{port} YOUR_SERVER");
+        println!("First run this on your own computer, and leave it open:");
+        println!("  ssh -L {port}:127.0.0.1:{port} {}\n", settings::ssh_target());
+        println!("Then open this link in your browser. It works once, within an hour:");
+    } else {
+        println!("This link works once, within an hour:");
     }
-    println!("\nYour API key is in {}", plan.data.join("api-key").display());
-    if plan.starter == Starter::Launchd {
+    println!("  {place}/dashboard/#start={code}");
+    match plan {
+        Some(_) => println!("\nLater you sign in with your API key. It is in {}", data.join("api-key").display()),
+        None => println!("\nLater you sign in with your API key: docker compose exec wavepost cat /data/api-key"),
+    }
+    if plan.is_some_and(|plan| plan.starter == Starter::Launchd) {
         println!("WavePost runs while you are logged in. A Mac that sleeps sends nothing.");
     }
     Ok(())
@@ -665,13 +821,8 @@ fn is_near_only(listen: &str) -> bool {
 /// The address for a browser. One that listens everywhere is seen at the address this computer has in its network.
 fn seen(base: &str) -> String {
     let everywhere = settings::listen().is_ok_and(|at| at.starts_with("0.0.0.0:") || at.starts_with("[::]:"));
-    // Nothing is sent. The system only says which of its addresses it would take.
-    let own =
-        std::net::UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect("192.0.2.1:9").and_then(|()| s.local_addr()));
-    match own {
-        Ok(own) if everywhere => {
-            base.replace("127.0.0.1", &own.ip().to_string()).replace("[::1]", &own.ip().to_string())
-        }
+    match crate::https::address_in_network() {
+        Some(own) if everywhere => base.replace("127.0.0.1", &own.to_string()).replace("[::1]", &own.to_string()),
         _ => base.to_owned(),
     }
 }

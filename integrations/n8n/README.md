@@ -13,7 +13,7 @@ gateways that finishes a send after a crash.
 ## From n8n-nodes-wigwag <!-- former-name -->
 
 This package takes its place, because Wigwag is called WavePost now. The old one goes on working. <!-- former-name -->
-[Move your workflows](https://github.com/blackshrub/wavepost/blob/main/docs/install.md#update) in a few minutes.
+[Move your workflows](https://github.com/blackshrub/wavepost/blob/main/docs/former-name.md) in a few minutes.
 
 ## Install
 

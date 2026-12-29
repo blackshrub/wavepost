@@ -73,7 +73,7 @@ pub enum Mood {
 pub struct Fact {
     /// Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test`
     /// or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`,
-    /// `faults`, `version`, `update`, `messages` or `webhooks`.
+    /// `faults`, `version`, `update`, `certificate`, `messages` or `webhooks`.
     pub about: &'static str,
     pub state: Mood,
     pub text: String,

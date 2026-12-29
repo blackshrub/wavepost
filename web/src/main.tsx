@@ -8,7 +8,7 @@ import './styles/bots.css';
 import { book, signedOut } from './api';
 import { parts } from './route';
 import { Inbox } from './screens/inbox';
-import { Link } from './screens/link';
+import { Connect, Link } from './screens/link';
 import { NumberScreen } from './screens/number';
 import { SignIn } from './screens/signin';
 import { begin, devices, me } from './state';
@@ -82,6 +82,9 @@ const App = () => {
               >
                 <Match when={parts()[0] === 'link'}>
                   <Link />
+                </Match>
+                <Match when={parts()[0] === 'connect'}>
+                  <Connect />
                 </Match>
                 <Match when={parts()[0] === 'webhooks'}>
                   <Webhooks />

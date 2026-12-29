@@ -1,0 +1,19 @@
+# WavePost on a server that you open from anywhere, with HTTPS: `docker compose up -d`, then `docker compose logs wavepost`
+# shows the link to the dashboard. WavePost gets the certificate itself and renews it.
+services:
+  wavepost:
+    image: ghcr.io/blackshrub/wavepost:latest
+    restart: unless-stopped
+    environment:
+      # `yes` is the public address of this server. A name that points to it is nicer: wa.example.com
+      WAVEPOST_HTTPS: ${WAVEPOST_HTTPS:-yes}
+    ports:
+      - 443:443
+      # Without a certificate, for programs on this server.
+      - 127.0.0.1:3000:3000
+    volumes:
+      - wavepost:/data
+    # Time to finish what is being sent.
+    stop_grace_period: 30s
+volumes:
+  wavepost:

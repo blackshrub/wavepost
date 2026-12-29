@@ -12,8 +12,8 @@ KEY=$(docker compose exec wavepost cat /data/api-key)
 ## Link a number
 
 ```sh
-curl -X POST $B/devices -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"id": "shop"}'
-curl $B/devices/shop/qr -H "Authorization: Bearer $KEY"
+curl -X POST $B/devices -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"id": "main"}'
+curl $B/devices/main/qr -H "Authorization: Bearer $KEY"
 ```
 
 The second answer holds the code as text and as a picture. On the phone open WhatsApp, Settings, Linked devices, Link a device, and scan it.
@@ -22,20 +22,20 @@ A code lives for less than a minute, so ask again when it is old. In the dashboa
 No camera at hand? Type a code on the phone instead, under Link with phone number:
 
 ```sh
-curl -X POST $B/devices/shop/pair-code -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"phone": "447700900009"}'
+curl -X POST $B/devices/main/pair-code -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' -d '{"phone": "447700900009"}'
 ```
 
-`GET /v1/devices/shop` says `logged_in` when it is done, and `jid` there is the address of your own number.
+`GET /v1/devices/main` says `logged_in` when it is done, and `jid` there is the address of your own number.
 
 ## Send a picture or a PDF
 
 WavePost fetches a file from an address, takes it from your disk, or reads it as base64:
 
 ```sh
-curl -X POST $B/devices/shop/messages/image -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
+curl -X POST $B/devices/main/messages/image -H "Authorization: Bearer $KEY" -H 'Content-Type: application/json' \
   -d '{"to": "447700900001", "file": {"url": "https://wavepost.dev/og.png"}, "caption": "Our new shop"}'
 
-curl -X POST $B/devices/shop/messages/document -H "Authorization: Bearer $KEY" \
+curl -X POST $B/devices/main/messages/document -H "Authorization: Bearer $KEY" \
   -F to=447700900001 -F file=@offer.pdf -F "caption=The offer"
 ```
 
@@ -92,7 +92,7 @@ Answer first and work after that. A receiver that takes longer than 15 seconds g
 No public address? Listen instead. This line stays open and prints each event as it happens:
 
 ```sh
-curl -N "$B/events?device=shop&events=message" -H "Authorization: Bearer $KEY"
+curl -N "$B/events?device=main&events=message" -H "Authorization: Bearer $KEY"
 ```
 
 ## Use a second number
@@ -106,8 +106,8 @@ curl -X POST $B/devices -H "Authorization: Bearer $KEY" -H 'Content-Type: applic
 ## Search messages
 
 ```sh
-curl "$B/devices/shop/messages/search?query=order" -H "Authorization: Bearer $KEY"
-curl "$B/devices/shop/messages?chat=447700900001&limit=20" -H "Authorization: Bearer $KEY"
+curl "$B/devices/main/messages/search?query=order" -H "Authorization: Bearer $KEY"
+curl "$B/devices/main/messages?chat=447700900001&limit=20" -H "Authorization: Bearer $KEY"
 ```
 
 ## Next

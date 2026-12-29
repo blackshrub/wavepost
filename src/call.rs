@@ -34,7 +34,7 @@ in the data folder. The program ends with 1 when the operation was refused.";
 
 /// Where the WavePost of this computer answers.
 pub(crate) fn here() -> Result<String> {
-    let base = settings::base_path(&env(&["WAVEPOST_BASE_PATH", "APP_BASE_PATH"]).unwrap_or_default())?;
+    let base = settings::base_path_now()?;
     let at = settings::listen()?.replace("0.0.0.0", "127.0.0.1").replace("[::]", "[::1]");
     let http = if settings::https()?.is_some() { "https" } else { "http" };
     Ok(format!("{http}://{at}{base}"))
