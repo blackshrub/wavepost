@@ -56,7 +56,13 @@ newest() {
     echo "${at##*/v}"
 }
 
-fetch() { curl -fsSL --retry 3 -o "$there/$1" "$FROM/download/v$version/$1" || stop "The download of $1 failed. Try again in a minute."; }
+# A download that stands still for 20 seconds is begun again. The program itself shows how far it is.
+fetch() {
+    how=-sS
+    case "$1" in *.zip | *.gz) [ ! -t 2 ] || how=--progress-bar ;; esac
+    curl -fL "$how" --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 20 -o "$there/$1" "$FROM/download/v$version/$1" ||
+        stop "The download of $1 failed. Try again in a minute."
+}
 
 check() {
     # The one of Debian 10 and Red Hat 8 cannot check signatures yet, and says so.

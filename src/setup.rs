@@ -299,6 +299,11 @@ async fn ask_where() -> Result<Option<String>> {
     }
     println!("  2  At a name of yours, such as wa.example.com");
     println!("  3  Only from here, through ssh\n");
+    if crate::https::behind_a_router() {
+        println!(
+            "This computer is behind a router or a cloud network. 1 and 2 open once port 443 is passed on to it.\n"
+        );
+    }
     loop {
         let Some(choice) = answer("Press Enter for 1, or type 2 or 3: ")? else { return Ok(None) };
         match choice.as_str() {

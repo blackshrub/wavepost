@@ -29,7 +29,7 @@
     $there = Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid())
     New-Item -ItemType Directory $there | Out-Null
     try {
-        Write-Host "Fetching WavePost $version"
+        Write-Host "Fetching WavePost $version, about 35 MB"
         foreach ($one in 'SHA256SUMS', 'SHA256SUMS.sig', $file) {
             Invoke-WebRequest -UseBasicParsing "$from/download/v$version/$one" -OutFile (Join-Path $there $one)
         }

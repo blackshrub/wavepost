@@ -12,7 +12,7 @@ use futures_util::StreamExt;
 use parking_lot::RwLock;
 use rustls_acme::acme::ACME_TLS_ALPN_NAME;
 use rustls_acme::caches::DirCache;
-use rustls_acme::{AcmeConfig, CertEventError, CertEventOk, CertType, EventError, EventOk};
+use rustls_acme::{AcmeConfig, CertEventError, CertEventOk, CertType, EventError, EventOk, OrderError};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
@@ -142,7 +142,7 @@ impl Own {
                     }
                     Ok(_) => {}
                     Err(EventError::Cert(_, CertEventError::Order(why))) => {
-                        let why = why.to_string();
+                        let why = reason(&why);
                         if *tell.borrow() == Step::Here {
                             tracing::warn!("The certificate for {name} was not renewed yet, and is tried again: {why}");
                         } else {
@@ -187,6 +187,20 @@ pub async fn seen_from_outside() -> Result<String> {
         found.context("there was no address in the answer")
     };
     ask.await.context("WAVEPOST_HTTPS=yes asks 1.1.1.1 for the public address of this server, and that failed. Write the address or a name instead")
+}
+
+/// What the authority itself says went wrong, in its words.
+fn reason(why: &OrderError) -> String {
+    let said = match why {
+        OrderError::BadAuth(asked) => asked.challenges.iter().find_map(|one| one.error.as_ref()?.detail.as_deref()),
+        _ => None,
+    };
+    said.map_or_else(|| why.to_string(), |said| said.trim_end_matches('.').to_owned())
+}
+
+/// Whether visitors reach this computer only through something that has to pass them on.
+pub fn behind_a_router() -> bool {
+    !address_in_network().is_some_and(is_public)
 }
 
 /// Takes connections and hands them on once they are encrypted.
@@ -331,6 +345,18 @@ pub fn told(app: axum::Router) -> axum::Router {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refused_certificate_says_why_in_the_words_of_the_authority() {
+        let asked = r#"{"status":"invalid","identifier":{"type":"ip","value":"203.0.113.5"},"challenges":[
+            {"type":"http-01","url":"https://ca.example/1"},{"type":"tls-alpn-01","url":"https://ca.example/2",
+            "error":{"type":"urn:ietf:params:acme:error:connection","detail":"203.0.113.5: Connection refused."}}]}"#;
+        assert_eq!(
+            reason(&OrderError::BadAuth(serde_json::from_str(asked).unwrap())),
+            "203.0.113.5: Connection refused"
+        );
+        assert!(reason(&OrderError::TooManyAttemptsAuth("wa.example.com".into())).contains("wa.example.com"));
+    }
 
     #[test]
     fn a_name_or_a_public_address_gets_a_certificate() {
