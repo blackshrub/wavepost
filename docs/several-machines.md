@@ -82,7 +82,7 @@ spec:
           seccompProfile: { type: RuntimeDefault } }
       containers:
         - name: wavepost
-          image: ghcr.io/blackshrub/wavepost:1.5.0
+          image: ghcr.io/blackshrub/wavepost:1.6.0
           env:
             - { name: WAVEPOST_DATA, value: /data/wavepost }
           ports: [{ containerPort: 3000 }]
@@ -142,7 +142,7 @@ meantime. Until then your program gets no answer and should try again. Never for
 # wavepost.yaml, for: docker stack deploy -c wavepost.yaml wa
 services:
   wavepost:
-    image: ghcr.io/blackshrub/wavepost:1.5.0
+    image: ghcr.io/blackshrub/wavepost:1.6.0
     volumes: [wavepost:/data]
     networks: [proxy]    # your proxy is in this network and reaches http://wavepost:3000
     stop_grace_period: 30s

@@ -95,7 +95,7 @@ the settings of its quick start, together with the database it needs. No number 
 
 | Gateway | Memory at rest | With one browser open | First answer after | Download |
 | --- | ---: | ---: | ---: | ---: |
-| **WavePost** | **30 MB** | none needed | **0.14 s** | 115 MB |
+| **WavePost** | **30 MB** | none needed | **0.14 s** | 89 MB |
 | WuzAPI | 28 MB | none needed | 0.14 s | 243 MB |
 | waxum | 32 MB | none needed | 0.13 s | 80 MB |
 | GOWA | 44 MB | none needed | 0.17 s | 101 MB |
@@ -115,7 +115,7 @@ the settings of its quick start, together with the database it needs. No number 
 - The browser of WAHA and WPPConnect could not load WhatsApp Web, because the test network has no way out. Their real figure is higher.
   OpenWA's browser did not start without internet, so there is no figure.
 - waxum ran with SQLite and without NATS, its lightest way.
-- The download is the compressed image with its database.
+- The download is the compressed image with its database. For WavePost it is the image of 1.6.0, published on 29 December 2026.
 
 Repeat it with [`wavepost bench`](#check-it-yourself) for one gateway, or [`bench/gateways/field.mjs`](../bench/gateways/field.mjs) for all. Every single value is in
 [`field.json`](../bench/gateways/field.json).
