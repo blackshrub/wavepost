@@ -20,6 +20,10 @@ The library is 11 packages. All of them lie in `vendor/`, so a build uses that c
 - **Our own changes.** They are small. A new group says who was not let in, a catalog can be changed, and a post in a channel is stored
   before it counts as received. [scripts/patches](../scripts/patches) holds each of them, so they come back when the tables are renewed.
 
+One more library lies in `libraries/`: [rustls-acme](https://github.com/FlorianUekermann/rustls-acme), which gets the certificate for HTTPS.
+It counted the days of a certificate with chrono, a crate that nobody maintains any more. Our copy uses the clock of Rust itself, and that
+is the only change. [Its README](../libraries/rustls-acme/README.md) says when the copy can go.
+
 Every other library comes from crates.io or npm in its published form. `Cargo.lock` and `web/pnpm-lock.yaml` hold the exact version of
 each one. WavePost carries its own copy of SQLite too, which comes with the crate `libsqlite3-sys`.
 

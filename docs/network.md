@@ -13,6 +13,8 @@ the whole list of what it reaches, so that you can write the rules of a firewall
 | `pps.whatsapp.net` | Profile pictures | No |
 | `static.whatsapp.net` | Packs of stickers, when you ask for one | Do not ask |
 | `graph.whatsapp.com`, `graph.facebook.com` | The catalog of a business, when you ask for it, and every question of a [number on the official API](official-api.md) | Do not ask, and connect no such number |
+| `acme-v02.api.letsencrypt.org` | The certificate for HTTPS of its own, when you turned that on, and again each time it is renewed | Leave that off |
+| `1.1.1.1` | Which address this server has on the internet, only with `WAVEPOST_HTTPS=yes` | Write the address or a name there |
 | `github.com` | Once a day, whether a newer version is out. The question says nothing about your server | `WAVEPOST_UPDATE_CHECK=no` |
 
 A call sends its sound over UDP to an address WhatsApp names for that call. With a [proxy](install.md#reach-whatsapp-through-a-proxy), everything
@@ -34,4 +36,5 @@ A test reads the source of every release and fails when it names a host that is 
 
 ## What comes in
 
-One port, 3000, for the API, the dashboard, webhooks of Chatwoot and the page where a customer links a number. With HTTPS of its own it is the same port.
+One port, 3000, for the API, the dashboard, webhooks of Chatwoot and the page where a customer links a number. With HTTPS of its own, people come in on port
+443, and 3000 stays for programs on the same computer.

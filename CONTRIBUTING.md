@@ -36,6 +36,7 @@ A test that fails now and then is a fault like any other. Before a release the w
 | `tests/it/` | Tests of whole flows: a message, a crash, a blast, a call |
 | `bench/` | The measurements behind every claim about speed |
 | `vendor/` | The WhatsApp library, with tables made by `scripts/protocol-tables.mjs`. A change of ours in it also goes into `scripts/patches/`. [Why it is here](docs/libraries.md) |
+| `libraries/` | The library for certificates, with one change of ours. [Why it is here](docs/libraries.md) |
 
 ## Good places to start
 

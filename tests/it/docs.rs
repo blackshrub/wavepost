@@ -425,7 +425,12 @@ fn the_start_pages_name_the_buttons_as_they_are() {
 fn the_links_in_the_docs_lead_somewhere() {
     let mut pages = vec!["README.md".to_owned(), "CONTRIBUTING.md".into(), "SECURITY.md".into(), "PRODUCT.md".into()];
     pages.extend(["clients/python/README.md".into(), "clients/typescript/README.md".into()]);
-    pages.extend(["integrations/n8n/README.md".into(), "tests/moves/README.md".into(), "vendor/README.md".into()]);
+    pages.extend([
+        "integrations/n8n/README.md".into(),
+        "tests/moves/README.md".into(),
+        "vendor/README.md".into(),
+        "libraries/rustls-acme/README.md".into(),
+    ]);
     for folder in ["docs", "docs/releases", "docs/start", "docs/switch"] {
         let all =
             std::fs::read_dir(home().join(folder)).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap());
@@ -571,6 +576,7 @@ fn docker_gets_every_file_the_program_is_made_with() {
 #[test]
 fn the_page_about_the_network_names_every_host() {
     const NOT_ASKED: &[(&str, &str)] = &[
+        ("acme-staging-v02.api.letsencrypt.org", "the trial place of Let's Encrypt, which nothing here asks"),
         ("age-encryption.org", "the name of a file format"),
         ("agent.meta.ai", "the name of an experiment of WhatsApp"),
         ("call.whatsapp.com", "links for people"),
@@ -610,10 +616,11 @@ fn the_page_about_the_network_names_every_host() {
     let mut files = Vec::new();
     sources(&root.join("src"), &mut files);
     sources(&root.join("vendor"), &mut files);
+    sources(&root.join("libraries"), &mut files);
     let mut hosts = BTreeSet::new();
     for file in &files {
         let text = std::fs::read_to_string(file).unwrap();
-        let code = text.split("#[cfg(test)]").next().unwrap();
+        let code = text.split("\nmod tests {").next().unwrap().split("#[cfg(test)]").next().unwrap();
         for line in code.lines().map(str::trim).filter(|l| !l.starts_with("//")) {
             for after in line.split("://").skip(1) {
                 let end = after.find(|c: char| !(c.is_ascii_alphanumeric() || ".-".contains(c))).unwrap_or(after.len());

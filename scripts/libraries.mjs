@@ -20,11 +20,6 @@ const ACCEPTED = [
     until: '2027-03-27',
     reason: 'proc-macro-error2 stands in Cargo.lock only. libcrux asks for it under cfg(hax), the setting of a proof tool, so no build of ours compiles it',
   },
-  {
-    id: 'RUSTSEC-2026-0543',
-    until: '2027-02-28',
-    reason: 'the notice names no fault, only that nobody looks after chrono. rustls-acme 0.16.0, the newest, reckons with it when a certificate runs out',
-  },
 ];
 
 const root = path.resolve(import.meta.dirname, '..');
@@ -79,7 +74,7 @@ const major = (version) => {
   return a ? `${a}` : b ? `0.${b}` : `0.0.${c}`;
 };
 
-// What is inside. A package without a source is ours or lies in vendor/.
+// What is inside. A package without a source is ours or lies in vendor/ or libraries/.
 const crates = read('Cargo.lock')
   .split('[[package]]\n')
   .slice(1)
@@ -90,7 +85,8 @@ const crates = read('Cargo.lock')
   });
 const crate = (name, version) => crates.find((c) => c.name === name && (!version || c.version === version));
 const own = crate('wavepost');
-const vendored = crates.filter((c) => c.here && c !== own);
+const copied = crates.filter((c) => c.here && read('Cargo.toml').includes(`\n${c.name} = { path = "libraries/`));
+const vendored = crates.filter((c) => c.here && c !== own && !copied.includes(c));
 for (const c of crates) c.needs = c.needs.map(([, name, version]) => crate(name, version));
 
 const lock = read('web/pnpm-lock.yaml');
@@ -159,13 +155,13 @@ function solution({ p, affected = [] }) {
 
 async function check() {
   const others = crates.filter((c) => !c.here);
-  const names = [...new Set([...others, ...vendored].map((c) => c.name))];
+  const names = [...new Set([...others, ...vendored, ...copied].map((c) => c.name))];
   const place = (n) => (n.length < 4 ? `${n.length}/${n.length === 3 ? `${n[0]}/` : ''}` : `${n.slice(0, 2)}/${n.slice(2, 4)}/`);
   const [index, manifests, latest, all] = await Promise.all([
     each(names, async (n) => (await ask(`https://index.crates.io/${place(n)}${n}`)).trim().split('\n').map((line) => JSON.parse(line))),
     each(npm, async (p) => JSON.parse(await ask(`https://registry.npmjs.org/${p.name}/${p.version}`))),
     each(direct, async (p) => JSON.parse(await ask(`https://registry.npmjs.org/${p.name}/latest`)).version),
-    notices([...others, ...vendored, ...npm]),
+    notices([...others, ...vendored, ...copied, ...npm]),
   ]);
   const versions = new Map(names.map((name, i) => [name, index[i]]));
   const newest = (name) => versions.get(name).filter((v) => !v.yanked && stable(v.vers)).map((v) => v.vers).sort(order).at(-1);
@@ -200,6 +196,7 @@ async function check() {
   const base = crate('whatsapp-rust').version;
   console.log(`WhatsApp library: whatsapp-rust ${base} at commit ${commit}, newest release ${newest('whatsapp-rust')}`);
   for (const c of vendored) if (c.version !== base || newest(c.name) !== newest('whatsapp-rust')) console.log(`  ${c.name} ${c.version}, newest ${newest(c.name)}`);
+  for (const c of copied) console.log(`Our copy with a change: ${c.name} ${c.version}, newest ${newest(c.name)}`);
   print('Has to be solved', lines.bad);
   print('Accepted for now', lines.accepted);
   print('Good to know', lines.told);

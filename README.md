@@ -89,6 +89,6 @@ It covers [1,392 of their routes](docs/routes.md), [259 features](docs/switch/fe
 
 The tests bring their own WhatsApp, so you can change anything without a phone. Start with [CONTRIBUTING.md](CONTRIBUTING.md), or look at [what comes next](docs/roadmap.md).
 
-**Open source, and free for your business too.** Run it, change it, and set it up for your customers. An app that talks to WavePost stays yours, and the [client libraries](clients) are under MIT, so they fit into any app. Whoever passes on a changed WavePost shares that change, under the same [LGPL v3](LICENSE). Copyright 2026 blackshrub. The licences of the libraries in `vendor/` are next to them.
+**Open source, and free for your business too.** Run it, change it, and set it up for your customers. An app that talks to WavePost stays yours, and the [client libraries](clients) are under MIT, so they fit into any app. Whoever passes on a changed WavePost shares that change, under the same [LGPL v3](LICENSE). Copyright 2026 blackshrub. The licences of the libraries in `vendor/` and `libraries/` are next to them.
 
 WavePost is not made or approved by WhatsApp or Meta. WhatsApp is their trademark.

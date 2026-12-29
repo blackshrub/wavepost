@@ -147,6 +147,7 @@ opt-level = "s"
 opt-level = "s"
 
 [patch.crates-io]
+rustls-acme = { path = "libraries/rustls-acme" }
 wacore = { path = "vendor/wacore" }
 wacore-appstate = { path = "vendor/wacore-appstate" }
 wacore-binary = { path = "vendor/wacore-binary" }
