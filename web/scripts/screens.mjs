@@ -104,6 +104,8 @@ async function fill() {
 /** Runs in the page. Everything that is on the screen, or in the window that lies over it. */
 function judge(width) {
   const wrong = [];
+  // A button that has just come alive is still pale for one frame. What counts is the colour it comes to.
+  for (const change of document.getAnimations()) if (change.effect.getComputedTiming().endTime !== Infinity) change.finish();
   const root = [...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body;
   const words = (e) => (e.getAttribute('aria-label') || e.innerText || e.value || e.outerHTML).replace(/\s+/g, ' ').trim().slice(0, 50);
   const say = (e, what) => wrong.push(`${e.localName}${[...e.classList].map((c) => `.${c}`).join('')} "${words(e)}" ${what}`);

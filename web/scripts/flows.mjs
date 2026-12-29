@@ -331,6 +331,7 @@ const FLOWS = {
     await page.press('Save');
     await until('it is changed', async () => (await ask('GET', `devices/shop/messages/${first.id}`)).text === 'We open at 8.');
     assert.equal(await page.run(() => document.querySelector('form.write textarea').value), '');
+    await until('the chat shows it', () => page.run(() => document.querySelector('.lines').innerText.includes('We open at 8.')));
     await page.press('More for this message');
     await page.press('Forward');
     await page.write('Find a chat', budi);

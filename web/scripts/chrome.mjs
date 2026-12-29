@@ -255,14 +255,17 @@ class Page {
   async point(name, exact = true) {
     let at = null;
     // A busy machine needs its time for a page. Nobody waits here when the control is there.
-    for (let i = 0; i < 400 && !at?.free; i += 1) {
+    for (let i = 0; i < 400; i += 1) {
       at = await this.#place(name, exact);
-      if (!at?.free) await wait(50);
+      if (at?.free) {
+        await this.#mouse('mouseMoved', at);
+        // An answer that came meanwhile can have moved it. The mouse follows, as a person's would.
+        const now = await this.#place(name, exact);
+        if (now?.x === at.x && now.y === at.y) return at;
+      } else await wait(50);
     }
     if (!at) throw new Error(`there is no "${name}" to press`);
-    if (!at.free) throw new Error(`"${name}" lies under ${at.over}`);
-    await this.#mouse('mouseMoved', at);
-    return at;
+    throw new Error(at.free ? `"${name}" does not stand still` : `"${name}" lies under ${at.over}`);
   }
 
   /** Presses what a person would press, with the mouse. */
