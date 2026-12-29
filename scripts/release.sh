@@ -105,8 +105,8 @@ build() {
   docker exec "$box" sh -c 'test -s /data/api-key && ffmpeg -version | head -1'
   # A film that has to be converted, and a voice note, with nothing but what is in the image.
   docker exec "$box" sh -c 'cd /tmp && ffmpeg -v error -f lavfi -i testsrc=duration=1:size=320x240 -c:v libvpx film.webm && ffmpeg -v error -f lavfi -i sine=duration=1 sound.mp3'
-  key=$(docker exec "$box" cat /data/api-key)
-  ask() { path=$1 && shift; curl -sf --max-time 60 -H "Authorization: Bearer $key" "http://$at/v1/devices$path" "$@"; }
+  asked=$(docker exec "$box" cat /data/api-key)
+  ask() { path=$1 && shift; curl -sf --max-time 60 -H "Authorization: Bearer $asked" "http://$at/v1/devices$path" "$@"; }
   ask "" --json '{"id":"trial"}' >/dev/null
   ask /trial/pair-code --json '{"phone":"6281234567890"}' >/dev/null
   for sent in video:film.webm voice:sound.mp3; do
