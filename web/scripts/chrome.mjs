@@ -254,7 +254,8 @@ class Page {
   /** Brings the mouse to the control with this name, so something that lies over it is found out. */
   async point(name, exact = true) {
     let at = null;
-    for (let i = 0; i < 100 && !at?.free; i += 1) {
+    // A busy machine needs its time for a page. Nobody waits here when the control is there.
+    for (let i = 0; i < 400 && !at?.free; i += 1) {
       at = await this.#place(name, exact);
       if (!at?.free) await wait(50);
     }

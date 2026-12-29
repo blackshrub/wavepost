@@ -59,23 +59,36 @@ newest() {
 fetch() { curl -fsSL --retry 3 -o "$there/$1" "$FROM/download/v$version/$1" || stop "The download of $1 failed. Try again in a minute."; }
 
 check() {
-    if has ssh-keygen; then
+    # The one of Debian 10 and Red Hat 8 cannot check signatures yet, and says so.
+    if has ssh-keygen && ! ssh-keygen -Y verify </dev/null 2>&1 | grep -q "unknown option"; then
         echo "$SIGNER" >"$there/signer"
         ssh-keygen -Y verify -f "$there/signer" -I wavepost -n file -s "$there/SHA256SUMS.sig" <"$there/SHA256SUMS" >/dev/null 2>&1 ||
             stop "The signature on this release is not ours. Nothing was installed."
         signed="signed by us"
     else
-        signed="checksum compared, and ssh-keygen is missing for the signature"
+        signed="checksum compared. The signature needs ssh-keygen 8.1 or later, which is not here"
     fi
     want=$(awk -v file="$file" '$2 == file || $2 == "*" file { print $1 }' "$there/SHA256SUMS")
     if has sha256sum; then got=$(sha256sum "$there/$file"); else got=$(shasum -a 256 "$there/$file"); fi
     [ -n "$want" ] && [ "$want" = "${got%% *}" ] || stop "The download is damaged. Nothing was installed. Try again."
 }
 
+# Whether another program holds this port. curl ends with 7 when nobody answers there.
+taken() {
+    code=0
+    curl -sko /dev/null --max-time 2 "https://127.0.0.1:$1/" || code=$?
+    [ "$code" != 7 ]
+}
+
 # Where the dashboard opens, as `wavepost setup` asks it. Sets `https`, and leaves it empty for only this computer.
 ask_where() {
     https=
     [ "$terminal" = /dev/tty ] && [ "$(uname -s)" = Linux ] && [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] || return 0
+    if taken 443; then
+        echo "Port 443 belongs to another program here, so the dashboard opens through ssh, or through that program:"
+        echo "https://wavepost.dev/docs/install#behind-a-proxy"
+        return
+    fi
     own=$(curl -fsS --max-time 5 https://1.1.1.1/cdn-cgi/trace 2>/dev/null | sed -n 's/^ip=//p') || true
     echo "Where do you want to open the dashboard?"
     echo
@@ -109,6 +122,7 @@ in_docker() {
         echo "Updating WavePost in $folder"
         cd "$folder" && $docker compose pull <"$terminal"
     else
+        ! taken 3000 || stop "Port 3000 belongs to another program here. Without Docker WavePost takes the next free one: https://wavepost.dev/docs/install#linux"
         echo "WavePost runs in Docker here. Its compose.yaml goes into $folder."
         echo
         while [ $# -gt 0 ]; do
@@ -131,6 +145,13 @@ in_docker() {
     echo
     if [ "$terminal" = /dev/tty ]; then
         $docker compose exec wavepost wavepost setup <"$terminal"
+        # The container does not know how you came to this server.
+        if [ -n "${SSH_CONNECTION:-}" ] && ! grep -qs WAVEPOST_HTTPS .env; then
+            at=${SSH_CONNECTION% *} && at=${at##* }
+            echo
+            echo "This server is not your own computer, so run this there first, leave it open, and then open the link:"
+            echo "  ssh -L 3000:127.0.0.1:3000 $(id -un)@$at"
+        fi
     else
         $docker compose exec -T wavepost wavepost setup --yes </dev/null
     fi

@@ -34,7 +34,10 @@
             Invoke-WebRequest -UseBasicParsing "$from/download/v$version/$one" -OutFile (Join-Path $there $one)
         }
         $sums = Join-Path $there 'SHA256SUMS'
-        if (Get-Command ssh-keygen -ErrorAction SilentlyContinue) {
+        # Who came here through ssh has this one, and with it ssh-keygen waits for ever.
+        Remove-Item env:c28fc6f98a2c44abbbd89d6a3037d0d9_POSIX_FD_STATE -ErrorAction SilentlyContinue
+        # The one of Windows Server 2019 cannot check signatures yet, and says so.
+        if ((Get-Command ssh-keygen -ErrorAction SilentlyContinue) -and -not (cmd /c 'ssh-keygen -Y verify <nul 2>&1' | Select-String 'unknown option')) {
             $known = Join-Path $there 'signer'
             [IO.File]::WriteAllText($known, "$signer`n")
             # PowerShell would change the line ends on the way in, and then no signature fits.
@@ -42,7 +45,7 @@
             if ($LASTEXITCODE -ne 0) { throw 'The signature on this release is not ours. Nothing was installed.' }
             Write-Host '  ok  signed by us'
         } else {
-            Write-Host '  ok  checksum compared, and ssh-keygen is missing for the signature'
+            Write-Host '  ok  checksum compared. The signature needs ssh-keygen 8.1 or later, which is not here'
         }
         $want = Get-Content $sums | Where-Object { ($_ -split '\s+\*?')[1] -eq $file } | ForEach-Object { ($_ -split '\s+')[0] }
         $got = (Get-FileHash -Algorithm SHA256 (Join-Path $there $file)).Hash
