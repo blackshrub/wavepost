@@ -494,10 +494,10 @@ fn a_release_is_tried_before_it_goes_out() {
     let (release, tries, image) = (read("scripts/release.sh"), read("scripts/try-release.sh"), read("Dockerfile"));
     let at = |words: &str| release.find(words).unwrap_or_else(|| panic!("release.sh lacks {words}"));
     let steps = [
-        // Only a rehearsal may leave the build from nothing out.
-        "if [ \"${1:-}\" = publish ] || [ \"${SOURCE_TRIED:-}\" != \"$(git rev-parse HEAD)\" ]; then scripts/try-release.sh source &",
         "node scripts/libraries.mjs",
         "scripts/try-release.sh parts",
+        // Only a rehearsal may leave the build from nothing out.
+        "if [ \"${1:-}\" = publish ] || [ \"${SOURCE_TRIED:-}\" != \"$(git rev-parse HEAD)\" ]; then scripts/try-release.sh source &",
         "cargo zigbuild",
         "scripts/try-release.sh image",
         "scripts/try-release.sh programs",

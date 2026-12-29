@@ -20,6 +20,11 @@ const ACCEPTED = [
     until: '2027-03-27',
     reason: 'proc-macro-error2 stands in Cargo.lock only. libcrux asks for it under cfg(hax), the setting of a proof tool, so no build of ours compiles it',
   },
+  {
+    id: 'RUSTSEC-2026-0543',
+    until: '2027-02-28',
+    reason: 'the notice names no fault, only that nobody looks after chrono. rustls-acme 0.16.0, the newest, reckons with it when a certificate runs out',
+  },
 ];
 
 const root = path.resolve(import.meta.dirname, '..');

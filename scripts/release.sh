@@ -32,13 +32,13 @@ build() {
     unzip -p "$macos.zip" "$mac/wavepost" | grep -aq "Developer ID Certification Authority" || {
       echo "$macos.zip works only on the Mac that made it. Make it with MAC_SIGNER and MAC_NOTARY_PROFILE." >&2; exit 1; }
   fi
+  # These take seconds, so they come before everything else.
+  node scripts/libraries.mjs
+  scripts/try-release.sh parts
   # Docker builds the commit from nothing, as somebody does who has only the code. It takes a quarter of an hour, so it runs beside
   # everything else. A rehearsal leaves it out for the commit in SOURCE_TRIED, which had it already. A release never does.
   source=""
   if [ "${1:-}" = publish ] || [ "${SOURCE_TRIED:-}" != "$(git rev-parse HEAD)" ]; then scripts/try-release.sh source & source=$!; fi
-  # These take seconds, so they come before the long part.
-  node scripts/libraries.mjs
-  scripts/try-release.sh parts
   # Real PostgreSQL, MySQL, MariaDB and S3 servers. TESTS is a test program that is there already, or one is built.
   scripts/try-servers.sh "${TESTS:-}"
 
