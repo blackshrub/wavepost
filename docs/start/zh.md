@@ -22,10 +22,10 @@ docker logs wavepost
 ```sh
 curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wavepost
+docker compose exec wavepost wavepost setup
 ```
 
-打开日志里的链接。以后用 API 密钥登录，运行 `docker compose exec wavepost cat /data/api-key` 可以查看密钥。
+终端里会先显示手机要扫的二维码，再显示打开控制台的链接。以后用 API 密钥登录，运行 `docker compose exec wavepost cat /data/api-key` 可以查看密钥。
 
 装在租用的服务器上？请使用[服务器版 compose 文件](../install.md#on-a-server)。WavePost 会自己获取 HTTPS 证书，控制台可以直接在你的浏览器里打开。
 

@@ -23,10 +23,10 @@ Terminou o teste? Apague tudo para liberar a porta 3000: `docker rm -f wavepost 
 ```sh
 curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wavepost
+docker compose exec wavepost wavepost setup
 ```
 
-Abra o link do log. Depois disso, você entra com a chave de API, que aparece com `docker compose exec wavepost cat /data/api-key`.
+O código para o celular aparece no terminal e, em seguida, o link do painel. Depois disso, você entra com a chave de API, que aparece com `docker compose exec wavepost cat /data/api-key`.
 
 Vai instalar em um servidor alugado? Use [o arquivo compose para servidores](../install.md#on-a-server). O WavePost cuida do certificado HTTPS
 sozinho, e o painel abre direto no seu navegador.

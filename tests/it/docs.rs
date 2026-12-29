@@ -47,6 +47,7 @@ ssh() { [ "$1" = -L ]; }
 docker() {
   case "$*" in
     *" cat $WAVEPOST_DATA/api-key") cat "$WAVEPOST_DATA/api-key" ;;
+    "compose exec wavepost wavepost setup") ;;
     "compose exec wavepost wavepost "*) shift 4; wavepost "$@" ;;
     "compose run --rm -v "*" wavepost move "*) shift 6; wavepost "$@" ;;
     "compose up -d"|"compose pull"|"compose logs wavepost") grep -q '^  wavepost:' "$REPO/compose.yaml" ;;

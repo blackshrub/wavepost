@@ -26,7 +26,7 @@ const HELP: &str = "Installs WavePost on this computer and links your first numb
 
 It copies the program to its place and starts it with the computer: with systemd on Linux, with
 launchd on macOS and with the Task Scheduler on Windows. Run it again after a download to update.
-Nothing is changed before you say yes. In Docker you do not need it.";
+Nothing is changed before you say yes. In a container it only links the number and shows the link.";
 
 /// Stands in every file that this command writes, so that it never changes one that somebody else wrote.
 const MARK: &str = "Written by `wavepost setup`";

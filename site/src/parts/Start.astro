@@ -1,17 +1,11 @@
 ---
 const files = 'https://github.com/blackshrub/wavepost/releases/latest';
 const ways = [
+  ['linux', 'Linux and macOS', 'curl -fsSL https://wavepost.dev/install.sh | sh', 'On a server it gets HTTPS by itself. It asks before it changes anything.', '/docs/install#linux'],
   ['docker', 'Docker', `curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wavepost`, 'For Intel, AMD and ARM, also 32-bit.', '/docs/install#with-docker'],
-  ['linux', 'Linux', `tar -xzf wavepost-*-linux-*.tar.gz
-cd wavepost-*/
-./wavepost`, 'One file that needs no library of your system. The guide shows it as a service.', '/docs/install#linux'],
-  ['windows', 'Windows', `$env:WAVEPOST_DATA = "C:\\wavepost-data"
-.\\wavepost.exe`, 'For Windows 10, Server 2016 and later. Unpack the zip and run this in PowerShell.', '/docs/install#windows'],
-  ['macos', 'macOS', `mkdir -m 700 ~/wavepost
-mv ~/Downloads/wavepost-*-macos-universal/wavepost ~/wavepost/
-cd ~/wavepost && ./wavepost`, 'One program for Apple silicon and Intel, macOS 13 and later.', '/docs/install#macos'],
+docker compose exec wavepost wavepost setup`, 'For Intel, AMD and ARM, also 32-bit. On a server, take the file with HTTPS.', '/docs/install#with-docker'],
+  ['windows', 'Windows', 'irm https://wavepost.dev/install.ps1 | iex', 'Paste it into PowerShell. For Windows 10, Server 2016 and later.', '/docs/install#windows'],
   ['kubernetes', 'Kubernetes', `kubectl apply -f wavepost.yaml
 kubectl exec wavepost-0 "--" cat /data/wavepost/api-key
 kubectl port-forward wavepost-0 3000:3000`, 'The guide has the file: one gateway with its volume, or several that watch over each other.', '/docs/several-machines#kubernetes'],
@@ -28,13 +22,13 @@ kubectl port-forward wavepost-0 3000:3000`, 'The guide has the file: one gateway
       {ways.map(([id, , command, note, more], i) => (
         <div role="tabpanel" id={`way-${id}`} aria-labelledby={`tab-${id}`} class:list={{ on: i === 0 }}>
           <div class="command"><pre><code>{command}</code></pre><button type="button" class="small copy">Copy</button></div>
-          <p>{!['docker', 'kubernetes'].includes(id) && <><a href={files}>Download it</a>. </>}{note} <a href={more}>The guide</a></p>
+          <p>{['linux', 'windows'].includes(id) && <><a href={files}>All downloads</a>. </>}{note} <a href={more}>The guide</a></p>
         </div>
       ))}
     </div>
     <ol class="next">
-      <li><b>Open the link in the log</b><p>It signs you in.</p></li>
-      <li><b>Link a number</b><p>Scan the code, or add <code>--demo</code> for practice phones.</p></li>
+      <li><b>Scan the code</b><p>It stands in the terminal, and in the dashboard too.</p></li>
+      <li><b>Open the link</b><p>It signs you in.</p></li>
       <li><b>Send</b><p><a href="/docs/first-steps">First steps</a></p></li>
     </ol>
   </div>

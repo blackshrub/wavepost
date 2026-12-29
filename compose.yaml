@@ -1,10 +1,11 @@
-# WavePost for real use: `docker compose up -d`, then `docker compose logs wavepost` shows the link to the dashboard.
+# WavePost for real use: `docker compose up -d`, then `docker compose exec wavepost wavepost setup`
+# shows the code for your phone and the link to the dashboard.
 services:
   wavepost:
     image: ghcr.io/blackshrub/wavepost:latest
     restart: unless-stopped
     ports:
-      # Only this server can reach it. A proxy with a certificate goes in front, see docs/install.md.
+      # Only this computer can reach it. For a server that you open from anywhere, take compose.server.yaml.
       - 127.0.0.1:3000:3000
     volumes:
       - wavepost:/data

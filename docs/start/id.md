@@ -23,10 +23,10 @@ Selesai mencoba? Hapus semuanya, supaya port 3000 bebas lagi: `docker rm -f wave
 ```sh
 curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wavepost
+docker compose exec wavepost wavepost setup
 ```
 
-Buka tautan dari log. Setelah itu Anda masuk dengan API key, yang ditampilkan oleh `docker compose exec wavepost cat /data/api-key`.
+Kode untuk ponsel muncul di terminal, lalu tautan ke dashboard. Selanjutnya Anda masuk dengan API key, yang ditampilkan oleh `docker compose exec wavepost cat /data/api-key`.
 
 Memasang di server sewaan? Pakai [berkas compose untuk server](../install.md#on-a-server). WavePost mengurus sertifikat HTTPS sendiri, dan
 dashboard langsung terbuka dari browser Anda.

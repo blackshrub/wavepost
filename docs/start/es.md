@@ -23,10 +23,10 @@ El número `447700900001` lee y contesta. Uno que termine en 463 te enseña cóm
 ```sh
 curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wavepost
+docker compose exec wavepost wavepost setup
 ```
 
-Abre el enlace del registro. Las siguientes veces entras con la clave de API, que muestra `docker compose exec wavepost cat /data/api-key`.
+En la terminal aparece el código para el teléfono y luego el enlace al panel. Las siguientes veces entras con la clave de API, que muestra `docker compose exec wavepost cat /data/api-key`.
 
 ¿Lo instalas en un servidor alquilado? Usa [el archivo compose para servidores](../install.md#on-a-server). WavePost consigue el certificado HTTPS
 por su cuenta y el panel se abre desde tu navegador.

@@ -20,11 +20,10 @@ needs no phone.
 ```sh
 curl -fO https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.yaml
 docker compose up -d
-docker compose logs wavepost    # shows a link that opens the dashboard
+docker compose exec wavepost wavepost setup    # shows the code for your phone, then a link that opens the dashboard
 ```
 
-Open the link, press **Link a number** and scan the code with the phone. The link works once, within an hour. After that you sign in with the
-API key, which `docker compose exec wavepost cat /data/api-key` shows.
+The link works once, within an hour. After that you sign in with the API key, which `docker compose exec wavepost cat /data/api-key` shows.
 
 Everything WavePost knows is in the volume `wavepost`: the link with your phone, the chats and the settings. Removing the volume means scanning
 again.
@@ -34,12 +33,19 @@ again.
 A server that you rent has no browser, so the dashboard opens from yours, with HTTPS. WavePost gets the certificate from Let's Encrypt itself and
 renews it. It needs port 443, which must be open at your provider too.
 
-Without Docker, `curl -fsSL https://wavepost.dev/install.sh | sh` asks where you want to open it. With Docker:
+One line asks where you want to open it and does the rest:
+
+```sh
+curl -fsSL https://wavepost.dev/install.sh | sh                   # as a program
+curl -fsSL https://wavepost.dev/install.sh | sh -s - --docker    # in Docker
+```
+
+By hand, with Docker, it goes like this:
 
 ```sh
 curl -f -o compose.yaml https://raw.githubusercontent.com/blackshrub/wavepost/main/compose.server.yaml
 docker compose up -d
-docker compose logs wavepost    # shows https://203.0.113.5/dashboard/#start=...
+docker compose exec wavepost wavepost setup    # shows the code for your phone, then https://203.0.113.5/dashboard/#start=...
 ```
 
 This takes the public address of the server. For a name, point it to the server and write it into a file `.env` beside `compose.yaml`:
@@ -84,7 +90,7 @@ the link to the dashboard.
 - To read the script first, open [wavepost.dev/install.sh](https://wavepost.dev/install.sh). Or take the program from the
   [release page](https://github.com/blackshrub/wavepost/releases/latest) yourself and run `sudo ./wavepost setup` in its folder.
 - `sudo wavepost setup --remove` takes the service away and leaves your data.
-- Words behind `sh -s --` go to setup, such as `--https wa.example.com`. `--yes` asks nothing, for scripts. You link the number in
+- Words behind `sh -s -` go to setup, such as `--https wa.example.com`. `--yes` asks nothing, for scripts. You link the number in
   the dashboard then.
 - Voice notes and video need `ffmpeg`.
 

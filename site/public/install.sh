@@ -4,13 +4,13 @@
 #   curl -fsSL https://wavepost.dev/install.sh | sh
 #
 # It fetches the newest release from GitHub, checks our signature on it and starts `wavepost setup`, which shows what it will
-# do and asks before it changes anything. Words behind `sh -s --` go to setup:
+# do and asks before it changes anything. Words behind `sh -s -` go to setup:
 #
-#   curl -fsSL https://wavepost.dev/install.sh | sh -s -- --https wa.example.com
+#   curl -fsSL https://wavepost.dev/install.sh | sh -s - --https wa.example.com
 #
 # With --docker it writes a compose.yaml into ~/wavepost and starts that. It does the same by itself where only Docker can run it.
 #
-#   curl -fsSL https://wavepost.dev/install.sh | sh -s -- --docker
+#   curl -fsSL https://wavepost.dev/install.sh | sh -s - --docker
 #
 # WAVEPOST_VERSION=1.6.0 takes that release instead of the newest one.
 set -eu

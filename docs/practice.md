@@ -17,8 +17,7 @@ docker logs wavepost            # shows a link that opens the dashboard
 <details>
 <summary>Without Docker</summary>
 
-The [release page](https://github.com/blackshrub/wavepost/releases/latest) has the program for Linux on Intel, AMD and ARM, also for 32-bit ARM such as an older Raspberry Pi, for
-[Windows](install.md#windows) and for [macOS](install.md#macos). Unpack it and start `./wavepost --demo`. Voice notes and video need `ffmpeg`.
+The [release page](https://github.com/blackshrub/wavepost/releases/latest) has the program for Linux, [Windows](install.md#windows) and [macOS](install.md#macos). Unpack it and start `./wavepost --demo`. Voice notes and video need `ffmpeg`.
 
 </details>
 

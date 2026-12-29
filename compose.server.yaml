@@ -1,5 +1,5 @@
-# WavePost on a server that you open from anywhere, with HTTPS: `docker compose up -d`, then `docker compose logs wavepost`
-# shows the link to the dashboard. WavePost gets the certificate itself and renews it.
+# WavePost on a server that you open from anywhere, with HTTPS: `docker compose up -d`, then
+# `docker compose exec wavepost wavepost setup` shows the code for your phone and the link to the dashboard. WavePost gets the certificate itself and renews it.
 services:
   wavepost:
     image: ghcr.io/blackshrub/wavepost:latest

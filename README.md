@@ -23,7 +23,16 @@ A free, self-hosted WhatsApp API in one program. It sends, receives and answers 
 docker run -p 127.0.0.1:3000:3000 ghcr.io/blackshrub/wavepost --demo
 ```
 
-Open the link it prints. Practice people are there already, so you need no phone. [Install it for real](docs/install.md) with Docker, or as a program for Linux, Windows and macOS.
+Open the link it prints. Two practice people have written already, so you need no phone.
+
+**Install it for real**, on a server or your own computer:
+
+```sh
+curl -fsSL https://wavepost.dev/install.sh | sh
+```
+
+It asks where you want to open the dashboard, gets the certificate for HTTPS by itself and shows the code for your phone.
+[Docker, Windows and hosting panels](docs/install.md) take one step too.
 
 <p align="center">
   <a href="docs/reliability.md"><img src="docs/images/features/crash-proof-queue.svg" width="262" alt="Crash-Proof Queue: 100 crashes, 0 messages lost"></a>
