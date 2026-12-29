@@ -7,7 +7,7 @@ import './styles/guest.css';
 import { Refusal } from './api';
 import { Icon } from './ui/icons';
 import { Act, copy, Field, Note, Toasts, wrong } from './ui/parts';
-import { atWhatsApp, PairSteps, PasskeySteps, ScanSteps } from './ui/steps';
+import { atWhatsApp, inHand, PairSteps, PasskeySteps, ScanSteps } from './ui/steps';
 import { inText, many } from './words';
 
 type Now = {
@@ -75,10 +75,7 @@ const Page = () => {
   const [now, setNow] = createSignal<Now>();
   const [ended, setEnded] = createSignal('');
   const [away, setAway] = createSignal(false);
-  // Nobody can scan the screen they hold in their hand.
-  const [way, setWay] = createSignal<'scan' | 'type'>(
-    kept.pair || matchMedia('(pointer: coarse) and (max-width: 700px)').matches ? 'type' : 'scan',
-  );
+  const [way, setWay] = createSignal<'scan' | 'type'>(kept.pair || inHand() ? 'type' : 'scan');
   const [pair, setPair] = createSignal(kept.pair);
   const [begun, setBegun] = createSignal(false);
   const [error, setError] = createSignal('');

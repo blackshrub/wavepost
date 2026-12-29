@@ -12,7 +12,6 @@ use base64::engine::general_purpose::STANDARD;
 use image::codecs::jpeg::JpegEncoder;
 use image::{DynamicImage, ImageDecoder, ImageReader};
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use tokio::process::Command;
 use tokio::sync::Semaphore;
 
@@ -95,8 +94,9 @@ fn reader(kind: &str) -> Option<&'static str> {
     })
 }
 
-async fn run(program: &str, args: Vec<String>, what: &str) -> Result<Vec<u8>, ApiError> {
-    let child = Command::new(program)
+/// What ffmpeg said and how it ended.
+async fn output(args: Vec<String>) -> Result<std::process::Output, ApiError> {
+    let child = Command::new("ffmpeg")
         .args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
@@ -108,11 +108,14 @@ async fn run(program: &str, args: Vec<String>, what: &str) -> Result<Vec<u8>, Ap
         other => other.map_err(internal)?,
     };
     let done = tokio::time::timeout(Duration::from_secs(180), child.wait_with_output()).await;
-    let done = done
-        .map_err(|_| ApiError::new(422, "MEDIA_TOO_LONG", "Converting this file takes longer than three minutes."))?
-        .map_err(internal)?;
+    done.map_err(|_| ApiError::new(422, "MEDIA_TOO_LONG", "Converting this file takes longer than three minutes."))?
+        .map_err(internal)
+}
+
+async fn run(args: Vec<String>, what: &str) -> Result<Vec<u8>, ApiError> {
+    let done = output(args).await?;
     if !done.status.success() {
-        tracing::info!(program, error = %String::from_utf8_lossy(&done.stderr).trim(), "a file could not be converted");
+        tracing::info!(error = %String::from_utf8_lossy(&done.stderr).trim(), "a file could not be converted");
         return Err(broken(what));
     }
     Ok(done.stdout)
@@ -142,12 +145,11 @@ async fn ffmpeg(
     let Some(extension) = extension else {
         args.push("-".into());
         // Its own output is a pipe, which the list of allowed inputs does not cover.
-        return run("ffmpeg", args, what).await;
+        return run(args, what).await;
     };
     let out = Unfinished(store.part().with_extension(extension));
     args.push(out.0.display().to_string());
-    let ran = run("ffmpeg", args, what).await;
-    ran?;
+    run(args, what).await?;
     tokio::fs::read(&out.0).await.map_err(internal)
 }
 
@@ -169,43 +171,58 @@ struct Probe {
     audio: Option<String>,
 }
 
+/// Asks ffmpeg itself. ffprobe would answer too, but many computers have one without the other, and so has the Docker image.
 async fn probe(path: &Path, kind: &str, what: &str) -> Result<Probe, ApiError> {
     let format = reader(kind).ok_or_else(|| unsupported(what))?;
     let mut args: Vec<String> =
-        "-v error -protocol_whitelist file -show_entries format=duration:stream=codec_type,codec_name,width,height:stream_side_data=rotation -of json -f"
-            .split(' ')
-            .map(String::from)
-            .collect();
-    args.extend([format.into(), path.display().to_string()]);
-    let text = run("ffprobe", args, what).await?;
-    let found: Value = serde_json::from_slice(&text).map_err(internal)?;
-    let mut probe = Probe {
-        seconds: found["format"]["duration"]
-            .as_str()
-            .and_then(|d| d.parse::<f64>().ok())
-            .map(|d| d.round().max(1.0) as u32),
-        ..Probe::default()
-    };
-    for stream in found["streams"].as_array().into_iter().flatten() {
-        let codec = stream["codec_name"].as_str().map(str::to_owned);
-        match stream["codec_type"].as_str() {
-            Some("video") if probe.video.is_none() => {
-                let side = |name: &str| stream[name].as_u64().map(|v| v as u32);
-                (probe.width, probe.height, probe.video) = (side("width"), side("height"), codec);
-                let turned = stream["side_data_list"]
-                    .as_array()
-                    .into_iter()
-                    .flatten()
-                    .any(|s| s["rotation"].as_i64().is_some_and(|angle| angle.rem_euclid(180) == 90));
-                if turned {
-                    std::mem::swap(&mut probe.width, &mut probe.height);
+        "-nostdin -hide_banner -loglevel info -protocol_whitelist file -f".split(' ').map(String::from).collect();
+    args.extend([format.into(), "-i".into(), path.display().to_string()]);
+    // Without anything to write it always ends with an error. What it could read stands above that.
+    let said = output(args).await?;
+    let said = String::from_utf8_lossy(&said.stderr);
+    described(&said).ok_or_else(|| {
+        tracing::info!(error = %said.trim(), "a file could not be read");
+        broken(what)
+    })
+}
+
+/// Reads how ffmpeg describes a file. Words that the maker of the file wrote into it stand further to the right than these lines.
+fn described(said: &str) -> Option<Probe> {
+    let mut probe = Probe::default();
+    let mut lines = said.lines().skip_while(|line| !line.starts_with("Input #0, "));
+    lines.next()?;
+    let mut in_video = false;
+    for line in lines {
+        if let Some(rest) = line.strip_prefix("  Duration: ") {
+            let time = rest.split(',').next().unwrap_or_default();
+            let seconds = time.split(':').try_fold(0.0, |sum, part| part.parse::<f64>().ok().map(|n| sum * 60.0 + n));
+            probe.seconds = seconds.map(|s| s.round().max(1.0) as u32);
+        } else if line.starts_with("  Stream #0:") {
+            in_video = false;
+            let codec = |rest: &str| rest.split([' ', ',']).next().map(str::to_owned);
+            if let Some((_, rest)) = line.split_once(": Video: ") {
+                if probe.video.is_none() {
+                    in_video = true;
+                    probe.video = codec(rest);
+                    let size = rest.split(", ").skip(1).find_map(|part| {
+                        let (width, height) = part.split(' ').next()?.split_once('x')?;
+                        Some((width.parse().ok()?, height.parse().ok()?))
+                    });
+                    (probe.width, probe.height) = size.unzip();
                 }
+            } else if let Some((_, rest)) = line.split_once(": Audio: ")
+                && probe.audio.is_none()
+            {
+                probe.audio = codec(rest);
             }
-            Some("audio") if probe.audio.is_none() => probe.audio = codec,
-            _ => {}
+        } else if in_video && let Some(angle) = line.strip_prefix("      displaymatrix: rotation of ") {
+            let angle = angle.split(' ').next().and_then(|a| a.parse::<f64>().ok()).unwrap_or_default();
+            if (angle.round() as i64).rem_euclid(180) == 90 {
+                std::mem::swap(&mut probe.width, &mut probe.height);
+            }
         }
     }
-    Ok(probe)
+    Some(probe)
 }
 
 /// A picture as JPEG, for places that take nothing else.
@@ -682,7 +699,7 @@ pub async fn fit(store: &MediaStore, media: &mut Media, to: Fit) -> Result<(), A
 /// Whether sound and video can be converted here. Looked up once.
 pub async fn can_convert() -> bool {
     static FOUND: tokio::sync::OnceCell<bool> = tokio::sync::OnceCell::const_new();
-    *FOUND.get_or_init(async || run("ffmpeg", vec!["-version".into()], "file").await.is_ok()).await
+    *FOUND.get_or_init(async || run(vec!["-version".into()], "file").await.is_ok()).await
 }
 
 /// One side of a call.
@@ -740,6 +757,29 @@ pub fn kind_in(head: &[u8]) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// As ffmpeg 5 and ffmpeg 8 write it, with a title that tries to look like a stream.
+    #[test]
+    fn ffmpeg_alone_says_what_a_file_is() {
+        let film = "[mov] a remark\nInput #0, mov,mp4,m4a,3gp,3g2,mj2, from 'r.mov':\n  Metadata:\n    title           : a\n\
+                    \u{20}                   :   Stream #0:0: Video: h264, 9x9\n\
+                    \u{20} Duration: 01:02:03.60, start: 0.000000, bitrate: 121 kb/s\n\
+                    \u{20} Stream #0:0[0x1](und): Video: h264 (High) (avc1 / 0x31637661), yuv420p(tv, bt709, progressive), 1920x1080 [SAR 1:1 DAR 16:9], 41 kb/s\n\
+                    \u{20}   Side data:\n      displaymatrix: rotation of -90.00 degrees\n\
+                    \u{20} Stream #0:1[0x2](und): Audio: aac (LC) (mp4a / 0x6134706D), 44100 Hz, mono, fltp, 69 kb/s (default)\n\
+                    At least one output file must be specified\n";
+        let probe = described(film).unwrap();
+        assert_eq!((probe.seconds, probe.width, probe.height), (Some(3724), Some(1080), Some(1920)));
+        assert_eq!((probe.video.as_deref(), probe.audio.as_deref()), (Some("h264"), Some("aac")));
+
+        let gif = "Input #0, gif, from 'g.gif':\n  Duration: N/A, bitrate: N/A\n  Stream #0:0: Video: gif, bgra, 320x240, 15 fps\n";
+        let probe = described(gif).unwrap();
+        assert_eq!(
+            (probe.seconds, probe.width, probe.video.as_deref(), probe.audio),
+            (None, Some(320), Some("gif"), None)
+        );
+        assert!(described("r.mov: Invalid data found when processing input\n").is_none());
+    }
 
     /// The one who sent the file went away in the middle of the work.
     #[tokio::test]

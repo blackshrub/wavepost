@@ -1,12 +1,12 @@
 // Linking a number. The code on the screen is always one that still works.
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { ask, kept, miss, type Out, Refusal, root } from '../api';
-import { listen } from '../live';
+import { listen, onReturn } from '../live';
 import { go, href, parts } from '../route';
 import { devices, helpAt, readDevices } from '../state';
 import { Icon, type IconName } from '../ui/icons';
 import { Act, copy, Field, Head, Note, Sheet, tell, wrong } from '../ui/parts';
-import { atWhatsApp, PairSteps, PasskeySteps, ScanSteps } from '../ui/steps';
+import { atWhatsApp, inHand, PairSteps, PasskeySteps, ScanSteps } from '../ui/steps';
 import { inText, many } from '../words';
 import { connectMeta, connectProgram, keepSecret, MetaFields, ProgramFields, reader } from './way';
 
@@ -130,6 +130,12 @@ const freeId = () => {
 };
 /** The number this browser began and has not linked yet. Coming back goes on with it, so none is left over. */
 const BEGUN = kept('begun');
+// While somebody types the code in WhatsApp, a phone may drop this page. It comes back with the same code.
+const PAIR = kept('pair');
+const pairOf = (id: string) => {
+  const [device, code] = (sessionStorage.getItem(PAIR) ?? '').split(' ');
+  return id && device === id ? code : '';
+};
 const begun = () => devices.find((d) => d.id === localStorage.getItem(BEGUN) && d.connection === 'phone' && !d.jid)?.id;
 
 /** A number that does not travel through a linked phone. */
@@ -195,8 +201,8 @@ export const Connect = () => {
 export const Link = () => {
   const [device, setDevice] = createSignal(parts()[1] ?? '');
   const [picture, setPicture] = createSignal('');
-  const [code, setCode] = createSignal('');
-  const [way, setWay] = createSignal<'scan' | 'type'>('scan');
+  const [code, setCode] = createSignal(pairOf(device()));
+  const [way, setWay] = createSignal<'scan' | 'type'>(code() || inHand() ? 'type' : 'scan');
   const [error, setError] = createSignal('');
   const [failed, setFailed] = createSignal<{ message: string; todo: string }>();
   const [stuck, setStuck] = createSignal('');
@@ -212,8 +218,15 @@ export const Link = () => {
   const done = async () => {
     clearTimeout(next);
     localStorage.removeItem(BEGUN);
+    sessionStorage.removeItem(PAIR);
     await readDevices();
     go(href('n', device(), 'number'), true);
+  };
+  /** Somebody who types the code is in WhatsApp meanwhile, where this page hears nothing. */
+  const back = async () => {
+    if (way() !== 'type' || !device()) return;
+    await readDevices();
+    if (devices.find((d) => d.id === device())?.state === 'logged_in') await done();
   };
   const scan = async () => {
     clearTimeout(next);
@@ -282,13 +295,15 @@ export const Link = () => {
       setStuck(e instanceof Refusal ? e.message : 'The gateway does not answer.');
     }
   };
-  onMount(() => (device() ? readPasskey().then(scan, scan) : begin()));
+  onMount(() => (device() ? readPasskey().then(scan, scan).then(back) : begin()));
+  onCleanup(onReturn(() => back().catch(() => {})));
 
   const rename = async () => {
     const id = newId(name.value);
     const before = device();
     clearTimeout(next);
     setPicture('');
+    setCode('');
     setNaming(false);
     await begin(id);
     if (device() === id) await ask('DELETE /devices/{device}', { device: before }, { quiet: true });
@@ -299,6 +314,7 @@ export const Link = () => {
     if (digits.length < 7 || digits.startsWith('0')) return setError('Write the number with its country code, for example 44 7700 900123.');
     setError('');
     setCode((await ask('POST /devices/{device}/pair-code', { device: device(), phone: digits })).code);
+    sessionStorage.setItem(PAIR, `${device()} ${code()}`);
   };
   return (
     <div class="page narrow">
@@ -343,12 +359,12 @@ export const Link = () => {
           <Show
             when={way() === 'scan'}
             fallback={
-              <div class="form">
-                <Field label="The number of the phone" hint="With its country code." wrong={error()}>
+              <form class="form" onSubmit={(e) => e.preventDefault()}>
+                <Field label="Phone number" hint="With its country code." wrong={error()}>
                   <input class="in" ref={number} type="tel" inputmode="tel" autocomplete="tel" onInput={() => setError('')} />
                 </Field>
                 <div class="row">
-                  <Act class="go" run={type}>
+                  <Act class="go" submit run={type}>
                     {code() ? 'New code' : 'Show the code'}
                   </Act>
                   <button type="button" class="btn plain" onClick={() => (setWay('scan'), scan())}>
@@ -361,7 +377,7 @@ export const Link = () => {
                   </button>
                   <PairSteps />
                 </Show>
-              </div>
+              </form>
             }
           >
             <div class="scan">

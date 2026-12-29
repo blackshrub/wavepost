@@ -50,7 +50,12 @@ FROM scratch AS ffmpeg-arm
 COPY --from=ffmpeg-debian /out /
 FROM ffmpeg-$TARGETARCH AS ffmpeg
 
-FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979
+# One small library of Debian, for programs that also run on a Linux of 2019.
+FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a639b502e123d48979 AS libraries
+
+# The C library of Debian and a few commands, 2 MB in place of 30. What is not in here needs no repair either.
+FROM busybox:1.37-glibc@sha256:555de78fa64c3a15fd442992286d06d568b3a7d704fb8c9bf628b435d529d2a2
+COPY --from=libraries /usr/lib/*-linux-gnu*/libdl.so.2 /lib/
 LABEL org.opencontainers.image.source=https://github.com/blackshrub/wavepost \
       io.modelcontextprotocol.server.name=io.github.blackshrub/wavepost \
       org.opencontainers.image.description="Self-hosted WhatsApp gateway that follows every message until it is read" \

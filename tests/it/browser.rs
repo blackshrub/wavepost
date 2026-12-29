@@ -122,6 +122,14 @@ async fn one_press_leads_to_the_code_of_a_new_number() {
     look(&gateway().await, "flows", "scan").await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn on_a_phone_the_code_to_type_comes_first() {
+    let api = gateway().await;
+    look(&api, "flows", "handed").await;
+    api.whatsapp.no_hands.store(true, std::sync::atomic::Ordering::Relaxed);
+    look(&api, "flows", "typed").await;
+}
+
 #[tokio::test]
 async fn a_program_is_connected_in_the_browser_and_its_secret_is_shown_once() {
     look(&gateway().await, "flows", "program").await;

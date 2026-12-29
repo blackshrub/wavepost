@@ -194,6 +194,13 @@ function judge(width) {
       };
       const label = e.labels?.[0]?.getBoundingClientRect();
       const wide = label && label.width >= 24 && label.height >= 24;
+      // A menu that is open may lie over a part of it as well.
+      const under = [-11.5, 11.5].some((d) =>
+        [hitAt(d, 0), hitAt(0, d)].some(
+          (hit) => hit?.closest('[popover]:popover-open, dialog[open]') && !hit.closest('[popover]:popover-open, dialog[open]').contains(e),
+        ),
+      );
+      if (under) continue;
       if (!wide && ![-11.5, 11.5].every((d) => lands(d, 0) && lands(0, d))) say(e, `is only ${w | 0} by ${h | 0}`);
     }
   }

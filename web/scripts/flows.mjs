@@ -191,13 +191,34 @@ const FLOWS = {
   /** One press leads to the code. The number has a name by then, which can still be another one. */
   async scan(browser) {
     const had = (await ask('GET', 'devices')).map((one) => one.id);
-    const page = await enter(browser, PHONE, 'link');
+    const page = await enter(browser, DESKTOP, 'link');
     const made = await until('a number was begun', async () => (await ask('GET', 'devices')).find((one) => !had.includes(one.id)));
     assert.match(made.id, /^(main|number-\d+)$/);
     const linked = async (id) => (await ask('GET', 'devices')).find((one) => one.id === id)?.state === 'logged_in';
     await until('it is linked', () => linked(made.id));
     await until('its page is open', () => page.run((id) => location.pathname.includes(`/n/${id}/`), made.id));
     assert.equal((await ask('GET', 'devices')).length, had.length + 1, 'one press makes one number');
+  },
+
+  /** A phone cannot scan itself, so there the code to type comes first. A phone may drop the page meanwhile: the code is still there. */
+  async typed(browser) {
+    const page = await enter(browser, PHONE, 'link');
+    assert.equal(await page.run(() => !!document.querySelector('.qr')), false);
+    await page.write('Phone number', '+62 811-5555-0009');
+    await page.press('Show the code');
+    const shown = () => page.run(() => document.querySelector('.pair')?.textContent.trim());
+    const code = await until('the code is shown', shown);
+    assert.match(code, /^[A-Z0-9]{8}$/);
+    await page.open(await page.run(() => location.href));
+    assert.equal(await shown(), code);
+  },
+
+  /** Its owner typed the code in WhatsApp and comes back to the page of the number. */
+  async handed(browser) {
+    const page = await enter(browser, PHONE, 'link');
+    await page.write('Phone number', '+62 811-5555-0009');
+    await page.press('Show the code');
+    await until('the page of the number is open', () => page.run(() => /\/n\/(main|number-\d+)\//.test(location.pathname)));
   },
 
   /** A program of the owner gets a number of its own, and its secret is shown once. */

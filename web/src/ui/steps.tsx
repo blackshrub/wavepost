@@ -28,6 +28,9 @@ export const PairSteps = () => (
   </ol>
 );
 
+/** Nobody can scan the screen they hold in their hand. */
+export const inHand = () => matchMedia('(pointer: coarse) and (max-width: 700px)').matches;
+
 /** WhatsApp Web with the link page in its address, for integrations/passkey-helper. What stands behind the # is sent to no server. */
 export const atWhatsApp = (page: string) => {
   const packed = btoa(JSON.stringify({ page })).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');

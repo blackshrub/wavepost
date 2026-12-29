@@ -101,6 +101,18 @@ build() {
   for _ in 1 2 3 4 5 6 7 8 9 10; do curl -sf -o /dev/null "http://$at/health" && break; sleep 0.5; done
   curl -sf "http://$at/health" >/dev/null && echo "The image answers on http://$at"
   docker exec "$box" sh -c 'test -s /data/api-key && ffmpeg -version | head -1'
+  # A film that has to be converted, and a voice note, with nothing but what is in the image.
+  docker exec "$box" sh -c 'cd /tmp && ffmpeg -v error -f lavfi -i testsrc=duration=1:size=320x240 -c:v libvpx film.webm && ffmpeg -v error -f lavfi -i sine=duration=1 sound.mp3'
+  key=$(docker exec "$box" cat /data/api-key)
+  ask() { path=$1 && shift; curl -sf --max-time 60 -H "Authorization: Bearer $key" "http://$at/v1/devices$path" "$@"; }
+  ask "" --json '{"id":"trial"}' >/dev/null
+  ask /trial/pair-code --json '{"phone":"6281234567890"}' >/dev/null
+  for sent in video:film.webm voice:sound.mp3; do
+    docker cp --quiet "$box:/tmp/${sent#*:}" "$out/${sent#*:}"
+    ask "/trial/messages/${sent%:*}" -F to=6281299990001 -F "file=@$out/${sent#*:}" | grep -q '"id"' || { echo "The image cannot send ${sent#*:}" >&2; exit 1; }
+    rm "$out/${sent#*:}"
+    echo "The image sends ${sent#*:}"
+  done
   scripts/try-release.sh image
   scripts/try-release.sh programs "$out"
   [ -z "$source" ] || wait $source
