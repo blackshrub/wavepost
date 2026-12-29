@@ -20,7 +20,7 @@ use crate::webhook::Wish;
 pub(super) const NUMBER: &str = "s.whatsapp.net";
 
 /// The newest tables that a test moves: of whatsmeow, and of GOWA's own history.
-pub(super) const TESTED: [i64; 2] = [16, 70];
+pub(super) const TESTED: [i64; 2] = [16, 76];
 
 /// The newest tables of its history on a server, which count by themselves.
 const TESTED_SERVER: i64 = 4;
