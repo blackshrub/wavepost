@@ -48,6 +48,8 @@ build() {
     (cd web && npx --yes pnpm@12.23.0 install --frozen-lockfile --silent && npx pnpm@12.23.0 run --silent build)
   fi
   make() {
+    # Link-time optimization of the whole on one core took most of an hour for this one, and 13 GB. In parts it uses every core.
+    [ "$2" != armv7 ] || export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
     CARGO_TARGET_DIR="$target/$2" cargo zigbuild --release --quiet --target "$1.2.28" || return 1
     mkdir -p "$out/$2/etc/ssl/certs" "$out/$2/programs" && cp "$target/$2/$1/release/wavepost" "$out/$2/wavepost"
     # What the Dockerfile takes from the stage that compiles.
