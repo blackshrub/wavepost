@@ -6043,7 +6043,7 @@
    "area": "docs",
    "trouble": "What the paid version costs, what stops when the payment ends, and whether companies may use the code",
    "state": "outside",
-   "answer": "There is no paid version and no licence key. All of it is MIT, and the licence is in LICENSE and in the README under \"Licence\".",
+   "answer": "WavePost is free, with no licence key, and companies may use it. It is open source under the LGPL v3, and the licence is in LICENSE and in the README under \"Licence\".",
    "tests": [],
    "issues": {
     "gowa": [
@@ -8651,7 +8651,7 @@
    "area": "install",
    "trouble": "A paid image cannot be pulled, or a licence blocks the start",
    "state": "outside",
-   "answer": "WavePost is free under the MIT licence. The image is public and downloads without a login, and there is no key to activate.",
+   "answer": "WavePost is free and open source under the LGPL v3. The image is public and downloads without a login, and there is no key to activate.",
    "tests": [],
    "issues": {
     "evo": [

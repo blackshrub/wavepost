@@ -66,7 +66,7 @@ build() {
   files=""
   for kind in amd64 arm64 armv7; do
     name="wavepost-$version-linux-$kind"
-    rm -rf "${out:?}/$name" && mkdir "$out/$name" && cp "$out/$kind/wavepost" LICENSE README.md "$out/$name/"
+    rm -rf "${out:?}/$name" && mkdir "$out/$name" && cp "$out/$kind/wavepost" LICENSE GPL-3.0.txt README.md "$out/$name/"
     tar -C "$out" --owner=0 --group=0 --sort=name -czf "$out/$name.tar.gz" "$name"
     files="$files $name.tar.gz"
     # The folder takes the place of the stage that compiles, so the image holds the very same program.

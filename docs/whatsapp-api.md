@@ -26,7 +26,7 @@ docker run -p 127.0.0.1:3000:3000 ghcr.io/blackshrub/wavepost --demo
 This one has practice people in place of WhatsApp, so you can build your whole program before you link a number. [Install it for real](install.md),
 link a phone, and [send the first message](send.md) with curl, Python, Node.js or PHP.
 
-No sign-up and no licence key: WavePost is free, open source under the MIT licence, and runs on your own server. It
+No sign-up and no licence key: WavePost is free, open source under the [LGPL v3](../LICENSE), and runs on your own server. It
 [reports nothing to us](network.md).
 
 ## Keep the number safe

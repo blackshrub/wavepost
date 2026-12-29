@@ -210,7 +210,8 @@ async function walk(browser, look, told) {
   const tell = (where, what) => told.add(`${where} | ${what} | ${look.name}`);
   const check = async (where) => {
     // 404 is how the API says that nobody has made a link for this number, and that a newer code took the place of this one.
-    for (const fault of page.faults.splice(0)) if (!/^404 from .*(\/link-page|\/statics\/qrcode\/[\w-]+\.png)$/.test(fault)) tell(where, fault);
+    for (const fault of page.faults.splice(0))
+      if (!/^404 from .*(\/link-page|\/statics\/qrcode\/[\w-]+\.png)$/.test(fault)) tell(where, fault);
     for (const what of await page.run(judge, look.width)) tell(where, what);
     for (const what of await page.nameless()) tell(where, what);
     if (!pictures) return;
@@ -259,9 +260,13 @@ async function walk(browser, look, told) {
       if (on !== kind) continue;
       const inside = `${where}, ${press}`;
       try {
-        // Some of them wait behind a fold that is only open when something is wrong.
+        // Some of them wait behind a fold that is only open when something is wrong, and a fold can come later than the page.
         await page.run(() => {
-          for (const fold of document.querySelectorAll('details')) fold.open = true;
+          const open = () => {
+            for (const fold of document.querySelectorAll('details:not([open])')) if (!fold.closest('dialog')) fold.open = true;
+          };
+          open();
+          new MutationObserver(open).observe(document.body, { childList: true, subtree: true, attributeFilter: ['open'] });
         });
         await page.press(press, false);
         await check(inside);

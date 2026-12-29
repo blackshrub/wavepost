@@ -35,7 +35,7 @@ name="wavepost-$version-macos-universal"
 folder="$out/$name"
 rm -rf "$folder" "$folder.zip" "$folder.sha256" && mkdir "$folder"
 lipo -create "$target/aarch64-apple-darwin/release/wavepost" "$target/x86_64-apple-darwin/release/wavepost" -output "$folder/wavepost"
-cp LICENSE README.md "$folder/"
+cp LICENSE GPL-3.0.txt README.md "$folder/"
 # Apple wants the stricter rules of "runtime". Without a certificate they are on too, so that the try below shows whether it works with them.
 if [ -n "$signer" ]; then
   codesign --force --options runtime --timestamp --sign "$signer" "$folder/wavepost"

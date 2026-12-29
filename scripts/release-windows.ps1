@@ -22,7 +22,7 @@ $name = "wavepost-$version-windows-amd64"
 $folder = "$Out\$name"
 if (Test-Path $folder) { Remove-Item -Recurse -Force $folder }
 New-Item -ItemType Directory -Force $folder | Out-Null
-Copy-Item "$target\x86_64-pc-windows-msvc\release\wavepost.exe", LICENSE, README.md $folder
+Copy-Item "$target\x86_64-pc-windows-msvc\release\wavepost.exe", LICENSE, GPL-3.0.txt, README.md $folder
 
 # It has to start as a stranger would start it, and answer. Only this machine can reach it, and its folder goes away again.
 $says = & "$folder\wavepost.exe" --version

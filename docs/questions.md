@@ -10,6 +10,10 @@ chats and stops them when WhatsApp restricts a number. It has no tricks for hidi
 [whatsapp-rust](https://github.com/oxidezap/whatsapp-rust), kept in `vendor/` with our changes. The protocol tables are renewed from the live
 WhatsApp Web. [The libraries inside](libraries.md) tells how old ones and security notices are found before each release.
 
+**What may my business do with it?**
+Run it for your work, change it, and set it up for your customers, all without paying. An app that talks to WavePost stays yours, whatever
+licence it has. Only whoever passes on a changed WavePost shares that change, under the same [LGPL v3](../LICENSE).
+
 **Does it send anything to you?**
 No. There is no telemetry and no server of ours that it needs. [What your server connects to](network.md) lists every host, for the rules
 of your firewall, and a test compares that list with the source.

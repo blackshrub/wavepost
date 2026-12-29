@@ -56,6 +56,8 @@ A test that fails now and then is a fault like any other. Before a release the w
 - Made-up phone numbers only, in tests, issues and logs.
 - Nothing that hides automation from WhatsApp, and no cryptography of our own.
 - Plain English in the interface, the errors and the documents.
+- Your change stays yours. By sending it you let blackshrub publish it under the [LGPL v3](LICENSE) and under other licences too, such as a
+  commercial one.
 
 Big changes are easier when we talk first, so open an issue with what you want to do. Security problems go
 through [SECURITY.md](SECURITY.md).

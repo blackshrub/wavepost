@@ -81,7 +81,7 @@ const known = at === '/'
           <div class="wrap">
             <div class="about">
               <a class="name" href="/"><Fragment set:html={mark} />WavePost</a>
-              <p>Unofficial, free and open source under the MIT licence. Not affiliated with WhatsApp or Meta. WhatsApp is their trademark.</p>
+              <p>Unofficial, free and open source under the <a href={`${code}/blob/main/LICENSE`}>LGPL v3</a>. Not affiliated with WhatsApp or Meta. WhatsApp is their trademark.</p>
               <p>This site sets no cookies. Your sandbox is kept in this browser and deleted after an hour.</p>
             </div>
             {foot.map(([title, list]) => <nav aria-label={title}><h2>{title}</h2><ul>{list.map(([name, to]) => <li><a href={to}>{name}</a></li>)}</ul></nav>)}

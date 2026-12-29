@@ -54,11 +54,12 @@ FROM debian:trixie-slim@sha256:faa19aad47c2bab02ff384beff2e98af8a452d6a089015a63
 LABEL org.opencontainers.image.source=https://github.com/blackshrub/wavepost \
       io.modelcontextprotocol.server.name=io.github.blackshrub/wavepost \
       org.opencontainers.image.description="Self-hosted WhatsApp gateway that follows every message until it is read" \
-      org.opencontainers.image.licenses=MIT
+      org.opencontainers.image.licenses=LGPL-3.0-only
 COPY --from=files /etc/passwd /etc/group /etc/shadow /etc/
 COPY --from=files --chown=1000:1000 --chmod=700 /data /data
 COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/
 COPY --from=ffmpeg / /
+COPY LICENSE GPL-3.0.txt /usr/share/doc/wavepost/
 COPY --from=build /programs /usr/local/bin/
 USER wavepost
 # A hosting panel may give another PORT.

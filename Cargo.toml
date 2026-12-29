@@ -3,7 +3,7 @@ name = "wavepost"
 version = "1.6.0"
 edition = "2024"
 rust-version = "1.95"
-license = "MIT"
+license = "LGPL-3.0-only"
 description = "Self-hosted WhatsApp gateway that follows every message until it is read"
 
 [dependencies]

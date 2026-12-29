@@ -170,7 +170,7 @@ Repeat it with [`bench/numbers.mjs`](../bench/numbers.mjs): `node bench/numbers.
 | Chatwoot | yes | yes | yes | yes | yes | no | yes | no | no |
 | Official Cloud API too | [yes](official-api.md) | no | yes | no | no | no | no | no | yes |
 | Ready-made image | yes, also for ARM | yes | yes | yes | yes | yes | yes | yes | yes |
-| Licence | MIT | MIT | Apache 2.0 with conditions | Apache 2.0 | MIT | MIT | Apache 2.0 | Apache 2.0 with conditions | MIT |
+| Licence | [LGPL v3](../LICENSE) | MIT | Apache 2.0 with conditions | Apache 2.0 | MIT | MIT | Apache 2.0 | Apache 2.0 with conditions | MIT |
 
 ## How WavePost keeps up with WhatsApp
 

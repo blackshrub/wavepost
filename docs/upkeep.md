@@ -62,8 +62,9 @@ Windows and macOS, nothing installs itself either.
 
 ## If the work stops, this stays yours
 
-- **The right to go on.** WavePost is under the [MIT licence](../LICENSE). You may change it, sell it and publish your own version.
-- **The whole source.** The WhatsApp library lies in [vendor/](../vendor/README.md), also under the MIT licence. The script that renews the
+- **The right to go on.** WavePost is under the [LGPL v3](../LICENSE), and nobody can take that back. You may run it, change it and publish your
+  own version, which then stays under the same licence. Versions up to 1.5.0 stay under the MIT licence.
+- **The whole source.** The WhatsApp library lies in [vendor/](../vendor/README.md), under the MIT licence. The script that renews the
   protocol tables is in the repository too, so somebody else can run it.
 - **A program that needs no server of ours.** It talks to WhatsApp directly. Once a day it asks GitHub for a new version, and
   `WAVEPOST_UPDATE_CHECK=no` turns that off.
