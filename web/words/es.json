@@ -629,7 +629,7 @@
   "Limits": "Límites",
   "None": "Ninguno",
   "A person says yes to each message first": "Una persona aprueba antes cada mensaje",
-  "Good for a robot. The messages wait in the Outbox.": "Útil para un robot. Los mensajes esperan en la Bandeja de salida.",
+  "Good for a robot. The messages wait in the Outbox.": "Útil para un robot. Los mensajes esperan en Salida.",
   "Messages each day": "Mensajes por día",
   "Empty means no limit.": "Vacío significa sin límite.",
   "Ends on": "Vence el",
