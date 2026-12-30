@@ -1,4 +1,4 @@
-//! Auto-generated response presence-gate shapes (WhatsApp 2.3000.1060908765). DO NOT EDIT.
+//! Auto-generated response presence-gate shapes (WhatsApp 2.3000.1061103994). DO NOT EDIT.
 //!
 //! The success shapes of RPCs whose answers carry presence gates, from the
 //! whatspec IQ index.

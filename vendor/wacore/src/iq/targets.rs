@@ -1,4 +1,4 @@
-//! Auto-generated IQ addressing (WhatsApp 2.3000.1060908765). DO NOT EDIT.
+//! Auto-generated IQ addressing (WhatsApp 2.3000.1061103994). DO NOT EDIT.
 //!
 //! How the official client addresses the requests this repository sends.
 //!

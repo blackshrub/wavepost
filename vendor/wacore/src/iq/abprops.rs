@@ -1,4 +1,4 @@
-//! Auto-generated A/B-props registry (WhatsApp 2.3000.1060908765). DO NOT EDIT.
+//! Auto-generated A/B-props registry (WhatsApp 2.3000.1061103994). DO NOT EDIT.
 //!
 //! One `pub mod` per WA Web registry, one `pub const` per flag (screaming-snake of
 //! its key) with the numeric `code` sent in the `<props>` IQ, value type, and default;
@@ -31,7 +31,7 @@ pub struct AbProp {
     pub default: AbDefault,
 }
 
-/// `WAWebABPropsConfigs` — 3331 flags.
+/// `WAWebABPropsConfigs` — 3332 flags.
 pub mod web {
     use super::{AbDefault, AbProp, AbPropType};
 
@@ -892,6 +892,12 @@ pub mod web {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
+    pub const AI_GROUP_MUSE_ACTIVITY_STATUS_ENABLED: AbProp = AbProp {
+        name: "ai_group_muse_activity_status_enabled",
+        code: 48178,
+        value_type: AbPropType::Bool,
+        default: AbDefault::Bool(false),
+    };
     pub const AI_GROUP_MUSE_ADD_ENABLED: AbProp = AbProp {
         name: "ai_group_muse_add_enabled",
         code: 43366,
@@ -1395,6 +1401,12 @@ pub mod web {
         code: 45036,
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(true),
+    };
+    pub const AI_HATCH_MUSE_RENDERING_CAPABILITIES_ENABLED: AbProp = AbProp {
+        name: "ai_hatch_muse_rendering_capabilities_enabled",
+        code: 48483,
+        value_type: AbPropType::Bool,
+        default: AbDefault::Bool(false),
     };
     pub const AI_HATCH_MWEB_SIGNUP_ENABLED: AbProp = AbProp {
         name: "ai_hatch_mweb_signup_enabled",
@@ -3384,12 +3396,6 @@ pub mod web {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
-    pub const BIZ_AI_WEB_HUB_CHAT_ENABLED: AbProp = AbProp {
-        name: "biz_ai_web_hub_chat_enabled",
-        code: 34203,
-        value_type: AbPropType::Bool,
-        default: AbDefault::Bool(false),
-    };
     pub const BIZ_AI_WEB_INTEGRATION_HUB_ENABLED: AbProp = AbProp {
         name: "biz_ai_web_integration_hub_enabled",
         code: 33956,
@@ -3615,12 +3621,6 @@ pub mod web {
     pub const BR_CONSUMER_PAYMENTS_WEB_ENABLED: AbProp = AbProp {
         name: "br_consumer_payments_web_enabled",
         code: 36339,
-        value_type: AbPropType::Bool,
-        default: AbDefault::Bool(false),
-    };
-    pub const BR_CONSUMER_PIX_CONTACT_INFO_WEB_ENABLED: AbProp = AbProp {
-        name: "br_consumer_pix_contact_info_web_enabled",
-        code: 34555,
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
@@ -6032,6 +6032,30 @@ pub mod web {
         code: 23677,
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
+    };
+    pub const CTWA_SMB_AE_WEB_ONBOARDING_COOLDOWN_BACKOFF_ENABLED: AbProp = AbProp {
+        name: "ctwa_smb_ae_web_onboarding_cooldown_backoff_enabled",
+        code: 48485,
+        value_type: AbPropType::Bool,
+        default: AbDefault::Bool(false),
+    };
+    pub const CTWA_SMB_AE_WEB_ONBOARDING_COOLDOWN_BASE_DAYS: AbProp = AbProp {
+        name: "ctwa_smb_ae_web_onboarding_cooldown_base_days",
+        code: 48491,
+        value_type: AbPropType::Int,
+        default: AbDefault::Int(3),
+    };
+    pub const CTWA_SMB_AE_WEB_ONBOARDING_COOLDOWN_MAX_PERIOD_DAYS: AbProp = AbProp {
+        name: "ctwa_smb_ae_web_onboarding_cooldown_max_period_days",
+        code: 48493,
+        value_type: AbPropType::Int,
+        default: AbDefault::Int(32),
+    };
+    pub const CTWA_SMB_AE_WEB_ONBOARDING_COOLDOWN_MULTIPLIER: AbProp = AbProp {
+        name: "ctwa_smb_ae_web_onboarding_cooldown_multiplier",
+        code: 48492,
+        value_type: AbPropType::Int,
+        default: AbDefault::Int(2),
     };
     pub const CTWA_SMB_DATA_SHARING_CONSENT: AbProp = AbProp {
         name: "ctwa_smb_data_sharing_consent",
@@ -10218,6 +10242,12 @@ pub mod web {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
+    pub const NON_MM_INI_TEMPLATE_LOGGING_ENABLED: AbProp = AbProp {
+        name: "non_mm_ini_template_logging_enabled",
+        code: 48347,
+        value_type: AbPropType::Bool,
+        default: AbDefault::Bool(false),
+    };
     pub const NON_MM_INI_UI_ENABLED: AbProp = AbProp {
         name: "non_mm_ini_ui_enabled",
         code: 46512,
@@ -13879,6 +13909,12 @@ pub mod web {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
+    pub const THREAD_INTERACTIONS_EPHEMERAL_LOGGING_MODE: AbProp = AbProp {
+        name: "thread_interactions_ephemeral_logging_mode",
+        code: 48352,
+        value_type: AbPropType::Int,
+        default: AbDefault::Int(0),
+    };
     pub const THREAD_INTERACTIONS_FALCO_NATIVE_LOGGING_ENABLED: AbProp = AbProp {
         name: "thread_interactions_falco_native_logging_enabled",
         code: 37737,
@@ -15901,12 +15937,6 @@ pub mod web {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
-    pub const WA_WEB_DISABLE_PREFETCH_LOADABLES: AbProp = AbProp {
-        name: "wa_web_disable_prefetch_loadables",
-        code: 21917,
-        value_type: AbPropType::Bool,
-        default: AbDefault::Bool(false),
-    };
     pub const WA_WEB_DOWNLOAD_MIMETYPE_CHECK_BLOCK_ENABLED: AbProp = AbProp {
         name: "wa_web_download_mimetype_check_block_enabled",
         code: 26555,
@@ -17719,12 +17749,6 @@ pub mod web {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
-    pub const WEB_BATCHED_STATUS_SPLIT_TO_PARTS: AbProp = AbProp {
-        name: "web_batched_status_split_to_parts",
-        code: 34539,
-        value_type: AbPropType::Int,
-        default: AbDefault::Int(0),
-    };
     pub const WEB_BB_GENAI_COMPOSER_MIN_WORDS: AbProp = AbProp {
         name: "web_bb_genai_composer_min_words",
         code: 32054,
@@ -19243,12 +19267,6 @@ pub mod web {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
-    pub const WEB_STATUS_BATCH_SIZE: AbProp = AbProp {
-        name: "web_status_batch_size",
-        code: 34540,
-        value_type: AbPropType::Int,
-        default: AbDefault::Int(500),
-    };
     pub const WEB_STATUS_CROSSPOSTING_ENABLED: AbProp = AbProp {
         name: "web_status_crossposting_enabled",
         code: 21501,
@@ -19957,12 +19975,6 @@ pub mod web {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
-    pub const WEBVIEW2_DISABLE_GPU_ACCELERATION_MEMORY_THRESHOLD_MB: AbProp = AbProp {
-        name: "webview2_disable_gpu_acceleration_memory_threshold_mb",
-        code: 23073,
-        value_type: AbPropType::Int,
-        default: AbDefault::Int(-1),
-    };
     pub const WHATS_HAPPENING_EMOJI_ONLY_CREATION_ENABLED: AbProp = AbProp {
         name: "whats_happening_emoji_only_creation_enabled",
         code: 41139,
@@ -20347,12 +20359,6 @@ pub mod web {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
-    pub const WMI_JM_TO_TS_SERVICED: AbProp = AbProp {
-        name: "wmi_jm_to_ts_serviced",
-        code: 34410,
-        value_type: AbPropType::Bool,
-        default: AbDefault::Bool(false),
-    };
     pub const WMI_TASK_SCHEDULER_SECOND_STEP: AbProp = AbProp {
         name: "wmi_task_scheduler_second_step",
         code: 30276,
@@ -20426,7 +20432,7 @@ pub mod web {
         default: AbDefault::Bool(false),
     };
 
-    /// All 3331 flags in this registry, sorted by name.
+    /// All 3332 flags in this registry, sorted by name.
     pub const ALL: &[AbProp] = &[
         A2UI_FALLBACK_SHOW_TIMESTAMP,
         A2UI_SUPPORTED_ELEMENTS,
@@ -20509,6 +20515,7 @@ pub mod web {
         AI_GROUP_CALL_START_CALL_NOTICE_ID,
         AI_GROUP_CALL_VERSION,
         AI_GROUP_DIRECTED_SEND_AGENT_LEGS_ENABLED,
+        AI_GROUP_MUSE_ACTIVITY_STATUS_ENABLED,
         AI_GROUP_MUSE_ADD_ENABLED,
         AI_GROUP_MUSE_COMPANION_ENABLED,
         AI_GROUP_MUSE_CONNECTORS_ENABLED,
@@ -20593,6 +20600,7 @@ pub mod web {
         AI_HATCH_MEDIA_ENABLED,
         AI_HATCH_MEDIA_UPLOAD_COUNT_LIMIT,
         AI_HATCH_MUSE_INVITE_CARD_RECEIVE_ENABLED,
+        AI_HATCH_MUSE_RENDERING_CAPABILITIES_ENABLED,
         AI_HATCH_MWEB_SIGNUP_ENABLED,
         AI_HATCH_NOISE_TEARDOWN_INTERVAL_MS,
         AI_HATCH_OPTIONS_CARD_ENABLED,
@@ -20924,7 +20932,6 @@ pub mod web {
         BIZ_AI_WEB_CHECKOUT_ENABLED,
         BIZ_AI_WEB_CHECKOUT_PARTNERS_ENABLED,
         BIZ_AI_WEB_GDRIVE_ENABLED,
-        BIZ_AI_WEB_HUB_CHAT_ENABLED,
         BIZ_AI_WEB_INTEGRATION_HUB_ENABLED,
         BIZ_AI_WEB_ONBOARDING_HANDOFF,
         BIZ_AI_WEB_ONBOARDING_NOTIFICATION_DISPATCH_ENABLED,
@@ -20963,7 +20970,6 @@ pub mod web {
         BR_API_OFFERS_TEXT_DETECTION_CTA_ENABLED,
         BR_CONSUMER_PAYMENTS_GET_HELP_ENABLED,
         BR_CONSUMER_PAYMENTS_WEB_ENABLED,
-        BR_CONSUMER_PIX_CONTACT_INFO_WEB_ENABLED,
         BR_CONSUMER_PIX_SYNC_RECEIVE_WEB_ENABLED,
         BR_CONSUMER_PROMOTIONS_IN_PURCHASE_HUB_ENABLED,
         BR_CONSUMER_PROMOTIONS_IN_PURCHASE_HUB_VARIANT,
@@ -21364,6 +21370,10 @@ pub mod web {
         CTWA_SMB_AE_ONBOARDING_COMPATABILITY_CODE,
         CTWA_SMB_AE_ONBOARDING_ENABLED,
         CTWA_SMB_AE_ONBOARDING_NUX_AUTO_TRIGGER_ON_LIST_HOME,
+        CTWA_SMB_AE_WEB_ONBOARDING_COOLDOWN_BACKOFF_ENABLED,
+        CTWA_SMB_AE_WEB_ONBOARDING_COOLDOWN_BASE_DAYS,
+        CTWA_SMB_AE_WEB_ONBOARDING_COOLDOWN_MAX_PERIOD_DAYS,
+        CTWA_SMB_AE_WEB_ONBOARDING_COOLDOWN_MULTIPLIER,
         CTWA_SMB_DATA_SHARING_CONSENT,
         CTWA_SMB_DATA_SHARING_OPT_IN_COOL_OFF_PERIOD,
         CTWA_SMB_DATA_SHARING_SETTINGS_KILLSWITCH,
@@ -22061,6 +22071,7 @@ pub mod web {
         NON_ANONYMOUS_TEST_REQUEST_ENABLE,
         NON_MM_INI_LOGGING_ENABLED,
         NON_MM_INI_PREREQ_ENABLED,
+        NON_MM_INI_TEMPLATE_LOGGING_ENABLED,
         NON_MM_INI_UI_ENABLED,
         NON_WA_CONTACT_INVITE_CTA_ENABLED,
         NOTIFICATION_HIGHLIGHT_GROUP_SIZE_THRESHOLD,
@@ -22668,6 +22679,7 @@ pub mod web {
         THIRD_PARTY_MEDIA_PROVIDER_REQUEST_LOGGING_ENABLED,
         THREAD_INTERACTIONS_CHANNEL_OWN_POSTS_SENT_WEB_ENABLED,
         THREAD_INTERACTIONS_CHANNEL_READS_ALIGNED_WEB_ENABLED,
+        THREAD_INTERACTIONS_EPHEMERAL_LOGGING_MODE,
         THREAD_INTERACTIONS_FALCO_NATIVE_LOGGING_ENABLED,
         THREAD_INTERACTIONS_RECEIVED_EXCLUDES_EDITS_WEB_ENABLED,
         TIMEOUT_MEX_CALL_EXPAND_FMX_TRUST_SIGNALS,
@@ -23005,7 +23017,6 @@ pub mod web {
         WA_WEB_DEBUG_COLOR_CODE_RETRY_MESSAGES,
         WA_WEB_DEFAULT_PROFILE_PICS,
         WA_WEB_DEFENSE_MODE_QUARANTINE_EXTRA_PN_CHECK,
-        WA_WEB_DISABLE_PREFETCH_LOADABLES,
         WA_WEB_DOWNLOAD_MIMETYPE_CHECK_BLOCK_ENABLED,
         WA_WEB_DRAFT_AD_BUSINESS_HOME_CARD_DUMMY,
         WA_WEB_DRAFT_AD_BUSINESS_HOME_CARD_ENABLED,
@@ -23308,7 +23319,6 @@ pub mod web {
         WEB_AUTODOWNLOAD_STICKERS,
         WEB_BACKGROUND_SYNC_V2,
         WEB_BATCHED_STATUS_SENDING_ENABLED,
-        WEB_BATCHED_STATUS_SPLIT_TO_PARTS,
         WEB_BB_GENAI_COMPOSER_MIN_WORDS,
         WEB_BB_NAV_ENTRYPOINT_ENABLED,
         WEB_BB_NAV_ENTRYPOINT_TARGET,
@@ -23562,7 +23572,6 @@ pub mod web {
         WEB_SOCKET_HANDSHAKE_TIMEOUT_SECONDS,
         WEB_SOCKET_PARALLEL_CONNECTION_ENABLED,
         WEB_STATUS_BAD_UX_LOGGING_PARITY_ENABLED,
-        WEB_STATUS_BATCH_SIZE,
         WEB_STATUS_CROSSPOSTING_ENABLED,
         WEB_STATUS_DRAG_AND_DROP_ENABLED,
         WEB_STATUS_LIKES_POSTER_COUNTER_ENABLED,
@@ -23681,7 +23690,6 @@ pub mod web {
         WEB_WORKER_PREKEY_PROCESSING_ENABLED,
         WEBC_PAGE_LOAD_EARLY_COMMIT_ENABLED,
         WEBVIEW2_DISABLE_GPU_ACCELERATION,
-        WEBVIEW2_DISABLE_GPU_ACCELERATION_MEMORY_THRESHOLD_MB,
         WHATS_HAPPENING_EMOJI_ONLY_CREATION_ENABLED,
         WHATSAPP_ORGS_ENABLED,
         WHATSAPP_ORGS_FETCH_COOLDOWN_SECS,
@@ -23746,7 +23754,6 @@ pub mod web {
         WMI_JM_TO_TS_M1,
         WMI_JM_TO_TS_QUEUES,
         WMI_JM_TO_TS_REST,
-        WMI_JM_TO_TS_SERVICED,
         WMI_TASK_SCHEDULER_SECOND_STEP,
         WMI_WA_WEB_MESSAGE_DELIVERY_QPL_INSTRUMENTATION,
         WMI_WA_WEB_ONE_QUEUE_ADOPTION,
@@ -23762,7 +23769,7 @@ pub mod web {
     ];
 }
 
-/// `WAWebGroupABPropsConfigs` — 23 flags.
+/// `WAWebGroupABPropsConfigs` — 24 flags.
 pub mod group {
     use super::{AbDefault, AbProp, AbPropType};
 
@@ -23812,6 +23819,12 @@ pub mod group {
     pub const GROUP_HISTORY_SETTINGS_TOGGLE_UI_GROUP_LEVEL: AbProp = AbProp {
         name: "group_history_settings_toggle_ui_group_level",
         code: 23246,
+        value_type: AbPropType::Bool,
+        default: AbDefault::Bool(false),
+    };
+    pub const GROUP_MEMBERSHIP_FORM_SETTING_ENABLED_GROUP_LEVEL: AbProp = AbProp {
+        name: "group_membership_form_setting_enabled_group_level",
+        code: 48478,
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
@@ -23918,7 +23931,7 @@ pub mod group {
         default: AbDefault::Bool(false),
     };
 
-    /// All 23 flags in this registry, sorted by name.
+    /// All 24 flags in this registry, sorted by name.
     pub const ALL: &[AbProp] = &[
         AI_GROUP_TEE_HISTORY_SHARE_GROUP_LEVEL_ENABLED,
         GROUP_HISTORY_SEND_ADMIN_SET_DEFAULT_ON_GROUP_LEVEL,
@@ -23926,6 +23939,7 @@ pub mod group {
         GROUP_HISTORY_SEND_GROUP_LEVEL,
         GROUP_HISTORY_SETTING_DECOUPLE_ENABLED_GROUP_LEVEL,
         GROUP_HISTORY_SETTINGS_TOGGLE_UI_GROUP_LEVEL,
+        GROUP_MEMBERSHIP_FORM_SETTING_ENABLED_GROUP_LEVEL,
         GROUP_SETTINGS_IA_GROUP_LEVEL,
         IN_CHAT_EXPANDED_PINBOARD_ENABLED_GROUP_LEVEL,
         MEMBER_TAG_CHIP_ON_BUBBLE_VERSION_GROUP_LEVEL,
@@ -23946,7 +23960,7 @@ pub mod group {
     ];
 }
 
-/// `WAWebHybridABPropsConfigs` — 488 flags.
+/// `WAWebHybridABPropsConfigs` — 487 flags.
 pub mod hybrid {
     use super::{AbDefault, AbProp, AbPropType};
 
@@ -26614,12 +26628,6 @@ pub mod hybrid {
         value_type: AbPropType::Bool,
         default: AbDefault::Bool(false),
     };
-    pub const WEBVIEW2_DISABLE_GPU_ACCELERATION_MEMORY_THRESHOLD_MB: AbProp = AbProp {
-        name: "webview2_disable_gpu_acceleration_memory_threshold_mb",
-        code: 23073,
-        value_type: AbPropType::Int,
-        default: AbDefault::Int(-1),
-    };
     pub const WIN_CALL_LOG_SEND_OUTGOING_SYNCD_MUTATIONS: AbProp = AbProp {
         name: "win_call_log_send_outgoing_syncd_mutations",
         code: 5308,
@@ -26939,7 +26947,7 @@ pub mod hybrid {
         default: AbDefault::Bool(true),
     };
 
-    /// All 488 flags in this registry, sorted by name.
+    /// All 487 flags in this registry, sorted by name.
     pub const ALL: &[AbProp] = &[
         ACTIVE_INTEGRITY_HOLDOUT_ENABLED,
         ADV_ACCEPT_HOSTED_DEVICES,
@@ -27375,7 +27383,6 @@ pub mod hybrid {
         WEB_GUEST_CALLING_WAITING_ROOM_APPROVAL_NOTE_ENABLED,
         WEB_WINDOWS_CALLING_32P_VERSION,
         WEBVIEW2_DISABLE_GPU_ACCELERATION,
-        WEBVIEW2_DISABLE_GPU_ACCELERATION_MEMORY_THRESHOLD_MB,
         WIN_CALL_LOG_SEND_OUTGOING_SYNCD_MUTATIONS,
         WIN_ENABLE_SS_BUTTON_AUDIO,
         WIN_HYBRID_ADD_CALL_PARTICIPANTS_ASYNC_LOOKUP_ENABLED,
