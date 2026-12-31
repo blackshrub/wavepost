@@ -21,8 +21,12 @@ const bucket = {
 
 function run(folder, port, extra, args) {
   const log = fs.openSync(path.join(folder, 'log'), 'a');
-  const env = { PATH: process.env.PATH, HOME: folder, WAVEPOST_DATA: folder, WAVEPOST_LISTEN: `127.0.0.1:${port}`, ...extra };
-  return spawn(program, args, { env, stdio: ['ignore', log, log] });
+  const env = { PATH: process.env.PATH, HOME: folder, WAVEPOST_DATA: folder, WAVEPOST_UPDATE_CHECK: 'no', WAVEPOST_LISTEN: `127.0.0.1:${port}`, ...extra };
+  try {
+    return spawn(program, args, { env, stdio: ['ignore', log, log] });
+  } finally {
+    fs.closeSync(log);
+  }
 }
 const gone = (child) => (child.exitCode ?? child.signalCode) !== null || new Promise((resolve) => child.once('exit', resolve));
 
@@ -58,8 +62,10 @@ function begin(name, files) {
   const folder = path.join(root, name), at = { a: 0, b: 1, c: 2 }[name];
   for (let n = 1; n <= shards; n++) {
     const shard = path.join(folder, 'shards', String(n).padStart(2, '0'));
+    // On a rejoin the machine keeps its own sessions.
+    const fresh = !fs.existsSync(shard);
     fs.mkdirSync(shard, { recursive: true });
-    for (const file of files) fs.copyFileSync(file, path.join(shard, path.basename(file)));
+    if (fresh) for (const file of files) fs.copyFileSync(file, path.join(shard, path.basename(file)));
   }
   fs.writeFileSync(path.join(folder, 'api-key'), key);
   const cluster = { WAVEPOST_CLUSTER: `127.0.0.1:${18880 + at}`, WAVEPOST_CLUSTER_SHARDS: String(shards), WAVEPOST_BACKUP_PASSWORD: 'a long enough password' };
@@ -80,7 +86,7 @@ async function traffic(door) {
   for (let n = 0; !stop; n++) {
     const from = performance.now(), then = phase;
     const one = call(door, 'POST', `/v1/devices/n${n % numbers}/messages/text`, { to: `62812${String(n % 5000).padStart(8, '0')}`, text: `cluster ${n}` })
-      .then(() => accepted.push(n), (e) => { (faults[then] ??= []).push(e.message); })
+      .then((sent) => accepted.push({ n, id: sent?.id }), (e) => { (faults[then] ??= []).push(e.message); })
       .finally(() => { (times[then] ??= []).push(performance.now() - from); open.delete(one); });
     open.add(one);
     await sleep(1000 / rate - (performance.now() - from));
@@ -94,7 +100,8 @@ async function during(name, work) {
   await work();
   // Those that wait belong to it as well.
   await Promise.all(open);
-  const took = seconds(from), all = times[name].sort((a, b) => a - b), part = (p) => Math.round(all[Math.min(all.length - 1, Math.floor(all.length * p))]);
+  const took = seconds(from), all = (times[name] ?? []).sort((a, b) => a - b);
+  const part = (p) => all.length ? Math.round(all[Math.min(all.length - 1, Math.floor(all.length * p))]) : null;
   const why = (faults[name] ?? []).reduce((sum, w) => ({ ...sum, [w]: (sum[w] ?? 0) + 1 }), {});
   rows.push({ during: name, seconds: took.toFixed(1), requests: all.length, failed: (faults[name] ?? []).length, 'half within ms': part(0.5), '99% within ms': part(0.99), 'longest ms': part(1) });
   if (Object.keys(why).length) console.log(name, why);
@@ -135,8 +142,28 @@ await during('the second one is killed', async () => {
 stop = true;
 await sending;
 console.table(rows);
-const { total } = await call(a, 'GET', '/v1/messages?query=cluster&limit=1&count=true');
+// A total alone cannot tell a repeated request from a missing message.
+let checked = 0, missing = 0, unknown = 0;
+const unique = new Set(accepted.map(({ id }) => id)).size;
+await Promise.all(Array.from({ length: shards }, async () => {
+  while (checked < accepted.length) {
+    const { n, id } = accepted[checked++];
+    if (!id) { unknown++; continue; }
+    try {
+      const found = await call(a, 'GET', `/v1/devices/n${n % numbers}/messages/${id}`);
+      if (found?.id !== id || !found.from_me || found.text !== `cluster ${n}`) missing++;
+    } catch (e) {
+      if (e.message.startsWith('404 ')) missing++;
+      else unknown++;
+    }
+  }
+}));
+// A practice phone can quote the original text when it replies.
+const { total } = await call(a, 'GET', '/v1/messages?query=cluster&from_me=true&limit=1&count=true');
 console.log(`${accepted.length} messages accepted, ${total} found at the end`);
+const failed = Object.values(faults).reduce((n, errors) => n + errors.length, 0);
+console.log({ missing, unknown, repeatedIds: accepted.length - unique, failed });
+if (!accepted.length || missing || unknown || unique !== accepted.length || total !== accepted.length || failed) process.exitCode = 1;
 a.child.kill('SIGTERM');
 await gone(a.child);
 fs.rmSync(root, { recursive: true });

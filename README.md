@@ -34,6 +34,8 @@ curl -fsSL https://wavepost.dev/install.sh | sh
 It asks where you want to open the dashboard, gets the certificate for HTTPS by itself and shows the code for your phone.
 [Docker, Windows and hosting panels](docs/install.md) take one step too.
 
+Want a fix before the next release? [Build from the latest source on `main`](CONTRIBUTING.md#build-from-source).
+
 <p align="center">
   <a href="docs/reliability.md"><img src="docs/images/features/crash-proof-queue.svg" width="262" alt="Crash-Proof Queue: 100 crashes, 0 messages lost"></a>
   <a href="docs/words.md"><img src="docs/images/features/message-tracking.svg" width="262" alt="Message Tracking: every stop with its time"></a>

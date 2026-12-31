@@ -2,20 +2,38 @@
 
 You need no phone and no WhatsApp number. The tests bring their own pretend WhatsApp.
 
-## Start
+## Build from source
+
+The `main` branch includes fixes between releases. On Linux or macOS, use Rust 1.95 or later with Cargo,
+a current Node.js 24 with npm, a C and C++ compiler, CMake, Make and Git.
 
 ```sh
-cargo test -p wavepost                          # about three minutes the first time, seconds after that
-./scripts/build.sh quick                      # a program to try things with
-./target/release/wavepost --demo                # the gateway with a pretend WhatsApp
-cargo fmt && cargo clippy --all-targets -- -D warnings
+git clone --branch main https://github.com/blackshrub/wavepost.git
+cd wavepost
+./scripts/build.sh quick
+WAVEPOST_DATA=target/demo-data ./target/release/wavepost --demo
 ```
 
-`ffmpeg` has to be installed for the tests that convert sound and video.
+Open the link it prints. The dashboard is part of the program. The demo keeps its own data in
+`target/demo-data`. Stop it with Ctrl+C. For the fully optimized build, run `./scripts/build.sh` without `quick`.
 
-Ten of the tests open the dashboard in a real browser: every screen and every sheet, on a desktop and a phone, light and dark. They need Node
-22 or later, a Chrome or Chromium, and a program that was built after `pnpm build` in `web/`. Without these they say so and pass. To look at a running
-gateway by hand:
+## Run the checks
+
+Install `ffmpeg` for the sound and video tests. Build the dashboard before running the tests so the
+browser has pages to open. The build above already does this.
+
+```sh
+./scripts/build.sh dashboard
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked
+(cd bench/storage && cargo test --release --locked)
+```
+
+The browser tests open the dashboard at desktop and phone widths in light and dark mode. They can skip
+their checks if the dashboard, Node.js or Chrome is missing. If they cannot find Chrome or Chromium,
+set `WAVEPOST_BROWSER` to the full path of its executable. To check a running gateway by hand, set
+`KEY` to its API key and run these commands.
 
 ```sh
 node web/scripts/screens.mjs http://127.0.0.1:3000 $KEY "phone dark" pictures/    # errors, pale or tiny words, things that stick out
