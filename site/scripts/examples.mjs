@@ -2,9 +2,10 @@
 // Runs the untouched example of every operation the way the console does, each in a clean sandbox of a `--demo` server
 // (WAVEPOST_GUESTS=900). It fails when one no longer does what needs.json says; `write` makes needs.json anew.
 import { readFileSync, writeFileSync } from 'node:fs';
+import { examples } from '../src/scripts/examples.mjs';
 const [base = 'http://127.0.0.1:3000', write] = process.argv.slice(2);
 const read = (path) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf8'));
-const all = Object.values(read('../public/operations.json').areas).flat();
+const all = examples(read('../public/operations.json'));
 const by = new Map(all.map((op) => [op.id, op]));
 
 const WHY = {
@@ -38,7 +39,7 @@ async function run(op) {
   if (op.first) {
     const made = await go(by.get(op.first), {}, op.more);
     values[op.into] = made.body?.id ?? by.get(op.first).in.at(-1)?.sample;
-    if (made.body?.state === 'queued') for (let i = 0; i < 16; i++) {
+    if (made.body?.state === 'queued' && !op.more?.send_at) for (let i = 0; i < 16; i++) {
       const { body } = await ask(guest.key, 'GET', `/v1/devices/${guest.device}/messages/${made.body.id}`);
       if (['delivered', 'read', 'failed'].includes(body?.state)) break;
       await new Promise((done) => setTimeout(done, 250));

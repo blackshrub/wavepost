@@ -32,6 +32,7 @@ const LATER = Math.floor(Date.now() / 1000) + 864000;
 const ANA = '447700900001';
 // What fits one operation only.
 const OWN = {
+  follow_ups_start: { people: [{ to: ANA, variables: { name: 'Ana' } }] }, follow_ups_update: { name: 'Reminder' },
   messages_send_voice: { file: SOUND }, messages_send_audio: { file: SOUND }, messages_send_video: { file: FILM }, messages_send_video_note: { file: FILM },
   messages_send_gif: { file: FILM }, messages_send_sticker: { file: STICKER }, messages_send_document: { file: PAPER },
   messages_send_bill: { text: 'Your order 318', bill: { reference: '318', currency: 'BRL', items: [{ name: 'Black forest cake', price: 120 }] } }, messages_vote: { options: ['Friday'] },
@@ -51,6 +52,7 @@ const OWN = {
 };
 // What has to be there before an operation can work on it. The page makes it first, by itself.
 const MAKES = {
+  follow_ups: 'follow_ups_create',
   group: 'groups_create', channel: 'channels_create', community: 'communities_create', label: 'labels_save', product: 'business_add_product', collection: 'business_add_collection',
   messages: 'messages_send_text', webhooks: 'webhooks_create', blasts: 'blasts_create', bots: 'bots_create', incoming: 'incoming_create', rules: 'rules_create', schedules: 'schedules_create', status: 'status_post_text', media: 'media_upload', labels: 'messages_send_text',
 };
@@ -60,6 +62,7 @@ const FIRST = {
 };
 // Lists that are empty in a new sandbox. The page fills them with one before it shows them.
 const FILLS = {
+  follow_ups_list: 'follow_ups_create',
   groups_list: 'groups_create', channels_list: 'channels_create', communities_list: 'communities_create', labels_list: 'labels_save', blasts_list: 'blasts_create', bots_list: 'bots_create', incoming_list: 'incoming_create',
   rules_list: 'rules_create', schedules_list: 'schedules_create', status_list: 'status_post_text', chats_list: 'messages_send_text', contacts_list: 'contacts_save',
 };

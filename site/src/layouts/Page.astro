@@ -91,6 +91,7 @@ const known = at === '/'
 </html>
 <script src="../scripts/search.ts"></script>
 <style>
+  header { container-type: inline-size; }
   header.field { background: var(--wp-field); color: var(--wp-on-field); }
   header:not(.field) { border-bottom: 1px solid var(--wp-line); }
   .bar { display: flex; align-items: center; gap: 4px; min-height: 64px; }
@@ -133,11 +134,13 @@ const known = at === '/'
   footer h2 { font-size: 1rem; font-weight: 600; letter-spacing: 0; }
   footer li a { display: inline-block; padding: 5px 0; color: var(--wp-text-2); text-decoration: none; }
   footer ul { margin-top: 6px; } footer li a:hover { color: var(--wp-text); text-decoration: underline; }
-  @media (max-width: 960px) {
+  @container (max-width: 60rem) {
     .bar { flex-wrap: wrap; } .ways, .hub { display: none; } .seek { margin-left: auto; } .menu { display: grid; }
+  }
+  @media (max-width: 960px) {
     footer .wrap { grid-template-columns: repeat(3, minmax(0, 1fr)); } footer .about { grid-column: 1 / -1; }
   }
   /* The console has a search of its own right below. */
-  @media (max-width: 860px) { .wide .seek { display: none; } .wide .menu { margin-left: auto; } }
+  @container (max-width: 53.75rem) { .wide .seek { display: none; } .wide .menu { margin-left: auto; } }
   @media (max-width: 560px) { .seek kbd { display: none; } .seek { padding-right: 12px; } footer .wrap { grid-template-columns: 1fr 1fr; } footer { margin-top: 80px; } }
 </style>

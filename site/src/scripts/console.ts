@@ -1,5 +1,6 @@
 import recorded from '../parts/send.json';
 import { languages } from './code';
+import { examples } from './examples.mjs';
 import { jobs, type Job } from './jobs';
 import { ORDER, people, person, short, span } from './names';
 import { Phone, words, type Face, type Word } from './phone';
@@ -37,7 +38,7 @@ const digits = (at: unknown) => String(at ?? '').split('@')[0].replace(/\D/g, ''
 let ops: Map<string, Op>;
 const load = (() => {
   let all: Promise<Map<string, Op>> | undefined;
-  return () => (all ??= fetch('/operations.json').then((r) => r.json()).then((d) => (ops = new Map((Object.values(d.areas) as Op[][]).flat().map((op) => [op.id, op])))));
+  return () => (all ??= fetch('/operations.json').then((r) => r.json()).then(examples).then((list: Op[]) => (ops = new Map(list.map((op) => [op.id, op])))));
 })();
 
 // What is chosen now. The three views show the same `body`.
@@ -339,7 +340,7 @@ async function run() {
     if (id && ok) known[`${area()}/${beside ? beside.into : 'id'}`] = String(id);
     if (ok && job) advance();
     // On a phone the chat shows what this did, and everything else has its answer.
-    if (innerWidth <= 860) step(ok && /^messages_(send|practice)/.test(mine.id) ? 'side' : 'answer');
+    if (showingSteps()) step(ok && /^messages_(send|practice)/.test(mine.id) ? 'side' : 'answer');
   } catch (e) {
     say((e as Error).message, true);
   }
@@ -476,7 +477,7 @@ function inspect(one: Row, state: string) {
   picked = state;
   sheets.hook = { status: event.event ?? 'the answer to your request', bad: false, body: event };
   turn('hook');
-  if (innerWidth <= 860) step('answer');
+  if (showingSteps()) step('answer');
 }
 for (const dot of way.querySelectorAll<HTMLElement>('button')) dot.onclick = () => { const state = dot.dataset.stop!; inspect(staged!, staged!.bad && state === 'accepted' ? 'failed' : state); };
 /** The newest webhook lies on top of its sheet, and the tab counts them. */
@@ -658,6 +659,7 @@ function open(): boolean {
 const keep = () => {
   try { sessionStorage.setItem(KEEP, JSON.stringify({ rows: rows.filter((r) => !r.recorded), chats, who, cut }, (name, value) => (name === 'base64' && value.length > 20_000 ? undefined : value))); } catch { /* Full: the list is only gone after a reload. */ }
 };
+const showingSteps = () => !!desk.querySelector<HTMLElement>('.steps')?.offsetWidth;
 function step(name: string) {
   desk.dataset.step = name;
   for (const tab of document.querySelectorAll<HTMLElement>('[data-go]')) tab.setAttribute('aria-selected', String(tab.dataset.go === name));

@@ -1,4 +1,5 @@
 import { asked, has } from './words';
+import { examples } from './examples.mjs';
 
 interface Field { name: string; type: string; about: string; required?: boolean }
 interface Op { id: string; query: Field[]; fields: Field[]; body?: object }
@@ -9,7 +10,8 @@ let loaded: Promise<Map<string, Op>> | undefined;
 const load = () =>
   (loaded ??= fetch('/operations.json')
     .then((r) => r.json())
-    .then((d) => new Map((Object.values(d.areas) as Op[][]).flat().map((op) => [op.id, op]))));
+    .then(examples)
+    .then((list: Op[]) => new Map(list.map((op) => [op.id, op]))));
 
 const make = (tag: string, more: Record<string, unknown> = {}, ...inside: (Node | string)[]): HTMLElement => {
   const node = document.createElement(tag);
@@ -25,7 +27,12 @@ const table = (fields: Field[]) =>
 
 async function fill(row: HTMLDetailsElement) {
   if (row.querySelector('.open')) return;
-  const op = (await load()).get(row.id)!;
+  const op = (await load().catch(() => (loaded = undefined)))?.get(row.id);
+  row.querySelector('.load-error')?.remove();
+  if (!op) {
+    row.append(make('p', { className: 'load-error' }, 'The example could not load. Close this row and open it again to retry.'));
+    return;
+  }
   if (row.querySelector('.open')) return;
   const left = make('div', {});
   for (const [title, list] of [['Fields', op.fields], ['In the address', op.query]] as const) if (list.length) left.append(make('h3', {}, title), table(list));

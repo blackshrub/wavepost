@@ -84,7 +84,6 @@
  "devices_pair_code": "more",
  "devices_passkey": "admin",
  "devices_proxy": "admin",
- "devices_reconnect": "admin",
  "devices_remove_bucket": "admin",
  "devices_set_bucket": "admin",
  "devices_set_proxy": "admin",
