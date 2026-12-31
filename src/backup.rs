@@ -301,8 +301,12 @@ pub async fn restore(data: &Path, from: impl BufRead, password: &str, look: bool
     // The database last: with it the folder counts as filled, and until then this can start again.
     names.sort_by_key(|name| name == DATABASE);
     for name in names {
+        if name == DATABASE {
+            crate::store::sync_dir(data)?;
+        }
         std::fs::rename(at(&name.to_string_lossy()), data.join(&name))?;
     }
+    crate::store::sync_dir(data)?;
     Ok(report)
 }
 
@@ -455,11 +459,14 @@ impl Target {
         };
         ensure!(!path.exists(), "{} is there already.", path.display());
         let mut options = std::fs::OpenOptions::new();
-        options.write(true).create(true).truncate(true);
+        options.write(true).create(true).truncate(false);
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
         let part = Self::part(&path);
         let file = options.open(&part).with_context(|| format!("cannot write {}", part.display()))?;
+        file.try_lock().with_context(|| format!("another backup is writing {}", part.display()))?;
+        ensure!(!path.exists(), "{} is there already.", path.display());
+        file.set_len(0)?;
         Ok(Self::File(BufWriter::with_capacity(1 << 18, file), path))
     }
 
@@ -480,6 +487,9 @@ impl Target {
                 file.sync_all()?;
                 let size = file.metadata()?.len() as f64 / 1e6;
                 std::fs::rename(Self::part(&path), &path)?;
+                if let Some(parent) = path.parent() {
+                    crate::store::sync_dir(parent)?;
+                }
                 Ok(format!("{} ({size:.1} MB)", path.display()))
             }
         }
@@ -613,6 +623,20 @@ async fn put_back(data: &Path, file: &str, look: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_second_backup_cannot_truncate_the_first() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("copy.age");
+        let open = || Target::new(path.to_str(), "backup", "age");
+        let mut first = open().unwrap();
+        first.write_all(b"complete").unwrap();
+        first.flush().unwrap();
+        assert!(open().is_err());
+        first.done().unwrap();
+        assert_eq!(std::fs::read(&path).unwrap(), b"complete");
+        assert!(open().is_err());
+    }
 
     #[test]
     fn a_backup_leaves_out_what_only_tells_about_a_running_gateway() {

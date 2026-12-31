@@ -51,19 +51,17 @@ pub fn take_folder(data: &Path) -> anyhow::Result<()> {
         let trial = data.join(format!("start-{}", uuid::Uuid::new_v4().simple()));
         std::fs::write(&trial, b"x").and_then(|()| std::fs::remove_file(&trial))
     };
-    own().map_err(|e| {
-        let shown = data.display();
-        #[cfg(unix)]
-        let give = format!(
-            "Give it to user {}, for example with `chown -R <user> {shown}`",
-            rustix::process::geteuid().as_raw()
-        );
-        #[cfg(not(unix))]
-        let give = "Let the user that runs WavePost write there";
-        anyhow::anyhow!(
-            "WavePost cannot use the data folder {shown}: {e}. {give}, or set WAVEPOST_DATA to another folder."
-        )
-    })
+    own().map_err(|e| cannot_use_folder(data, e))
+}
+
+pub(crate) fn cannot_use_folder(data: &Path, e: std::io::Error) -> anyhow::Error {
+    let shown = data.display();
+    #[cfg(unix)]
+    let give =
+        format!("Give it to user {}, for example with `chown -R <user> {shown}`", rustix::process::geteuid().as_raw());
+    #[cfg(not(unix))]
+    let give = "Let the user that runs WavePost write there";
+    anyhow::anyhow!("WavePost cannot use the data folder {shown}: {e}. {give}, or set WAVEPOST_DATA to another folder.")
 }
 
 /// Asks the WavePost that listens here whether it answers. Small and quick, because Docker does it twice a minute.

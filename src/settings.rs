@@ -11,6 +11,8 @@ use crate::core::{ApiError, Settings};
 use crate::former;
 
 static KEPT: OnceLock<BTreeMap<String, String>> = OnceLock::new();
+// A write replaces the whole file. Two changes must each read what the previous one saved.
+static EDIT: parking_lot::Mutex<()> = parking_lot::Mutex::new(());
 
 thread_local! {
     /// Settings that are only tried. They count instead of the file while `with` runs.
@@ -343,6 +345,7 @@ pub fn base_path(text: &str) -> Result<String> {
 /// Changes the file for the next start, once it is certain that the server starts with it. Nothing takes a setting away.
 /// Returns every setting as it will be.
 pub fn change(data: &Path, changes: BTreeMap<String, Option<String>>) -> Result<Vec<Active>, ApiError> {
+    let _edit = EDIT.lock();
     let mut all = read(data)?;
     for (name, value) in changes {
         if !KNOWN.contains(&name.as_str()) && !CHATWOOT.contains(&name.as_str()) {
@@ -494,6 +497,7 @@ pub fn speech() -> Result<Option<crate::speech::Place>> {
 
 /// Adds settings to the file. One that is there already stays as it is.
 pub fn keep(data: &Path, new: &[(&str, String)]) -> Result<()> {
+    let _edit = EDIT.lock();
     let mut all = read(data)?;
     let before = all.len();
     for (name, value) in new {
@@ -509,6 +513,7 @@ pub fn keep(data: &Path, new: &[(&str, String)]) -> Result<()> {
 /// Settings that came with the copy of another server. What belongs to this one stays: its address and its way to the
 /// bucket. True when anything is different from now.
 pub(crate) fn adopt(data: &Path, brought: &Path) -> Result<bool> {
+    let _edit = EDIT.lock();
     let (now, mut all) = (read(data)?, read(brought)?);
     let own = ["S3_", "STANDBY", "BACKUP_PASSWORD", "LISTEN", "TLS_"];
     let own = |name: &str| name.strip_prefix("WAVEPOST_").is_some_and(|name| own.iter().any(|o| name.starts_with(o)));
@@ -523,6 +528,7 @@ pub(crate) fn adopt(data: &Path, brought: &Path) -> Result<bool> {
 
 /// Gives one setting this value, also when it has another one.
 pub(crate) fn set(data: &Path, name: &str, value: &str) -> Result<()> {
+    let _edit = EDIT.lock();
     let mut all = read(data)?;
     all.insert(name.to_owned(), value.to_owned());
     write(data, &all)
@@ -548,7 +554,8 @@ fn write(data: &Path, all: &BTreeMap<String, String>) -> Result<()> {
     let mut to = options.open(&next)?;
     std::io::Write::write_all(&mut to, lines.as_bytes())?;
     to.sync_all()?;
-    Ok(std::fs::rename(next, file)?)
+    std::fs::rename(next, file)?;
+    Ok(crate::store::sync_dir(data)?)
 }
 
 /// The bucket for files. The names of GOWA work too, when its own switch for them is on.
@@ -697,6 +704,23 @@ mod tests {
             .unwrap_err();
         assert!(try_it(&[("WAVEPOST_KEEP_FILES_DAYS", None)]).unwrap().iter().all(|a| a.name == "WAVEPOST_S3_SECRET"));
         assert_eq!(env(&["WAVEPOST_S3_SECRET"]), None, "it counts from the next start on");
+    }
+
+    #[test]
+    fn simultaneous_changes_keep_each_others_settings() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        let together = std::sync::Barrier::new(8);
+        std::thread::scope(|threads| {
+            for i in 0..8 {
+                let start = &together;
+                threads.spawn(move || {
+                    start.wait();
+                    set(data, &format!("SETTING_{i}"), "saved").unwrap();
+                });
+            }
+        });
+        assert_eq!(read(data).unwrap().len(), 8);
     }
 
     #[test]

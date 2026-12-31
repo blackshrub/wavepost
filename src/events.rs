@@ -137,12 +137,17 @@ struct Reader {
     last: i64,
     ready: VecDeque<Event>,
     notices: tokio::sync::broadcast::Receiver<Arc<Notice>>,
+    commits: tokio::sync::watch::Receiver<i64>,
     behind: bool,
 }
 
 impl Reader {
-    fn catch_up(&mut self) {
-        let found = self.core.events_after(self.last, PAGE).unwrap_or_default();
+    async fn catch_up(&mut self) {
+        let Ok(found) = self.core.events_after(self.last, PAGE) else {
+            // The page is still due, even when no later message arrives to wake us up.
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            return;
+        };
         self.behind = found.len() as i64 == PAGE;
         for event in found {
             self.last = event.id.unwrap_or(self.last);
@@ -158,13 +163,19 @@ impl Reader {
                 return Some(event);
             }
             if self.behind {
-                self.catch_up();
+                self.catch_up().await;
                 continue;
             }
-            match self.notices.recv().await {
+            let notice = tokio::select! {
+                changed = self.commits.changed() => {
+                    changed.ok()?;
+                    self.behind = true;
+                    continue;
+                }
+                notice = self.notices.recv() => notice,
+            };
+            match notice {
                 Ok(n) if PASSING.contains(&n.event) => {
-                    // A new state is often stored as an event as well, and nothing else tells of that one.
-                    self.behind = n.event == "message.state";
                     if self.filter.wants(&self.caller, n.event, &n.device_id) {
                         self.ready.push_back(Event {
                             id: None,
@@ -176,7 +187,8 @@ impl Reader {
                         });
                     }
                 }
-                Ok(_) | Err(RecvError::Lagged(_)) => self.catch_up(),
+                Ok(_) => {}
+                Err(RecvError::Lagged(_)) => self.behind = true,
                 Err(RecvError::Closed) => return None,
             }
         }
@@ -268,6 +280,7 @@ impl Core {
     ) -> impl Stream<Item = Event> + use<> {
         // Subscribed before reading, so nothing falls between the two.
         let notices = self.subscribe();
+        let commits = self.store.event_numbers();
         let newest =
             || self.store.read_now(|c| c.query_row("SELECT coalesce(max(seq), 0) FROM events", [], |r| r.get(0)));
         let last = after.unwrap_or_else(|| newest().unwrap_or(0));
@@ -279,6 +292,7 @@ impl Core {
             last,
             ready: VecDeque::new(),
             notices,
+            commits,
             behind: after.is_some(),
         };
         futures_util::stream::unfold(reader, |mut reader| async { reader.next().await.map(|event| (event, reader)) })

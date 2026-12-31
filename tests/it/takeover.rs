@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use axum::Router;
@@ -30,6 +30,7 @@ pub struct Bucket {
     simple: AtomicBool,
     /// It takes small files and no parts of a database any more.
     pub full: AtomicBool,
+    stop_at_part: AtomicUsize,
 }
 
 fn tag(bytes: &[u8]) -> String {
@@ -51,8 +52,13 @@ async fn serve(
         eprintln!("the bucket was asked for {method} {uri}");
         return say(StatusCode::NOT_FOUND, String::new(), vec![]);
     };
-    if method == Method::PUT && name.contains("/parts/") && here.full.load(Ordering::Relaxed) {
-        return say(StatusCode::FORBIDDEN, String::new(), b"<Code>QuotaExceeded</Code>".into());
+    if method == Method::PUT && name.contains("/parts/") {
+        if here.stop_at_part.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)) == Ok(1) {
+            here.full.store(true, Ordering::Relaxed);
+        }
+        if here.full.load(Ordering::Relaxed) {
+            return say(StatusCode::FORBIDDEN, String::new(), b"<Code>QuotaExceeded</Code>".into());
+        }
     }
     let mut files = here.files.lock();
     let now = files.get(&name).map(|f| tag(f));
@@ -310,9 +316,12 @@ async fn an_older_copy_never_replaces_a_newer_folder() {
 #[tokio::test(flavor = "multi_thread")]
 async fn one_that_was_killed_before_its_first_copy_is_no_obstacle() {
     let (dir, (bucket, at)) = (tempfile::tempdir().unwrap(), bucket().await);
-    bucket.full.store(true, Ordering::Relaxed);
+    // The bucket took the first file but had no room for the next one.
+    bucket.stop_at_part.store(2, Ordering::Relaxed);
     let mut a = start(&dir.path().join("a"), &at, &[]);
     a.says("/dashboard/").await;
+    a.says("the copy in the bucket is not up to date").await;
+    assert_eq!(*bucket.copies.lock(), 1, "the unfinished copy must not be published");
     a.program.0.kill().unwrap();
     a.program.0.wait().unwrap();
     assert!(bucket.files.lock().contains_key("takeover/copy"), "it said that it was there");

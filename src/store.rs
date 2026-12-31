@@ -26,6 +26,7 @@ pub struct Store {
     /// Everything the gateway keeps lives in this one folder.
     pub folder: PathBuf,
     writer: mpsc::Sender<Job>,
+    events: tokio::sync::watch::Sender<i64>,
     readers: Arc<Readers>,
     /// What the secrets in it are sealed with. See `seal`.
     key: Option<Arc<str>>,
@@ -202,6 +203,11 @@ CREATE TABLE IF NOT EXISTS deliveries (
     created_at INTEGER NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries (next_at, seq) WHERE next_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS deliveries_retry ON deliveries (webhook_id, device_id, seq)
+    WHERE next_at IS NOT NULL AND attempts > 0;
+CREATE INDEX IF NOT EXISTS deliveries_result_retry ON deliveries
+    (webhook_id, device_id, iif(json_valid(body), body ->> '$.payload.id', NULL), seq)
+    WHERE next_at IS NOT NULL AND attempts > 0 AND event IN ('message.sent', 'message.failed');
 CREATE INDEX IF NOT EXISTS deliveries_log ON deliveries (webhook_id, seq DESC);
 CREATE TABLE IF NOT EXISTS tries (
     delivery INTEGER NOT NULL REFERENCES deliveries(seq) ON DELETE CASCADE,
@@ -396,13 +402,46 @@ fn connect(path: &Path) -> rusqlite::Result<Connection> {
     Ok(conn)
 }
 
+/// SQLite keeps one temporary folder for the process. A trial restore or export must never
+/// point a running gateway at a scratch folder that is about to disappear.
+pub fn use_temp_folder(folder: &Path) -> rusqlite::Result<()> {
+    static SET: Mutex<bool> = Mutex::new(false);
+    let mut set = SET.lock();
+    if !*set {
+        Connection::open_in_memory()?.pragma_update(None, "temp_store_directory", folder.to_string_lossy())?;
+        *set = true;
+    }
+    Ok(())
+}
+
+/// A checkpoint may return a row successfully even though a reader kept the log open.
+pub(crate) fn checkpoint(c: &Connection) -> rusqlite::Result<()> {
+    let busy = c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| r.get::<_, bool>(0))?;
+    if busy {
+        return Err(rusqlite::Error::SqliteFailure(
+            ffi::Error::new(ffi::SQLITE_BUSY),
+            Some("A reader still needs the database log. Try again after it finishes.".into()),
+        ));
+    }
+    Ok(())
+}
+
+/// A synced file can still disappear in a power cut until its directory entry is durable.
+pub fn sync_dir(folder: &Path) -> std::io::Result<()> {
+    #[cfg(unix)]
+    std::fs::File::open(if folder.as_os_str().is_empty() { Path::new(".") } else { folder })?.sync_all()?;
+    #[cfg(not(unix))]
+    let _ = folder;
+    Ok(())
+}
+
 /// Files that tell about a running gateway only: its locks, the mark that it has not ended yet, and where a shard
 /// answers. On another machine that port belongs to nobody, or to somebody else.
 pub(crate) const PASSING: [&str; 4] = ["wavepost.lock", "running", crate::cluster::SHARD_PORT, former::LOCK];
 
 /// The writer has set up the file. Doing it again here takes a lock, and the first readers would wait for each other.
 fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
-    let conn = Connection::open(path)?;
+    let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
     seal.teach(&conn)?;
     conn.busy_timeout(std::time::Duration::from_secs(5))?;
     conn.pragma_update(None, "query_only", true)?;
@@ -419,7 +458,12 @@ pub fn alone(folder: &Path) -> Result<Vec<std::fs::File>> {
 
 fn locked(folder: &Path, name: &str) -> Result<std::fs::File> {
     let path = folder.join(name);
-    let file = std::fs::OpenOptions::new().write(true).create(true).truncate(false).open(&path)?;
+    let file = std::fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&path)
+        .map_err(|e| crate::doctor::cannot_use_folder(folder, e))?;
     match file.try_lock() {
         Err(std::fs::TryLockError::WouldBlock) => anyhow::bail!(
             "Another WavePost works with the data folder {}. Stop that one, or give this one its own folder with WAVEPOST_DATA.",
@@ -475,7 +519,7 @@ impl Store {
         };
         // SQLite needs a file for the moment in every long write, and without one it drops the whole transaction. In a
         // locked-down service or container the data folder is the only place that takes one. This counts for the program.
-        conn.pragma_update(None, "temp_store_directory", folder.to_string_lossy())?;
+        use_temp_folder(&folder)?;
         let fresh = !conn.table_exists(None, "messages")?;
         // One transaction, because each statement alone would wait for the disk: 35 waits instead of one.
         conn.execute_batch("BEGIN IMMEDIATE")?;
@@ -513,6 +557,12 @@ impl Store {
             crate::plugins::SCHEMA,
             crate::evolution_api::TABLES
         ))?;
+        // Keep in-progress follow-ups and their original request keys on an upgrade.
+        let generation =
+            "SELECT EXISTS (SELECT 1 FROM pragma_table_info('follow_up_people') WHERE name = 'generation')";
+        if !fresh && !conn.query_row(generation, [], |r| r.get::<_, bool>(0))? {
+            conn.execute_batch("ALTER TABLE follow_up_people ADD COLUMN generation INTEGER NOT NULL DEFAULT 0")?;
+        }
         if of_before {
             former::queues(&conn)?;
         }
@@ -522,9 +572,15 @@ impl Store {
             tracing::warn!(error = %e, "the database could not be written anew, so secrets of before may still stand in free places of it. The next start tries again");
         }
         let (writer, jobs) = mpsc::channel();
-        std::thread::Builder::new().name("store-writer".into()).spawn(move || write_loop(&conn, &jobs))?;
+        let events = tokio::sync::watch::Sender::new(0);
+        let changed = events.clone();
+        std::thread::Builder::new().name("store-writer".into()).spawn(move || write_loop(&conn, &jobs, &changed))?;
         let readers = Arc::new(Readers { path: path.into(), seal, idle: Mutex::default() });
-        Ok(Self { folder, writer, readers, key: key.map(Arc::from) })
+        Ok(Self { folder, writer, events, readers, key: key.map(Arc::from) })
+    }
+
+    pub(crate) fn event_numbers(&self) -> tokio::sync::watch::Receiver<i64> {
+        self.events.subscribe()
     }
 
     /// The seal of another database that was sealed with the same key, or was never sealed.
@@ -567,9 +623,9 @@ impl Store {
     pub async fn settle(&self) -> Result<()> {
         let path = self.readers.path.clone();
         let empty = move || {
-            let conn = Connection::open(path)?;
+            let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE)?;
             conn.busy_timeout(std::time::Duration::from_secs(2))?;
-            conn.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))
+            checkpoint(&conn)
         };
         Ok(tokio::task::spawn_blocking(empty).await??)
     }
@@ -590,7 +646,7 @@ impl Readers {
         let result = f(&conn);
         // A rush of readers may open many. They are not kept for ever, each holds memory and two files.
         let mut idle = self.idle.lock();
-        if idle.len() < IDLE {
+        if conn.is_autocommit() && idle.len() < IDLE {
             idle.push(conn);
         }
         drop(idle);
@@ -609,7 +665,7 @@ fn in_savepoint<T>(conn: &Connection, f: impl FnOnce(&Connection) -> rusqlite::R
     Ok(answer)
 }
 
-fn write_loop(conn: &Connection, jobs: &mpsc::Receiver<Job>) {
+fn write_loop(conn: &Connection, jobs: &mpsc::Receiver<Job>, events: &tokio::sync::watch::Sender<i64>) {
     while let Ok(first) = jobs.recv() {
         if let Err(e) = conn.execute_batch("BEGIN IMMEDIATE") {
             // Dropping the job closes its reply channel, which the caller sees as an error.
@@ -628,6 +684,19 @@ fn write_loop(conn: &Connection, jobs: &mpsc::Receiver<Job>) {
         if let Err(e) = &committed {
             tracing::error!(error = e, writes = done.len(), "a transaction was lost");
             let _ = conn.execute_batch("ROLLBACK");
+        } else if events.receiver_count() > 0 {
+            // The caller might have gone away before the commit. Wake all streams once per batch.
+            let last = conn
+                .prepare_cached("SELECT coalesce(max(seq), 0) FROM events")
+                .and_then(|mut s| s.query_row([], |r| r.get::<_, i64>(0)));
+            let previous = *events.borrow();
+            match last {
+                Ok(n) if n != previous => {
+                    events.send_replace(n);
+                }
+                Err(_) => events.send_modify(|_| {}),
+                _ => {}
+            }
         }
         for reply in done {
             reply(committed.clone());
@@ -638,6 +707,21 @@ fn write_loop(conn: &Connection, jobs: &mpsc::Receiver<Job>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_unfinished_checkpoint_reports_the_busy_reader() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("wavepost.db");
+        let c = connect(&path).unwrap();
+        c.busy_timeout(std::time::Duration::ZERO).unwrap();
+        c.execute_batch("CREATE TABLE example(id INTEGER); INSERT INTO example VALUES(1)").unwrap();
+        let reader = Connection::open(&path).unwrap();
+        reader.execute_batch("BEGIN; SELECT * FROM example").unwrap();
+        c.execute_batch("DELETE FROM example").unwrap();
+        assert_eq!(checkpoint(&c).unwrap_err().sqlite_error_code(), Some(ffi::ErrorCode::DatabaseBusy));
+        reader.execute_batch("ROLLBACK").unwrap();
+        checkpoint(&c).unwrap();
+    }
 
     #[tokio::test]
     async fn a_question_from_before_a_mailing_of_an_older_version_waits_again() {
@@ -673,7 +757,7 @@ mod tests {
         assert_eq!(store.write(move |c| read(c)).await.unwrap()[1..], as_it_was[1..]);
     }
 
-    /// In a program of its own, because SQLite keeps one such folder for the whole program and other tests set theirs.
+    /// In a program of its own, because SQLite keeps one such folder for the whole program.
     #[cfg(target_os = "linux")]
     #[tokio::test]
     async fn a_long_write_needs_no_folder_but_the_one_with_the_data() {
@@ -688,6 +772,12 @@ mod tests {
         };
         let folder = PathBuf::from(folder);
         let store = Store::open(&folder.join("wavepost.db")).unwrap();
+        let temporary = tempfile::tempdir_in(&folder).unwrap();
+        drop(Store::open(&temporary.path().join("export.db")).unwrap());
+        drop(temporary);
+        let chosen =
+            store.read_now(|c| c.query_row("PRAGMA temp_store_directory", [], |r| r.get::<_, String>(0))).unwrap();
+        assert_eq!(Path::new(&chosen), folder);
         let fill = "WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 500)
             INSERT INTO devices (id, session, name, created_at) SELECT i, i, hex(zeroblob(1500)), 1 FROM n";
         store.write(move |c| c.execute(fill, [])).await.unwrap();

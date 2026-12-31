@@ -209,6 +209,24 @@ async fn a_blast_leaves_a_question_where_it_stands() {
 }
 
 #[tokio::test]
+async fn a_committed_event_wakes_the_stream_even_if_the_caller_is_gone() {
+    let api = Api::linked().await;
+    let filter = wavepost::events::Filter::of(Some("message"), Some("shop".into()));
+    let events = api.core.events(wavepost::ops::Caller::owner(), filter, None);
+    let mut events = std::pin::pin!(events);
+    api.core
+        .store
+        .write(|c| {
+            c.execute("INSERT INTO events(device_id, event, data, at) VALUES('shop', 'message', '{}', ?1)", [now()])
+        })
+        .await
+        .unwrap();
+    let saved = tokio::time::timeout(Duration::from_secs(3), events.next()).await.unwrap().unwrap();
+    assert!(saved.id.is_some());
+    assert_eq!(saved.event, "message");
+}
+
+#[tokio::test]
 async fn the_event_stream_continues_where_it_stopped() {
     let api = Api::linked().await;
     let get =

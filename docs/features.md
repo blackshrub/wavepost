@@ -43,6 +43,9 @@
 
 439 operations. Each has a route under `/v1` and a line in the OpenAPI file, and 414 of them are tools for AI agents too. Send an
 `Idempotency-Key` with anything that writes, and a request that comes twice is done once.
+If the gateway stops before it can save the result of a change such as creating a group, a retry returns
+`409 REQUEST_OUTCOME_UNKNOWN`. Check for the group before making another request. Messages keep their own
+keys with the queued message.
 
 | Area | What is in it |
 | --- | --- |

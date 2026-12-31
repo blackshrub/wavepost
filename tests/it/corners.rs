@@ -67,6 +67,15 @@ async fn a_request_that_comes_again_with_its_key_is_done_once() {
     assert!(made["secret"].is_string() && again["secret"].is_null(), "{again}");
     let count = async |path: &str| ask("", "GET", path, Value::Null).await.1.as_array().map(Vec::len);
     assert_eq!((count("/webhooks").await, count("/keys").await), (Some(2), Some(1)));
+
+    // Even if the disk fills between the operation and its reply, a retry must not create another webhook.
+    let fail = "CREATE TRIGGER full BEFORE UPDATE OF answer ON repeats BEGIN SELECT raise(ABORT, 'full'); END";
+    api.core.store.write(move |c| c.execute_batch(fail)).await.unwrap();
+    assert_eq!(ask("k5", "POST", "/webhooks", hook(12)).await.0, 201);
+    api.core.store.write(|c| c.execute_batch("DROP TRIGGER full")).await.unwrap();
+    let (status, other) = ask("k5", "POST", "/webhooks", hook(12)).await;
+    assert_eq!((status, code(&other)), (409, "REQUEST_OUTCOME_UNKNOWN"));
+    assert_eq!(count("/webhooks").await, Some(3));
 }
 
 #[tokio::test]

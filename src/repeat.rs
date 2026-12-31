@@ -72,18 +72,35 @@ impl Core {
                 let text = "This idempotency key was already used for a different request.";
                 return Err(ApiError::new(409, "IDEMPOTENCY_KEY_REUSED", text));
             }
+            if answer.is_empty() {
+                return Err(ApiError::new(
+                    409,
+                    "REQUEST_OUTCOME_UNKNOWN",
+                    "The previous request may have succeeded. Check the result before trying again.",
+                ));
+            }
             return serde_json::from_str(&answer).map_err(|e| anyhow::Error::from(e).into());
         }
-        // What failed is not kept, so the caller can try again.
-        let answer = work.await?;
+        // Reserve the key on disk before changing anything. An empty string cannot be a JSON answer.
+        let key = name.clone();
+        let reserve = "INSERT OR REPLACE INTO repeats (name, asked, answer, at) VALUES (?1, ?2, seal(''), ?3)";
+        self.store.write(move |c| c.execute(reserve, params![key, asked, now()])).await?;
+        let answer = match work.await {
+            Ok(answer) => answer,
+            Err(error) => {
+                // An ordinary refusal can be retried, including with corrected input.
+                self.store.write(move |c| c.execute("DELETE FROM repeats WHERE name = ?1", [name])).await?;
+                return Err(error);
+            }
+        };
         let mut kept = answer.clone();
         if let (Some(field), Some(fields)) = (secret, kept.as_object_mut()) {
             fields.remove(field);
         }
-        let sql = "INSERT OR REPLACE INTO repeats (name, asked, answer, at) VALUES (?1, ?2, seal(?3), ?4)";
-        let write = move |c: &rusqlite::Connection| c.execute(sql, params![name, asked, kept.to_string(), now()]);
+        let sql = "UPDATE repeats SET answer = seal(?2), at = ?3 WHERE name = ?1";
+        let write = move |c: &rusqlite::Connection| c.execute(sql, params![name, kept.to_string(), now()]);
         if let Err(e) = self.store.write(write).await {
-            tracing::warn!(error = %e, "an answer could not be kept, so the same request would be done again");
+            tracing::warn!(error = %e, "the request succeeded but only its reservation could be kept");
         }
         Ok(answer)
     }

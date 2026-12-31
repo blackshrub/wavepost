@@ -150,8 +150,9 @@ impl Seal {
 pub(crate) fn clean(c: &Connection) -> rusqlite::Result<()> {
     if c.prepare("SELECT 1 FROM secrets WHERE name = 'seal_rest'")?.exists([])? {
         tracing::info!("the secrets are sealed, and the database is written anew once so that no readable one stays");
-        c.execute_batch("VACUUM; DELETE FROM secrets WHERE name = 'seal_rest'")?;
-        c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        c.execute_batch("VACUUM")?;
+        crate::store::checkpoint(c)?;
+        c.execute_batch("DELETE FROM secrets WHERE name = 'seal_rest'")?;
     }
     Ok(())
 }

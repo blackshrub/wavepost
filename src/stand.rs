@@ -61,7 +61,7 @@ struct Lease {
     free: bool,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Copy {
     term: u64,
     made_at: i64,
@@ -71,7 +71,7 @@ struct Copy {
     small: Option<String>,
 }
 
-#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 struct Pages {
     size: usize,
     count: usize,
@@ -149,19 +149,28 @@ fn write_mark(data: &Path, term: u64) -> Result<()> {
     let mut file = File::create(&next)?;
     file.write_all(&serde_json::to_vec(&Mark { term })?)?;
     file.sync_all()?;
-    Ok(std::fs::rename(next, data.join(MARK))?)
+    std::fs::rename(next, data.join(MARK))?;
+    Ok(crate::store::sync_dir(data)?)
 }
 
 /// The settings and keys that lie beside the databases, by name.
 fn small(data: &Path) -> Result<BTreeMap<String, String>> {
     let mut all = BTreeMap::new();
-    for entry in std::fs::read_dir(data)?.flatten() {
-        let (Ok(name), Ok(about)) = (entry.file_name().into_string(), entry.metadata()) else { continue };
+    for entry in std::fs::read_dir(data)? {
+        let entry = entry?;
+        let Ok(name) = entry.file_name().into_string() else { continue };
+        let about = match entry.metadata() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            found => found?,
+        };
         let own = name.starts_with('.') || former::is_database(&name) || name.starts_with(SESSIONS);
         let passing = name == MARK || PASSING.contains(&name.as_str()) || name.ends_with(".new");
         if about.is_file() && about.len() < SMALL && !own && !passing {
             // It can be gone again by now.
-            let Ok(bytes) = std::fs::read(entry.path()) else { continue };
+            let bytes = match std::fs::read(entry.path()) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+                found => found?,
+            };
             all.insert(name, BASE64_STANDARD.encode(bytes));
         }
     }
@@ -190,8 +199,13 @@ fn hashes(file: &Path) -> Result<(usize, Vec<Hash>)> {
         1 => 65_536,
         size => usize::from(size),
     };
+    let bytes = std::fs::metadata(file)?.len();
+    ensure!(
+        (512..=65536).contains(&size) && size.is_power_of_two() && bytes.is_multiple_of(size as u64),
+        "the database contains an incomplete page"
+    );
     let (mut page, mut all) = (vec![0; size], Vec::new());
-    for _ in 0..std::fs::metadata(file)?.len() / size as u64 {
+    for _ in 0..bytes / size as u64 {
         from.read_exact(&mut page)?;
         let hash = Sha256::digest(&page);
         all.push(hash[..16].try_into()?);
@@ -222,10 +236,10 @@ fn read_part(from: &Path, size: usize, key: &str, to: &mut File) -> Result<()> {
     let mut from = BufReader::new(GzDecoder::new(Opened::new(BufReader::new(File::open(from)?), key)?));
     let (mut n, mut page) = ([0; 4], vec![0; size]);
     loop {
-        match from.read_exact(&mut n) {
-            Err(e) if e.kind() == std::io::ErrorKind::UnexpectedEof => return Ok(()),
-            read => read?,
+        if from.read(&mut n[..1])? == 0 {
+            return Ok(());
         }
+        from.read_exact(&mut n[1..])?;
         from.read_exact(&mut page)?;
         to.seek(SeekFrom::Start(u64::from(u32::from_be_bytes(n)) * size as u64))?;
         to.write_all(&page)?;
@@ -235,12 +249,18 @@ fn read_part(from: &Path, size: usize, key: &str, to: &mut File) -> Result<()> {
 /// Moves the brought files into the folder, and what was there into a folder of its own. The database goes first and
 /// comes last: without it the folder counts as empty, so a start after a cut brings the copy again.
 fn put_in_place(data: &Path, from: &Path, term: u64) -> Result<()> {
-    let mut old: Vec<String> =
-        std::fs::read_dir(data)?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
-    let brought: Vec<String> =
-        std::fs::read_dir(from)?.flatten().filter_map(|e| e.file_name().into_string().ok()).collect();
+    let names = |path: &Path| -> std::io::Result<Vec<String>> {
+        std::fs::read_dir(path)?.map(|entry| Ok(entry?.file_name().to_string_lossy().into_owned())).collect()
+    };
+    let mut old = names(data)?;
+    let brought = names(from)?;
+    ensure!(brought.iter().any(|n| n == DATABASE), "the copy is missing the database");
+    for name in &brought {
+        File::options().write(true).open(from.join(name))?.sync_all()?;
+    }
     old.retain(|n| former::is_database(n) || n.starts_with(SESSIONS) || n == MARK || brought.contains(n));
-    old.sort_by_key(|n| !former::is_database(n));
+    let current = former::database(data)?;
+    old.sort_by_key(|n| data.join(n) != current);
     if !old.is_empty() {
         let time = jiff::Timestamp::now().strftime("%Y%m%d-%H%M%S");
         // Backups pass by a name that ends like this.
@@ -249,18 +269,16 @@ fn put_in_place(data: &Path, from: &Path, term: u64) -> Result<()> {
         for name in &old {
             std::fs::rename(data.join(name), aside.join(name))?;
         }
+        crate::store::sync_dir(&aside)?;
+        crate::store::sync_dir(data)?;
         tracing::info!("What was in the data folder before is in {}", aside.display());
     }
-    #[cfg(unix)]
-    rustix::fs::sync();
     for name in brought.iter().filter(|n| *n != DATABASE) {
         std::fs::rename(from.join(name), data.join(name))?;
     }
     write_mark(data, term)?;
     std::fs::rename(from.join(DATABASE), data.join(DATABASE))?;
-    #[cfg(unix)]
-    rustix::fs::sync();
-    Ok(())
+    Ok(crate::store::sync_dir(data)?)
 }
 
 impl Stand {
@@ -594,7 +612,9 @@ impl Stand {
             // It never took part. An empty one is no loss, and with numbers nobody can say which of the two is meant.
             (Some(_), None) => {
                 let c = Connection::open_with_flags(former::database(&self.data)?, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
-                let numbers: i64 = c.query_row("SELECT count(*) FROM devices", [], |r| r.get(0)).unwrap_or(0);
+                let numbers: i64 = c
+                    .query_row("SELECT count(*) FROM devices", [], |r| r.get(0))
+                    .context("Cannot establish whether the local database already has numbers")?;
                 if numbers > 0 {
                     self.let_go().await;
                     bail!(
@@ -629,7 +649,7 @@ impl Stand {
             "This server took over: {} numbers and {} messages, copied {} seconds ago, in place after {:.1} s.{}",
             report.numbers.len(),
             report.messages,
-            (now() - report.made_at) / 1000,
+            now().saturating_sub(report.made_at).max(0),
             begun.elapsed().as_secs_f32(),
             if report.waiting > 0 {
                 " Messages that were on their way out are marked and not sent by themselves."
@@ -646,6 +666,13 @@ impl Stand {
     async fn fetch(&self, copy: &Copy, to: &Path, complete: bool) -> Result<()> {
         let key = self.key().await?;
         for (name, pages) in &copy.databases {
+            ensure!(
+                (512..=65536).contains(&pages.size)
+                    && pages.size.is_power_of_two()
+                    && pages.count > 0
+                    && !pages.parts.is_empty(),
+                "the database copy has no complete pages"
+            );
             let get = |part: String| async move {
                 let name = part.replace('/', "-");
                 let (path, ahead) = (to.join(&name), self.data.join(PARTS_AHEAD).join(&name));
@@ -660,7 +687,9 @@ impl Stand {
                 read_part(&part, pages.size, key, &mut file)?;
                 std::fs::remove_file(part)?;
             }
-            file.set_len((pages.count * pages.size) as u64)?;
+            let bytes = pages.count.checked_mul(pages.size).context("invalid database size")? as u64;
+            ensure!(file.metadata()?.len() >= bytes, "the database copy is incomplete");
+            file.set_len(bytes)?;
         }
         if let Some(name) = &copy.small {
             let (sealed, _) = self.remote.read(name).await?.with_context(|| format!("{name} is missing"))?;
@@ -696,12 +725,18 @@ impl Stand {
         bail!("another server writes the copy")
     }
 
-    /// Sends what changed since the last time: the keys, then the messages, then the settings.
-    async fn round(&self, sender: &mut Sender, last: bool) -> Result<()> {
+    /// Keep both snapshots close together. No upload or network wait falls between them.
+    async fn stage(&self, sender: &mut Sender) -> Result<()> {
         let key = self.key().await?;
+        let scratch = Scratch::new(&self.data)?;
+        let mut snapshots = Vec::new();
         for name in [SESSIONS, DATABASE] {
             let file = former::place(&self.data, name)?;
-            if !file.is_file() || (!last && sender.sent.get(name).is_some_and(|s| s.next > Instant::now())) {
+            if !file.try_exists()? {
+                ensure!(
+                    name == SESSIONS && !sender.copy.databases.contains_key(name),
+                    "the database {name} is missing"
+                );
                 continue;
             }
             if !sender.sent.contains_key(name) {
@@ -710,17 +745,20 @@ impl Stand {
                 let new = Sent { watch, version: -1, base: vec![], last: vec![], next: Instant::now() };
                 sender.sent.insert(name, new);
             }
-            let sent = sender.sent.get_mut(name).context("it was just put there")?;
+            let sent = sender.sent.get(name).context("missing database connection")?;
             let version = version(&sent.watch)?;
-            if version == sent.version {
-                continue;
+            if version != sent.version {
+                let whole = scratch.0.join(name);
+                tokio::task::block_in_place(|| snapshot(&sent.watch, &whole))?;
+                snapshots.push((name, version, whole));
             }
+        }
+        let part = scratch.0.join("part");
+        for (name, version, whole) in snapshots {
+            let sent = sender.sent.get_mut(name).context("missing database connection")?;
             let begun = Instant::now();
-            let scratch = Scratch::new(&self.data)?;
-            let (whole, part) = (scratch.0.join(name), scratch.0.join("part"));
             let mut pages = sender.copy.databases.get(name).cloned().unwrap_or_default();
             let made = tokio::task::block_in_place(|| {
-                snapshot(&sent.watch, &whole)?;
                 let (size, new) = hashes(&whole)?;
                 let since = changed(&new, &sent.last);
                 if since.is_empty() && new.len() == sent.last.len() {
@@ -751,62 +789,66 @@ impl Stand {
                 }
                 Ok::<_, anyhow::Error>(Some((new, hex::encode(hash.finalize()))))
             });
-            // A part that did not arrive must not leave marks of pages that seem to be there.
-            let sending = async {
-                if let Some((new, hash)) = made? {
-                    let id = format!("takeover/parts/{}", Uuid::new_v4().simple());
-                    self.remote.put(&id, &hash, &part).await?;
-                    pages.parts.push(id);
-                    self.put_in(sender, |copy| copy.databases.insert(name.to_owned(), pages)).await?;
-                    return Ok(Some(new));
-                }
-                Ok::<_, anyhow::Error>(None)
-            };
-            let done = sending.await;
-            let Some(sent) = sender.sent.get_mut(name) else { continue };
-            match done {
-                Ok(new) => {
-                    sent.version = version;
-                    if let Some(new) = new {
-                        sent.last = new;
-                    }
-                    sent.next = Instant::now() + begun.elapsed() * 20;
-                }
-                Err(e) => {
-                    sender.sent.remove(name);
-                    return Err(e);
-                }
+            if let Some((new, hash)) = made? {
+                let id = format!("takeover/parts/{}", Uuid::new_v4().simple());
+                self.remote.put(&id, &hash, &part).await?;
+                pages.parts.push(id);
+                sender.copy.databases.insert(name.to_owned(), pages);
+                sent.last = new;
             }
+            sent.version = version;
+            sent.next = Instant::now() + begun.elapsed() * 20;
         }
         let files = serde_json::to_vec(&small(&self.data)?)?;
         let hash = hash_of(&files);
         if hash != sender.small {
             let id = format!("takeover/parts/{}", Uuid::new_v4().simple());
             self.remote.set(&id, seal(&files, key, LIGHT)?, Only::New).await?;
-            self.put_in(sender, |copy| copy.small.replace(id)).await?;
+            sender.copy.small = Some(id);
             sender.small = hash;
         }
         Ok(())
     }
 
-    /// Changes the copy in the bucket and removes the parts that it no longer names.
-    async fn put_in<T>(&self, sender: &mut Sender, change: impl FnOnce(&mut Copy) -> T) -> Result<()> {
+    /// Publish the databases and settings as one generation. A cut between uploads
+    /// must leave the last usable set of files in charge.
+    async fn round(&self, sender: &mut Sender, last: bool) -> Result<()> {
+        if sender.copy.complete || (!last && sender.sent.values().any(|s| s.next > Instant::now())) {
+            return Ok(());
+        }
+        let before = sender.copy.clone();
+        if let Err(e) = self.stage(sender).await {
+            let unfinished = std::mem::replace(&mut sender.copy, before);
+            sender.sent.clear();
+            sender.small.clear();
+            self.discard(&unfinished, &sender.copy).await;
+            return Err(e);
+        }
+        sender.copy.complete = last;
+        if sender.copy == before {
+            return Ok(());
+        }
+        sender.copy.made_at = now();
+        if let Err(e) = self.publish(sender).await {
+            // The write may have succeeded without an answer. Either set could still be in use.
+            sender.copy = before;
+            sender.sent.clear();
+            sender.small.clear();
+            return Err(e);
+        }
+        self.discard(&before, &sender.copy).await;
+        Ok(())
+    }
+
+    async fn discard(&self, old: &Copy, kept: &Copy) {
         let parts = |copy: &Copy| -> Vec<String> {
             copy.databases.values().flat_map(|p| p.parts.clone()).chain(copy.small.clone()).collect()
         };
-        let before = sender.copy.clone();
-        change(&mut sender.copy);
-        sender.copy.made_at = now();
-        if let Err(e) = self.publish(sender).await {
-            sender.copy = before;
-            return Err(e);
-        }
-        let named = parts(&sender.copy);
-        for old in parts(&before).iter().filter(|old| !named.contains(old)) {
+        let named = parts(kept);
+        for old in parts(old).iter().filter(|old| !named.contains(old)) {
             // One that stays costs a little room and does no harm.
             let _ = self.remote.delete(old).await;
         }
-        Ok(())
     }
 
     /// Keeps the copy up to date for as long as this server runs.
@@ -830,8 +872,7 @@ impl Stand {
     pub async fn finish(&self) -> bool {
         let work = async {
             let mut sender = self.sender.lock().await;
-            self.round(&mut sender, true).await?;
-            self.put_in(&mut sender, |copy| copy.complete = true).await
+            self.round(&mut sender, true).await
         };
         // Docker kills a program that takes ten seconds. A shard that moves has more time, its parent waits for it.
         let most = Duration::from_secs(if cluster::shard().is_some() { 20 } else { 5 });
@@ -856,5 +897,28 @@ impl Stand {
                 tracing::warn!("The lease could not be given back. The next server waits until it ends.");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn incomplete_pages_and_page_numbers_stop_a_copy() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join("database");
+        let mut page = [0; 512];
+        std::fs::write(&path, page)?;
+        assert!(hashes(&path).is_err());
+        page[16..18].copy_from_slice(&512_u16.to_be_bytes());
+        std::fs::write(&path, &page[..511])?;
+        assert!(hashes(&path).is_err());
+        let part = dir.path().join("part");
+        let mut to = GzEncoder::new(Sealer::new(File::create(&part)?, "test", LIGHT)?, Compression::fast());
+        to.write_all(&[0, 0])?;
+        to.finish()?.finish()?.flush()?;
+        assert!(read_part(&part, 512, "test", &mut File::create(path)?).is_err());
+        Ok(())
     }
 }
