@@ -227,6 +227,8 @@ pub struct Restored {
     pub waiting: usize,
     pub blasts: usize,
     pub schedules: usize,
+    pub follow_ups: usize,
+    pub bot_requests: usize,
 }
 
 const UNSURE: &str = "It was waiting when the backup was made, so it may have gone out after that.";
@@ -245,6 +247,16 @@ fn set_aside(c: &Connection, report: &mut Restored) -> rusqlite::Result<()> {
          WHERE status IN ('running', 'waiting') AND starts_at <= ?2",
         params![UNSURE, at],
     )?;
+    report.follow_ups = c.execute(
+        "UPDATE follow_up_people SET status = 'stopped', next_at = NULL, ended_at = ?1, error = ?2
+         WHERE status = 'waiting' AND (next_at <= ?1 OR (next_at IS NULL AND EXISTS
+            (SELECT 1 FROM messages m WHERE m.device_id = follow_up_people.device_id AND m.id = follow_up_people.message_id
+                AND m.error_code = 'RESTORED')))",
+        params![at, "This step was due before the restore. Check whether it went out before starting again."],
+    )?;
+    // A reply or call to an outside service may have finished after the snapshot.
+    // Keep the incoming messages. Only the automatic retries belong to this table.
+    report.bot_requests = c.execute("DELETE FROM bot_waiting", [])?;
     let sql = "SELECT id, plan FROM schedules WHERE status = 'active' AND next_run_at <= ?1";
     let due: Vec<(String, String)> =
         c.prepare(sql)?.query_map([at], |r| Ok((r.get(0)?, r.get(1)?)))?.collect::<rusqlite::Result<_>>()?;
@@ -599,21 +611,27 @@ async fn put_back(data: &Path, file: &str, look: bool) -> Result<()> {
     if !found.files {
         println!("The files of messages were left out when it was made.");
     }
-    if look {
-        println!("\nThe file is complete. Nothing was changed.");
-        return Ok(());
-    }
-    if found.waiting + found.blasts + found.schedules > 0 {
-        println!("\nNot done by itself, because the old server may have done it after the backup:");
+    if found.waiting + found.blasts + found.schedules + found.follow_ups + found.bot_requests > 0 {
+        println!("\nWavePost skips these on restore because the old server may have handled them already.");
     }
     if found.waiting > 0 {
         println!("  - {}. The outbox shows them as failed.", counted(found.waiting, "waiting message"));
     }
     if found.blasts > 0 {
-        println!("  - {}, now paused.", counted(found.blasts, "blast"));
+        println!("  - {} paused.", counted(found.blasts, "blast"));
+    }
+    if found.follow_ups > 0 {
+        println!("  - {} stopped because a step was due.", counted(found.follow_ups, "follow-up"));
+    }
+    if found.bot_requests > 0 {
+        println!("  - {}. The messages stay in the chat.", counted(found.bot_requests, "pending bot request"));
     }
     if found.schedules > 0 {
         println!("  - The missed runs of {}.", counted(found.schedules, "schedule"));
+    }
+    if look {
+        println!("\nThe file is complete. Nothing was changed.");
+        return Ok(());
     }
     println!("\nStop the old WavePost for good: WhatsApp ends a link that two programs use at once.");
     println!("Then start this one. API keys, logins and webhooks are the same as before.");

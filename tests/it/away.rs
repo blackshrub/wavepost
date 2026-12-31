@@ -71,6 +71,41 @@ async fn a_stopped_device_stays_stopped_after_a_restart_and_keeps_its_link() {
 }
 
 #[tokio::test]
+async fn shutdown_waits_for_requests_already_here_and_turns_away_new_ones() {
+    use axum::body::Body;
+    use axum::http::Request;
+    use tokio::sync::oneshot;
+    use tower::ServiceExt;
+
+    let api = Api::linked().await;
+    let (reading, started) = oneshot::channel();
+    let (resume, paused) = oneshot::channel();
+    let body = Body::from_stream(futures_util::stream::once(async move {
+        reading.send(()).unwrap();
+        paused.await.unwrap();
+        Ok::<_, std::io::Error>(r#"{"to":"447700900001","text":"Already here"}"#)
+    }));
+    let path = "/v1/devices/shop/messages/text";
+    let request = Request::post(path)
+        .header("authorization", "Bearer owner")
+        .header("content-type", "application/json")
+        .body(body)
+        .unwrap();
+    let app = wavepost::http::router(api.core.clone());
+    let active = tokio::spawn(app.oneshot(request));
+    tokio::time::timeout(Duration::from_secs(3), started).await.unwrap().unwrap();
+    let mut end = std::pin::pin!(api.core.hang_up());
+    assert!(tokio::time::timeout(Duration::from_millis(100), &mut end).await.is_err());
+    let (status, body) = api.ask("owner", "POST", path, json!({"to":"447700900001","text":"Too late"})).await;
+    assert_eq!(status, 503, "{body}");
+    assert_eq!(body["error"]["code"], "SHUTTING_DOWN");
+    resume.send(()).unwrap();
+    assert!(active.await.unwrap().unwrap().status().is_success());
+    assert!(tokio::time::timeout(Duration::from_secs(3), end).await.unwrap());
+    assert_eq!(api.core.device("shop").await.unwrap().waiting, 1);
+}
+
+#[tokio::test]
 async fn a_number_can_be_linked_again_after_every_kind_of_goodbye() {
     let mut api = Api::linked().await;
     let number = api.call("devices.get", json!({})).await["jid"].clone();
@@ -109,12 +144,111 @@ async fn a_goodbye_that_comes_late_does_not_end_the_next_link() {
     api.call("devices.reconnect", json!({})).await;
     until("online", || api.core.is_online("shop")).await;
     let gone = LinkEvent::LoggedOut { reason: "LoggedOut".into(), code: 401, on_connect: false };
-    for event in [gone, cut(), LinkEvent::Replaced, LinkEvent::Refused { code: 429, said: None }] {
+    let ban = LinkEvent::Banned { code: 101, reason: "Old connection".into(), seconds: 60 };
+    for event in [
+        gone,
+        cut(),
+        LinkEvent::Replaced,
+        LinkEvent::Refused { code: 429, said: None },
+        ban,
+        LinkEvent::Restricted { until: Some(wavepost::core::now() + 3600), reason: Some("Previous link".into()) },
+        LinkEvent::Paired { business: false },
+    ] {
         old.event("shop", event).await;
     }
     let device = api.call("devices.get", json!({})).await;
     assert!(device["state"] == "logged_in" && device["jid"].is_string(), "{device}");
+    assert_eq!(device["is_business"], true);
+    assert!(device["restricted_until"].is_null());
     assert_eq!(told(&api.core, "device.logged_out").len(), 0);
+}
+
+#[tokio::test]
+async fn the_end_of_a_temporary_ban_respects_a_later_stop() {
+    let mut api = Api::linked().await;
+    let ban = LinkEvent::Banned { code: 101, reason: "Temporary".into(), seconds: 1 };
+    api.whatsapp.tell("shop", ban).await;
+    api.call("devices.stop", json!({})).await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert_eq!(api.call("devices.get", json!({})).await["state"], "stopped");
+    assert_eq!(opened(&api), 1);
+}
+
+#[tokio::test]
+async fn a_restart_and_an_explicit_reconnect_wait_for_a_temporary_ban() {
+    let api = Api::linked().await;
+    let old = api.whatsapp.ear("shop");
+    let ban = LinkEvent::Banned { code: 101, reason: "Temporary".into(), seconds: 2 };
+    api.whatsapp.tell("shop", ban).await;
+    let jid = api.core.device("shop").await.unwrap().jid.unwrap();
+    old.event("shop", LinkEvent::Online { jid, name: "Shop".into() }).await;
+    old.event("shop", LinkEvent::Restricted { until: None, reason: None }).await;
+    assert!(!api.core.is_online("shop"));
+    assert!(api.core.hang_up().await);
+    let after = Arc::new(Fake::remembering(&api.whatsapp));
+    let core = Core::start(api.core.store.clone(), after.clone(), settings()).await.unwrap();
+    core.reconnect("shop").await.unwrap();
+    core.hurry("shop");
+    core.look_after().await.unwrap();
+    assert!(after.opened.lock().is_empty());
+    until("end of the restriction", || core.is_online("shop")).await;
+    assert_eq!(after.opened.lock()["shop"], 1);
+}
+
+#[tokio::test]
+async fn leaving_while_a_stop_is_being_written_still_stops_the_number() {
+    let api = Api::linked().await;
+    let store = api.core.store.clone();
+    let (writing, blocked) = tokio::sync::oneshot::channel();
+    let (release, wait) = std::sync::mpsc::channel();
+    let writer = tokio::spawn(async move {
+        store
+            .write(move |_| {
+                writing.send(()).unwrap();
+                wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                Ok(())
+            })
+            .await
+            .unwrap();
+    });
+    blocked.await.unwrap();
+    let mut request = Box::pin(api.core.stop_device("shop"));
+    assert!(futures_util::poll!(&mut request).is_pending());
+    drop(request);
+    release.send(()).unwrap();
+    writer.await.unwrap();
+    until("the stop", || !api.core.is_online("shop")).await;
+    assert_eq!(api.core.device("shop").await.unwrap().state, "stopped");
+    let after = Core::start(api.core.store.clone(), Arc::new(Fake::default()), settings()).await.unwrap();
+    assert_eq!(after.device("shop").await.unwrap().state, "stopped");
+}
+
+#[tokio::test]
+async fn a_failed_removal_leaves_the_number_available() {
+    let api = Api::linked().await;
+    let sql = "CREATE TRIGGER full_disk BEFORE DELETE ON devices BEGIN SELECT raise(ABORT, 'full'); END";
+    api.core.store.write(|c| c.execute_batch(sql)).await.unwrap();
+    assert!(api.core.remove_device("shop", true).await.is_err());
+    api.core.store.write(|c| c.execute_batch("DROP TRIGGER full_disk")).await.unwrap();
+    api.core.start_device("shop").await.unwrap();
+    until("reopened", || api.core.is_online("shop")).await;
+    assert!(api.core.device("shop").await.unwrap().jid.is_some());
+}
+
+#[tokio::test]
+async fn a_failed_change_of_the_stop_setting_keeps_the_previous_state() {
+    let mut api = Api::linked().await;
+    for (action, change, before) in [("stop", "INSERT", "logged_in"), ("start", "DELETE", "stopped")] {
+        let sql = format!("CREATE TRIGGER full_disk BEFORE {change} ON stopped BEGIN SELECT raise(ABORT, 'full'); END");
+        api.core.store.write(move |c| c.execute_batch(&sql)).await.unwrap();
+        assert_eq!(asks(&api, "POST", action, json!({})).await.0, 500);
+        api.core.store.write(|c| c.execute_batch("DROP TRIGGER full_disk")).await.unwrap();
+        assert_eq!(api.call("devices.get", json!({})).await["state"], before);
+        if action == "stop" {
+            assert_eq!(asks_for_qr(&api).await.0, 200);
+            api.call("devices.stop", json!({})).await;
+        }
+    }
 }
 
 #[tokio::test]
@@ -180,6 +314,17 @@ async fn a_network_that_was_down_brings_the_number_back_by_itself() {
     until("online", || api.core.is_online("shop")).await;
     let log = told(&api.core, "device.disconnected");
     assert_eq!(log, [json!({ "reason": "read error: connection reset", "auto_reconnect": true })]);
+}
+
+#[tokio::test]
+async fn a_delayed_disconnect_does_not_belong_to_a_replacement_device() {
+    let mut api = Api::linked().await;
+    api.call("devices.change_settings", json!({ "tell_offline_after": 1 })).await;
+    api.whatsapp.tell("shop", cut()).await;
+    api.call("devices.delete", json!({})).await;
+    api.call("devices.create", json!({ "id": "shop" })).await;
+    tokio::time::sleep(Duration::from_millis(1200)).await;
+    assert!(told(&api.core, "device.disconnected").is_empty());
 }
 
 #[tokio::test]

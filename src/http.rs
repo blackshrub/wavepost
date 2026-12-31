@@ -46,10 +46,18 @@ type App = State<Arc<Core>>;
 pub fn router(core: Arc<Core>) -> Router {
     let base = core.settings.base_path.clone();
     let below = base.clone();
+    let gateway = core.clone();
     // Before a route is looked for: an app of WuzAPI says only with its token that it means one of WuzAPI's.
     let theirs = middleware::from_fn(move |mut request: Request, next: Next| {
         crate::wuzapi::theirs(&mut request, &below);
-        next.run(request)
+        let active = gateway.active_request();
+        async move {
+            let _active = match active {
+                Ok(request) => request,
+                Err(e) => return e.into_response(),
+            };
+            next.run(request).await
+        }
     });
     Router::new().fallback_service(whole(core, &base)).layer(theirs)
 }
@@ -431,6 +439,10 @@ async fn answer(registry: Arc<Registry>, core: Arc<Core>, caller: Caller, text: 
     let Some(op) = registry.find_either(&asked.call).filter(|op| !op.is_file) else {
         let text = format!("There is no operation \"{}\" here. GET /v1/openapi.json lists them.", asked.call);
         return wrong(asked.id, &ApiError::new(404, "ROUTE_NOT_FOUND", text));
+    };
+    let _active = match core.active_request() {
+        Ok(request) => request,
+        Err(e) => return wrong(asked.id, &e),
     };
     let work = registry.call(op, core, caller, asked.idempotency_key, asked.input);
     let done = guard::task(work).await;

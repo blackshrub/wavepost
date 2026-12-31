@@ -251,12 +251,16 @@ fn due(c: &Connection) -> rusqlite::Result<BTreeMap<Lane, Vec<Job>>> {
 
 /// Sends what the agents wrote. The messages of one conversation stay in order, and a large file holds up only its own.
 pub async fn serve(core: Arc<Core>) {
+    let mut closing = core.closing.subscribe();
+    if *closing.borrow() {
+        return;
+    }
     tokio::spawn(from_environment(core.clone()));
     let again = core.clone();
     tokio::spawn(async move { again.show_again(None).await });
     let mut busy: HashSet<Lane> = HashSet::new();
     let mut working: JoinSet<Lane> = JoinSet::new();
-    loop {
+    while !*closing.borrow() {
         let lanes = core.store.read(due).await.unwrap_or_else(|e| {
             tracing::error!(error = %format!("{e:#}"), "could not read what Chatwoot sent");
             BTreeMap::new()
@@ -269,6 +273,9 @@ pub async fn serve(core: Arc<Core>) {
             let core = core.clone();
             working.spawn(async move {
                 for job in jobs {
+                    if *core.closing.borrow() {
+                        break;
+                    }
                     match guard::task(core.do_job(&job)).await {
                         Ok(true) => {}
                         Ok(false) => break,
@@ -282,6 +289,7 @@ pub async fn serve(core: Arc<Core>) {
             });
         }
         tokio::select! {
+            _ = closing.changed() => break,
             () = core.bridges().due.notified() => {}
             () = tokio::time::sleep(Duration::from_secs(3)) => {}
             Some(done) = working.join_next() => match done {
@@ -290,6 +298,7 @@ pub async fn serve(core: Arc<Core>) {
             }
         }
     }
+    while working.join_next().await.is_some() {}
 }
 
 impl Core {

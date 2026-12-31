@@ -148,7 +148,7 @@ pub(super) async fn create(ask: Ask) -> Answer {
     let done = async {
         ask.core.access.keep(&ask.core.store, crate::access::Key::of_device(&device), &token).await?;
         ask.core.keep_instance(&device, Some(&token), &ask.base).await?;
-        ask.core.set_device_settings(&device, behaving(&theirs, ask.core.device_settings(&device)?)).await
+        ask.core.edit_device_settings(&device, move |old| Ok(behaving(&theirs, old.clone()))).await
     };
     let settings = match done.await {
         Ok(settings) => settings,
@@ -334,8 +334,8 @@ pub(super) async fn webhook(ask: Ask) -> Answer {
 pub(super) async fn set_settings(ask: Ask) -> Answer {
     ask.caller.may(Scope::Manage)?;
     let device = ask.device()?;
-    let new = behaving(&Value::Object(ask.fields.clone()), ask.core.device_settings(&device)?);
-    let settings = ask.core.set_device_settings(&device, new).await?;
+    let fields = Value::Object(ask.fields.clone());
+    let settings = ask.core.edit_device_settings(&device, move |old| Ok(behaving(&fields, old.clone()))).await?;
     Ok(json!({ "settings": { "instanceName": device, "settings": habits(&settings) } }))
 }
 

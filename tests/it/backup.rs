@@ -42,6 +42,14 @@ async fn a_backup_brings_everything_back_and_repeats_nothing() {
                  UPDATE messages SET not_before = 253402300799 WHERE id = 'WAITS';
                  INSERT INTO blasts (id, device_id, name, content, interval_seconds, check_numbers, status, starts_at, created_at, updated_at)
                     VALUES ('b1', 'shop', 'News', '{}', 5, 0, 'running', 1, 1, 1);
+                 INSERT INTO follow_ups (id, device_id, wish, created_at, updated_at) VALUES ('f1', 'shop', '{}', 1, 1);
+                 INSERT INTO follow_up_people (follow_up_id, device_id, chat, variables, next_at, started_at)
+                    VALUES ('f1', 'shop', 'due', '{}', 1, 1), ('f1', 'shop', 'later', '{}', unixepoch() + 3600, 1);
+                 INSERT INTO messages (device_id, id, chat, from_me, kind, body, state, created_at, updated_at)
+                    VALUES ('shop', 'QUESTION', 'due', 0, 'text', 'Is it open?', 2, 1, 1);
+                 INSERT INTO follow_up_people (follow_up_id, device_id, chat, variables, message_id, started_at)
+                    VALUES ('f1', 'shop', 'sending', '{}', 'WAITS', 1);
+                 INSERT INTO bot_waiting (device_id, chat, message, at) VALUES ('shop', 'due', 'QUESTION', unixepoch());
                  UPDATE schedules SET next_run_at = unixepoch() - 60, plan = json_set(plan, '$.first_at', unixepoch() - 60);",
             )
         })
@@ -60,12 +68,31 @@ async fn a_backup_brings_everything_back_and_repeats_nothing() {
     assert_eq!(done, looked);
     assert_eq!(done.numbers, [("shop".to_owned(), "15550000001".to_owned())]);
     assert_eq!((done.waiting, done.blasts, done.schedules), (1, 1, 1));
+    assert_eq!(done.follow_ups, 2);
+    assert_eq!(done.bot_requests, 1);
     let mut names: Vec<_> = std::fs::read_dir(new.path()).unwrap().map(|f| f.unwrap().file_name()).collect();
     names.sort();
     assert_eq!(names, ["api-key", "media", "sessions.db", "wavepost.db"]);
     assert_eq!(std::fs::read(new.path().join("media/ab/abcdef")).unwrap(), b"a picture");
 
     let store = Store::open(&new.path().join("wavepost.db")).unwrap();
+    store
+        .read(|c| {
+            let due = "SELECT 1 FROM follow_up_people WHERE chat = 'due' AND status = 'stopped'
+                   AND next_at IS NULL AND ended_at IS NOT NULL AND error IS NOT NULL";
+            let later =
+                "SELECT 1 FROM follow_up_people WHERE chat = 'later' AND status = 'waiting' AND next_at > unixepoch()";
+            assert!(c.prepare(due)?.exists([])?);
+            assert!(
+                c.prepare("SELECT 1 FROM follow_up_people WHERE chat = 'sending' AND status = 'stopped'")?.exists([])?
+            );
+            assert!(c.prepare(later)?.exists([])?);
+            assert!(!c.prepare("SELECT 1 FROM bot_waiting")?.exists([])?);
+            assert!(c.prepare("SELECT 1 FROM messages WHERE id = 'QUESTION'")?.exists([])?);
+            Ok(())
+        })
+        .await
+        .unwrap();
     let (states, blast, next): (Vec<(String, i64)>, String, i64) = store
         .read(|c| {
             let sql = "SELECT body, state FROM messages WHERE from_me = 1 ORDER BY body";

@@ -32,7 +32,7 @@ through it from the first step to the last. Open parts are in [roadmap.md](roadm
 | Power cut while sending | Nothing. Each message arrives once | kill test |
 | WhatsApp changes its version | Nothing. The gateway takes the new one by itself | `check`, every three hours |
 | WhatsApp restricts the number | New chats stop, replies go on, important ones go through the official API if the owner chose that | restriction test, Cloud API |
-| The receiver of webhooks is down | Events wait on disk and arrive in order | outbox test |
+| The receiver of webhooks is down | Events wait on disk. Receipts follow their send result, and other messages can make progress | `webhooks_are_signed_ordered_and_repeated_with_the_same_id`, `http_results_wait_for_their_own_message_and_queues_keep_their_order` |
 | The disk fills up | Old files go by a rule, new messages still arrive | retention |
 | An update goes wrong | The version before starts again with the same data | update test |
 | The server is lost | One encrypted backup file brings back every number without a QR code | backup and restore |

@@ -206,7 +206,16 @@ pub(crate) fn chosen_limits(
 pub(crate) fn settings(c: &Connection, device: &str) -> rusqlite::Result<DeviceSettings> {
     let text: Option<String> =
         c.prepare_cached("SELECT settings FROM devices WHERE id = ?1")?.query_row([device], |r| r.get(0)).optional()?;
-    Ok(text.and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default())
+    let Some(text) = text else { return Ok(DeviceSettings::default()) };
+    // A newer release may know more fields. Keep the limits we understand, and report damaged values.
+    serde_json::from_str(&text)
+        .or_else(|_| {
+            let mut saved: Map<String, Value> = serde_json::from_str(&text)?;
+            let known = serde_json::to_value(DeviceSettings::default())?;
+            saved.retain(|k, _| known.get(k).is_some());
+            serde_json::from_value(Value::Object(saved))
+        })
+        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, e.into()))
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
@@ -478,10 +487,10 @@ pub(crate) fn heard(
     let text = m.content.text().unwrap_or_default().trim().to_lowercase();
     let is = |words: &[String]| !text.is_empty() && words.iter().any(|w| w.trim().to_lowercase() == text);
     if is(&s.opt_out_words) {
-        return Ok(crate::blast::opt_out(c, device, &m.chat, "message", true)?.then_some("contact.opted_out"));
+        return Ok(crate::blast::opt_out(c, device, &m.chat, "message", true, m.at)?.then_some("contact.opted_out"));
     }
     if is(&s.opt_in_words) {
-        return Ok(crate::blast::opt_out(c, device, &m.chat, "message", false)?.then_some("contact.opted_in"));
+        return Ok(crate::blast::opt_out(c, device, &m.chat, "message", false, m.at)?.then_some("contact.opted_in"));
     }
     Ok(None)
 }
@@ -502,8 +511,31 @@ impl Core {
         Ok(self.store.read_now(|c| settings(c, device))?)
     }
 
-    pub async fn set_device_settings(&self, device: &str, mut new: DeviceSettings) -> Result<DeviceSettings, ApiError> {
-        let line = self.line(device)?;
+    pub async fn set_device_settings(&self, device: &str, new: DeviceSettings) -> Result<DeviceSettings, ApiError> {
+        self.edit_device_settings(device, move |_| Ok(new)).await
+    }
+
+    /// Apply a patch to the latest settings even if two clients started with the same view.
+    pub(crate) async fn edit_device_settings(
+        &self,
+        device: &str,
+        edit: impl FnOnce(&DeviceSettings) -> Result<DeviceSettings, ApiError> + Send + 'static,
+    ) -> Result<DeviceSettings, ApiError> {
+        self.change_device(device, move |core, id, line| async move {
+            let old = core.device_settings(&id)?;
+            let new = edit(&old)?;
+            core.save_device_settings(&id, &line, old, new).await
+        })
+        .await
+    }
+
+    async fn save_device_settings(
+        &self,
+        device: &str,
+        line: &std::sync::Arc<crate::core::Line>,
+        old: DeviceSettings,
+        mut new: DeviceSettings,
+    ) -> Result<DeviceSettings, ApiError> {
         if new.name_on_phone.as_ref().is_some_and(|n| n.trim().is_empty() || n.chars().count() > 40) {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "name_on_phone: 1 to 40 characters."));
         }
@@ -545,16 +577,14 @@ impl Core {
                 "keep_per_chat: at least 1. Nothing takes the limit away.",
             ));
         }
-        let old = self.device_settings(device)?;
         if old.important_via != new.important_via || old.important_template != new.important_template {
             self.check_other_way(device, &mut new).await?;
         }
         let shown = |s: &DeviceSettings| (s.name_on_phone.clone(), s.icon_on_phone, s.history_days, s.history_mb);
         let renamed = shown(&old) != shown(&new);
-        self.keep_settings(device, &new).await?;
-        if old.send_hours != new.send_hours {
-            let row = device.to_owned();
-            self.store.write(move |c| crate::outbox::open_hours(c, &row, None)).await?;
+        let hours = old.send_hours != new.send_hours;
+        self.keep_settings(device, &new, hours).await?;
+        if hours {
             self.clock.notify_one();
         }
         line.wake.notify_one();
@@ -563,15 +593,32 @@ impl Core {
         }
         // A code that waits for its scan carries what was set before.
         if renamed && line.qr.lock().is_some() {
-            self.reconnect(device).await?;
+            self.reopen(device, line, "settings").await?;
         }
         Ok(new)
     }
 
-    pub(crate) async fn keep_settings(&self, device: &str, new: &DeviceSettings) -> anyhow::Result<()> {
-        let (row, text) = (device.to_owned(), serde_json::to_string(new)?);
-        self.store.write(move |c| c.execute("UPDATE devices SET settings = ?2 WHERE id = ?1", [row, text])).await?;
-        Ok(())
+    pub(crate) async fn keep_settings(&self, device: &str, new: &DeviceSettings, hours: bool) -> anyhow::Result<()> {
+        let (row, mut values) = (device.to_owned(), serde_json::to_value(new)?);
+        self.store
+            .write(move |c| {
+                // A rollback must leave the extra fields for the next upgrade.
+                let before: String = c.query_row("SELECT settings FROM devices WHERE id = ?1", [&row], |r| r.get(0))?;
+                let saved: Map<String, Value> = serde_json::from_str(&before)
+                    .map_err(|e| rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, e.into()))?;
+                for (key, value) in saved {
+                    if values.get(&key).is_none() {
+                        values[key] = value;
+                    }
+                }
+                let text = values.to_string();
+                c.execute("UPDATE devices SET settings = ?2 WHERE id = ?1", [&row, &text])?;
+                if hours {
+                    crate::outbox::open_hours(c, &row, None)?;
+                }
+                Ok(())
+            })
+            .await
     }
 
     pub fn rules(&self, device: &str) -> Result<Vec<Rule>, ApiError> {

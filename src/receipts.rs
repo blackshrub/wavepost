@@ -93,19 +93,22 @@ impl Core {
             payload["from_lid"] = lid.into();
         }
         let (row, hooks) = (device.to_owned(), self.webhooks.clone());
-        let (told, moved) = self
+        let (told, moved, accepted) = self
             .store
             .write(move |c| {
-                let (mut told, mut moved) = (Vec::new(), Vec::new());
+                let (mut told, mut moved, mut accepted) = (Vec::new(), Vec::new(), Vec::new());
                 for id in r.ids {
+                    if Self::accept(c, &hooks, &row, &id)? {
+                        accepted.push(id.clone());
+                    }
                     let note = format!(
                         "INSERT INTO receipts (message, person, {field})
-                         SELECT seq, ?3, ?4 FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1
+                         SELECT seq, ?3, ?4 FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1 AND state >= 2
                          ON CONFLICT DO UPDATE SET {field} = excluded.{field} WHERE {news}"
                     );
                     let known = c.prepare_cached(&note)?.execute(params![row, id, from, r.at])?;
                     let step = "UPDATE messages SET state = ?3, updated_at = ?4, error = NULL, error_code = NULL
-                         WHERE device_id = ?1 AND id = ?2 AND from_me = 1 AND state < ?3";
+                         WHERE device_id = ?1 AND id = ?2 AND from_me = 1 AND state >= 2 AND state < ?3";
                     if c.prepare_cached(step)?.execute(params![row, id, to, now()])? > 0 {
                         moved.push(id.clone());
                     }
@@ -117,9 +120,12 @@ impl Core {
                     payload["ids"] = json!(told);
                     webhook::enqueue(c, &hooks, &row, "message.ack", &payload)?;
                 }
-                Ok((told, moved))
+                Ok((told, moved, accepted))
             })
             .await?;
+        if !accepted.is_empty() {
+            self.answered(device, &accepted);
+        }
         if !moved.is_empty() {
             self.tell("message.state", device, moved, json!({ "state": state_name(to) }));
         }

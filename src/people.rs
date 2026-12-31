@@ -9,7 +9,7 @@ use serde_json::{Map, Value, json};
 use crate::content::Content;
 use crate::content::Extras;
 use crate::core::{ApiError, Core, Message, STATUS, now};
-use crate::engine::{ChatChange, Inbound, Known, Outgoing, Past, SendFailure};
+use crate::engine::{ChatChange, Known, Outgoing, Past, SendFailure};
 use crate::inbox;
 use crate::ops::types::Address;
 use crate::ops::whatsapp::Action;
@@ -297,8 +297,8 @@ pub(crate) fn set_timer(c: &Connection, device: &str, chat: &str, seconds: u32) 
 }
 
 /// Files the past of one number. What is here already stays as it is, so the same past can come twice.
-/// Gives how many rows were left out, and the polls whose votes are still to be counted.
-pub(crate) fn keep_past(c: &Connection, device: &str, mut past: Past) -> rusqlite::Result<(usize, Vec<Inbound>)> {
+/// Gives how many rows were left out, and whether a poll may now have votes to count.
+pub(crate) fn keep_past(c: &Connection, device: &str, mut past: Past) -> rusqlite::Result<(usize, bool)> {
     let row = device.to_owned();
     // Newest first, because each one is filed below the one before.
     past.messages.sort_by_key(|m| std::cmp::Reverse(m.at));
@@ -347,8 +347,11 @@ pub(crate) fn keep_past(c: &Connection, device: &str, mut past: Past) -> rusqlit
     })?;
     past.messages.retain(|m| !settings.only_send && m.at >= first);
     left_out += each(c, &past.messages, |m| inbox::remember(c, &row, m))?;
-    past.messages.retain(|m| matches!(m.content, Content::Poll { .. } | Content::Quiz { .. } | Content::Event { .. }));
-    Ok((left_out, past.messages))
+    let polls = past
+        .messages
+        .iter()
+        .any(|m| matches!(m.content, Content::Poll { .. } | Content::Quiz { .. } | Content::Event { .. }));
+    Ok((left_out, polls))
 }
 
 /// Keeps every row it can. When one is refused the others stay, and the number of those left out comes back.
@@ -445,7 +448,9 @@ impl Core {
         let (chats, past_progress) = (past.chats.len(), past.progress);
         let row = device.to_owned();
         let (left_out, polls) = self.store.write(move |c| keep_past(c, &row, past)).await?;
-        self.count_late(device, &polls).await?;
+        if polls {
+            self.count_late(device).await?;
+        }
         tracing::info!(device, chats, messages, left_out, "took over history from the phone");
         let data = json!({ "chats": chats, "messages": messages, "left_out": left_out, "progress": past_progress });
         self.device_event(device, "history.received", data).await

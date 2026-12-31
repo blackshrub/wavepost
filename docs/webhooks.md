@@ -24,6 +24,10 @@ curl -X POST localhost:3000/v1/webhooks -H "Authorization: Bearer $KEY" -H 'Cont
 old one that is sent again. `X-Webhook-Request-Id` stays the same when a
 delivery is repeated. A failed delivery is tried again after 5 seconds, then with longer waits of up to 8 hours.
 
+If your HTTP receiver misses the send result for one message, WavePost holds its receipts until that result succeeds or
+runs out of retries. Results for other messages can still arrive. Match each receipt to the message by its ID.
+Queues and Chatwoot keep deliveries in order for each number and address.
+
 Each webhook takes what it needs:
 
 | Setting | What it does |

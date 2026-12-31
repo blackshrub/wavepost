@@ -308,6 +308,12 @@ wavepost restore wavepost-2026-12-27.tar.gz.age   # on the new server, into an e
 One file holds the numbers with their keys, the messages, the settings and the files. WavePost can keep running while you make it. After
 `restore` nobody scans a QR code again. Stop the old WavePost for good first, because WhatsApp ends a link that two programs use at once.
 
+Check the restore summary before sending again. The old server may have sent messages after the backup.
+WavePost marks those uncertain messages as `RESTORED`, pauses blasts that were under way and skips missed schedule runs.
+If a follow-up step was already due, it stops for that person. Future steps for other people keep their dates.
+Pending bot requests stay in the chat for you to review. Restoring an old copy never asks the bot to answer them again.
+An ordinary restart with the original data folder resumes pending work.
+
 Nobody can open the file without the password, so keep that somewhere else. For a copy every night, put it in `WAVEPOST_BACKUP_PASSWORD` and
 run the command from a timer. `wavepost restore FILE --look` opens a backup and only says what is in it. In Docker the same commands go behind
 `docker compose exec wavepost`, and what you write to `/data` lies in the volume.

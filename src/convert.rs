@@ -2,7 +2,7 @@
 //! Pictures are handled here. Sound and video need `ffmpeg`, and files that already fit are sent without it.
 
 use std::io::Cursor;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -17,7 +17,7 @@ use tokio::sync::Semaphore;
 
 use crate::content::Content;
 use crate::core::ApiError;
-use crate::media::{MediaStore, kind_of};
+use crate::media::{MediaStore, Unfinished, kind_of};
 use crate::ops::types::{Facts, Media};
 
 /// Conversions take whole processor cores, and requests must stay fast while they run.
@@ -151,15 +151,6 @@ async fn ffmpeg(
     args.push(out.0.display().to_string());
     run(args, what).await?;
     tokio::fs::read(&out.0).await.map_err(internal)
-}
-
-/// What ffmpeg writes. It goes in every case, also when the one who asked went away in the middle.
-struct Unfinished(PathBuf);
-
-impl Drop for Unfinished {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_file(&self.0);
-    }
 }
 
 #[derive(Default)]
@@ -756,6 +747,8 @@ pub fn kind_in(head: &[u8]) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use std::path::PathBuf;
+
     use super::*;
 
     /// As ffmpeg 5 and ffmpeg 8 write it, with a title that tries to look like a stream.

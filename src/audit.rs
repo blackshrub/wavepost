@@ -1,6 +1,7 @@
 //! Who did what: every request that changed something, with the key that sent it and how it ended.
 
 use std::net::IpAddr;
+use std::sync::Arc;
 
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
@@ -144,13 +145,34 @@ impl Core {
     }
 
     pub async fn write_audit(&self) -> Result<(), ApiError> {
+        // A reader may go away while the writer commits or rolls back the batch.
+        let core = self.arc();
+        self.finish(async move { core.flush_audit().await }).await
+    }
+
+    pub(crate) async fn flush_audit(&self) -> Result<(), ApiError> {
         // Whoever reads the log next waits for lines that somebody else is writing.
         let _writing = self.audit_writing.lock().await;
         let entries = std::mem::take(&mut *self.audit.lock());
         if entries.is_empty() {
             return Ok(());
         }
-        Ok(self.store.write(move |c| keep(c, &entries)).await?)
+        let batch = Arc::new(entries);
+        let writing = batch.clone();
+        if let Err(error) = self.store.write(move |c| keep(c, &writing)).await {
+            // Keep the original order through a temporary disk error. Limit memory if the disk stays full.
+            const MAX_RETRY: usize = 10_000;
+            let mut entries = Arc::unwrap_or_clone(batch);
+            let mut waiting = self.audit.lock();
+            entries.append(&mut waiting);
+            if entries.len() > MAX_RETRY {
+                tracing::warn!(lost = entries.len() - MAX_RETRY, "audit entries dropped after repeated write failures");
+                entries.truncate(MAX_RETRY);
+            }
+            *waiting = entries;
+            return Err(error.into());
+        }
+        Ok(())
     }
 
     pub async fn audit_log(&self, caller: &Caller, asked: Asked) -> Result<Page, ApiError> {

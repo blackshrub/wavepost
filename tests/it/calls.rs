@@ -115,7 +115,10 @@ async fn a_call_plays_a_file_records_it_and_hangs_up() {
     assert_eq!((connected.len(), made.len(), ended.len()), (1, 1, 1));
     assert_eq!((&made[0]["media_id"], &ended[0]["reason"]), (&row["recording_id"], &json!("file_ended")));
 
+    let file = json!({ "to": FRIEND, "file": { "id": row["recording_id"] }, "wait_seconds": 5 });
+    api.call("messages.send_document", file).await;
     api.call("calls.delete_recording", json!({ "call": id })).await;
+    assert!(api.core.media.here(row["recording_id"].as_str().unwrap()).await.unwrap().is_some());
     let gone = api.http.get(&url).bearer_auth("owner").send().await.unwrap();
     assert_eq!(gone.status(), 404);
 }

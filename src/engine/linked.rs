@@ -1,5 +1,6 @@
 //! The linked-device engine. Only this file, `actions`, `compose` and `read` know the WhatsApp protocol library.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Weak};
 use std::time::{Duration, Instant};
@@ -15,7 +16,7 @@ use whatsapp_rust::http::{HttpClient, UreqHttpClient};
 use whatsapp_rust::pair_code::PairCodeOptions;
 use whatsapp_rust::passkey::Assertion;
 use whatsapp_rust::prelude::*;
-use whatsapp_rust::store::{SqliteDatabase, SqliteDatabaseConfig};
+use whatsapp_rust::store::{SqliteDatabase, SqliteDatabaseConfig, Synchronous};
 use whatsapp_rust::types::events::{
     DecryptFailMode, Event, EventHandler, EventInterest, EventKind, InboundMessage, UnavailableType,
 };
@@ -27,7 +28,7 @@ use whatsapp_rust::wacore::store::device::default_history_sync_config;
 use whatsapp_rust::wacore::version::WA_WEB_VERSION_STR;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::waproto::whatsapp::device_props::PlatformType;
-use whatsapp_rust::{CacheConfig, InboundDurabilityHook, Jid, PresencePolicy};
+use whatsapp_rust::{CacheConfig, InboundDurabilityHook, Jid, PresencePolicy, StoreRelease};
 use whatsapp_rust_tokio_transport::TokioWebSocketTransportFactory;
 
 use crate::content::Content;
@@ -45,7 +46,7 @@ use super::{
     Change, Engine, Inbound, Link, LinkEvent, Mark, Outgoing, Proxy, Sealed, SendFailure, Shown, Sink, Talk, Wires,
 };
 
-const WATCHED: [EventKind; 33] = [
+const WATCHED: [EventKind; 32] = [
     EventKind::UnarchiveChatsSettingUpdate,
     EventKind::NoteEditUpdate,
     EventKind::FavoritesUpdate,
@@ -57,7 +58,6 @@ const WATCHED: [EventKind; 33] = [
     EventKind::UndecryptableMessage,
     EventKind::ServerAck,
     EventKind::Receipt,
-    EventKind::ReachoutTimelockUpdate,
     EventKind::Presence,
     EventKind::ChatPresence,
     EventKind::GroupUpdate,
@@ -83,7 +83,7 @@ const WATCHED: [EventKind; 33] = [
 
 /// What happens to the connection itself. The library closes right after some of these, and then throws away whatever its
 /// callbacks have not taken. So they wait in a queue of their own, in order, and none is lost.
-const OWN: [EventKind; 15] = [
+const OWN: [EventKind; 16] = [
     EventKind::PairingQrCode,
     EventKind::PairingQrCodesExhausted,
     EventKind::PairSuccess,
@@ -99,6 +99,7 @@ const OWN: [EventKind; 15] = [
     EventKind::ConnectFailure,
     EventKind::ClientOutdated,
     EventKind::TemporaryBan,
+    EventKind::ReachoutTimelockUpdate,
 ];
 
 struct Lane(mpsc::UnboundedSender<Arc<Event>>);
@@ -122,22 +123,27 @@ async fn tell_own(
 ) {
     while let Some(event) = lane.recv().await {
         let Some(client) = client.upgrade() else { return };
-        if guard::task(tell(&event, &device, &client, &*sink)).await.is_err() {
+        if guard::task(tell(&event, &device, client, &*sink)).await.is_err() {
             sink.event(&device, LinkEvent::Broken).await;
         }
     }
 }
 
-async fn tell(event: &Event, device: &str, client: &Client, sink: &dyn Sink) {
+async fn tell(event: &Event, device: &str, client: Arc<Client>, sink: &dyn Sink) {
     let connected = matches!(event, Event::Connected(_));
     // Others see the name of this number only after it was told once, which goes without being online.
     if connected || matches!(event, Event::SelfPushNameUpdated(_)) {
-        let _ = client.presence().set_unavailable().await;
+        // A stalled presence write must not hold up the connection or the next disconnect notice.
+        let _ = tokio::time::timeout(Duration::from_secs(5), client.presence().set_unavailable()).await;
     }
-    if let Some(event) = translate(event, client) {
+    let event = translate(event, &client);
+    let own = connected.then(|| client.pn().zip(client.lid())).flatten();
+    // A device change can wait for storage release while this callback waits for the same device.
+    drop(client);
+    if let Some(event) = event {
         sink.event(device, event).await;
     }
-    if connected && let (Some(own), Some(lid)) = (client.pn(), client.lid()) {
+    if let Some((own, lid)) = own {
         let (id, lid) = (own.to_non_ad().to_string(), Some(lid.to_non_ad().to_string()));
         sink.event(device, LinkEvent::People(vec![super::Known { id, lid, ..super::Known::default() }])).await;
     }
@@ -150,6 +156,7 @@ type Version = (u32, u32, u32);
 
 pub struct Linked {
     pub(super) db: SqliteDatabase,
+    releases: Mutex<HashMap<i32, StoreRelease>>,
     file: PathBuf,
     http: Arc<dyn HttpClient>,
     /// Set once WhatsApp refused a version. Until then the library reads the current one each day by itself.
@@ -169,9 +176,11 @@ impl Linked {
     pub async fn open(path: &Path) -> Result<Self> {
         let file = path.to_owned();
         let path = path.to_str().context("the data folder needs a UTF-8 path")?;
-        let db = SqliteDatabase::open(path, SqliteDatabaseConfig::default()).await?;
+        let config = SqliteDatabaseConfig { synchronous: Synchronous::Full, ..Default::default() };
+        let db = SqliteDatabase::open(path, config).await?;
         Ok(Self {
             db,
+            releases: Mutex::default(),
             file,
             http: Arc::new(UreqHttpClient::new()),
             version: Mutex::default(),
@@ -257,12 +266,12 @@ pub async fn check(folder: &Path, wait: Duration) -> Result<Check> {
     let shown = Shown { name: "WavePost".into(), icon: Icon::default(), history_days: None, history_mb: None };
     let link = engine.open("check", engine.create().await?, None, &shown, Arc::new(Probe(tx))).await?;
     let answer = tokio::time::timeout(wait, events.recv()).await;
-    link.stop().await;
     match answer {
         Ok(Some(LinkEvent::Qr { .. })) => (report.ok, report.qr_after_ms) = (true, Some(started.elapsed().as_millis())),
         Ok(other) => report.problem = Some(format!("WhatsApp answered {other:?} instead of a QR code")),
         Err(_) => report.problem = Some(format!("no QR code within {} seconds", wait.as_secs())),
     }
+    link.stop().await;
     Ok(report)
 }
 
@@ -527,6 +536,10 @@ impl Engine for Linked {
         Ok(self.db.create_device().await?.device_id())
     }
 
+    async fn paired_sessions(&self) -> Result<std::collections::HashSet<i32>> {
+        Ok(self.db.list_devices().await?.into_iter().filter(|d| d.linked).map(|d| d.id).collect())
+    }
+
     async fn adopt(&self, keys: &Keys) -> Result<Adopted> {
         let store = self.db.create_device().await?;
         let session = store.device_id();
@@ -575,7 +588,19 @@ impl Engine for Linked {
     }
 
     async fn remove(&self, session: i32) -> Result<()> {
+        self.released(session).await?;
         Ok(self.db.remove_device(session).await?)
+    }
+
+    async fn released(&self, session: i32) -> Result<()> {
+        let prior = self.releases.lock().get(&session).cloned();
+        if let Some(prior) = prior {
+            tokio::time::timeout(Duration::from_secs(5), prior.wait())
+                .await
+                .context("The previous WhatsApp connection is still saving this session. Try again shortly.")?;
+            self.releases.lock().remove(&session);
+        }
+        Ok(())
     }
 
     async fn renew(&self) -> Result<bool> {
@@ -626,6 +651,7 @@ impl Linked {
         shown: &Shown,
         sink: Arc<dyn Sink>,
     ) -> Result<Session> {
+        self.released(session).await?;
         let durable = Durable { device: device.into(), sink: sink.clone() };
         let device: Arc<str> = device.into();
         let offers = Arc::new(Offers::default());
@@ -676,13 +702,14 @@ impl Linked {
                         }
                         return;
                     }
-                    let _ = guard::task(tell(&event, &device, &client, &*sink)).await;
+                    let _ = guard::task(tell(&event, &device, client, &*sink)).await;
                 }
             })
             .with_event_handler(Lane(own))
             .build()
             .await?;
         let client = bot.client();
+        self.releases.lock().insert(session, client.store_release());
         tokio::spawn(tell_own(lane, name, Arc::downgrade(&client), ear));
         Ok(Session {
             client,
@@ -780,10 +807,43 @@ impl Link for Session {
     }
 
     async fn stop(&self) {
-        if let Some(handle) = self.handle.lock().await.take() {
-            // Called from inside this session's own event handler too, so it must not wait for that handler.
-            tokio::spawn(async move { handle.shutdown().await });
+        if !self.shutdown().await {
+            tracing::warn!("The previous WhatsApp connection did not finish saving its state");
         }
+    }
+
+    async fn shutdown(&self) -> bool {
+        let Some(handle) = self.handle.lock().await.take() else { return true };
+        let closing = tokio::spawn(async move {
+            let client = handle.client();
+            let report = handle.shutdown().await.shutdown;
+            // The driver can finish cleaning up the same connection while shutdown waits
+            // for its turn. Once the driver has joined, ask for a fresh flush in that
+            // case only. A reported failure or timeout must still prevent handover.
+            if report.signal_settle == DrainOutcome::Unobserved
+                && report.inbound == DrainOutcome::Completed
+                && report.outbound == DrainOutcome::Completed
+                && report.device.is_ok()
+                && report.message_secrets.failed_batches == 0
+                && report.message_secrets.first_error.is_none()
+            {
+                return client.shutdown().await;
+            }
+            report
+        });
+        let Ok(Ok(report)) = tokio::time::timeout(Duration::from_secs(15), closing).await else {
+            tracing::error!("The WhatsApp connection did not finish closing");
+            return false;
+        };
+        if !report.is_clean() {
+            tracing::error!(
+                inbound = ?report.inbound, outbound = ?report.outbound, pending = ?report.signal_settle,
+                session_saved = report.device.is_ok(), failed_batches = report.message_secrets.failed_batches,
+                "The WhatsApp connection did not finish saving its state"
+            );
+            return false;
+        }
+        true
     }
 }
 

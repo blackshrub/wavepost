@@ -299,7 +299,15 @@ fn urlencoding(name: &str) -> String {
 /// Whether a number has this name anywhere.
 async fn lives(name: &str) -> Result<bool, ApiError> {
     let answer = send(reqwest::Method::GET, &format!("of-{}", urlencoding(name)), "names", None).await?;
-    Ok(answer.status().is_success())
+    found(answer.status())
+}
+
+fn found(status: reqwest::StatusCode) -> Result<bool, ApiError> {
+    match status {
+        reqwest::StatusCode::NOT_FOUND => Ok(false),
+        status if status.is_success() => Ok(true),
+        status => Err(away(status)),
+    }
 }
 
 /// Tells the parent that something changed which all shards have to know, and comes back when they do.
@@ -327,10 +335,12 @@ pub(crate) async fn numbers_changed() {
 }
 
 /// A file that another shard has and that has not reached the bucket yet.
-pub(crate) async fn file(id: &str) -> Option<reqwest::Response> {
-    shard()?;
-    let answer = send(reqwest::Method::GET, "each", &format!("file/{id}"), None).await.ok()?;
-    answer.status().is_success().then_some(answer)
+pub(crate) async fn file(id: &str) -> Result<Option<reqwest::Response>, ApiError> {
+    if shard().is_none() {
+        return Ok(None);
+    }
+    let answer = send(reqwest::Method::GET, "each", &format!("file/{id}"), None).await?;
+    Ok(found(answer.status())?.then_some(answer))
 }
 
 fn number(value: &Value, name: &str) -> i64 {
@@ -633,7 +643,7 @@ pub(crate) fn events(caller: &Caller, events: Option<&str>, after: Option<i64>) 
 
 /// Where a client goes on that names the last event it had.
 pub(crate) fn earlier(after: Option<i64>) -> Option<i64> {
-    after.map(|after| if shard().is_some() { after - LATE } else { after })
+    after.map(|after| if shard().is_some() { after.saturating_sub(LATE) } else { after })
 }
 
 /// Reads the events of one shard line by line, also after it moved to another machine.
@@ -644,13 +654,16 @@ async fn follow(n: u16, key: Option<String>, events: Option<String>, after: Opti
         let mut query = vec![("after", last.to_string())];
         query.extend(key.iter().map(|k| ("key", k.clone())).chain(events.iter().map(|e| ("events", e.clone()))));
         let what = format!("events?{}", serde_urlencoded::to_string(&query).unwrap_or_default());
-        if let Ok(answer) = send(reqwest::Method::GET, &n.to_string(), &what, None).await {
+        let shard = n.to_string();
+        let open = send(reqwest::Method::GET, &shard, &what, None);
+        if let Ok(Ok(answer)) = tokio::time::timeout(Duration::from_secs(65), open).await {
             if answer.status() == reqwest::StatusCode::GONE {
                 return;
             }
             let mut pieces = answer.bytes_stream();
             let mut line = Vec::new();
-            while let Some(Ok(piece)) = pieces.next().await {
+            // The other shard sends a blank line every 15 seconds, including on an idle number.
+            while let Ok(Some(Ok(piece))) = tokio::time::timeout(Duration::from_secs(45), pieces.next()).await {
                 for part in piece.split_inclusive(|b| *b == b'\n') {
                     line.extend_from_slice(part);
                     if !line.ends_with(b"\n") {
@@ -677,6 +690,14 @@ async fn follow(n: u16, key: Option<String>, events: Option<String>, after: Opti
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_missing_number_or_file_is_different_from_an_unreachable_shard() {
+        use reqwest::StatusCode;
+        assert!(found(StatusCode::OK).unwrap());
+        assert!(!found(StatusCode::NOT_FOUND).unwrap());
+        assert_eq!(found(StatusCode::SERVICE_UNAVAILABLE).unwrap_err().code, "SHARD_AWAY");
+    }
 
     fn joined(op: &str, input: Value, all: Vec<Value>) -> Value {
         let input = input.as_object().cloned().unwrap_or_default();

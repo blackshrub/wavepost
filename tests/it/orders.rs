@@ -156,6 +156,100 @@ async fn messages_from_before_can_be_answered_after_a_new_link() {
 }
 
 #[tokio::test]
+async fn an_early_read_confirms_once_and_late_news_cannot_revive_a_cancelled_message() {
+    let mut api = Api::linked().await;
+    api.whatsapp.lose_answers.store(true, std::sync::atomic::Ordering::Relaxed);
+    let sent = api.call("messages.send_text", json!({ "to": FRIEND, "text": "Open?" })).await;
+    let id = sent["id"].as_str().unwrap().to_owned();
+    let future = json!({ "to": FRIEND, "text": "Later", "send_at": wavepost::core::now() + 3600 });
+    let later = api.call("messages.send_text", future).await["id"].as_str().unwrap().to_owned();
+    api.call("messages.cancel", json!({ "id": later })).await;
+    for _ in 0..500 {
+        if api.whatsapp.seen.lock().contains_key(&id) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(api.whatsapp.seen.lock().contains_key(&id));
+    for mark in [Mark::Read, Mark::Delivered, Mark::Read] {
+        let event = LinkEvent::Receipt {
+            ids: vec![id.clone(), later.clone()],
+            chat: FRIEND.into(),
+            from: FRIEND.into(),
+            lid: None,
+            mark,
+            at: wavepost::core::now(),
+        };
+        api.whatsapp.tell("shop", event).await;
+    }
+    for id in [id.clone(), later.clone()] {
+        api.whatsapp.tell("shop", LinkEvent::Ack { id, refused: None }).await;
+    }
+    let step = api.call("messages.story", json!({ "id": id })).await;
+    let states: Vec<_> = step["steps"].as_array().unwrap().iter().map(|v| v["state"].as_str().unwrap()).collect();
+    assert_eq!(states, ["queued", "sending", "accepted", "read"]);
+    assert_eq!(api.call("messages.get", json!({ "id": later })).await["error_code"], "CANCELLED");
+    let sent = told(&mut api, "message.sent").await;
+    assert_eq!(sent.len(), 1);
+    assert_eq!(sent[0]["id"], id);
+    let read = told(&mut api, "message.ack").await;
+    assert_eq!(read.len(), 1);
+    assert_eq!(read[0]["ids"], json!([id]));
+}
+
+#[tokio::test]
+async fn one_unreadable_message_cannot_block_the_queue_or_go_out_with_defaults() {
+    let mut api = Api::linked().await;
+    api.call("devices.stop", json!({})).await;
+    let mut ids = Vec::new();
+    for text in ["Missing options", "Wrong type", "Missing content", "Still good"] {
+        let answer = api.call("messages.send_text", json!({ "to": FRIEND, "text": text })).await;
+        ids.push(answer["id"].as_str().unwrap().to_owned());
+    }
+    let rows = ids.clone();
+    api.core
+        .store
+        .write(move |c| {
+            c.execute("UPDATE messages SET extras = '{' WHERE id = ?1", [&rows[0]])?;
+            c.execute(r#"UPDATE messages SET extras = '{"mentions":false}' WHERE id = ?1"#, [&rows[1]])?;
+            c.execute("UPDATE messages SET content = '{' WHERE id = ?1", [&rows[2]])
+        })
+        .await
+        .unwrap();
+    api.call("devices.start", json!({})).await;
+    let last = api.core.settle("shop", &ids[3], Duration::from_secs(5)).await.unwrap();
+    assert!(matches!(last.state, "accepted" | "delivered" | "read"), "{last:?}");
+    for id in &ids[..3] {
+        let broken = api.core.message("shop", id).await.unwrap();
+        assert_eq!((broken.state, broken.error_code.as_deref()), ("failed", Some("UNREADABLE_MESSAGE")));
+    }
+    assert_eq!(api.whatsapp.sent.lock().iter().map(|m| &m.id).collect::<Vec<_>>(), [&ids[3]]);
+}
+
+#[tokio::test]
+async fn an_unresponsive_send_releases_the_chat_and_reuses_the_message_id() {
+    let mut api = Api::set(Arc::default(), |s| s.answer_within = 1).await.link().await;
+    api.whatsapp.silent.lock().insert("send");
+    let sent = api.call("messages.send_text", json!({ "to": FRIEND, "text": "Open?" })).await;
+    let id = sent["id"].as_str().unwrap();
+    for _ in 0..500 {
+        if api.whatsapp.seen.lock().contains_key(id) {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(api.whatsapp.seen.lock().contains_key(id));
+    api.whatsapp.silent.lock().remove("send");
+    let after = api.core.settle("shop", id, Duration::from_secs(8)).await.unwrap();
+    assert!(matches!(after.state, "accepted" | "delivered" | "read"), "{after:?}");
+    assert_eq!(api.whatsapp.seen.lock()[id], 2);
+    assert_eq!(api.whatsapp.sent.lock().len(), 1);
+    let story = api.call("messages.story", json!({ "id": id })).await;
+    let queued = story["steps"].as_array().unwrap().iter().filter(|s| s["state"] == "queued").count();
+    assert_eq!(queued, 1, "{story}");
+}
+
+#[tokio::test]
 async fn a_lookup_ends_when_whatsapp_stays_silent() {
     let mut api = Api::set(Arc::default(), |s| s.answer_within = 2).await.link().await;
     let picture = "/v1/devices/shop/contacts/6281200000002/picture";

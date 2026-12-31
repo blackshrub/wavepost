@@ -207,6 +207,11 @@ async fn a_number_from_a_browser_needs_one_code_and_nothing_else() {
     // The move ends before the gateway starts, as it does for everybody.
     let (data, whatsapp) = (tempfile::tempdir().unwrap(), Arc::new(Fake::default()));
     let args = [old.path().to_str().unwrap().to_owned(), "--yes".into()];
+    let live = wavepost::store::alone(data.path()).unwrap();
+    let blocked = wavepost::cli::moving(&args, data.path(), whatsapp.clone(), crate::common::settings()).await;
+    assert!(blocked.unwrap_err().to_string().contains("stop WavePost first"));
+    assert!(!data.path().join("wavepost.db").exists());
+    drop(live);
     wavepost::cli::moving(&args, data.path(), whatsapp.clone(), crate::common::settings()).await.unwrap();
     let store = wavepost::store::Store::open(&data.path().join("wavepost.db")).unwrap();
     let api = Api::over(data, store, whatsapp, crate::common::settings()).await;

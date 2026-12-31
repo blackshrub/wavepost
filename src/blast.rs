@@ -518,14 +518,16 @@ impl Core {
         {
             return Err(ApiError::new(409, "NUMBER_LIMITED", limited(until)));
         }
-        self.mark_blast(id, to, None).await?;
+        if !self.mark_blast(id, to, None).await? {
+            return Err(ApiError::new(409, "BLAST_STATE", "This blast changed. Check its status and try again."));
+        }
         self.clock.notify_one();
         self.blast(device, id)
     }
 
     /// Puts everyone it failed for back into the line. Who got the message stays out of it.
     pub async fn retry_blast(&self, device: &str, id: &str) -> Result<Blast, ApiError> {
-        self.blast(device, id)?;
+        let before = self.blast(device, id)?.status;
         if let Some(until) = self.device(device).await?.restricted_until {
             return Err(ApiError::new(409, "NUMBER_LIMITED", limited(until)));
         }
@@ -536,33 +538,42 @@ impl Core {
                 // The id of the message that failed stays, so the next one is not taken for the same request.
                 let sql = format!(
                     "UPDATE blast_people SET status = 'pending', error = NULL WHERE blast_id = ?1
-                     AND n IN (SELECT n FROM ({PEOPLE}) WHERE status = 'failed')"
+                     AND n IN (SELECT n FROM ({PEOPLE}) WHERE status = 'failed')
+                     AND EXISTS (SELECT 1 FROM blasts WHERE id = ?1 AND status = ?2)"
                 );
-                c.execute(&sql, [row])
+                let again = c.execute(&sql, [&row, &before])?;
+                if again > 0 {
+                    resume(c, &row)?;
+                }
+                Ok(again)
             })
             .await?;
         if again == 0 {
             return Err(ApiError::new(409, "NOTHING_FAILED", "This blast has not failed for anybody."));
         }
-        self.mark_blast(id, "running", None).await?;
         self.clock.notify_one();
         self.blast(device, id)
     }
 
-    async fn mark_blast(&self, id: &str, to: &'static str, why: Option<String>) -> anyhow::Result<()> {
+    async fn mark_blast(&self, id: &str, to: &'static str, why: Option<String>) -> anyhow::Result<bool> {
         let id = id.to_owned();
         self.store
             .write(move |c| {
-                c.execute(
-                    "UPDATE blasts SET status = ?2, last_error = ?3, updated_at = ?4,
-                        next_at = CASE WHEN ?2 = 'running' THEN max(starts_at, ?4) END WHERE id = ?1",
+                if to == "running" {
+                    if !c.query_row("SELECT EXISTS (SELECT 1 FROM blasts WHERE id = ?1 AND status = 'paused')", [&id], |r| r.get::<_, bool>(0))? {
+                        return Ok(false);
+                    }
+                    resume(c, &id)?;
+                    return Ok(true);
+                }
+                let changed = c.execute(
+                    "UPDATE blasts SET status = ?2, last_error = ?3, updated_at = ?4, next_at = NULL WHERE id = ?1
+                     AND (status IN ('running', 'waiting') OR (status = 'paused' AND ?2 = 'cancelled'))
+                     AND (?2 <> 'completed' OR NOT EXISTS (SELECT 1 FROM blast_people WHERE blast_id = ?1 AND status = 'pending'))",
                     params![id, to, why, now()],
                 )?;
-                if to == "running" {
-                    c.execute(
-                        "INSERT OR REPLACE INTO blast_resumes (blast_id, at) VALUES (?1, ?2)",
-                        params![id, now()],
-                    )?;
+                if changed == 0 {
+                    return Ok(false);
                 }
                 if to == "cancelled" {
                     c.execute(
@@ -570,7 +581,7 @@ impl Core {
                         [id],
                     )?;
                 }
-                Ok(())
+                Ok(true)
             })
             .await
     }
@@ -619,7 +630,7 @@ impl Core {
                         "SELECT p.n, p.chat, p.variables, b.content, b.interval_seconds, b.check_numbers,
                             p.message_id
                          FROM blast_people p JOIN blasts b ON b.id = p.blast_id
-                         WHERE p.blast_id = ?1 AND p.status = 'pending' ORDER BY p.n LIMIT 1",
+                         WHERE p.blast_id = ?1 AND p.status = 'pending' AND b.status IN ('running', 'waiting') ORDER BY p.n LIMIT 1",
                     )?
                     .query_row([&row], |r| {
                         Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?))
@@ -639,19 +650,29 @@ impl Core {
             })
             .await?;
         let Some((n, chat, variables, content, pause, check, failed)) = next else {
-            self.mark_blast(id, "completed", None).await?;
-            return self.device_event(device, "blast.completed", json!({ "id": id })).await;
+            if self.mark_blast(id, "completed", None).await? {
+                self.device_event(device, "blast.completed", json!({ "id": id })).await?;
+            }
+            return Ok(());
         };
         if failures >= FAILURES_IN_A_ROW {
             let why = format!("The last {FAILURES_IN_A_ROW} messages failed. Look at their errors before it goes on.");
             return self.stop_blast(device, id, why).await;
         }
         let key = failed.map_or_else(|| format!("blast:{id}:{n}"), |old| format!("blast:{id}:{n}:{old}"));
-        let result = self.send_one(device, key, &chat, &variables, &content, check, json!({ "blast": id })).await;
+        let row = id.to_owned();
+        let due: crate::schedule::Due = Box::new(move |c| {
+            c.prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM blast_people p JOIN blasts b ON b.id = p.blast_id
+                WHERE p.blast_id = ?1 AND p.n = ?2 AND p.status = 'pending' AND b.status IN ('running', 'waiting'))",
+            )?
+            .query_row(params![row, n], |r| r.get(0))
+        });
+        let result = self.send_one(device, key, &chat, &variables, &content, check, json!({ "blast": id }), due).await;
         let (status, message, error) = match result {
             Ok(Some(message)) => ("handed", Some(message), None),
             Ok(None) => ("skipped", None, Some("This number is not on WhatsApp, or opted out.".to_owned())),
-            Err(e) if e.status >= 500 || e.status == 409 => {
+            Err(e) if crate::schedule::try_later(&e) => {
                 tracing::warn!(device, blast = id, error = e.message, "a blast waits a moment");
                 later(15).await?;
                 return Ok(());
@@ -693,8 +714,10 @@ impl Core {
     }
 
     async fn stop_blast(&self, device: &str, id: &str, why: String) -> anyhow::Result<()> {
-        self.mark_blast(id, "paused", Some(why.clone())).await?;
-        self.device_event(device, "blast.paused", json!({ "id": id, "reason": why })).await
+        if self.mark_blast(id, "paused", Some(why.clone())).await? {
+            self.device_event(device, "blast.paused", json!({ "id": id, "reason": why })).await?;
+        }
+        Ok(())
     }
 
     /// Fills in one message and hands it over. Nothing comes back for somebody who opted out or is not on WhatsApp.
@@ -708,6 +731,7 @@ impl Core {
         content: &str,
         check: bool,
         metadata: Value,
+        due: crate::schedule::Due,
     ) -> Result<Option<String>, ApiError> {
         // Someone may have opted out after the blast was made, or their number came out.
         let chat = &self.known_as(device, chat.to_owned())?;
@@ -734,7 +758,11 @@ impl Core {
             send_at: None,
             metadata: Some(metadata),
         };
-        self.send(message).await.map(|m| Some(m.id))
+        let (device, chat) = (device.to_owned(), chat.to_owned());
+        let ready = Box::new(move |c: &rusqlite::Connection| {
+            Ok(due(c)? && !c.prepare_cached(sql)?.query_row([device, chat], |r| r.get::<_, bool>(0))?)
+        });
+        self.send_when(None, message, Some(ready)).await.map(|m| Some(m.id))
     }
 
     // People who do not want blasts
@@ -752,9 +780,16 @@ impl Core {
 
     pub async fn set_opt_out(&self, device: &str, chat: String, out: bool) -> Result<(), ApiError> {
         let device = device.to_owned();
-        self.store.write(move |c| opt_out(c, &device, &chat, "api", out)).await?;
+        self.store.write(move |c| opt_out(c, &device, &chat, "api", out, now())).await?;
         Ok(())
     }
+}
+
+fn resume(c: &rusqlite::Connection, id: &str) -> rusqlite::Result<()> {
+    let at = now();
+    c.execute("UPDATE blasts SET status = 'running', last_error = NULL, updated_at = ?2, next_at = max(starts_at, ?2) WHERE id = ?1", params![id, at])?;
+    c.execute("INSERT OR REPLACE INTO blast_resumes (blast_id, at) VALUES (?1, ?2)", params![id, at])?;
+    Ok(())
 }
 
 pub(crate) fn opt_out(
@@ -763,12 +798,21 @@ pub(crate) fn opt_out(
     chat: &str,
     source: &str,
     out: bool,
+    at: i64,
 ) -> rusqlite::Result<bool> {
     let changed = if out {
-        c.prepare_cached("INSERT OR IGNORE INTO opt_outs (device_id, chat, source, at) VALUES (?1, ?2, ?3, ?4)")?
-            .execute(params![device, chat, source, now()])?
+        let added = c
+            .prepare_cached("INSERT OR IGNORE INTO opt_outs (device_id, chat, source, at) VALUES (?1, ?2, ?3, ?4)")?
+            .execute(params![device, chat, source, at])?;
+        if added == 0 {
+            c.prepare_cached("UPDATE opt_outs SET at = ?3 WHERE device_id = ?1 AND chat = ?2 AND at < ?3")?
+                .execute(params![device, chat, at])?;
+        }
+        added
     } else {
-        c.prepare_cached("DELETE FROM opt_outs WHERE device_id = ?1 AND chat = ?2")?.execute([device, chat])?
+        // A delayed opt-in must not undo a more recent request to stop.
+        c.prepare_cached("DELETE FROM opt_outs WHERE device_id = ?1 AND chat = ?2 AND (?3 = 'api' OR at <= ?4)")?
+            .execute(params![device, chat, source, at])?
     };
     Ok(changed > 0)
 }

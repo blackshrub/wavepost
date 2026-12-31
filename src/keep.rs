@@ -209,7 +209,12 @@ impl Core {
                 .write(move |c| {
                     c.execute("DELETE FROM reactions WHERE at < ?1", [at - time])?;
                     c.execute("DELETE FROM late_changes WHERE since < ?1", [at - time])?;
-                    c.execute("DELETE FROM carried WHERE at < ?1", [at - time])?;
+                    c.execute(
+                        "DELETE FROM carried WHERE at < ?1 AND NOT EXISTS (
+                        SELECT 1 FROM messages m WHERE m.device_id = carried.device_id AND m.id = carried.id
+                        AND m.from_me = 1 AND m.state IN (0, 1))",
+                        [at - time],
+                    )?;
                     c.execute("DELETE FROM carried_for WHERE at < ?1", [at - time])?;
                     // They hold what a shop sent about a person.
                     c.execute("DELETE FROM incoming_calls WHERE at < ?1", [at - time])?;
@@ -219,8 +224,9 @@ impl Core {
         }
         if let Some(time) = keep.files {
             let needed = self.store.read(needed).await?;
-            let before = SystemTime::now() - Duration::from_secs(time.unsigned_abs());
-            swept.files = self.media.remove_unused(before, needed).await?;
+            if let Some(before) = SystemTime::now().checked_sub(Duration::from_secs(time.unsigned_abs())) {
+                swept.files = self.media.remove_unused(before, needed).await?;
+            }
         }
         if keep.no_content && swept != Swept::default() {
             self.store.settle().await?;
@@ -321,7 +327,7 @@ impl Core {
                 next: messages.last().filter(|_| messages.len() as i64 == limit).map(|m| m.seq),
                 messages,
                 reactions: marks(
-                    "SELECT message, emoji, at FROM reactions WHERE device_id = ?1 AND sender IN (?2, ?3, ?4)",
+                    "SELECT message, emoji, at FROM reactions WHERE emoji <> '' AND device_id = ?1 AND sender IN (?2, ?3, ?4)",
                 )?,
                 votes: marks("SELECT message, options, at FROM votes WHERE device_id = ?1 AND voter IN (?2, ?3, ?4)")?,
                 calls,
@@ -387,10 +393,12 @@ impl Core {
                 files.extend(found.await?);
             }
         }
-        (erased.reactions, erased.votes, erased.calls) = self
+        let recordings;
+        (erased.reactions, erased.votes, erased.calls, recordings) = self
             .store
             .write(move |c| {
                 let gone = |sql: &str| c.execute(sql, params_from_iter(&who));
+                crate::webhook::resume_waiting(c)?;
                 // All of them, because a call can write a number in any way. They only help to find a mistake.
                 let calls = "DELETE FROM incoming_calls WHERE incoming_id IN (SELECT id FROM incoming WHERE device_id = ?1)";
                 c.execute(calls, [&who[0]])?;
@@ -400,7 +408,9 @@ impl Core {
                 gone("DELETE FROM late_changes WHERE device_id = ?1 AND (chat IN (?2, ?3, ?4) OR sender IN (?2, ?3, ?4))")?;
                 gone("DELETE FROM receipts WHERE person IN (?2, ?3, ?4)
                     AND message IN (SELECT seq FROM messages WHERE device_id = ?1)")?;
-                let calls = gone("DELETE FROM calls WHERE device_id = ?1 AND (caller IN (?2, ?3, ?4) OR creator IN (?2, ?3, ?4))")?;
+                let mut removed = c.prepare("DELETE FROM calls WHERE device_id = ?1 AND (caller IN (?2, ?3, ?4) OR creator IN (?2, ?3, ?4)) RETURNING recording")?;
+                let calls = removed.query_map(params_from_iter(&who), |r| r.get::<_, Option<String>>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
                 gone("UPDATE audit SET about = NULL WHERE device_id = ?1 AND about IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM chats WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
                 gone("DELETE FROM people_more WHERE device_id = ?1 AND id IN (?2, ?3, ?4)")?;
@@ -418,9 +428,10 @@ impl Core {
                         (SELECT conversation FROM chatwoot_chats WHERE device_id = ?1 AND chat IN (?2, ?3, ?4))"))?;
                 }
                 gone("DELETE FROM chatwoot_chats WHERE device_id = ?1 AND chat IN (?2, ?3, ?4)")?;
-                Ok((reactions, votes, calls))
+                Ok((reactions, votes, calls.len(), calls))
             })
             .await?;
+        files.extend(recordings.into_iter().flatten());
         erased.files = self.drop_files(files).await?;
         self.store.settle().await?;
         Ok(erased)
@@ -433,6 +444,10 @@ impl Core {
         }
         let unused = self.store.read(move |c| {
             let mut used = needed(c)?;
+            let mut calls = c.prepare("SELECT recording FROM calls WHERE recording IS NOT NULL")?;
+            for id in calls.query_map([], |r| r.get::<_, String>(0))? {
+                used.insert(id?);
+            }
             let mut sql = c.prepare("SELECT content FROM messages WHERE instr(content, '\"file\"')")?;
             let mut rows = sql.query([])?;
             while let Some(row) = rows.next()? {
@@ -494,9 +509,10 @@ impl Core {
     }
 }
 
-/// The files in the messages of a device.
+/// The files in the messages and calls of a device.
 pub(crate) fn files_of(c: &rusqlite::Connection, device: &str) -> rusqlite::Result<HashSet<String>> {
-    let mut files = HashSet::new();
+    let mut calls = c.prepare("SELECT recording FROM calls WHERE device_id = ?1 AND recording IS NOT NULL")?;
+    let mut files = calls.query_map([device], |r| r.get(0))?.collect::<rusqlite::Result<HashSet<String>>>()?;
     let mut sql = c.prepare("SELECT content FROM messages WHERE device_id = ?1 AND instr(content, '\"file\"')")?;
     let mut rows = sql.query([device])?;
     while let Some(row) = rows.next()? {

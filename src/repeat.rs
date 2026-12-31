@@ -40,7 +40,7 @@ impl Core {
         F: Future<Output = Result<Value, ApiError>> + Send + 'static,
     {
         let core = self.clone();
-        let done = tokio::spawn(async move {
+        self.finish(async move {
             let name = request.name.clone();
             let turn = core.repeating.lock().entry(name.clone()).or_default().clone();
             let answer = {
@@ -53,8 +53,8 @@ impl Core {
                 all.remove(&name);
             }
             answer
-        });
-        done.await.map_err(|e| ApiError::new(500, "FAULT", e.to_string()))?
+        })
+        .await
     }
 
     async fn first<F>(&self, request: Request, work: F) -> Result<Value, ApiError>

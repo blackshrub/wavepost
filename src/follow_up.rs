@@ -1,9 +1,9 @@
 //! Follow-ups: a few messages one after the other, each some time after the one before it, that end by themselves when
 //! the person answers.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
+use std::sync::atomic::Ordering;
 
-use parking_lot::Mutex;
 use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,7 @@ use crate::blast::{Person, RowError};
 use crate::content::Content;
 use crate::core::{ApiError, Core, now};
 use crate::template::{self, Variables};
+use crate::webhook;
 
 pub(crate) const SCHEMA: &str = "
 CREATE TABLE IF NOT EXISTS follow_ups (
@@ -34,11 +35,14 @@ CREATE TABLE IF NOT EXISTS follow_up_people (
     message_id TEXT,
     error TEXT,
     started_at INTEGER NOT NULL,
+    generation INTEGER NOT NULL DEFAULT 0,
     ended_at INTEGER,
     UNIQUE (follow_up_id, chat)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS follow_up_due ON follow_up_people (device_id, next_at) WHERE next_at IS NOT NULL;
 CREATE INDEX IF NOT EXISTS follow_up_chat ON follow_up_people (device_id, chat);
+CREATE INDEX IF NOT EXISTS follow_up_sending ON follow_up_people (device_id, message_id)
+    WHERE status = 'waiting' AND next_at IS NULL;
 ";
 
 const MOST_STEPS: usize = 20;
@@ -48,6 +52,7 @@ const MOST_AT_ONCE: usize = 10_000;
 const PAUSE: i64 = 5;
 /// An answer still counts this long after the last message.
 const LATE_ANSWER: i64 = 30 * 86_400;
+const DAMAGED: &str = "The saved follow-up could not be read. Save its messages again.";
 
 #[derive(Debug, Clone, Serialize, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -178,6 +183,56 @@ fn counts(c: &Connection, id: &str) -> rusqlite::Result<Counts> {
     Ok(all)
 }
 
+/// A waiting person without a date is waiting for WhatsApp's answer. The answer
+/// can reach disk on either side of the write that remembers the message id.
+pub(crate) fn settle(c: &Connection, hooks: &webhook::Webhooks, device: &str, message: &str) -> rusqlite::Result<()> {
+    let sql = "SELECT p.rowid, p.follow_up_id, p.chat, p.sent, f.wish, m.state, m.error
+        FROM follow_up_people p JOIN follow_ups f ON f.id = p.follow_up_id
+        LEFT JOIN messages m ON m.device_id = p.device_id AND m.id = p.message_id
+        WHERE p.device_id = ?1 AND p.message_id = ?2 AND p.status = 'waiting' AND p.next_at IS NULL";
+    let mut find = c.prepare_cached(sql)?;
+    let mut rows = find.query([device, message])?;
+    let Some(row) = rows.next()? else { return Ok(()) };
+    let state = row.get::<_, Option<i64>>(5)?.unwrap_or(crate::outbox::FAILED);
+    if matches!(state, 0 | 1) {
+        return Ok(());
+    }
+    let n: i64 = row.get(0)?;
+    let id: String = row.get(1)?;
+    let chat: String = row.get(2)?;
+    let mut sent: i64 = row.get(3)?;
+    let mut error: Option<String> = row.get(6)?;
+    let mut next = None;
+    let status = if state < crate::outbox::ACCEPTED {
+        error.get_or_insert_with(|| "The message could not be sent.".into());
+        "failed"
+    } else {
+        sent += 1;
+        match serde_json::from_str::<Wish>(&row.get::<_, String>(4)?) {
+            Ok(plan) if !plan.steps.is_empty() => match plan.steps.get(sent as usize) {
+                Some(step) => {
+                    next = Some(now().saturating_add(step.after_seconds));
+                    "waiting"
+                }
+                None => "completed",
+            },
+            _ => {
+                error = Some(DAMAGED.into());
+                "failed"
+            }
+        }
+    };
+    c.execute(
+        "UPDATE follow_up_people SET sent = ?2, status = ?3, next_at = ?4, error = ?5, ended_at = ?6 WHERE rowid = ?1",
+        params![n, sent, status, next, error, next.is_none().then(now)],
+    )?;
+    if next.is_none() {
+        let about = json!({ "id": id, "chat_id": chat, "status": status, "sent": sent });
+        webhook::enqueue(c, hooks, device, "follow_up.ended", &about)?;
+    }
+    Ok(())
+}
+
 /// Somebody wrote, reacted or voted. Returns the follow-ups that end by it.
 pub(crate) fn answered(c: &Connection, device: &str, chat: &str, at: i64) -> rusqlite::Result<Vec<Value>> {
     let sql = "UPDATE follow_up_people SET status = 'answered', next_at = NULL, ended_at = ?4
@@ -278,7 +333,11 @@ impl Core {
         people: Vec<Person>,
         last: Option<String>,
     ) -> Result<Started, ApiError> {
-        let steps = self.follow_up(device, id)?.wish.steps;
+        let wish = self.follow_up(device, id)?.wish;
+        if wish.steps.is_empty() {
+            return Err(bad("The saved follow-up could not be read. Save its messages again."));
+        }
+        let steps = wish.steps;
         if people.is_empty() || people.len() > MOST_AT_ONCE {
             return Err(bad(format!("Give 1 to {MOST_AT_ONCE} people.")));
         }
@@ -318,7 +377,8 @@ impl Core {
                     "INSERT INTO follow_up_people (follow_up_id, device_id, chat, variables, next_at, message_id, started_at)
                      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
                      ON CONFLICT (follow_up_id, chat) DO UPDATE SET variables = ?4, status = 'waiting', sent = 0, next_at = ?5,
-                        message_id = ?6, error = NULL, started_at = ?7, ended_at = NULL WHERE status <> 'waiting'",
+                        message_id = ?6, error = NULL, started_at = ?7, generation = generation + 1, ended_at = NULL
+                        WHERE status <> 'waiting' AND (?6 IS NULL OR message_id IS NOT ?6)",
                 )?;
                 let (mut started, mut already, mut opted_out) = (0, 0, 0);
                 for (chat, variables) in &fits {
@@ -395,8 +455,6 @@ impl Core {
 
     /// One message for each number that has something due. Returns when the next one is.
     pub(crate) async fn run_follow_ups(&self) -> anyhow::Result<Option<i64>> {
-        /// Until when a number rests. After a restart it has rested enough.
-        static RESTS: Mutex<Option<HashMap<String, i64>>> = Mutex::new(None);
         let sql = "SELECT device_id, min(next_at) FROM follow_up_people WHERE next_at IS NOT NULL GROUP BY device_id";
         let due: Vec<(String, i64)> = self
             .store
@@ -404,11 +462,11 @@ impl Core {
             .await?;
         let mut next: Option<i64> = None;
         for (device, at) in due {
-            let rests = RESTS.lock().as_ref().and_then(|all| all.get(&device).copied()).unwrap_or_default();
-            let mut at = at.max(rests);
+            let Ok(line) = self.line(&device) else { continue };
+            let mut at = at.max(line.follow_up_at.load(Ordering::Relaxed));
             if at <= now() {
                 at = now() + self.next_follow_up(&device).await?;
-                RESTS.lock().get_or_insert_default().insert(device, at);
+                line.follow_up_at.store(at, Ordering::Relaxed);
             }
             next = Some(next.map_or(at, |n| n.min(at)));
         }
@@ -428,40 +486,65 @@ impl Core {
         if let Some(opens) = self.device_settings(device).ok().and_then(|own| own.opens(now())) {
             return Ok((opens - now()).clamp(15, 3600));
         }
-        type Due = (i64, String, String, String, i64, i64, String, bool);
+        type Due = (i64, String, String, String, i64, i64, String, bool, i64);
         let row = device.to_owned();
         let sql = "SELECT p.rowid, p.follow_up_id, p.chat, p.variables, p.sent, p.started_at, f.wish,
-                EXISTS (SELECT 1 FROM messages m WHERE m.device_id = p.device_id AND m.id = p.message_id AND m.state = -1)
+                EXISTS (SELECT 1 FROM messages m WHERE m.device_id = p.device_id AND m.id = p.message_id AND m.state = -1),
+                p.generation
             FROM follow_up_people p JOIN follow_ups f ON f.id = p.follow_up_id
-            WHERE p.device_id = ?1 AND p.next_at <= ?2 ORDER BY p.next_at LIMIT 1";
+            WHERE p.device_id = ?1 AND p.next_at <= ?2 AND p.status = 'waiting'
+                AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.device_id = p.device_id AND m.id = p.message_id AND m.state IN (0,1))
+            ORDER BY p.next_at, p.rowid LIMIT 1";
         let due: Option<Due> = self
             .store
             .read(move |c| {
                 let all = |r: &Row| {
-                    Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?, r.get(7)?))
+                    Ok((
+                        r.get(0)?,
+                        r.get(1)?,
+                        r.get(2)?,
+                        r.get(3)?,
+                        r.get(4)?,
+                        r.get(5)?,
+                        r.get(6)?,
+                        r.get(7)?,
+                        r.get(8)?,
+                    ))
                 };
                 c.prepare_cached(sql)?.query_row(params![row, now()], all).optional()
             })
             .await?;
-        let Some((n, id, chat, variables, sent, started, wish, lost)) = due else { return Ok(PAUSE) };
-        let steps = serde_json::from_str::<Wish>(&wish).map(|w| w.steps).unwrap_or_default();
-        let end = |status, error: Option<String>| (status, sent, None, None, error);
+        let Some((n, id, chat, variables, sent, started, wish, lost, generation)) = due else { return Ok(PAUSE) };
+        let steps = serde_json::from_str::<Wish>(&wish).map(|plan| plan.steps).unwrap_or_default();
+        let end = |status, error: Option<String>| (status, None, error);
         // Somebody may have taken messages out in the meantime.
         let result = match steps.get(sent as usize) {
+            _ if steps.is_empty() => end("failed", Some(DAMAGED.into())),
             _ if lost => end("failed", Some("The message before this one did not arrive.".into())),
             None => end("completed", None),
             Some(step) => {
-                // The start is part of the key, because the same person can go through it again later.
-                let key = format!("follow_up:{id}:{chat}:{started}:{sent}");
+                // Preserve pre-upgrade keys. A second start can be within the same second as the first.
+                let mut key = format!("follow_up:{id}:{chat}:{started}:{sent}");
+                if generation > 0 {
+                    key.push_str(&format!(":{generation}"));
+                }
                 let content = serde_json::to_string(&step.content)?;
-                match self.send_one(device, key, &chat, &variables, &content, false, json!({ "follow_up": id })).await {
-                    Ok(Some(message)) => {
-                        let after = steps.get(sent as usize + 1).map(|s| now() + s.after_seconds);
-                        let status = if after.is_some() { "waiting" } else { "completed" };
-                        (status, sent + 1, after, Some(message), None)
-                    }
+                let row = id.clone();
+                let due: crate::schedule::Due = Box::new(move |c| {
+                    c.prepare_cached(
+                        "SELECT EXISTS (SELECT 1 FROM follow_up_people p JOIN follow_ups f ON f.id = p.follow_up_id
+                        WHERE p.rowid = ?1 AND p.follow_up_id = ?2 AND p.status = 'waiting' AND p.generation = ?3
+                        AND p.sent = ?4 AND p.started_at = ?5 AND f.wish = ?6)",
+                    )?
+                    .query_row(params![n, row, generation, sent, started, wish], |r| r.get(0))
+                });
+                match self
+                    .send_one(device, key, &chat, &variables, &content, false, json!({ "follow_up": id }), due)
+                    .await
+                {
+                    Ok(Some(message)) => ("waiting", Some(message), None),
                     Ok(None) => end("opted_out", None),
-                    Err(e) if e.status >= 500 || e.status == 409 || e.status == 429 => {
+                    Err(e) if crate::schedule::try_later(&e) => {
                         tracing::warn!(device, follow_up = id, error = e.message, "a follow-up waits a moment");
                         return Ok(15);
                     }
@@ -469,19 +552,29 @@ impl Core {
                 }
             }
         };
-        let (status, sent, next, message, error) = result;
-        let ended = next.is_none().then(now);
+        let (device, hooks) = (device.to_owned(), self.webhooks.clone());
+        let (status, message, error) = result;
+        let ended = message.is_none().then(now);
         let changed = self.store.write(move |c| {
             // Whoever answered in this very moment keeps that state.
-            c.execute(
-                "UPDATE follow_up_people SET status = ?2, sent = ?3, next_at = ?4, message_id = coalesce(?5, message_id),
-                    error = ?6, ended_at = ?7 WHERE rowid = ?1 AND status = 'waiting'",
-                params![n, status, sent, next, message, error, ended],
-            )
+            let changed = c.execute(
+                "UPDATE follow_up_people SET status = ?2, next_at = NULL, message_id = coalesce(?3, message_id),
+                    error = ?4, ended_at = ?5 WHERE rowid = ?1 AND status = 'waiting' AND follow_up_id = ?6
+                    AND generation = ?7 AND sent = ?8 AND started_at = ?9 AND next_at IS NOT NULL",
+                params![n, status, message, error, ended, id, generation, sent, started],
+            )?;
+            if changed > 0 {
+                if let Some(message) = message {
+                    settle(c, &hooks, &device, &message)?;
+                } else {
+                    let about = json!({ "id": id, "chat_id": chat, "status": status, "sent": sent });
+                    webhook::enqueue(c, &hooks, &device, "follow_up.ended", &about)?;
+                }
+            }
+            Ok(changed)
         });
-        if changed.await? > 0 && ended.is_some() {
-            let about = json!({ "id": id, "chat_id": chat, "status": status, "sent": sent });
-            self.device_event(device, "follow_up.ended", about).await?;
+        if changed.await? > 0 {
+            self.hooks_due.notify_one();
         }
         Ok(crate::blast::spread(PAUSE))
     }

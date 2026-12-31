@@ -13,7 +13,7 @@ use tokio::sync::oneshot;
 use tokio::time::timeout;
 
 use crate::content::Content;
-use crate::core::{ApiError, Core, now};
+use crate::core::{ApiError, Core, Line, now};
 use crate::engine::{Outgoing, SendFailure};
 use crate::ops::types::{Key, NewChatLimit};
 use crate::ops::whatsapp::{Action, DeleteForMe};
@@ -448,12 +448,26 @@ impl Core {
     }
 
     /// Opens a new connection and waits until it stands.
-    async fn revive(&self, device: &str) -> Result<bool, ApiError> {
-        let line = self.line(device)?;
-        line.revived.store(now(), Ordering::Relaxed);
-        tracing::warn!(device, "WhatsApp gives no answer, so a new connection is opened");
-        self.reconnect_for(device, "no_answer").await?;
+    async fn revive(&self, device: &str, line: &Arc<Line>, test: Option<u64>) -> Result<bool, ApiError> {
+        let changed = || ApiError::new(409, "DEVICE_CHANGED", "The connection changed during the test. Try again.");
+        let turn = {
+            let _change = self.change(device, line).await?;
+            if let Some(turn) = test {
+                if line.turn.load(Ordering::Relaxed) != turn || line.stopped.load(Ordering::Relaxed) {
+                    return Err(changed());
+                }
+            } else if !self.still_silent(line) {
+                return Ok(false);
+            }
+            line.revived.store(now(), Ordering::Relaxed);
+            tracing::warn!(device, "WhatsApp gives no answer, so a new connection is opened");
+            self.reopen(device, line, "no_answer").await?;
+            line.turn.load(Ordering::Relaxed)
+        };
         for _ in 0..600 {
+            if line.turn.load(Ordering::Relaxed) != turn {
+                return if test.is_some() { Err(changed()) } else { Ok(false) };
+            }
             if line.online.load(Ordering::Relaxed) {
                 return Ok(true);
             }
@@ -463,16 +477,18 @@ impl Core {
     }
 
     pub async fn test_device(&self, device: &str) -> Result<SelfTest, ApiError> {
-        let _alone = self.line(device)?.testing.clone().try_lock_owned().map_err(|_| {
+        let line = self.line(device)?;
+        let _alone = line.testing.clone().try_lock_owned().map_err(|_| {
             ApiError::new(
                 409,
                 "TEST_RUNS",
                 "This number is being tested right now. The outcome stands in its health in a moment.",
             )
         })?;
+        let turn = line.turn.load(Ordering::Relaxed);
         let mut heard = self.ask_myself(device).await?;
         let reconnected = matches!(heard, Heard::Silence);
-        if reconnected && self.revive(device).await? {
+        if reconnected && self.revive(device, &line, Some(turn)).await? {
             heard = self.ask_myself(device).await.unwrap_or(Heard::Silence);
         }
         let (took_ms, error) = match heard {
@@ -495,19 +511,18 @@ impl Core {
         Ok(test)
     }
 
+    fn still_silent(&self, line: &Line) -> bool {
+        line.online.load(Ordering::Relaxed)
+            && now() - line.heard.load(Ordering::Relaxed) > self.settings.answer_within
+            && now() - line.revived.load(Ordering::Relaxed) > AGAIN
+    }
+
     /// Numbers with a message that was handed over three times without any sign of WhatsApp since.
     async fn silent(&self) -> anyhow::Result<Vec<String>> {
-        let wait = self.settings.answer_within;
-        let sql = "SELECT DISTINCT device_id FROM messages WHERE from_me = 1 AND state IN (0, 1) AND state = 1 AND attempts > 2";
+        let sql = "SELECT DISTINCT device_id FROM messages WHERE from_me = 1 AND state IN (0, 1) AND state = 1 AND attempts > 2 AND error_code IS NOT 'TRIED_AGAIN'";
         let found: Vec<String> =
             self.store.read(move |c| c.prepare_cached(sql)?.query_map([], |r| r.get(0))?.collect()).await?;
-        let silent = |device: &String| {
-            self.line(device).is_ok_and(|line| {
-                line.online.load(Ordering::Relaxed)
-                    && now() - line.heard.load(Ordering::Relaxed) > wait
-                    && now() - line.revived.load(Ordering::Relaxed) > AGAIN
-            })
-        };
+        let silent = |device: &String| self.line(device).is_ok_and(|line| self.still_silent(&line));
         Ok(found.into_iter().filter(silent).collect())
     }
 
@@ -533,9 +548,10 @@ impl Core {
         self.bring_back().await?;
         self.show_use();
         for device in self.silent().await? {
+            let Ok(line) = self.line(&device) else { continue };
             let core = self.clone();
             tokio::spawn(async move {
-                if let Err(e) = core.revive(&device).await {
+                if let Err(e) = core.revive(&device, &line, None).await {
                     tracing::error!(device, error = e.message, "could not open a new connection");
                 }
             });

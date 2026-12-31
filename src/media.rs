@@ -203,6 +203,23 @@ pub struct MediaStore {
 
 type Turn = Arc<tokio::sync::Mutex<()>>;
 
+/// A partial write is discarded even if its task is cancelled.
+pub(crate) struct Unfinished(pub PathBuf);
+
+impl Unfinished {
+    pub fn take(mut self) -> PathBuf {
+        std::mem::take(&mut self.0)
+    }
+}
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        if !self.0.as_os_str().is_empty() {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+}
+
 impl MediaStore {
     /// Files are never fetched from inside the own network, except from the hosts named in `trusted`.
     pub fn open(folder: PathBuf, trusted: Vec<String>, bucket: Option<Bucket>) -> anyhow::Result<Self> {
@@ -230,8 +247,11 @@ impl MediaStore {
     /// The file on this disk, brought from the bucket when it is only there. Nothing means that there is no such file.
     pub async fn here(&self, id: &str) -> Result<Option<PathBuf>, ApiError> {
         let Some(path) = self.path(id) else { return Ok(None) };
-        let used = tokio::fs::metadata(&path).await.and_then(|m| m.modified()).ok();
-        let Some(bucket) = &self.bucket else { return Ok(used.map(|_| path)) };
+        let used = match tokio::fs::metadata(&path).await {
+            Ok(m) => Some(m.modified().map_err(anyhow::Error::from)?),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+            Err(e) => return Err(anyhow::Error::from(e).into()),
+        };
         if let Some(used) = used {
             // The copy leaves a day after its last use, and it must not leave now.
             if used.elapsed().is_ok_and(|age| age > Duration::from_secs(3600)) {
@@ -239,11 +259,12 @@ impl MediaStore {
             }
             return Ok(Some(path));
         }
+        let Some(bucket) = &self.bucket else { return Ok(None) };
         let elsewhere = if bucket.has(id).await? {
             None
         } else {
             // In a cluster it may lie on another machine and be on its way to the bucket.
-            let Some(answer) = crate::cluster::whole::file(id).await else { return Ok(None) };
+            let Some(answer) = crate::cluster::whole::file(id).await? else { return Ok(None) };
             Some(answer)
         };
         let failed = |e: anyhow::Error| {
@@ -261,11 +282,11 @@ impl MediaStore {
             },
         };
         let pieces = answer.bytes_stream().map(|piece| piece.map_err(|e| failed(e.into())));
-        let got = self.receive(pieces).await?;
+        let (part, got) = self.receive_part(pieces).await?;
         if got != id {
-            self.remove(&got).await?;
             return Err(failed(anyhow::anyhow!("the bucket holds something else under its name")));
         }
+        self.keep(part, got).await?;
         Ok(Some(path))
     }
 
@@ -275,7 +296,11 @@ impl MediaStore {
         if let Some(bucket) = &self.bucket {
             bucket.forget(id).await?;
         }
-        Ok(tokio::fs::remove_file(path).await.is_ok())
+        match tokio::fs::remove_file(path).await {
+            Ok(()) => Ok(true),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(e) => Err(anyhow::Error::from(e).into()),
+        }
     }
 
     /// Removes the files that nobody used since `before` and nothing needs. Returns how many.
@@ -290,9 +315,9 @@ impl MediaStore {
 
     pub async fn put(&self, bytes: &[u8]) -> Result<String, ApiError> {
         let id = hex::encode(Sha256::digest(bytes));
-        let part = self.part();
-        let written = tokio::fs::write(&part, bytes).await;
-        self.keep(part, written.map(|()| id)).await
+        let part = Unfinished(self.part());
+        tokio::fs::write(&part.0, bytes).await.map_err(anyhow::Error::from)?;
+        self.keep(part, id).await
     }
 
     pub fn part(&self) -> PathBuf {
@@ -301,9 +326,9 @@ impl MediaStore {
 
     /// Takes over a file that was written next to the stored ones.
     pub async fn adopt(&self, part: PathBuf) -> Result<String, ApiError> {
-        let from = part.clone();
+        let part = Unfinished(part);
         let hashed = tokio::task::spawn_blocking(move || {
-            let (mut hash, mut file) = (Sha256::new(), std::fs::File::open(from)?);
+            let (mut hash, mut file) = (Sha256::new(), std::fs::File::open(&part.0)?);
             let mut piece = vec![0u8; 256 * 1024];
             loop {
                 match std::io::Read::read(&mut file, &mut piece)? {
@@ -311,27 +336,30 @@ impl MediaStore {
                     read => hash.update(&piece[..read]),
                 }
             }
-            Ok(hex::encode(hash.finalize()))
+            Ok::<_, anyhow::Error>((part, hex::encode(hash.finalize())))
         });
-        let hashed = hashed.await.map_err(anyhow::Error::from)?;
-        self.keep(part, hashed).await
+        let (part, id) = hashed.await.map_err(anyhow::Error::from)??;
+        self.keep(part, id).await
     }
 
     /// A file appears under its hash only when it is complete.
-    async fn keep(&self, part: PathBuf, hashed: std::io::Result<String>) -> Result<String, ApiError> {
-        let moved = async {
-            let id = hashed?;
-            let path = self.path(&id).unwrap_or_default();
-            tokio::fs::create_dir_all(path.parent().unwrap_or(Path::new("."))).await?;
-            tokio::fs::rename(&part, &path).await?;
+    pub(crate) async fn keep(&self, part: Unfinished, id: String) -> Result<String, ApiError> {
+        let folder = self.folder.clone();
+        let moved = tokio::task::spawn_blocking(move || {
+            let path = place(&folder, &id);
+            let dir = path.parent().unwrap_or(&folder);
+            std::fs::create_dir_all(dir)?;
+            // The next transaction can commit a reference to this file immediately.
+            std::fs::OpenOptions::new().write(true).open(&part.0)?.sync_all()?;
+            std::fs::rename(&part.0, &path)?;
+            let _ = part.take();
+            crate::store::sync_dir(dir)?;
+            crate::store::sync_dir(&folder)?;
             Ok::<_, std::io::Error>(id)
-        };
-        let result = moved.await;
+        });
+        let result = moved.await.map_err(anyhow::Error::from)?;
         if let (Ok(id), Some(bucket)) = (&result, &self.bucket) {
             bucket.arrived(id);
-        }
-        if result.is_err() {
-            let _ = tokio::fs::remove_file(&part).await;
         }
         result.map_err(|e| anyhow::Error::from(e).context("could not store a file").into())
     }
@@ -426,28 +454,30 @@ impl MediaStore {
 
     /// Writes a file to disk while it arrives.
     pub async fn receive(&self, body: impl Stream<Item = Result<Bytes, ApiError>>) -> Result<String, ApiError> {
+        let (part, id) = self.receive_part(body).await?;
+        self.keep(part, id).await
+    }
+
+    /// Allow the caller to check a download before publishing it under its content hash.
+    pub(crate) async fn receive_part(
+        &self,
+        body: impl Stream<Item = Result<Bytes, ApiError>>,
+    ) -> Result<(Unfinished, String), ApiError> {
         let mut body = std::pin::pin!(body);
-        let part = self.part();
-        let mut file = tokio::fs::File::create(&part).await.map_err(anyhow::Error::from)?;
+        let part = Unfinished(self.part());
+        let mut file = tokio::fs::File::create(&part.0).await.map_err(anyhow::Error::from)?;
         let (mut hash, mut size) = (Sha256::new(), 0u64);
         while let Some(piece) = body.next().await {
-            let problem = match piece {
-                Err(e) => Some(e),
-                Ok(piece) => {
-                    size += piece.len() as u64;
-                    hash.update(&piece);
-                    let full = file.write_all(&piece).await.err().map(|e| anyhow::Error::from(e).into());
-                    full.or((size > LARGEST)
-                        .then(|| ApiError::new(413, "MEDIA_TOO_LARGE", "The file is larger than 512 MB.")))
-                }
-            };
-            if let Some(problem) = problem {
-                let _ = tokio::fs::remove_file(&part).await;
-                return Err(problem);
+            let piece = piece?;
+            size += piece.len() as u64;
+            if size > LARGEST {
+                return Err(ApiError::new(413, "MEDIA_TOO_LARGE", "The file is larger than 512 MB."));
             }
+            hash.update(&piece);
+            file.write_all(&piece).await.map_err(anyhow::Error::from)?;
         }
-        let flushed = file.flush().await;
-        self.keep(part, flushed.map(|()| hex::encode(hash.finalize()))).await
+        file.flush().await.map_err(anyhow::Error::from)?;
+        Ok((part, hex::encode(hash.finalize())))
     }
 
     /// A web page up to the end of its head, for its title and picture.
@@ -577,12 +607,19 @@ fn unused_since(folder: &Path, before: SystemTime, needed: &HashSet<String>) -> 
     let mut gone = 0;
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
-        let about = entry.metadata()?;
+        let about = match entry.metadata() {
+            Ok(about) => about,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e),
+        };
         if about.is_dir() {
             gone += unused_since(&entry.path(), before, needed)?;
         } else if about.modified()? < before && !entry.file_name().to_str().is_some_and(|n| needed.contains(n)) {
-            std::fs::remove_file(entry.path())?;
-            gone += 1;
+            match std::fs::remove_file(entry.path()) {
+                Ok(()) => gone += 1,
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e),
+            }
         }
     }
     Ok(gone)
@@ -701,6 +738,25 @@ mod tests {
         for ip in ["1.1.1.1", "2606:4700::1111", "100.128.0.1", "64:ff9b::101:101"] {
             assert!(!is_private(ip.parse().unwrap()), "{ip}");
         }
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_upload_leaves_no_partial_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("media");
+        let store = MediaStore::open(folder.clone(), Vec::new(), None).unwrap();
+        let (sent, written) = tokio::sync::oneshot::channel();
+        let body = futures_util::stream::once(async { Ok(Bytes::from_static(b"first part")) }).chain(
+            futures_util::stream::once(async {
+                sent.send(()).unwrap();
+                std::future::pending().await
+            }),
+        );
+        tokio::select! {
+            status = store.receive(body) => panic!("finished early: {status:?}"),
+            _ = written => (),
+        }
+        assert_eq!(folder.read_dir().unwrap().count(), 0);
     }
 
     #[tokio::test]

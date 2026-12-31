@@ -294,7 +294,7 @@ pub struct Which {
 fn add_reactions(c: &Connection, device: rusqlite::types::Value, rows: &mut [Message]) -> rusqlite::Result<()> {
     let ids = json!(rows.iter().map(|m| &m.id).collect::<Vec<_>>()).to_string();
     let sql = "SELECT message, sender, emoji, at FROM reactions
-        WHERE device_id = ?1 AND message IN (SELECT value FROM json_each(?2)) ORDER BY at, sender";
+        WHERE device_id = ?1 AND emoji <> '' AND message IN (SELECT value FROM json_each(?2)) ORDER BY at, sender";
     let mut found = c.prepare_cached(sql)?;
     let mut each = found.query(params![device, ids])?;
     while let Some(r) = each.next()? {
@@ -364,7 +364,16 @@ impl Core {
     }
 
     /// The same for a caller, within the limits of its key.
-    pub async fn send_by(&self, by: Option<Arc<Bound>>, mut new: NewMessage) -> Result<Message, ApiError> {
+    pub async fn send_by(&self, by: Option<Arc<Bound>>, new: NewMessage) -> Result<Message, ApiError> {
+        self.send_when(by, new, None).await
+    }
+
+    pub(crate) async fn send_when(
+        &self,
+        by: Option<Arc<Bound>>,
+        mut new: NewMessage,
+        due: Option<crate::schedule::Due>,
+    ) -> Result<Message, ApiError> {
         let line = self.line(&new.device)?;
         let asked_for = recipient(&new.chat)?;
         let named = self.person_behind(&new.device, &asked_for).await?;
@@ -455,6 +464,12 @@ impl Core {
                         return Ok(Some(earlier));
                     }
                 }
+                // Preparing files or checking a number can take long enough for a cancellation or a reply.
+                if let Some(due) = due
+                    && !due(c)?
+                {
+                    return Ok(None);
+                }
                 let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
                 if let Some(by) = &bound
                     && !by.count(c, &new.device, &ids)?
@@ -506,7 +521,7 @@ impl Core {
             })
             .await?;
         let Some(mut saved) = saved else {
-            return Err(by.map_or_else(reused, |by| by.full()));
+            return Err(by.map_or_else(crate::schedule::changed, |by| by.full()));
         };
         if saved.id == first {
             saved.parts = parts;
@@ -711,18 +726,23 @@ impl Core {
     pub async fn cancel(&self, device: &str, id: &str) -> Result<Message, ApiError> {
         let current = self.message(device, id).await?;
         let (row, wanted) = (device.to_owned(), id.to_owned());
+        let hooks = self.webhooks.clone();
         let done = self
             .store
             .write(move |c| {
-                c.execute(
+                let changed = c.execute(
                     &format!(
                         "UPDATE {WAITING} SET state = -1, error_code = 'CANCELLED', error = 'Cancelled before it was sent.',
                             updated_at = ?3
                          WHERE device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND state = 0
-                            AND (id = ?2 OR extras ->> '$.album[0]' = ?2)"
+                            AND (id = ?2 OR iif(json_valid(extras), extras ->> '$.album[0]', NULL) = ?2)"
                     ),
                     params![row, wanted, now()],
-                )
+                )?;
+                if changed > 0 {
+                    crate::follow_up::settle(c, &hooks, &row, &wanted)?;
+                }
+                Ok(changed)
             })
             .await?;
         if done == 0 {
@@ -730,6 +750,7 @@ impl Core {
             return Err(ApiError::new(409, "ALREADY_SENT", text));
         }
         self.tell("message.state", device, vec![id.into()], json!({ "state": "failed", "error_code": "CANCELLED" }));
+        self.hooks_due.notify_one();
         self.message(device, id).await
     }
 
@@ -798,14 +819,9 @@ impl Core {
     /// Brings the file of a message from WhatsApp into the media store.
     async fn fetch(&self, device: &str, raw: &[u8], of: Option<Key>) -> Result<String, ApiError> {
         let link = self.online_link(device).await?;
-        let part = self.media.part();
-        match link.download(raw, of, part.clone()).await {
-            Ok(()) => self.media.adopt(part).await,
-            Err(e) => {
-                let _ = tokio::fs::remove_file(&part).await;
-                Err(e)
-            }
-        }
+        let part = crate::media::Unfinished(self.media.part());
+        link.download(raw, of, part.0.clone()).await?;
+        self.media.adopt(part.take()).await
     }
 
     /// The file behind the keys that stand in a message, which need not be stored here.
@@ -841,81 +857,64 @@ impl Core {
         }
     }
 
-    /// Moves messages forward and stores the matching webhook in the same transaction.
-    pub(crate) async fn advance(
-        &self,
-        device: &str,
-        ids: Vec<String>,
-        to: i64,
-        hook: Option<(&'static str, Value)>,
-    ) -> Result<()> {
-        let (row, wanted, hooks) = (device.to_owned(), ids.clone(), self.webhooks.clone());
-        let changed = self
-            .store
-            .write(move |c| {
-                let mut changed = 0;
-                for id in &wanted {
-                    changed += c
-                        .prepare_cached(
-                            "UPDATE messages SET state = ?3, updated_at = ?4, error = NULL, error_code = NULL
-                             WHERE device_id = ?1 AND id = ?2 AND from_me = 1 AND state < ?3",
-                        )?
-                        .execute(params![row, id, to, now()])?;
-                    if to == ACCEPTED {
-                        // A mailing answers nobody, so it leaves a chat where it stands in the list.
-                        let sql = "SELECT metadata ->> '$.blast' IS NOT NULL FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1";
-                        let blast = c.prepare_cached(sql)?.query_row([&row, id], |r| r.get::<_, bool>(0)).optional()?;
-                        let blast = blast.unwrap_or_default();
-                        c.prepare_cached(
-                            "INSERT INTO chats (device_id, chat, first_out_at, last_out_at, last_at)
-                             SELECT device_id, chat, iif(extras ->> '$.via' IS NULL, ?3, NULL), ?3, ?3 FROM messages
-                             WHERE device_id = ?1 AND id = ?2 AND from_me = 1
-                             ON CONFLICT DO UPDATE SET first_out_at = coalesce(first_out_at, excluded.first_out_at),
-                                last_out_at = iif(?4 AND last_at IS NOT NULL, last_out_at, ?3), last_at = iif(?4, coalesce(last_at, ?3), ?3)",
-                        )?
-                        .execute(params![row, id, now(), blast])?;
-                    }
-                }
-                if to == ACCEPTED && changed > 0 {
-                    for id in &wanted {
-                        let sql = format!("SELECT {MESSAGE} FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1");
-                        let sent = c.prepare_cached(&sql)?.query_row([&row, id], message).optional()?;
-                        if let Some(m) = sent {
-                            let agent = m.metadata.as_ref().is_some_and(|own| !own["chatwoot"].is_null());
-                            let mut payload = json!({
-                                "id": id, "chat_id": m.chat, "is_from_me": true, "timestamp": webhook::rfc3339(now()),
-                                "type": m.kind, "body": m.text, "content": m.content.as_ref().map(inbox::light),
-                                "replied_to_id": m.reply_to, "metadata": m.metadata,
-                                "source": if agent { "chatwoot" } else { "api" },
-                            });
-                            if let Some(via) = &m.via {
-                                payload["via"] = via.as_str().into();
-                            }
-                            webhook::enqueue(c, &hooks, &row, "message.sent", &payload)?;
-                        }
-                    }
-                }
-                if changed > 0 && let Some((event, payload)) = hook {
-                    webhook::enqueue(c, &hooks, &row, event, &payload)?;
-                }
-                Ok(changed)
-            })
-            .await?;
-        if changed > 0 {
-            if to == ACCEPTED
-                && let Ok(line) = self.line(device)
-            {
-                Counts::add(&line.counts.sent, changed);
-                self.answered(device, &ids);
-            }
-            self.tell("message.state", device, ids, json!({ "state": state_name(to) }));
+    /// The first confirmation can be the receipt, if it got here before the server's answer.
+    /// Store the sent event, the chat and this step together, once. A cancelled message was never handed over.
+    pub(crate) fn accept(c: &Connection, hooks: &webhook::Webhooks, device: &str, id: &str) -> rusqlite::Result<bool> {
+        let at = now();
+        let changed = c
+            .prepare_cached(
+                "UPDATE messages SET state = ?3, updated_at = ?4, error = NULL, error_code = NULL
+             WHERE device_id = ?1 AND id = ?2 AND from_me = 1 AND attempts > 0
+                 AND (state IN (0, 1) OR (state = -1 AND error_code IN ('NO_ANSWER', 'CLOUD_NO_ANSWER', 'RESTORED', 'UNREADABLE_MESSAGE')))",
+            )?
+            .execute(params![device, id, ACCEPTED, at])?;
+        if changed == 0 {
+            return Ok(false);
+        }
+        let sql = format!("SELECT {MESSAGE} FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1");
+        let m = c.prepare_cached(&sql)?.query_row([device, id], message)?;
+        // A mailing answers nobody, so it leaves a chat where it stands in the list.
+        let blast = m.metadata.as_ref().is_some_and(|own| !own["blast"].is_null());
+        c.prepare_cached(
+            "INSERT INTO chats (device_id, chat, first_out_at, last_out_at, last_at)
+             SELECT device_id, chat, CASE WHEN NOT json_valid(extras) THEN NULL
+                 WHEN extras ->> '$.via' IS NULL THEN ?3 END, ?3, ?3 FROM messages
+             WHERE device_id = ?1 AND id = ?2 AND from_me = 1
+             ON CONFLICT DO UPDATE SET first_out_at = coalesce(first_out_at, excluded.first_out_at),
+                last_out_at = iif(?4 AND last_at IS NOT NULL, last_out_at, ?3), last_at = iif(?4, coalesce(last_at, ?3), ?3)",
+        )?.execute(params![device, id, at, blast])?;
+        let agent = m.metadata.as_ref().is_some_and(|own| !own["chatwoot"].is_null());
+        let mut payload = json!({
+            "id": id, "chat_id": m.chat, "is_from_me": true, "timestamp": webhook::rfc3339(at),
+            "type": m.kind, "body": m.text, "content": m.content.as_ref().map(inbox::light),
+            "replied_to_id": m.reply_to, "metadata": m.metadata,
+            "source": if agent { "chatwoot" } else { "api" },
+        });
+        if let Some(via) = &m.via {
+            payload["via"] = via.as_str().into();
+        }
+        webhook::enqueue(c, hooks, device, "message.sent", &payload)?;
+        if payload["metadata"]["follow_up"].is_string() {
+            crate::follow_up::settle(c, hooks, device, id)?;
+        }
+        Ok(true)
+    }
+
+    pub(crate) async fn accepted(&self, device: &str, id: String) -> Result<()> {
+        let (row, wanted, hooks) = (device.to_owned(), id.clone(), self.webhooks.clone());
+        if self.store.write(move |c| Self::accept(c, &hooks, &row, &wanted)).await? {
+            self.answered(device, std::slice::from_ref(&id));
+            self.tell("message.state", device, vec![id], json!({ "state": state_name(ACCEPTED) }));
             self.hooks_due.notify_one();
         }
         Ok(())
     }
 
     /// Whoever writes in a chat has read it, when the device is set to say so.
-    fn answered(&self, device: &str, ids: &[String]) {
+    pub(crate) fn answered(&self, device: &str, ids: &[String]) {
+        if let Ok(line) = self.line(device) {
+            Counts::add(&line.counts.sent, ids.len());
+        }
         if !self.device_settings(device).is_ok_and(|s| s.read_on_answer) {
             return;
         }
@@ -953,7 +952,11 @@ impl Core {
     }
 
     async fn fail_from(&self, device: &str, id: &str, code: &str, reason: &str, late: bool) -> Result<()> {
-        let from = if late { "state IN (0, 1, 2)" } else { "state IN (0, 1)" };
+        let from = if late {
+            "attempts > 0 AND (state IN (0, 1, 2) OR (state = -1 AND error_code IN ('NO_ANSWER', 'CLOUD_NO_ANSWER', 'RESTORED', 'UNREADABLE_MESSAGE')))"
+        } else {
+            "state IN (0, 1)"
+        };
         let (row, wanted, hooks) = (device.to_owned(), id.to_owned(), self.webhooks.clone());
         let (code_, reason_) = (code.to_owned(), reason.to_owned());
         let changed = self
@@ -967,6 +970,7 @@ impl Core {
                 if changed > 0 {
                     let payload = json!({ "id": wanted, "error_code": code_, "error": reason_ });
                     webhook::enqueue(c, &hooks, &row, "message.failed", &payload)?;
+                    crate::follow_up::settle(c, &hooks, &row, &wanted)?;
                 }
                 Ok(changed)
             })
@@ -1067,6 +1071,7 @@ enum Plan {
     /// Through another device.
     Carry(Box<Due>, String),
     Refuse(String),
+    Unreadable(String),
     GiveUp(String, Option<String>),
 }
 
@@ -1074,15 +1079,19 @@ type Claimed = (Vec<(String, Vec<Plan>)>, Option<i64>);
 
 /// Claims the next messages of a device, leaving out chats that are still busy with earlier ones. They are marked on
 /// disk before anything is sent. Without a phone only the important ones go, through another device.
-fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str, no_phone: bool) -> rusqlite::Result<Claimed> {
+fn claim(
+    c: &Connection,
+    device: &str,
+    settings: &Settings,
+    busy: &str,
+    no_phone: bool,
+    slots: usize,
+) -> rusqlite::Result<Claimed> {
     let at = now();
     let (blocked, linked_at): (bool, Option<i64>) = c
         .prepare_cached("SELECT coalesce(restricted_until, 0) > ?2, linked_at FROM devices WHERE id = ?1")?
         .query_row(params![device, at], |r| Ok((r.get(0)?, r.get(1)?)))?;
     let own = rules::settings(c, device)?;
-    if no_phone && own.important_via.is_none() {
-        return Ok((Vec::new(), None));
-    }
     let opens = own.opens(at);
     let (per_minute, per_day) = rules::chosen_limits(c, device, &own, settings)?;
     let per_day = rules::daily_limit(per_day, linked_at, at);
@@ -1092,7 +1101,19 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str, no_phone
              WHERE device_id = ?1 AND first_out_at > ?3 AND coalesce(last_in_at, 0) = 0",
         )?
         .query_row(params![device, at - 60, at - 86_400], |r| Ok((r.get(0)?, r.get(1)?)))?;
-    let rows: Vec<(Due, bool, i64)> = c
+    // The first outgoing message creates the chat only when confirmed. Count a pending chat once across batches.
+    let mut starting = HashSet::<String>::new();
+    if !no_phone && (per_minute.is_some() || per_day.is_some()) {
+        let sql = "SELECT DISTINCT m.chat FROM messages m INDEXED BY messages_queue
+            LEFT JOIN chats k ON k.device_id = m.device_id AND k.chat = m.chat
+            WHERE m.device_id = ?1 AND m.from_me = 1 AND m.state IN (0, 1) AND m.state = 1
+              AND k.chat IS NULL AND m.chat NOT LIKE '%@g.us' AND m.chat NOT LIKE '%@broadcast'
+              AND iif(json_valid(m.extras), m.extras ->> '$.via', NULL) IS NULL";
+        starting = c.prepare_cached(sql)?.query_map([device], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
+        new_chats += starting.len() as i64;
+        today += starting.len() as i64;
+    }
+    let rows: Vec<_> = c
         .prepare_cached(
             "SELECT m.id, m.chat, m.content, m.extras, m.reply_to, m.attempts, m.seq, m.raw,
                 coalesce(q.sender, q.chat), q.raw, q.body,
@@ -1104,32 +1125,59 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str, no_phone
              LEFT JOIN messages q ON m.reply_to IS NOT NULL
                 AND q.seq = (SELECT seq FROM messages WHERE device_id = m.device_id AND id = m.reply_to LIMIT 1)
              WHERE m.device_id = ?1 AND m.from_me = 1 AND m.state IN (0, 1) AND m.not_before <= ?2
-                AND (m.state = 0 OR m.updated_at <= ?3) AND m.chat NOT IN (SELECT value FROM json_each(?5))
-                AND (NOT ?6 OR (m.extras ->> '$.important' AND m.chat LIKE '%@s.whatsapp.net'
-                    AND (m.attempts = 0 OR m.extras ->> '$.via' IS NOT NULL)))
+                AND (m.state = 0 OR m.updated_at <= ?3 OR m.error_code = 'TRIED_AGAIN') AND m.chat NOT IN (SELECT value FROM json_each(?5))
+                AND m.chat NOT IN (SELECT chat FROM messages WHERE device_id = ?1 AND from_me = 1
+                    AND state IN (0, 1) AND not_before > ?2 AND error_code = 'TRIED_AGAIN')
+                AND (NOT ?6 OR iif(json_valid(m.extras), m.extras ->> '$.important' AND m.chat LIKE '%@s.whatsapp.net'
+                    AND ((m.attempts = 0 AND ?7) OR m.extras ->> '$.via' IS NOT NULL), 0))
              ORDER BY m.seq LIMIT ?4",
         )?
-        .query_map(params![device, at, at - settings.answer_within, BATCH, busy, no_phone], |r| {
-            let broken = || Content::Other { kind: "broken".into(), text: None };
+        .query_map(params![device, at, at - settings.answer_within, BATCH, busy, no_phone, own.important_via.is_some()], |r| {
+            let (id, chat) = (r.get::<_, String>(0)?, r.get::<_, String>(1)?);
+            let extras = r.get::<_, Option<String>>(3)?.map_or(Some(Extras::default()), |s| serde_json::from_str(&s).ok());
+            let (Some(content), Some(mut extras)) = (from_json(r.get(2)?), extras) else {
+                return Ok(Err((chat, id)));
+            };
             let (reply_to, author): (Option<String>, Option<String>) = (r.get(4)?, r.get(8)?);
             let (raw, text) = (r.get(9)?, r.get(10)?);
-            let mut extras: Extras = from_json(r.get(3)?).unwrap_or_default();
             // As on a phone: what goes out disappears with the rest of the chat, unless the request says otherwise.
             extras.disappearing_seconds = extras.disappearing_seconds.or(r.get(12)?);
             let out = Outgoing {
-                id: r.get(0)?,
-                chat: r.get(1)?,
-                content: from_json(r.get(2)?).unwrap_or_else(broken),
+                id,
+                chat,
+                content,
                 extras,
                 reply: reply_to.zip(author).map(|(id, author)| Quote { id, author, raw, text }),
                 raw: r.get(7)?,
             };
-            Ok((Due { out, attempts: r.get(5)?, seq: r.get(6)?, claimed_at: at }, r.get(11)?, r.get(13)?))
+            let due = Due { out, attempts: r.get(5)?, seq: r.get(6)?, claimed_at: at };
+            Ok(Ok((due, r.get::<_, bool>(11)?, r.get::<_, i64>(13)?)))
         })?
         .collect::<rusqlite::Result<_>>()?;
     let mut order: Vec<(String, Vec<Plan>)> = Vec::new();
     let mut place: HashMap<String, usize> = HashMap::new();
-    for (mut due, is_new, heard_at) in rows {
+    for row in rows {
+        let chat = match &row {
+            Ok((due, ..)) => &due.out.chat,
+            Err((chat, _)) => chat,
+        };
+        if order.len() >= slots && !place.contains_key(chat) {
+            continue;
+        }
+        let mut add = |chat: String, plan| {
+            let index = *place.entry(chat.clone()).or_insert_with(|| {
+                order.push((chat, Vec::new()));
+                order.len() - 1
+            });
+            order[index].1.push(plan);
+        };
+        let (mut due, is_new, heard_at) = match row {
+            Ok(row) => row,
+            Err((chat, id)) => {
+                add(chat, Plan::Unreadable(id));
+                continue;
+            }
+        };
         let mut via = due.out.extras.via.clone();
         let may_go = due.out.extras.important && due.attempts == 0 && due.out.chat.ends_with("@s.whatsapp.net");
         if via.is_none()
@@ -1169,6 +1217,7 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str, no_phone
         } else if is_new
             && via.is_none()
             && due.attempts == 0
+            && !starting.contains(&chat)
             && (per_minute.is_some_and(|most| new_chats >= most) || per_day.is_some_and(|most| today >= most))
         {
             // The caller sees why it waits.
@@ -1182,7 +1231,7 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str, no_phone
             wait(at + pause, code, why)?;
             continue;
         } else {
-            let counts = i64::from(is_new && due.attempts == 0 && via.is_none());
+            let counts = i64::from(is_new && due.attempts == 0 && via.is_none() && starting.insert(chat.clone()));
             (new_chats, today) = (new_chats + counts, today + counts);
             c.prepare_cached(
                 "UPDATE messages SET state = 1, attempts = attempts + 1, updated_at = ?2, error = NULL, error_code = NULL
@@ -1194,21 +1243,17 @@ fn claim(c: &Connection, device: &str, settings: &Settings, busy: &str, no_phone
                 None => Plan::Send(Box::new(due)),
             }
         };
-        let index = *place.entry(chat.clone()).or_insert_with(|| {
-            order.push((chat, Vec::new()));
-            order.len() - 1
-        });
-        order[index].1.push(plan);
-    }
-    if no_phone {
-        return Ok((order, None));
+        add(chat, plan);
     }
     let next: Option<i64> = c
         .prepare_cached(
-            &format!("SELECT min(CASE state WHEN 0 THEN not_before ELSE updated_at + ?2 END) FROM {WAITING}
-             WHERE device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND chat NOT IN (SELECT value FROM json_each(?3))"),
+            &format!("SELECT min(CASE WHEN state = 0 OR error_code = 'TRIED_AGAIN' THEN not_before ELSE max(not_before, updated_at + ?2) END) FROM {WAITING}
+             WHERE device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND chat NOT IN (SELECT value FROM json_each(?3))
+             AND (NOT ?4 OR iif(json_valid(extras), extras ->> '$.via', NULL) IS NOT NULL)
+             AND (not_before > ?5 OR chat NOT IN (SELECT chat FROM messages WHERE device_id = ?1 AND from_me = 1
+                    AND state IN (0, 1) AND not_before > ?5 AND error_code = 'TRIED_AGAIN'))"),
         )?
-        .query_row(params![device, settings.answer_within, busy], |r| r.get(0))?;
+        .query_row(params![device, settings.answer_within, busy, no_phone, at], |r| r.get(0))?;
     Ok((order, next))
 }
 
@@ -1217,17 +1262,24 @@ pub(crate) async fn run_queue((core, device, line): (Weak<Core>, String, Weak<Li
     let mut working: JoinSet<String> = JoinSet::new();
     loop {
         let (Some(core), Some(line)) = (core.upgrade(), line.upgrade()) else { return };
+        if !core.line(&device).is_ok_and(|current| Arc::ptr_eq(&line, &current)) {
+            return;
+        }
         let mut pause = Duration::from_secs(30);
+        let interrupted = line.interrupted.subscribe();
         let link = line.link.lock().await.clone();
         let typing = line.typers.load(Ordering::Relaxed);
-        let free = working.len() < CHATS_TYPING && working.len().saturating_sub(typing) < CHATS_AT_ONCE;
+        let free = CHATS_TYPING
+            .saturating_sub(working.len())
+            .min(CHATS_AT_ONCE.saturating_sub(working.len().saturating_sub(typing)));
         let link = link.filter(|_| line.online.load(Ordering::Relaxed));
         // A cut that ends by itself keeps the messages here. A phone that is logged out does not come back alone.
-        let no_phone = link.is_none() && !core.is_linked(&device).unwrap_or(true);
-        if free && (link.is_some() || no_phone) {
+        let no_phone =
+            link.is_none() && !line.pairing.load(Ordering::Relaxed) && !core.is_linked(&device).unwrap_or(true);
+        if free > 0 && !line.stopped.load(Ordering::Relaxed) && (link.is_some() || no_phone) {
             let (row, settings) = (device.clone(), core.settings.clone());
             let taken = serde_json::to_string(&busy).unwrap_or_else(|_| "[]".into());
-            match core.store.write(move |c| claim(c, &row, &settings, &taken, no_phone)).await {
+            match core.store.write(move |c| claim(c, &row, &settings, &taken, no_phone, free)).await {
                 Ok((chats, next)) => {
                     if let Some(at) = next {
                         pause = Duration::from_secs((at - now()).clamp(0, 30) as u64).max(Duration::from_millis(20));
@@ -1235,10 +1287,17 @@ pub(crate) async fn run_queue((core, device, line): (Weak<Core>, String, Weak<Li
                     for (chat, plans) in chats {
                         busy.insert(chat.clone());
                         let (core, device, link) = (core.clone(), device.clone(), link.clone());
+                        let mut interrupted = interrupted.clone();
                         working.spawn(async move {
-                            if let Err(e) = core.serve(&device, link.as_deref(), plans).await {
-                                tracing::error!(device, error = %format!("{e:#}"), "sending stopped for a moment");
-                                tokio::time::sleep(Duration::from_secs(2)).await;
+                            tokio::select! {
+                                biased;
+                                _ = interrupted.changed() => {}
+                                done = guard::task(core.serve(&device, link.as_deref(), plans)) => {
+                                    if let Err(e) = done.map_err(anyhow::Error::from).and_then(|r| r) {
+                                        tracing::error!(device, error = %format!("{e:#}"), "sending stopped for a moment");
+                                        tokio::time::sleep(Duration::from_secs(2)).await;
+                                    }
+                                }
                             }
                             chat
                         });
@@ -1267,7 +1326,8 @@ impl Core {
     /// The messages of one chat, one after the other.
     async fn serve(&self, device: &str, link: Option<&dyn Link>, plans: Vec<Plan>) -> Result<()> {
         let Ok(line) = self.line(device) else { return Ok(()) };
-        for plan in plans {
+        let mut plans = plans.into_iter();
+        while let Some(plan) = plans.next() {
             let (mut due, via) = match plan {
                 Plan::GiveUp(id, via) => {
                     let reason = match via {
@@ -1282,6 +1342,11 @@ impl Core {
                     self.fail(device, &id, "WA_REACHOUT_TIMELOCK", reason).await?;
                     continue;
                 }
+                Plan::Unreadable(id) => {
+                    let reason = "WavePost could not read the saved message or its settings. Check the original request before trying again.";
+                    self.fail(device, &id, "UNREADABLE_MESSAGE", reason).await?;
+                    continue;
+                }
                 Plan::Send(due) => (due, None),
                 Plan::Carry(due, via) => (due, Some(via)),
             };
@@ -1290,7 +1355,9 @@ impl Core {
             if let (Some(link), None, Some(seconds)) = (link, &via, due.out.extras.typing_seconds)
                 && due.attempts == 0
             {
-                line.type_first(link, &due.out, seconds.min(MOST_TYPING)).await;
+                let seconds = seconds.min(MOST_TYPING);
+                let _ = timeout(Duration::from_secs(u64::from(seconds) + 5), line.type_first(link, &due.out, seconds))
+                    .await;
             }
             let hand = async {
                 match (&via, link) {
@@ -1307,10 +1374,21 @@ impl Core {
                 Err(SendFailure::Permanent { code, reason }) => self.fail(device, &due.out.id, code, &reason).await?,
                 Err(SendFailure::Retry(reason)) => {
                     tracing::warn!(device, reason, "a message will be tried again");
-                    let at = now() + (2 << due.attempts.min(5));
-                    let sql = "UPDATE messages SET state = 0, not_before = ?2, error_code = 'TRIED_AGAIN', error = ?3
-                        WHERE seq = ?1 AND state = 1";
-                    self.store.write(move |c| c.execute(sql, params![due.seq, at, reason])).await?;
+                    let at = now() + (2 << due.attempts.clamp(0, 5));
+                    // Keep the chat in order. The rest of the batch has not had an attempt.
+                    self.store.write(move |c| {
+                        let sql = "UPDATE messages SET updated_at = ?5, not_before = ?2, error_code = 'TRIED_AGAIN', error = ?3
+                            WHERE seq = ?1 AND state = 1 AND attempts = ?4";
+                        c.execute(sql, params![due.seq, at, reason, due.attempts + 1, now()])?;
+                        for plan in plans {
+                            if let Plan::Send(next) | Plan::Carry(next, _) = plan {
+                                let sql = "UPDATE messages SET updated_at = 0, attempts = ?2 WHERE seq = ?1 AND state = 1";
+                                c.prepare_cached(sql)?.execute([next.seq, next.attempts])?;
+                            }
+                        }
+                        Ok(())
+                    }).await?;
+                    break;
                 }
             }
         }
@@ -1318,12 +1396,6 @@ impl Core {
     }
 
     pub(crate) async fn hand_over(&self, link: &dyn Link, due: &mut Due) -> Result<Result<(), SendFailure>> {
-        // A long upload before this one used up the time to wait for the answer, so that time starts again.
-        if now() - due.claimed_at > 3 {
-            let (seq, at) = (due.seq, now());
-            let sql = "UPDATE messages SET updated_at = ?2 WHERE seq = ?1 AND state = 1";
-            self.store.write(move |c| c.execute(sql, [seq, at])).await?;
-        }
         // A channel wants the number of the upload beside the message. After a restart only a new upload has one.
         let in_channel = due.out.chat.ends_with("@newsletter");
         if (due.out.raw.is_none() || in_channel) && !due.out.content.files().is_empty() {
@@ -1336,16 +1408,37 @@ impl Core {
             }
         }
         if due.out.raw.is_none() && !due.out.content.files().is_empty() {
-            let raw = match link.prepare(&due.out).await {
-                Ok(raw) => raw,
-                Err(e) => return Ok(Err(e)),
+            let raw = match timeout(Duration::from_secs(15 * 60), link.prepare(&due.out)).await {
+                Ok(Ok(raw)) => raw,
+                Ok(Err(e)) => return Ok(Err(e)),
+                Err(_) => return Ok(Err(SendFailure::Retry("The upload did not finish in time.".into()))),
             };
             // Kept before it is sent, so a second try does not upload the file again.
-            let (kept, seq) = (raw.clone(), due.seq);
-            let sql = "UPDATE messages SET raw = ?2, updated_at = ?3 WHERE seq = ?1";
-            self.store.write(move |c| c.execute(sql, params![seq, kept, now()])).await?;
+            if due.seq != 0 {
+                let (kept, seq, id) = (raw.clone(), due.seq, due.out.id.clone());
+                let sql = "UPDATE messages SET raw = ?2, updated_at = ?3 WHERE seq = ?1 AND id = ?4 AND state = 1";
+                if self.store.write(move |c| c.execute(sql, params![seq, kept, now(), id])).await? == 0 {
+                    return Ok(Ok(()));
+                }
+            }
             due.out.raw = Some(raw);
+        } else if due.seq != 0 {
+            // An earlier attempt may have been confirmed while we waited behind another message or typed.
+            let still_due = if now() - due.claimed_at > 3 {
+                let (seq, id) = (due.seq, due.out.id.clone());
+                let sql = "UPDATE messages SET updated_at = ?2 WHERE seq = ?1 AND state = 1 AND id = ?3";
+                self.store.write(move |c| c.execute(sql, params![seq, now(), id])).await? > 0
+            } else {
+                let sql = "SELECT EXISTS (SELECT 1 FROM messages WHERE seq = ?1 AND state = 1 AND id = ?2)";
+                self.store.read_now(|c| c.prepare_cached(sql)?.query_row(params![due.seq, due.out.id], |r| r.get(0)))?
+            };
+            if !still_due {
+                return Ok(Ok(()));
+            }
         }
-        Ok(link.send(&due.out).await)
+        let wait = Duration::from_secs(self.settings.answer_within.max(1) as u64);
+        Ok(timeout(wait, link.send(&due.out))
+            .await
+            .unwrap_or_else(|_| Err(SendFailure::Retry("The connection did not finish sending in time.".into()))))
     }
 }

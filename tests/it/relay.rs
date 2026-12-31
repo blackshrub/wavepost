@@ -222,20 +222,31 @@ async fn an_important_message_goes_another_way_while_the_number_may_not() {
 
     // The one that WhatsApp refuses starts again on the other way, and the next one goes there at once.
     let mut ids = Vec::new();
+    *program.refuse.lock() = vec![(503, "busy")];
     for person in ["6281200000463", "6281200000002"] {
         let sent = api.call("messages.send_text", to(person, true)).await;
+        if ids.is_empty() {
+            until("the relay has tried once", async || !program.got("message").is_empty()).await;
+            let id = sent["id"].as_str().unwrap().to_owned();
+            api.whatsapp.tell("shop", wavepost::engine::LinkEvent::Ack { id, refused: Some("463".into()) }).await;
+        }
         becomes(&mut api, &sent["id"], "accepted").await;
         let m = api.call("messages.get", json!({ "id": sent["id"] })).await;
         assert_eq!((&m["via"], &m["error"], &m["device_id"]), (&json!("sms"), &Value::Null, &json!("shop")), "{m}");
         ids.push(sent["id"].clone());
     }
     let got = program.got("message");
-    assert_eq!(got.iter().map(|m| m["id"].clone()).collect::<Vec<_>>(), ids);
-    assert_eq!(got[1]["chat"], "6281200000002@s.whatsapp.net");
+    assert_eq!(got[0]["id"], ids[0]);
+    assert_eq!(got[1..].iter().map(|m| m["id"].clone()).collect::<Vec<_>>(), ids);
+    assert_eq!(got[2]["chat"], "6281200000002@s.whatsapp.net");
     assert!(!api.whatsapp.seen.lock().contains_key(ids[1].as_str().unwrap()), "it reached WhatsApp too");
 
     // What the other way tells about it belongs to this device.
     let status = json!({ "ids": [ids[1]], "state": "delivered" });
+    let block = "CREATE TRIGGER no_receipt BEFORE INSERT ON receipts BEGIN SELECT raise(ABORT, 'full'); END";
+    api.core.store.write(move |c| c.execute_batch(block)).await.unwrap();
+    assert_eq!(api.ask("owner", "POST", "/v1/devices/sms/relay/status", status.clone()).await.0, 500);
+    api.core.store.write(|c| c.execute_batch("DROP TRIGGER no_receipt")).await.unwrap();
     assert_eq!(api.ask("owner", "POST", "/v1/devices/sms/relay/status", status).await.0, 200);
     becomes(&mut api, &ids[1], "delivered").await;
     let late = json!({ "ids": [ids[0]], "state": "failed", "reason": "No such number." });

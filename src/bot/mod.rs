@@ -1074,6 +1074,10 @@ impl Core {
     }
 
     fn bot_queue(&self, device: &str, chat: &str, job: Job) {
+        let mut closing = self.closing.subscribe();
+        if *closing.borrow() {
+            return;
+        }
         let lane = (device.to_owned(), chat.to_owned());
         let mut lanes = self.bots.lanes.lock();
         if let Some(waiting) = lanes.get_mut(&lane) {
@@ -1084,10 +1088,19 @@ impl Core {
         drop(lanes);
         let core = self.arc();
         tokio::spawn(async move {
-            while let Some(jobs) = core.next_jobs(&lane).await {
-                if guard::task(core.do_jobs(&lane.0, &lane.1, jobs)).await.is_err() {
-                    tracing::error!(device = lane.0, "a bot stopped at a fault");
+            // Pending messages stay in bot_waiting until a reply finishes. A slow service
+            // must not change a chat after the next gateway took over.
+            let work = async {
+                while let Some(jobs) = core.next_jobs(&lane).await {
+                    if guard::task(core.do_jobs(&lane.0, &lane.1, jobs)).await.is_err() {
+                        tracing::error!(device = lane.0, "a bot stopped at a fault");
+                    }
                 }
+            };
+            tokio::select! {
+                biased;
+                _ = closing.wait_for(|stop| *stop) => { core.bots.lanes.lock().remove(&lane); }
+                () = work => {}
             }
         });
     }
@@ -1580,6 +1593,20 @@ impl Core {
         variables: Map<String, Value>,
         talk: Option<String>,
     ) -> Result<Talk, ApiError> {
+        self.start_bot_when(device, id, chat, text, variables, talk, None).await
+    }
+
+    #[expect(clippy::too_many_arguments)]
+    pub(crate) async fn start_bot_when(
+        &self,
+        device: &str,
+        id: &str,
+        chat: &str,
+        text: Option<String>,
+        variables: Map<String, Value>,
+        talk: Option<String>,
+        due: Option<crate::schedule::Due>,
+    ) -> Result<Talk, ApiError> {
         self.bot_can_begin(device, id, text.as_deref())?;
         let bot = self.whole_bot(device, id)?;
         let chat = self.bot_chat(device, chat).await?;
@@ -1587,8 +1614,21 @@ impl Core {
         let mut s = Stay::new(Some(bot.id.clone()), variables);
         s.talk = talk.unwrap_or(s.talk);
         s.lives(&bot.wish);
-        let (talk, shown) = (s.talk.clone(), self.store.read_now(|c| s.clone().shown(c, device, &chat))?);
-        self.change_stay(device, &chat, move |there| *there = Some(s)).await?;
+        let (talk, row, to) = (s.talk.clone(), device.to_owned(), chat.clone());
+        let shown = self
+            .store
+            .write(move |c| {
+                if let Some(due) = due
+                    && !due(c)?
+                {
+                    return Ok(None);
+                }
+                s.keep(c, &row, &to)?;
+                s.shown(c, &row, &to).map(Some)
+            })
+            .await?
+            .ok_or_else(crate::schedule::changed)?;
+        self.bots.due.notify_one();
         self.tell_of_bot("bot.started", device, &chat, Some(&bot), json!({ "conversation": talk })).await;
         self.bot_queue(device, &chat, Job::Begin { talk, text });
         Ok(shown)

@@ -107,6 +107,45 @@ async fn a_file_that_could_not_be_uploaded_is_tried_again() {
 }
 
 #[tokio::test]
+async fn stopping_during_an_upload_does_not_send_on_the_closed_connection() {
+    let mut api = Api::linked().await;
+    api.whatsapp.upload_ms.store(800, Ordering::Relaxed);
+    let body = json!({ "to": FRIEND, "file": base64(&sample("photo.jpg")) });
+    let photo = api.call("messages.send_image", body).await;
+    let id = photo["id"].as_str().unwrap();
+    for _ in 0..500 {
+        if api.core.message("shop", id).await.unwrap().state == "sending" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(api.core.message("shop", id).await.unwrap().state, "sending");
+    api.call("devices.stop", json!({})).await;
+    tokio::time::sleep(Duration::from_millis(1000)).await;
+    assert!(api.whatsapp.seen.lock().is_empty());
+    api.whatsapp.upload_ms.store(0, Ordering::Relaxed);
+    api.call("devices.start", json!({})).await;
+    let after = api.core.settle("shop", id, Duration::from_secs(5)).await.unwrap();
+    assert!(matches!(after.state, "accepted" | "delivered" | "read"), "{after:?}");
+    assert_eq!(api.whatsapp.seen.lock()[id], 1);
+}
+
+#[tokio::test]
+async fn a_retry_keeps_later_messages_in_order_and_counts_one_new_chat() {
+    let mut api = Api::set(Default::default(), |s| s.new_chats_per_minute = 1).await.link().await;
+    api.call("devices.stop", json!({})).await;
+    api.whatsapp.upload_fails.store(1, Ordering::Relaxed);
+    let photo = api.call("messages.send_image", json!({ "to": FRIEND, "file": base64(&sample("photo.jpg")) })).await;
+    let text = api.call("messages.send_text", json!({ "to": FRIEND, "text": "This size" })).await;
+    api.call("devices.start", json!({})).await;
+    let id = text["id"].as_str().unwrap();
+    let after = api.core.settle("shop", id, Duration::from_secs(8)).await.unwrap();
+    assert!(matches!(after.state, "accepted" | "delivered" | "read"), "{after:?}");
+    let order: Vec<_> = api.whatsapp.sent.lock().iter().map(|m| json!(m.id)).collect();
+    assert_eq!(order, [photo["id"].clone(), text["id"].clone()]);
+}
+
+#[tokio::test]
 async fn a_file_in_the_wrong_field_is_not_sent_back_in_the_error() {
     let api = Api::linked().await;
     let request = api.http.post(format!("{}/v1/devices/shop/messages/image", api.base)).bearer_auth("owner");

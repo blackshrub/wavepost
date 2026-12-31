@@ -91,7 +91,8 @@ async fn a_crash_before_the_answer_loses_nothing_and_repeats_the_same_id() {
     before.lose_answers.store(true, Ordering::Relaxed);
     let (place, engine) = (dir.clone(), before.clone());
     let ids = life(async move {
-        let core = open(&place, engine.clone(), settings()).await;
+        // Even without an answer, fifty first attempts count as fifty new chats.
+        let core = open(&place, engine.clone(), Settings { new_chats_per_day: Some(50), ..settings() }).await;
         linked(&core).await;
         let mut ids = Vec::new();
         for n in 0..50 {
@@ -111,6 +112,22 @@ async fn a_crash_before_the_answer_loses_nothing_and_repeats_the_same_id() {
     let seen = before.seen.lock().clone();
     assert_eq!(seen.len(), 50, "a retry must reuse the message id");
     assert!(seen.values().all(|n| *n == 2));
+}
+
+#[tokio::test]
+async fn an_unanswered_first_message_counts_towards_the_daily_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let engine = Arc::new(Fake::default());
+    engine.lose_answers.store(true, Ordering::Relaxed);
+    let core = open(&dir, engine.clone(), Settings { new_chats_per_day: Some(1), ..settings() }).await;
+    linked(&core).await;
+    let first = core.send(to("6281200000001", "first")).await.unwrap();
+    until(|| async { engine.seen.lock().contains_key(&first.id) }).await;
+    let next = core.send(to("6281200000002", "next")).await.unwrap();
+    until(|| async { core.message("shop", &next.id).await.unwrap().error_code.is_some() }).await;
+    let waiting = core.message("shop", &next.id).await.unwrap();
+    assert_eq!((waiting.state, waiting.error_code.as_deref()), ("queued", Some("NEW_CHATS_TODAY")));
+    assert!(!engine.seen.lock().contains_key(&next.id));
 }
 
 #[tokio::test]
@@ -237,10 +254,10 @@ async fn webhooks_are_signed_ordered_and_repeated_with_the_same_id() {
     let seen = seen.lock();
     let header = |i: usize, name: &str| seen[i].0[name].to_str().unwrap().to_owned();
     let failed = header(0, "x-webhook-request-id");
-    let again =
-        (1..seen.len()).find(|&i| header(i, "x-webhook-request-id") == failed).expect("the failed one is repeated");
-    assert_eq!(header(again, "x-webhook-attempt"), "2");
-    assert_eq!(seen[0].1, seen[again].1);
+    assert_eq!(header(1, "x-webhook-request-id"), failed, "the read receipt must not overtake delivery");
+    assert_eq!(header(1, "x-webhook-attempt"), "2");
+    assert_eq!(seen[0].1, seen[1].1);
+    assert_ne!(header(2, "x-webhook-request-id"), failed);
     use hmac::{KeyInit, Mac};
     let mut mac = hmac::Hmac::<sha2::Sha256>::new_from_slice(b"test-secret").unwrap();
     mac.update(&seen[0].1);

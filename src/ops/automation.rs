@@ -319,12 +319,13 @@ fn settings_and_rules() -> Vec<Op> {
             Manage,
             "Change how a device behaves. Only the fields you send change.",
             |cx, i: Patch<DeviceSettings, super::patch::Alone>| async move {
-                let old = cx.core.device_settings(&cx.device)?;
-                let new = i.apply(&old)?;
-                if let Some(via) = new.important_via.as_deref().filter(|via| Some(*via) != old.important_via.as_deref()) {
-                    cx.caller.may_use(via)?;
-                }
-                cx.core.set_device_settings(&cx.device, new).await
+                cx.core.edit_device_settings(&cx.device, move |old| {
+                    let new = i.apply(old)?;
+                    if let Some(via) = new.important_via.as_deref().filter(|via| Some(*via) != old.important_via.as_deref()) {
+                        cx.caller.may_use(via)?;
+                    }
+                    Ok(new)
+                }).await
             },
         ),
         op(

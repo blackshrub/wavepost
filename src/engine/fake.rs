@@ -441,6 +441,9 @@ impl Link for FakeLink {
         if !self.lively {
             *self.seen.lock().entry(message.id.clone()).or_default() += 1;
         }
+        if self.silent.lock().contains("send") {
+            std::future::pending::<()>().await;
+        }
         if self.lose_answers.load(Ordering::Relaxed) {
             return Ok(());
         }

@@ -129,11 +129,16 @@ async fn configure(ask: &Ask, device: &str, config: &Value) -> Result<(), ApiErr
     keep(&ask.core, device, &ask.base, &config["metadata"]).await?;
     set_webhooks(ask, device, &rows(config["webhooks"].clone())).await?;
     if config["ignore"].is_object() {
-        let (mut habits, ignore) = (ask.core.device_settings(device)?, &config["ignore"]);
-        habits.ignore_statuses = ignore["status"] == true;
-        habits.ignore_groups = ignore["groups"] == true;
-        habits.ignore_channels = ignore["channels"] == true;
-        ask.core.set_device_settings(device, habits).await?;
+        let ignore = config["ignore"].clone();
+        ask.core
+            .edit_device_settings(device, move |old| {
+                let mut habits = old.clone();
+                habits.ignore_statuses = ignore["status"] == true;
+                habits.ignore_groups = ignore["groups"] == true;
+                habits.ignore_channels = ignore["channels"] == true;
+                Ok(habits)
+            })
+            .await?;
     }
     Ok(())
 }

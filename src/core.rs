@@ -25,7 +25,7 @@ use crate::health::{Counts, Health};
 use crate::media::MediaStore;
 use crate::ops::types::{NewChatLimit, Presence};
 use crate::ops::whatsapp::{Act, Action, ContactBlocked, DeviceNewChatLimit};
-use crate::outbox::{ACCEPTED, run_queue};
+use crate::outbox::run_queue;
 pub use crate::outbox::{Message, NewMessage};
 use crate::people::{self, Echo};
 use crate::receipts::Receipt;
@@ -219,8 +219,13 @@ pub enum Login {
 pub(crate) struct Line {
     /// Names the keys. A link that ended leaves them behind and the next one gets new ones.
     pub(crate) session: AtomicI32,
+    /// The phone took the code but we have not stored the first connected event yet.
+    pub(crate) pairing: AtomicBool,
+    /// Serializes device changes with connection events, without blocking message receipts.
+    pub(crate) changing: tokio::sync::Mutex<()>,
     pub(crate) link: tokio::sync::Mutex<Option<Arc<dyn Link>>>,
     pub(crate) online: AtomicBool,
+    pub(crate) interrupted: tokio::sync::watch::Sender<()>,
     /// Somebody stopped it.
     pub(crate) stopped: AtomicBool,
     pub(crate) away: Mutex<Away>,
@@ -238,6 +243,8 @@ pub(crate) struct Line {
     pub(crate) shown: AtomicI64,
     /// When a connection without an answer was last replaced.
     pub(crate) revived: AtomicI64,
+    /// When the next follow-up may be queued for this number.
+    pub(crate) follow_up_at: AtomicI64,
     /// When a fault last broke this connection, and how many did shortly after each other.
     faults: Mutex<(i64, u32)>,
     /// The message to the own number that waits for its answer: nothing, or the code of a refusal.
@@ -262,6 +269,14 @@ pub(crate) struct Line {
 }
 
 impl Line {
+    /// End typing, uploads and sends that still belong to this connection.
+    pub(crate) fn offline(&self) -> bool {
+        let was = self.online.swap(false, Ordering::Relaxed);
+        self.interrupted.send_replace(());
+        self.wake.notify_one();
+        was
+    }
+
     pub(crate) fn passkey(&self) -> PasskeyStep {
         self.passkey.lock().clone()
     }
@@ -271,7 +286,15 @@ impl Line {
 struct Ear {
     core: Arc<Core>,
     line: Weak<Line>,
+    session: i32,
     turn: u64,
+}
+
+impl Ear {
+    fn same_session(&self, device: &str, line: &Arc<Line>) -> bool {
+        line.session.load(Ordering::Relaxed) == self.session
+            && self.core.line(device).is_ok_and(|current| Arc::ptr_eq(line, &current))
+    }
 }
 
 #[async_trait]
@@ -286,6 +309,9 @@ impl Sink for Ear {
                 | Offline { .. }
                 | Qr { .. }
                 | QrExpired
+                | Paired { .. }
+                | Banned { .. }
+                | Restricted { .. }
                 | Passkey(_)
                 | LinkFailed { .. }
                 | LoggedOut { .. }
@@ -293,13 +319,18 @@ impl Sink for Ear {
                 | Refused { .. }
                 | Outdated
         );
-        let current = self.line.upgrade().is_some_and(|l| l.turn.load(Ordering::Relaxed) == self.turn);
-        if current || !own {
+        let Some(line) = self.line.upgrade() else { return };
+        let _change = if own { Some(line.changing.lock().await) } else { None };
+        if self.same_session(device, &line) && (!own || line.turn.load(Ordering::Relaxed) == self.turn) {
             self.core.event(device, event).await;
         }
     }
 
     async fn inbound(&self, device: &str, batch: Vec<Inbound>) -> Result<()> {
+        anyhow::ensure!(
+            self.line.upgrade().is_some_and(|line| self.same_session(device, &line)),
+            "The message belongs to a previous session."
+        );
         self.core.inbound(device, batch).await
     }
 }
@@ -308,6 +339,7 @@ pub struct Core {
     pub store: Store,
     pub settings: Settings,
     pub hooks_due: Notify,
+    pub(crate) closing: tokio::sync::watch::Sender<bool>,
     pub(crate) webhooks: Arc<Webhooks>,
     /// Wakes the clock that starts schedules and blasts.
     pub(crate) clock: Arc<Notify>,
@@ -422,7 +454,15 @@ impl Core {
         let proxies = RwLock::new(store.read(move |c| crate::pool::open(c, proxies)).await?);
         let name_on_phone = settings.name_on_phone.clone().unwrap_or_else(|| "WavePost".into());
         let wanted = settings.clone();
-        let webhooks = Arc::new(store.read(move |c| Webhooks::open(c, &wanted)).await?);
+        let webhooks = Arc::new(
+            store
+                .write(move |c| {
+                    let hooks = Webhooks::open(c, &wanted)?;
+                    webhook::resume_waiting(c)?;
+                    Ok(hooks)
+                })
+                .await?,
+        );
         if settings.no_names {
             store.write(|c| c.execute_batch(crate::person::NO_NAMES)).await?;
         }
@@ -434,6 +474,7 @@ impl Core {
             access,
             settings,
             hooks_due: Notify::new(),
+            closing: tokio::sync::watch::Sender::new(false),
             webhooks,
             clock: Arc::default(),
             live_due: Arc::default(),
@@ -456,53 +497,78 @@ impl Core {
             notices: broadcast::channel(4096).0,
             me: me.clone(),
         });
-        let known: Vec<(String, i32, bool, bool)> = core
+        struct Known {
+            id: String,
+            session: i32,
+            linked: bool,
+            stopped: bool,
+            ban: Option<(i64, String)>,
+        }
+        let known: Vec<Known> = core
             .store
             .read(|c| {
-                c.prepare("SELECT id, session, jid IS NOT NULL, id IN (SELECT device_id FROM stopped) FROM devices")?
-                    .query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
-                    .collect()
+                c.prepare(
+                    "SELECT id, session, jid IS NOT NULL, id IN (SELECT device_id FROM stopped),
+                    restricted_until, restricted_reason FROM devices",
+                )?
+                .query_map([], |r| {
+                    let until: Option<i64> = r.get(4)?;
+                    let why: Option<String> = r.get(5)?;
+                    let ban = until
+                        .filter(|at| *at > now())
+                        .zip(why.and_then(|why| why.strip_prefix("temporary ban: ").map(str::to_owned)));
+                    Ok(Known { id: r.get(0)?, session: r.get(1)?, linked: r.get(2)?, stopped: r.get(3)?, ban })
+                })?
+                .collect()
             })
             .await?;
         // Calls of this process ended with it.
         let sql = "UPDATE calls SET ended_at = ?1, reason = 'gateway_stopped',
             state = iif(answered_at IS NULL, 'unanswered', 'ended') WHERE direction = 'outgoing' AND ended_at IS NULL";
         core.store.write(|c| c.execute(sql, [now()])).await?;
+        let paired =
+            if known.iter().any(|d| !d.linked) { core.engine.paired_sessions().await? } else { Default::default() };
+        core.mirror.as_ref().map_or(Ok(()), crate::mirror::run)?;
+        crate::renew::before_connect(&core.store.folder)?;
         let mut linked = Vec::new();
-        for (id, session, is_linked, stopped) in known {
-            let line = core.add_line(&id, session);
-            line.stopped.store(stopped, Ordering::Relaxed);
-            match (is_linked, stopped) {
+        for Known { id, session, linked: is_linked, stopped, ban } in known {
+            let line = core.add_line(&id, session, stopped);
+            line.pairing.store(!is_linked && paired.contains(&session), Ordering::Relaxed);
+            if let Some((until, reason)) = ban
+                && (is_linked || paired.contains(&session))
+            {
+                core.wait_out_ban(&id, &line, until, &reason);
+            }
+            match (is_linked || paired.contains(&session), stopped) {
                 (true, false) => linked.push((id, line)),
                 (true, true) => tracing::info!(device = id, "stays stopped, as somebody wished"),
                 _ => {}
             }
         }
         // Before the first number is online, so that a plugin hears what waited for it.
-        guard::lasting(core.me.clone(), crate::plugins::run);
+        core.background(core.me.clone(), crate::plugins::run);
         core.open_all(linked).await;
         guard::lasting(core.clone(), webhook::deliver);
         guard::lasting(core.clone(), crate::chatwoot::serve);
         if let Some(bucket) = &core.media.bucket {
-            guard::lasting(Arc::downgrade(bucket), crate::bucket::run);
+            core.background(Arc::downgrade(bucket), crate::bucket::run);
         }
-        core.mirror.as_ref().map_or(Ok(()), crate::mirror::run)?;
-        guard::lasting(core.me.clone(), crate::schedule::run_clock);
-        guard::lasting(core.me.clone(), crate::bot::run);
-        guard::lasting(core.me.clone(), crate::own_bucket::run);
-        guard::lasting(core.me.clone(), crate::live::run);
-        guard::lasting(core.me.clone(), crate::keep::run);
-        guard::lasting(core.me.clone(), crate::access::run);
-        guard::lasting(core.me.clone(), crate::audit::run);
-        guard::lasting(core.me.clone(), crate::condition::run);
+        core.background(core.me.clone(), crate::schedule::run_clock);
+        core.background(core.me.clone(), crate::bot::run);
+        core.background(core.me.clone(), crate::own_bucket::run);
+        core.background(core.me.clone(), crate::live::run);
+        core.background(core.me.clone(), crate::keep::run);
+        core.background(core.me.clone(), crate::access::run);
+        core.background(core.me.clone(), crate::audit::run);
+        core.background(core.me.clone(), crate::condition::run);
         if core.settings.guests > 0 {
-            guard::lasting(core.me.clone(), crate::guests::clean);
+            core.background(core.me.clone(), crate::guests::clean);
         }
         if core.settings.releases.is_some() {
-            guard::lasting(core.me.clone(), crate::update::run);
+            core.background(core.me.clone(), crate::update::run);
         }
         if core.settings.alone != crate::update::Alone::No && crate::renew::is_possible(&core) {
-            guard::lasting(core.me.clone(), crate::renew::alone);
+            core.background(core.me.clone(), crate::renew::alone);
         }
         Ok(core)
     }
@@ -523,12 +589,15 @@ impl Core {
         &*self.engine
     }
 
-    pub(crate) fn add_line(&self, id: &str, session: i32) -> Arc<Line> {
+    pub(crate) fn add_line(&self, id: &str, session: i32, stopped: bool) -> Arc<Line> {
         let line = Arc::new(Line {
             session: session.into(),
+            pairing: AtomicBool::new(false),
+            changing: Default::default(),
             link: tokio::sync::Mutex::new(None),
             online: AtomicBool::new(false),
-            stopped: AtomicBool::new(false),
+            stopped: AtomicBool::new(stopped),
+            interrupted: tokio::sync::watch::Sender::new(()),
             away: Mutex::default(),
             qr: Mutex::new(None),
             talk: Mutex::default(),
@@ -539,6 +608,7 @@ impl Core {
             heard: AtomicI64::new(0),
             shown: AtomicI64::new(0),
             revived: AtomicI64::new(0),
+            follow_up_at: AtomicI64::new(0),
             faults: Mutex::default(),
             test: Mutex::default(),
             testing: Arc::default(),
@@ -552,7 +622,7 @@ impl Core {
             typing: Mutex::default(),
         });
         self.lines.write().insert(id.into(), line.clone());
-        guard::lasting((self.me.clone(), id.to_owned(), Arc::downgrade(&line)), run_queue);
+        self.background((self.me.clone(), id.to_owned(), Arc::downgrade(&line)), run_queue);
         line
     }
 
@@ -568,6 +638,19 @@ impl Core {
                 format!("There is no device \"{id}\". Create it with POST /devices."),
             )
         })
+    }
+
+    pub(crate) async fn change<'a>(
+        &self,
+        id: &str,
+        line: &'a Line,
+    ) -> Result<tokio::sync::MutexGuard<'a, ()>, ApiError> {
+        let lock = line.changing.lock().await;
+        self.running()?;
+        if !std::ptr::eq(&*self.line(id)?, line) {
+            return Err(ApiError::new(409, "DEVICE_CHANGED", "This device was replaced. Read its state again."));
+        }
+        Ok(lock)
     }
 
     /// The device a request means: the named one, or the only one there is.
@@ -713,10 +796,17 @@ impl Core {
             self.apply_echo(device, echo).await?;
         }
         if let Some(show_online) = shows {
-            let own = self.device_settings(device)?;
-            if own.show_online != show_online {
-                self.keep_settings(device, &DeviceSettings { show_online, ..own }).await?;
-            }
+            self.change_device(device, move |core, id, _| async move {
+                if !core.online_link(&id).await.is_ok_and(|active| Arc::ptr_eq(&link, &active)) {
+                    return Ok(());
+                }
+                let own = core.device_settings(&id)?;
+                if own.show_online != show_online {
+                    core.keep_settings(&id, &DeviceSettings { show_online, ..own }, false).await?;
+                }
+                Ok(())
+            })
+            .await?;
         }
         if let Some(typing) = typing {
             self.keep_typing(device, typing);
@@ -747,8 +837,8 @@ impl Core {
         let sql = "SELECT restricted_until, restricted_reason FROM devices WHERE id = ?1";
         let (until, why): (Option<i64>, Option<String>) =
             self.store.read(move |c| c.query_row(sql, [row], |r| Ok((r.get(0)?, r.get(1)?)))).await?;
-        let banned = why.as_deref().is_some_and(|w| w.starts_with("temporary ban"));
         let known = until.filter(|at| *at > now());
+        let banned = known.is_some() && why.as_deref().is_some_and(|w| w.starts_with("temporary ban"));
         match limit.held_back_until.filter(|_| limit.held_back) {
             _ if banned => Ok(()),
             Some(at) if known != Some(at) => {
@@ -774,27 +864,86 @@ impl Core {
         line.new_chats.lock().1.clone()
     }
 
+    fn running(&self) -> Result<(), ApiError> {
+        if *self.closing.borrow() {
+            return Err(ApiError::new(503, "SHUTTING_DOWN", "The gateway is stopping. Try again after it starts."));
+        }
+        Ok(())
+    }
+
+    /// Subscribe before checking so shutdown cannot miss the last request writing to disk.
+    pub(crate) fn active_request(&self) -> Result<tokio::sync::watch::Receiver<bool>, ApiError> {
+        let request = self.closing.subscribe();
+        self.running()?;
+        Ok(request)
+    }
+
+    /// The queues and clocks belong to one running gateway, even if another starts on the same store.
+    fn background<S, F>(&self, state: S, run: impl Fn(S) -> F + Send + 'static)
+    where
+        S: Clone + Send + 'static,
+        F: Future<Output = ()> + Send + 'static,
+    {
+        guard::lasting((self.closing.subscribe(), state), move |(mut closing, state)| {
+            let work = run(state);
+            async move {
+                tokio::select! {
+                    biased;
+                    _ = closing.wait_for(|end| *end) => {}
+                    () = work => {}
+                }
+            }
+        });
+    }
+
     /// Ends every connection to WhatsApp for good, before the last copy for the server that takes over.
-    pub async fn hang_up(&self) {
+    pub async fn hang_up(&self) -> bool {
+        self.closing.send_replace(true);
         let lines: Vec<Arc<Line>> = self.lines.read().values().cloned().collect();
         let end = lines.iter().map(|line| async move {
-            let mut link = line.link.lock().await;
-            if let Some(link) = link.take() {
-                link.stop().await;
+            let _change = line.changing.lock().await;
+            line.stopped.store(true, Ordering::Relaxed);
+            line.turn.fetch_add(1, Ordering::Relaxed);
+            line.offline();
+            let link = line.link.lock().await.take();
+            let saved = match link {
+                Some(link) => link.shutdown().await,
+                None => true,
+            };
+            if self.engine.released(line.session.load(Ordering::Relaxed)).await.is_err() {
+                tracing::error!("A previous connection still owns the device store at shutdown");
+                return false;
             }
-            // The lock stays closed, so nothing connects this one again.
-            std::mem::forget(link);
+            saved
         });
-        futures_util::future::join_all(end).await;
+        let saved = futures_util::future::join_all(end).await.into_iter().all(|saved| saved);
+        // Requests, deliveries and any writes left by a disconnected caller must finish before the copy.
+        self.closing.closed().await;
+        let audited = self.flush_audit().await.is_ok();
+        if !audited {
+            tracing::error!("The final activity log could not be saved");
+        }
+        // Even a caller that went away may have left a transaction in the writer.
+        if self.store.write(|_| Ok(())).await.is_err() {
+            tracing::error!("The database did not finish pending writes at shutdown");
+            return false;
+        }
+        audited && saved
     }
 
     /// Nothing happens to a device that is connected or stopped.
     pub(crate) async fn connect(&self, id: &str, line: &Arc<Line>) -> Result<(), ApiError> {
+        let _change = self.change(id, line).await?;
+        self.open_line(id, line).await
+    }
+
+    pub(crate) async fn open_line(&self, id: &str, line: &Arc<Line>) -> Result<(), ApiError> {
         let mut link = line.link.lock().await;
-        if link.is_none() && !line.stopped.load(Ordering::Relaxed) {
+        if link.is_none() && !line.stopped.load(Ordering::Relaxed) && !line.away.lock().is_banned() {
             line.away.lock().trying();
             let turn = line.turn.fetch_add(1, Ordering::Relaxed) + 1;
-            let ear = Ear { core: self.arc(), line: Arc::downgrade(line), turn };
+            let session = line.session.load(Ordering::Relaxed);
+            let ear = Ear { core: self.arc(), line: Arc::downgrade(line), turn, session };
             let proxy = self.proxy(id)?;
             if let Some(account) = self.cloud_account(id)? {
                 *link = Some(crate::cloud::open(self.store.clone(), &account, proxy.as_ref(), Arc::new(ear))?);
@@ -808,11 +957,7 @@ impl Core {
             let name = settings.name_on_phone.unwrap_or_else(|| self.name_on_phone.clone());
             let (history_days, history_mb) = (settings.history_days, settings.history_mb);
             let shown = Shown { name, icon: settings.icon_on_phone, history_days, history_mb };
-            *link = Some(
-                self.engine
-                    .open(id, line.session.load(Ordering::Relaxed), proxy.as_ref(), &shown, Arc::new(ear))
-                    .await?,
-            );
+            *link = Some(self.engine.open(id, session, proxy.as_ref(), &shown, Arc::new(ear)).await?);
         }
         Ok(())
     }
@@ -857,21 +1002,63 @@ impl Core {
         let changed = self.store.write(move |c| c.execute(sql, params![row, address])).await? > 0;
         let open = line.link.lock().await.is_some();
         if changed && open {
-            self.reconnect(id).await?;
+            self.reconnect_for(id, "proxy").await?;
         }
         Ok(changed && open)
     }
 
+    /// Once the writer has a request it may commit even if the caller disconnects.
+    /// Finish the corresponding change in memory as well.
+    pub(crate) async fn finish<T: Send + 'static>(
+        &self,
+        work: impl Future<Output = Result<T, ApiError>> + Send + 'static,
+    ) -> Result<T, ApiError> {
+        let request = self.active_request()?;
+        tokio::spawn(async move {
+            let _active = request;
+            work.await
+        })
+        .await
+        .map_err(anyhow::Error::from)?
+    }
+
+    pub(crate) async fn change_device<T, F>(
+        &self,
+        id: &str,
+        work: impl FnOnce(Arc<Core>, String, Arc<Line>) -> F + Send + 'static,
+    ) -> Result<T, ApiError>
+    where
+        T: Send + 'static,
+        F: Future<Output = Result<T, ApiError>> + Send,
+    {
+        let (core, id, line) = (self.arc(), id.to_owned(), self.line(id)?);
+        self.finish(async move {
+            let _change = core.change(&id, &line).await?;
+            work(core.clone(), id, line.clone()).await
+        })
+        .await
+    }
+
     /// Closes the connection and opens a new one. It starts a device that was stopped.
     pub async fn reconnect(&self, id: &str) -> Result<(), ApiError> {
-        self.allow(id, &*self.line(id)?).await?;
-        self.reconnect_for(id, "reconnect").await
+        self.change_device(id, |core, id, line| async move {
+            core.allow(&id, &line).await?;
+            core.reopen(&id, &line, "reconnect").await
+        })
+        .await
     }
 
     pub async fn reconnect_for(&self, id: &str, reason: &str) -> Result<(), ApiError> {
-        let line = self.line(id)?;
-        self.close(id, &line, reason, true).await?;
-        self.connect(id, &line).await
+        let reason = reason.to_owned();
+        self.change_device(id, |core, id, line| async move { core.reopen(&id, &line, &reason).await }).await
+    }
+
+    pub(crate) async fn reopen(&self, id: &str, line: &Arc<Line>, reason: &str) -> Result<(), ApiError> {
+        if line.stopped.load(Ordering::Relaxed) {
+            return Ok(());
+        }
+        self.close(id, line, reason, true).await?;
+        self.open_line(id, line).await
     }
 
     /// The connection, when linking waits for this step.
@@ -916,7 +1103,8 @@ impl Core {
 
     /// A confirmation that brought no link. The next request for a code begins with a new connection.
     async fn passkey_over(&self, id: &str, line: &Line, turn: u64, why: &str) -> Result<(), ApiError> {
-        if line.turn.load(Ordering::Relaxed) != turn || self.line(id).is_err() || self.is_linked(id)? {
+        let _change = self.change(id, line).await?;
+        if line.turn.load(Ordering::Relaxed) != turn || self.is_linked(id)? {
             return Ok(());
         }
         self.close(id, line, "passkey", false).await?;
@@ -939,7 +1127,24 @@ impl Core {
         self.passkey_failed(id, line, why).await
     }
 
+    /// The engine and the device list use separate databases. Undo an allocation if the second write fails.
+    pub(crate) async fn keep_session(&self, session: i32, saved: Result<usize>) -> Result<()> {
+        if matches!(saved, Ok(1)) {
+            return Ok(());
+        }
+        if let Err(e) = self.engine.remove(session).await {
+            tracing::warn!(error = %e, "could not discard an unused session");
+        }
+        saved?;
+        anyhow::bail!("the device was not saved")
+    }
+
     pub async fn add_device(&self, new: NewDevice) -> Result<Device, ApiError> {
+        let core = self.arc();
+        self.finish(async move { core.create_device(new).await }).await
+    }
+
+    async fn create_device(&self, new: NewDevice) -> Result<Device, ApiError> {
         let id = new.id.map(|s| s.trim().to_owned()).filter(|s| !s.is_empty());
         let id = id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
         check_device_id(&id)?;
@@ -954,15 +1159,22 @@ impl Core {
         let proxy = proxy.map(|p| p.whole().to_owned());
         let session = self.engine.create().await?;
         let row = id.clone();
-        self.store
+        let saved = self
+            .store
             .write(move |c| {
                 c.execute(
                     "INSERT INTO devices (id, session, proxy, created_at) VALUES (?1, ?2, seal(?3), ?4)",
                     params![row, session, proxy, now()],
                 )
             })
-            .await?;
-        self.add_line(&id, session);
+            .await;
+        if let Err(e) = self.keep_session(session, saved).await {
+            if self.is_linked(&id).is_ok() {
+                return Err(ApiError::new(409, "DEVICE_ALREADY_EXISTS", format!("device {id} already exists")));
+            }
+            return Err(e.into());
+        }
+        self.add_line(&id, session, false);
         if let Some(webhook) = new.webhook {
             self.save_webhook(webhook::own(&id), Some(id.clone()), webhook).await?;
         }
@@ -1154,16 +1366,17 @@ impl Core {
     /// Says goodbye. Whether the number was linked, and whether the phone still lists it because WhatsApp did not
     /// confirm that.
     async fn unlink(&self, id: &str, line: &Line) -> Result<(bool, bool), ApiError> {
-        let linked = self.is_linked(id)?;
+        let linked = self.is_linked(id)? || line.pairing.load(Ordering::Relaxed);
         let mut listed = linked;
+        line.offline();
         line.turn.fetch_add(1, Ordering::Relaxed);
-        if let Some(link) = line.link.lock().await.take() {
+        let link = line.link.lock().await.take();
+        if let Some(link) = link {
             if link.logout().await {
                 listed = false;
             }
             link.stop().await;
         }
-        line.online.store(false, Ordering::Relaxed);
         // The next number is not the one that was banned.
         line.away.lock().forgive();
         self.linking_over(id, line, "Somebody logged this device out here.").await?;
@@ -1172,13 +1385,16 @@ impl Core {
 
     /// Whether the phone still lists this device. Chats, settings and webhooks stay for the next link.
     pub async fn logout(&self, id: &str) -> Result<bool, ApiError> {
-        let line = self.line(id)?;
-        let (linked, listed) = self.unlink(id, &line).await?;
+        self.change_device(id, |core, id, line| async move { core.logout_line(&id, &line).await }).await
+    }
+
+    async fn logout_line(&self, id: &str, line: &Line) -> Result<bool, ApiError> {
+        let (linked, listed) = self.unlink(id, line).await?;
         self.forget_cloud(id).await?;
         self.forget_relay(id).await?;
-        self.allow(id, &line).await?;
+        self.allow(id, line).await?;
         if linked {
-            self.new_keys(id, &line).await?;
+            self.new_keys(id, line).await?;
             let message = "Somebody logged this device out here.";
             let data = json!({ "reason": "requested", "code": 401, "on_connect": false, "message": message });
             self.device_event(id, "device.logged_out", data).await?;
@@ -1189,7 +1405,10 @@ impl Core {
     /// Like `logout`, it tells whether the phone still lists the device.
     /// `keep_link` says nothing to WhatsApp, so the phone goes on listing this device.
     pub async fn remove_device(&self, id: &str, keep_link: bool) -> Result<bool, ApiError> {
-        let line = self.line(id)?;
+        self.change_device(id, move |core, id, line| async move { core.remove_line(&id, line, keep_link).await }).await
+    }
+
+    async fn remove_line(&self, id: &str, line: Arc<Line>, keep_link: bool) -> Result<bool, ApiError> {
         let listed = if keep_link {
             self.close(id, &line, "removed", false).await?;
             self.is_linked(id)?
@@ -1198,14 +1417,15 @@ impl Core {
             self.forget_cloud(id).await?;
             listed
         };
-        self.lines.write().remove(id);
         let row = id.to_owned();
         let files = self.store.write(move |c| {
             let files = crate::keep::files_of(c, &row)?;
             c.execute("DELETE FROM devices WHERE id = ?1", [row])?;
+            webhook::resume_waiting(c)?;
             Ok(files)
         });
         let files = files.await?;
+        self.lines.write().remove(id);
         self.arc().tell_removed(id);
         self.forget_webhooks_of(id);
         self.tell("device.removed", id, vec![], json!({}));
@@ -1227,15 +1447,25 @@ impl Core {
         let payload =
             json!({ "is_active": reason.is_some(), "ends_at": until.map(webhook::rfc3339), "reason": reason });
         let body = payload.clone();
-        self.store
+        let changed = self
+            .store
             .write(move |c| {
-                c.execute(
-                    "UPDATE devices SET restricted_until = ?2, restricted_reason = ?3 WHERE id = ?1",
-                    params![row, until, reason],
-                )?;
-                webhook::enqueue(c, &hooks, &row, "device.reachout_timelock", &body)
+                // A late answer about new chats cannot shorten a ban on the connection itself.
+                let changed = c.execute(
+                    "UPDATE devices SET restricted_until = ?2, restricted_reason = ?3 WHERE id = ?1 AND
+                    (coalesce(?3, '') LIKE 'temporary ban:%' OR coalesce(restricted_until, 0) <= ?4
+                    OR coalesce(restricted_reason, '') NOT LIKE 'temporary ban:%')",
+                    params![row, until, reason, now()],
+                )? > 0;
+                if changed {
+                    webhook::enqueue(c, &hooks, &row, "device.reachout_timelock", &body)?;
+                }
+                Ok(changed)
             })
             .await?;
+        if !changed {
+            return Ok(());
+        }
         self.tell("device.reachout_timelock", device, vec![], payload);
         self.hooks_due.notify_one();
         Ok(())
@@ -1267,6 +1497,16 @@ impl Core {
                 let _ = reply.send(refused.clone());
                 return Ok(());
             }
+            if refused.is_some() {
+                // A repeated refusal from the linked number must not fail a message
+                // already handed to the official API or a relay.
+                let sql = "SELECT 1 FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1
+                    AND state IN (0, 1) AND attempts > 0
+                    AND CASE WHEN extras IS NULL THEN 1 WHEN json_valid(extras) THEN extras ->> '$.via' IS NULL ELSE 0 END";
+                if !self.store.read_now(|c| c.prepare_cached(sql)?.exists(params![device, id]))? {
+                    return Ok(());
+                }
+            }
         }
         if self.is_far_news(device, &event)? {
             return Ok(());
@@ -1285,8 +1525,10 @@ impl Core {
                 tokio::spawn(async move {
                     tokio::time::sleep(pause).await;
                     // Several parts can break at once, and one new connection cures them all.
-                    let same = core.line(&device).is_ok_and(|line| line.turn.load(Ordering::Relaxed) == turn);
-                    if same && let Err(e) = core.reconnect_for(&device, "fault").await {
+                    let Ok(_change) = core.change(&device, &line).await else { return };
+                    if line.turn.load(Ordering::Relaxed) == turn
+                        && let Err(e) = core.reopen(&device, &line, "fault").await
+                    {
                         tracing::warn!(device, error = e.message, "could not connect after a fault");
                     }
                 });
@@ -1304,7 +1546,9 @@ impl Core {
             }
             LinkEvent::QrExpired => {
                 line.away.lock().why = None;
-                if let Some(link) = line.link.lock().await.take() {
+                line.turn.fetch_add(1, Ordering::Relaxed);
+                let link = line.link.lock().await.take();
+                if let Some(link) = link {
                     link.stop().await;
                 }
                 self.linking_over(device, &line, "The time for linking ran out.").await?;
@@ -1313,6 +1557,7 @@ impl Core {
             }
             LinkEvent::Paired { business } => {
                 // That code is used up.
+                line.pairing.store(true, Ordering::Relaxed);
                 *line.qr.lock() = None;
                 line.away.lock().why =
                     Some("The phone took the code and is still linking. Ask again in a moment.".into());
@@ -1337,9 +1582,13 @@ impl Core {
                     });
                     self.could_not_link(device, data).await?;
                     // Not in here: the connection waits for this event before it hears the answer to the goodbye.
-                    let (core, device) = (self.arc(), device.to_owned());
+                    line.pairing.store(true, Ordering::Relaxed);
+                    let (core, device, turn) = (self.arc(), device.to_owned(), line.turn.load(Ordering::Relaxed));
                     tokio::spawn(async move {
-                        if let Err(e) = core.logout(&device).await {
+                        let Ok(_change) = core.change(&device, &line).await else { return };
+                        if line.turn.load(Ordering::Relaxed) == turn
+                            && let Err(e) = core.logout_line(&device, &line).await
+                        {
                             tracing::warn!(device, error = e.message, "could not unlink the other number");
                         }
                     });
@@ -1363,7 +1612,8 @@ impl Core {
                         c.execute(
                             "UPDATE messages INDEXED BY messages_queue SET updated_at = 0,
                                 attempts = iif(created_at > ?2 - 3600, max(attempts - 1, 1), attempts)
-                             WHERE device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND state = 1",
+                             WHERE device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND state = 1
+                                AND attempts > 0 AND error_code IS NOT 'TRIED_AGAIN'",
                             params![row, now()],
                         )
                     })
@@ -1373,6 +1623,7 @@ impl Core {
                 }
                 *line.qr.lock() = None;
                 *line.passkey.lock() = NO_PASSKEY;
+                line.pairing.store(false, Ordering::Relaxed);
                 let missed = line.away.lock().back();
                 line.online.store(true, Ordering::Relaxed);
                 line.wake.notify_one();
@@ -1382,6 +1633,9 @@ impl Core {
                 let (core, row) = (self.arc(), device.to_owned());
                 let own = jid.clone();
                 tokio::spawn(async move {
+                    if let Err(e) = core.count_late(&row).await {
+                        tracing::warn!(device = row, error = %e, "could not count waiting votes");
+                    }
                     let _ = core.act(&row, ContactBlocked {}).await;
                     let _ = core.learn_self(&row, &own).await;
                 });
@@ -1402,31 +1656,29 @@ impl Core {
             LinkEvent::Replaced => self.replaced(device, &line).await?,
             LinkEvent::Refused { code, said } => self.refused(device, &line, code, said).await?,
             LinkEvent::Banned { code, reason, seconds } => {
-                line.online.store(false, Ordering::Relaxed);
-                let until = now() + seconds as i64;
-                let why = format!("WhatsApp banned this number until {}: {reason}.", webhook::rfc3339(until));
-                line.away.lock().banned(until, why.clone());
+                line.turn.fetch_add(1, Ordering::Relaxed);
+                line.offline();
+                let until = now().saturating_add(seconds.try_into().unwrap_or(i64::MAX));
+                let why = self.wait_out_ban(device, &line, until, &reason);
+                let saved = self.restrict(device, Some(until), Some(format!("temporary ban: {reason}"))).await;
+                let link = line.link.lock().await.take();
+                if let Some(link) = link {
+                    link.stop().await;
+                }
                 self.linking_over(device, &line, &why).await?;
-                self.restrict(device, Some(until), Some(format!("temporary ban: {reason}"))).await?;
+                saved?;
                 let data = json!({
                     "code": code, "reason": reason, "expires_in_seconds": seconds, "expires_at": webhook::rfc3339(until),
                 });
                 self.device_event(device, "device.temporary_ban", data).await?;
-                let (core, device) = (self.arc(), device.to_owned());
-                tokio::spawn(async move {
-                    tokio::time::sleep(Duration::from_secs(seconds)).await;
-                    let away = core.line(&device).is_ok_and(|line| !line.online.load(Ordering::Relaxed));
-                    if away && let Err(e) = core.reconnect(&device).await {
-                        tracing::warn!(device, error = e.message, "could not connect after the ban ended");
-                    }
-                });
             }
             LinkEvent::Removed { id } => self.removed(device, id).await?,
             LinkEvent::LoggedOut { reason, code, on_connect } => {
-                line.online.store(false, Ordering::Relaxed);
+                line.offline();
                 line.turn.fetch_add(1, Ordering::Relaxed);
                 line.away.lock().forgive();
-                if let Some(link) = line.link.lock().await.take() {
+                let link = line.link.lock().await.take();
+                if let Some(link) = link {
                     link.stop().await;
                 }
                 self.linking_over(device, &line, "WhatsApp ended this link.").await?;
@@ -1434,7 +1686,7 @@ impl Core {
                 self.new_keys(device, &line).await?;
                 if !linked {
                     // Somebody wants a code, and only the keys of an earlier link stood in the way.
-                    return Ok(self.connect(device, &line).await?);
+                    return Ok(self.open_line(device, &line).await?);
                 }
                 let data = json!({
                     "reason": reason, "code": code, "on_connect": on_connect, "message": crate::away::ended(code),
@@ -1442,9 +1694,11 @@ impl Core {
                 self.device_event(device, "device.logged_out", data).await?;
             }
             LinkEvent::Outdated => {
-                line.online.store(false, Ordering::Relaxed);
+                line.offline();
                 line.away.lock().why = None;
-                if let Some(link) = line.link.lock().await.take() {
+                line.turn.fetch_add(1, Ordering::Relaxed);
+                let link = line.link.lock().await.take();
+                if let Some(link) = link {
                     link.stop().await;
                 }
                 self.linking_over(device, &line, "WhatsApp refused the version that WavePost uses.").await?;
@@ -1454,7 +1708,7 @@ impl Core {
                     false
                 });
                 if renewed {
-                    self.connect(device, &line).await?;
+                    self.open_line(device, &line).await?;
                 } else {
                     let why =
                         "WhatsApp refuses the version that WavePost uses, and no newer one is known. Update WavePost.";
@@ -1462,7 +1716,7 @@ impl Core {
                 }
                 self.device_event(device, "device.outdated", json!({ "retrying": renewed })).await?;
             }
-            LinkEvent::Ack { id, refused: None } => self.advance(device, vec![id], ACCEPTED, None).await?,
+            LinkEvent::Ack { id, refused: None } => self.accepted(device, id).await?,
             LinkEvent::Ack { id, refused: Some(code) } if code == "463" => {
                 let reason = "WhatsApp is not letting this number start new chats for now. Existing chats still work.";
                 // First the number, so whoever sees the message fail also sees why.
@@ -1648,9 +1902,7 @@ impl Sink for Core {
             }
             tracing::error!(device, id = m.id, "this message broke WavePost, so only its place is kept");
             let done = guard::task(self.receive(device, Arc::new(vec![m.unreadable("fault")]))).await;
-            if !broke(&done) {
-                done??;
-            }
+            done??;
         }
         Ok(())
     }

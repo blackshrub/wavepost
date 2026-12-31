@@ -6,7 +6,7 @@ use std::time::Duration;
 use jiff::civil::Time;
 use jiff::tz::TimeZone;
 use jiff::{Timestamp, ToSpan, ZonedDateTime};
-use rusqlite::{OptionalExtension, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -14,6 +14,17 @@ use serde_json::{Map, Value};
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, NewMessage, now};
 use crate::ops::types::Destination;
+
+/// Checked by the writer immediately before it commits a scheduled action.
+pub(crate) type Due = Box<dyn FnOnce(&Connection) -> rusqlite::Result<bool> + Send>;
+
+pub(crate) fn changed() -> ApiError {
+    ApiError::new(409, "PLAN_CHANGED", "This run is no longer due.")
+}
+
+pub(crate) fn try_later(e: &ApiError) -> bool {
+    e.status >= 500 || e.status == 429 || matches!(e.code, "DEVICE_NOT_READY" | "NUMBER_LIMITED" | "PLAN_CHANGED")
+}
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "lowercase")]
@@ -193,11 +204,32 @@ fn days(after: &ZonedDateTime, time: Time, fits: impl Fn(&ZonedDateTime) -> bool
     })
 }
 
-const SELECT: &str = "SELECT id, plan, status, next_run_at, runs, last_run_at, last_message_id, last_error, created_at, updated_at FROM schedules";
+const UNREADABLE: &str = "The saved schedule could not be read. Create it again.";
+const SELECT: &str = "SELECT id, plan, status, next_run_at, runs, last_run_at, last_message_id, last_error, created_at, updated_at, device_id FROM schedules";
 
 fn schedule(r: &Row) -> rusqlite::Result<Schedule> {
-    let plan = serde_json::from_str(&r.get::<_, String>(1)?)
-        .map_err(|e| rusqlite::Error::FromSqlConversionFailure(1, rusqlite::types::Type::Text, Box::new(e)))?;
+    // Keep the original on disk and the other jobs visible if this plan can no longer be decoded.
+    let mut last_error = r.get(7)?;
+    let plan = match serde_json::from_str::<Plan>(&r.get::<_, String>(1)?) {
+        Ok(plan) if plan.content.is_some() != plan.bot.is_some() => plan,
+        _ => {
+            last_error = Some(UNREADABLE.to_owned());
+            Plan {
+                name: None,
+                to: Destination(String::new()),
+                content: None,
+                bot: None,
+                extras: Extras::default(),
+                first_at: r.get::<_, Option<i64>>(3)?.unwrap_or(r.get(8)?),
+                repeat: Repeat::Once,
+                timezone: None,
+                weekdays: Vec::new(),
+                day_of_month: None,
+                ends_at: None,
+                most: None,
+            }
+        }
+    };
     Ok(Schedule {
         id: r.get(0)?,
         plan,
@@ -207,7 +239,7 @@ fn schedule(r: &Row) -> rusqlite::Result<Schedule> {
         runs: r.get(4)?,
         last_run_at: r.get(5)?,
         last_message_id: r.get(6)?,
-        last_error: r.get(7)?,
+        last_error,
         created_at: r.get(8)?,
         updated_at: r.get(9)?,
     })
@@ -300,43 +332,79 @@ impl Core {
             _ => None,
         };
         let row = id.to_owned();
-        self.store
+        let changed = self
+            .store
             .write(move |c| {
                 c.execute(
-                    "UPDATE schedules SET status = ?2, next_run_at = ?3, updated_at = ?4 WHERE id = ?1",
-                    params![row, if to == "active" && next.is_none() { "completed" } else { to }, next, now()],
+                    "UPDATE schedules SET status = ?2, next_run_at = ?3, updated_at = ?4 WHERE id = ?1 AND status = ?5",
+                    params![
+                        row,
+                        if to == "active" && next.is_none() { "completed" } else { to },
+                        next,
+                        now(),
+                        current.status
+                    ],
                 )
             })
             .await?;
+        if changed == 0 {
+            return Err(ApiError::new(409, "SCHEDULE_STATE", "This schedule changed. Check its status and try again."));
+        }
         self.clock.notify_one();
         self.schedule(device, id)
     }
 
     async fn run_schedule(&self, device: String, due: Schedule) -> anyhow::Result<()> {
-        let run = due.runs + 1;
+        let run = due.runs.saturating_add(1);
         let (chat, plan) = (due.plan.to.0.clone(), &due.plan);
+        let (id, runs, at) = (due.id.clone(), due.runs, due.next_run_at);
+        let ready: Due = Box::new(move |c| {
+            c.prepare_cached("SELECT EXISTS (SELECT 1 FROM schedules WHERE id = ?1 AND status = 'active' AND runs = ?2 AND next_run_at = ?3)")?
+                .query_row(params![id, runs, at], |r| r.get(0))
+        });
         let sent = if let Some(Begin { id, text, variables }) = plan.bot.clone() {
             // The same name again after a crash, so that no message of the bot goes out twice.
             let talk = Some(format!("{}-{run}", due.id));
-            self.start_bot(&device, &id, &chat, text, variables, talk).await.map(|_| None)
+            self.start_bot_when(&device, &id, &chat, text, variables, talk, Some(ready)).await.map(|_| None)
         } else if let Some(content) = plan.content.clone() {
-            self.send(NewMessage {
-                id: None,
-                device: device.clone(),
-                chat,
-                content,
-                extras: plan.extras.clone(),
-                reply_to: None,
-                // A crash right here cannot send the same run twice.
-                idempotency_key: Some(format!("schedule:{}:{run}", due.id)),
-                send_at: None,
-                metadata: Some(serde_json::json!({ "schedule": due.id })),
-            })
+            self.send_when(
+                None,
+                NewMessage {
+                    id: None,
+                    device: device.clone(),
+                    chat,
+                    content,
+                    extras: plan.extras.clone(),
+                    reply_to: None,
+                    // A crash right here cannot send the same run twice.
+                    idempotency_key: Some(format!("schedule:{}:{run}", due.id)),
+                    send_at: None,
+                    metadata: Some(serde_json::json!({ "schedule": due.id })),
+                },
+                Some(ready),
+            )
             .await
             .map(|m| Some(m.id))
         } else {
-            Ok(None)
+            Err(bad(UNREADABLE))
         };
+        if let Err(e) = &sent
+            && try_later(e)
+        {
+            if e.code != "PLAN_CHANGED" {
+                let error = e.message.clone();
+                self.store
+                    .write(move |c| {
+                        c.execute(
+                            "UPDATE schedules SET next_run_at = ?2 + 15, updated_at = ?2, last_error = ?3
+                         WHERE id = ?1 AND status = 'active' AND runs = ?4 AND next_run_at = ?5",
+                            params![due.id, now(), error, runs, at],
+                        )
+                    })
+                    .await?;
+            }
+            return Ok(());
+        }
         let full = due.plan.most.is_some_and(|most| run >= most);
         // Runs missed while the server was off are not made up for one by one.
         let next = if full { None } else { due.plan.next(now().max(due.next_run_at.unwrap_or(0))) };
@@ -353,8 +421,9 @@ impl Core {
             .write(move |c| {
                 c.execute(
                     "UPDATE schedules SET runs = ?2, last_run_at = ?3, last_message_id = coalesce(?4, last_message_id),
-                        last_error = ?5, next_run_at = ?6, status = ?7, updated_at = ?3 WHERE id = ?1 AND status = 'active'",
-                    params![due.id, run, now(), message, error, next, status],
+                        last_error = ?5, next_run_at = ?6, status = ?7, updated_at = ?3
+                     WHERE id = ?1 AND status = 'active' AND runs = ?8 AND next_run_at = ?9",
+                    params![due.id, run, now(), message, error, next, status, runs, at],
                 )
             })
             .await?;
@@ -362,15 +431,10 @@ impl Core {
     }
 
     async fn due_schedules(&self) -> anyhow::Result<Vec<(String, Schedule)>> {
-        let sql = "SELECT s.id, s.device_id FROM schedules s WHERE s.next_run_at <= ?1 AND s.status = 'active' ORDER BY s.next_run_at LIMIT 100";
-        let ids: Vec<(String, String)> = self
-            .store
-            .read(move |c| c.prepare_cached(sql)?.query_map([now()], |r| Ok((r.get(0)?, r.get(1)?)))?.collect())
-            .await?;
-        Ok(ids
-            .into_iter()
-            .filter_map(|(id, device)| Some((device.clone(), self.schedule(&device, &id).ok()?)))
-            .collect())
+        let sql = format!("{SELECT} WHERE next_run_at <= ?1 AND status = 'active' ORDER BY next_run_at LIMIT 100");
+        self.store
+            .read(move |c| c.prepare_cached(&sql)?.query_map([now()], |r| Ok((r.get(10)?, schedule(r)?)))?.collect())
+            .await
     }
 }
 
@@ -384,12 +448,15 @@ pub(crate) async fn run_clock(core: Weak<Core>) {
             }
             core.run_blasts().await?;
             let follow_up = core.run_follow_ups().await?;
-            let next = "SELECT min(at) FROM (SELECT min(next_run_at) AS at FROM schedules UNION ALL SELECT min(next_at) FROM blasts)";
+            let next = "SELECT min(at) FROM (SELECT min(next_run_at) AS at FROM schedules WHERE status = 'active'
+                        UNION ALL SELECT min(next_at) FROM blasts WHERE status IN ('running', 'waiting'))";
             let other = core.store.read_now(|c| c.query_row(next, [], |r| r.get::<_, Option<i64>>(0)))?;
             anyhow::Ok(other.into_iter().chain(follow_up).min())
         };
         let pause = match work.await {
-            Ok(Some(at)) => Duration::from_secs((at - now()).clamp(0, 60) as u64).max(Duration::from_millis(100)),
+            Ok(Some(at)) => {
+                Duration::from_secs(at.saturating_sub(now()).clamp(0, 60) as u64).max(Duration::from_millis(100))
+            }
             Ok(None) => Duration::from_secs(60),
             Err(e) => {
                 tracing::error!(error = %format!("{e:#}"), "the clock stopped for a moment");
@@ -445,5 +512,22 @@ mod tests {
         assert_eq!(runs(&plan("weekly", "2026-01-01T07:00", days), 3), ["01-02 07:00", "01-05 07:00", "01-09 07:00"]);
         let ends = serde_json::json!({ "ends_at": moment("2026-01-02T12:00", Some("Europe/Berlin")).unwrap() });
         assert_eq!(runs(&plan("daily", "2026-01-01T07:00", ends), 9).len(), 2);
+    }
+
+    #[tokio::test]
+    async fn a_run_taken_before_cancellation_cannot_queue_anything_afterwards() {
+        use crate::core::NewDevice;
+        let dir = tempfile::tempdir().unwrap();
+        let store = crate::store::Store::open(&dir.path().join("wavepost.db")).unwrap();
+        let engine = std::sync::Arc::new(crate::engine::fake::Fake::default());
+        let core = Core::start(store, engine, Default::default()).await.unwrap();
+        core.add_device(NewDevice { id: Some("shop".into()), proxy: None, webhook: None }).await.unwrap();
+        let later = plan("once", "2026-01-01T07:00", serde_json::json!({ "first_at": now() + 600 }));
+        let run = core.add_schedule("shop", later, None).await.unwrap();
+        core.set_schedule("shop", &run.id, "cancelled").await.unwrap();
+        core.run_schedule("shop".into(), run).await.unwrap();
+        let count: i64 =
+            core.store.read_now(|c| c.query_row("SELECT count(*) FROM messages", [], |r| r.get(0))).unwrap();
+        assert_eq!(count, 0);
     }
 }

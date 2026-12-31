@@ -1175,23 +1175,26 @@ async fn an_agent_links_the_number_again_from_a_note() {
     there.wait("the questions", |t| t.said().len() == 2).await;
     let conversation = there.said()[0]["conversation"].as_i64().unwrap();
 
+    // Both conversations must already exist when the phone logs out.
+    let other = received("L3", words("Hi"), None);
+    let other =
+        Inbound { chat: "6281299999999@s.whatsapp.net".into(), sender: "6281299999999@s.whatsapp.net".into(), ..other };
+    api.whatsapp.deliver("shop", other).await.unwrap();
+    there.wait("the other person", |t| t.said().len() == 3).await;
+    let second = there.said()[2]["conversation"].as_i64().unwrap();
+    assert_ne!(second, conversation);
+
     api.whatsapp.no_hands.store(true, std::sync::atomic::Ordering::Relaxed);
     api.call("devices.logout", json!({})).await;
+    assert!(api.whatsapp.deliver("shop", received("L4", words("Late"), None)).await.is_err());
     assert_eq!(knock(&api, DOOR, &there.answer(910, conversation, "We are here")).await, 200);
-    there.wait("the note", |t| t.said().len() == 3).await;
-    let note = there.said()[2].clone();
+    there.wait("the note", |t| t.said().len() == 4).await;
+    let note = there.said()[3].clone();
     let text = note["content"].as_str().unwrap();
     assert!(note["private"] == true && text.starts_with("This number is no longer linked with WhatsApp."), "{note}");
     let code = text.split_once("/link#").expect(text).1.split_whitespace().next().unwrap().to_owned();
 
     // Another conversation hears of the same link.
-    let other = received("L3", words("Hi"), None);
-    let other =
-        Inbound { chat: "6281299999999@s.whatsapp.net".into(), sender: "6281299999999@s.whatsapp.net".into(), ..other };
-    api.whatsapp.deliver("shop", other).await.unwrap();
-    there.wait("the other person", |t| t.said().len() == 4).await;
-    let second = there.said()[3]["conversation"].as_i64().unwrap();
-    assert_ne!(second, conversation);
     assert_eq!(knock(&api, DOOR, &there.answer(911, second, "Hello")).await, 200);
     there.wait("the second note", |t| t.said().len() == 5).await;
     assert!(there.said()[4]["content"].as_str().unwrap().contains(&code));

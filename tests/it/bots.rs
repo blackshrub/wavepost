@@ -1060,6 +1060,8 @@ async fn a_message_that_came_before_a_restart_is_still_answered() {
     say(&api, "M1", "Hello?").await;
     until("the question", async || program.count() == 1).await;
     // The gateway stops while the program thinks, and starts again.
+    assert!(tokio::time::timeout(std::time::Duration::from_secs(3), api.core.hang_up()).await.unwrap());
+    assert!(api.core.bots_at_rest());
     let after = Arc::new(wavepost::engine::fake::Fake::default());
     let _core = Core::start(api.core.store.clone(), after.clone(), settings()).await.unwrap();
     until("the answer", async || !after.sent.lock().is_empty()).await;

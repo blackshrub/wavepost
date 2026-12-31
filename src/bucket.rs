@@ -387,11 +387,16 @@ impl Bucket {
                 continue;
             }
             let path = media::place(&self.folder, &id);
-            let used = std::fs::metadata(&path).and_then(|m| m.modified()).unwrap_or(SystemTime::now());
-            let used = used.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
+            let Ok(last_use) = std::fs::metadata(&path).and_then(|m| m.modified()) else { continue };
+            if !last_use.elapsed().is_ok_and(|age| age > COPY_STAYS) {
+                continue;
+            }
+            let used = last_use.duration_since(SystemTime::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64);
             let sql = "UPDATE bucket_files SET used_at = max(used_at, ?2) WHERE id = ?1";
             self.store.write(move |c| c.execute(sql, params![id, used])).await?;
-            let _ = tokio::fs::remove_file(path).await;
+            if std::fs::metadata(&path).and_then(|m| m.modified()).ok() == Some(last_use) {
+                let _ = tokio::fs::remove_file(path).await;
+            }
         }
         Ok(())
     }

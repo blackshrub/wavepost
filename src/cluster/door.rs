@@ -405,6 +405,11 @@ impl Cluster {
         self.map.read().names.get(name).map(|(shard, _)| *shard)
     }
 
+    fn all_reported(&self) -> bool {
+        let map = self.map.read();
+        (1..=self.shards).all(|n| map.numbers.contains_key(&n))
+    }
+
     async fn find(&self, name: &str) -> Option<u16> {
         let known = || self.known(name);
         let (begun, mut changed) = (Instant::now(), self.changed.subscribe());
@@ -419,8 +424,7 @@ impl Cluster {
             }
             drop(asked);
             // A shard that has said nothing since this machine began may have a number of this name.
-            let all = (1..=self.shards).all(|n| self.map.read().numbers.contains_key(&n));
-            if known().is_some() || all || begun.elapsed() > PATIENCE {
+            if known().is_some() || self.all_reported() || begun.elapsed() > PATIENCE {
                 return known();
             }
             let _ = tokio::time::timeout(Duration::from_millis(100), changed.changed()).await;
@@ -599,6 +603,8 @@ async fn enter(State(cluster): State<Arc<Cluster>>, mut request: Request) -> Res
     if let Some(name) = name {
         way = match name {
             Some(name) if !new || cluster.find(&name).await.is_some() => To::Of(name),
+            // If a shard never answered it could already own this number.
+            Some(_) if !cluster.all_reported() => return wait(),
             _ if new => To::Fewest,
             _ => To::Body,
         };
@@ -683,7 +689,10 @@ async fn between(
         "only" => cluster.only(),
         "each" => None,
         name => match name.strip_prefix("of-") {
-            Some(name) => cluster.find(name).await,
+            Some(name) => match cluster.find(name).await {
+                None if !cluster.all_reported() => return wait(),
+                shard => shard,
+            },
             None => name.parse().ok(),
         },
     };

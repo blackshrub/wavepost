@@ -252,20 +252,20 @@ impl Ids {
     }
 
     /// Meta's id of a message. One that came in has no other.
-    fn theirs(&self, id: &str) -> String {
+    fn theirs(&self, id: &str) -> anyhow::Result<String> {
         let sql = "SELECT theirs FROM cloud_ids WHERE device_id = ?1 AND id = ?2";
         let found = self.store.read_now(|c| {
             c.prepare_cached(sql)?.query_row([&self.device, id], |r| r.get::<_, Option<String>>(0)).optional()
         });
-        found.ok().flatten().flatten().unwrap_or_else(|| id.to_owned())
+        Ok(found?.flatten().unwrap_or_else(|| id.to_owned()))
     }
 
     /// Our id of a message that this number sent, for a word of Meta about it.
-    fn ours(&self, theirs: &str) -> String {
+    fn ours(&self, theirs: &str) -> anyhow::Result<String> {
         let sql = "SELECT id FROM cloud_ids WHERE device_id = ?1 AND theirs = ?2";
         let found =
             self.store.read_now(|c| c.prepare_cached(sql)?.query_row([&self.device, theirs], |r| r.get(0)).optional());
-        found.ok().flatten().unwrap_or_else(|| theirs.to_owned())
+        Ok(found?.unwrap_or_else(|| theirs.to_owned()))
     }
 
     /// The last message somebody wrote in a chat.
@@ -341,10 +341,17 @@ impl Core {
     }
 
     /// Only an account that Meta knows is kept.
-    pub async fn connect_cloud(&self, device: &str, mut wish: CloudWish) -> Result<CloudAccount, ApiError> {
+    pub async fn connect_cloud(&self, device: &str, wish: CloudWish) -> Result<CloudAccount, ApiError> {
+        let (core, device) = (self.arc(), device.to_owned());
+        self.finish(async move { core.set_cloud(&device, wish).await }).await
+    }
+
+    async fn set_cloud(&self, device: &str, mut wish: CloudWish) -> Result<CloudAccount, ApiError> {
         wish.check()?;
         let line = self.line(device)?;
-        if self.is_linked(device)? && self.cloud_account(device)?.is_none() {
+        if (self.is_linked(device)? || line.pairing.load(std::sync::atomic::Ordering::Relaxed))
+            && self.cloud_account(device)?.is_none()
+        {
             let text =
                 "This device is linked to a phone. Log it out first, or make another device for the official API.";
             return Err(ApiError::new(409, "DEVICE_LINKED", text));
@@ -356,6 +363,12 @@ impl Core {
         }
         let graph = wish.graph(self.proxy(device)?.as_ref())?;
         let number = about(&graph, &wish.phone_number_id).await?;
+        let _change = self.change(device, &line).await?;
+        if (self.is_linked(device)? || line.pairing.load(std::sync::atomic::Ordering::Relaxed))
+            && self.cloud_account(device)?.is_none()
+        {
+            return Err(ApiError::new(409, "DEVICE_LINKED", "This device was linked while Meta was answering."));
+        }
         let jid = number.address().unwrap_or_else(|| format!("{}@s.whatsapp.net", wish.phone_number_id));
         self.same_number(device, &jid)?;
         let verify = uuid::Uuid::new_v4().simple().to_string();
@@ -374,7 +387,8 @@ impl Core {
         // The old connection has the old token, or waits for somebody to scan a code.
         self.close(device, &line, "another account", false).await?;
         self.allow(device, &line).await?;
-        self.connect(device, &line).await?;
+        self.open_line(device, &line).await?;
+        drop(_change);
         let mut account = self.cloud(device, Some(number)).await?;
         if let Err(e) = self.point_webhook(device).await {
             account.todo = Some(format!("Meta did not take the address of the webhook: {}", e.message));

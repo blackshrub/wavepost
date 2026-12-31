@@ -499,11 +499,20 @@ pub trait Link: Send + Sync {
     /// Whether WhatsApp confirmed that the phone no longer lists this device.
     async fn logout(&self) -> bool;
     async fn stop(&self);
+    /// Whether the connection finished saving its state before the last standby copy.
+    async fn shutdown(&self) -> bool {
+        self.stop().await;
+        true
+    }
 }
 
 #[async_trait]
 pub trait Engine: Send + Sync {
     async fn create(&self) -> Result<i32>;
+    /// Pairing can reach the session database before the first connected event.
+    async fn paired_sessions(&self) -> Result<std::collections::HashSet<i32>> {
+        Ok(Default::default())
+    }
     /// Makes a session from the keys of another gateway.
     async fn adopt(&self, keys: &moved::Keys) -> Result<moved::Adopted>;
     /// Writes the keys of one session into a new file of its own.
@@ -523,6 +532,10 @@ pub trait Engine: Send + Sync {
         sink: Arc<dyn Sink>,
     ) -> Result<Arc<dyn Link>>;
     async fn remove(&self, session: i32) -> Result<()>;
+    /// Wait until the previous connection has let go of this number's storage.
+    async fn released(&self, _session: i32) -> Result<()> {
+        Ok(())
+    }
     /// Whether WhatsApp answers, through this proxy or directly.
     async fn reach(&self, proxy: Option<&Proxy>) -> Reach {
         proxy::reach(proxy).await

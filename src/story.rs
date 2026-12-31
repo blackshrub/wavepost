@@ -113,12 +113,15 @@ impl Core {
         let text = if is(FAILED) {
             match m.error_code.as_deref() {
                 Some("CANCELLED") => "Nothing. Somebody cancelled it.",
+                Some("UNREADABLE_MESSAGE") => {
+                    "Check the original request and whether it arrived before sending a new message."
+                }
                 Some("REFUSED") => "Nothing. A person decided that it is not sent.",
                 Some("NOT_ON_WHATSAPP") => "Check the number and its country code. Nobody uses WhatsApp with this one.",
                 Some("WA_REACHOUT_TIMELOCK") => {
                     "Use another number for new people, or wait until the restriction ends. Chats that exist still work."
                 }
-                Some("NO_ANSWER" | "RESTORED") => {
+                Some("NO_ANSWER" | "CLOUD_NO_ANSWER" | "RESTORED") => {
                     "Look on the phone of this number whether it arrived before you send it again."
                 }
                 Some("MEDIA_NOT_FOUND") => "Upload the file again and send a new message.",

@@ -174,6 +174,27 @@ pub async fn every_operation(api: &mut Api) {
 }
 
 #[tokio::test]
+async fn late_messages_do_not_hide_a_newer_unanswered_chat() {
+    let mut api = Api::linked().await;
+    let latest = received("LATEST", words("Any news?"), None);
+    let mut late = received("LATE", words("See you later"), None);
+    late.name = "Former name".into();
+    late.at = latest.at - 7200;
+    let mut own = received("EARLIER", words("Please wait"), None);
+    own.from_me = true;
+    own.at = latest.at - 3600;
+    for m in [latest, late, own] {
+        api.whatsapp.deliver("shop", m).await.unwrap();
+    }
+    let chats = api.call("chats.list", json!({ "unanswered": true })).await;
+    let chat = &chats["chats"][0];
+    assert_eq!(chat["name"], "Ana", "{chats}");
+    assert_eq!(chat["last_text"], "Any news?");
+    assert!(chat["unread"].as_i64().unwrap() > 0);
+    assert_eq!(api.call("contacts.get", json!({ "contact": FRIEND })).await["own_name"], "Ana");
+}
+
+#[tokio::test]
 async fn what_the_phone_remembers_is_older_than_what_came_since() {
     let mut api = Api::linked().await;
     let past = |id: &str, text: &str, ago: i64| {

@@ -254,6 +254,7 @@ pub struct Webhooks {
     server: Wish,
     secret: String,
     all: RwLock<Vec<Webhook>>,
+    editing: tokio::sync::Mutex<()>,
     pub chatwoot: Bridges,
     /// One that checks certificates and one that accepts any. Made at the first delivery.
     clients: [OnceLock<reqwest::Client>; 2],
@@ -395,6 +396,7 @@ impl Webhooks {
             server,
             secret: settings.webhook_secret.clone(),
             all: RwLock::new(all),
+            editing: Default::default(),
             chatwoot: Bridges::open(c, settings.chatwoot.clone(), settings.guard())?,
             clients: Default::default(),
             queues: Queues::default(),
@@ -500,6 +502,16 @@ const GO_ON: &str =
 /// Only `seq` knocks at a paused webhook. The others are out of the way of the queue, however many there are.
 const PARK: &str = "UPDATE deliveries INDEXED BY deliveries_due SET next_at = ?3
     WHERE webhook_id = ?1 AND next_at < ?3 AND seq <> ?2";
+
+/// A paused receiver must still get a trial request when its first event or device was erased.
+pub(crate) fn resume_waiting(c: &Connection) -> rusqlite::Result<()> {
+    let sql = "UPDATE deliveries SET next_at = ?1 WHERE seq IN (
+        SELECT min(p.seq) FROM deliveries p INDEXED BY deliveries_due WHERE p.next_at = ?2
+        GROUP BY p.webhook_id HAVING NOT EXISTS (SELECT 1 FROM deliveries d
+            WHERE d.webhook_id = p.webhook_id AND d.next_at < ?2))";
+    c.prepare_cached(sql)?.execute(params![now(), NEVER]).map(drop)
+}
+
 /// The oldest of those, a thousand at a time, when they waited for a week.
 const WAITED_ENOUGH: &str = "UPDATE deliveries SET next_at = NULL,
     error = coalesce(error, 'It waited a week for its receiver.') WHERE created_at < ?1 AND seq IN (SELECT seq
@@ -811,12 +823,31 @@ type Lane = (String, String, String);
 /// The next events per webhook and device, leaving out those that are being served.
 fn due(c: &Connection, busy: &str) -> rusqlite::Result<BTreeMap<Lane, Vec<Parcel>>> {
     let mut lanes: BTreeMap<Lane, Vec<Parcel>> = BTreeMap::new();
+    // Each outgoing message has its own HTTP result. A failure on one cannot hold up the results
+    // of every other message on that number. Keep receipts behind their results, even across restarts.
+    // Queues and Chatwoot keep the whole stream in order. Parked events wait for a single trial.
     let mut rows = c.prepare_cached(
-        "SELECT seq, request_id, body, attempts, webhook_id, unseal(url), device_id FROM deliveries
+        "SELECT seq, request_id, body, attempts, webhook_id, unseal(url), device_id FROM deliveries d
          WHERE next_at <= ?1 AND webhook_id || ' ' || unseal(url) || ' ' || device_id NOT IN (SELECT value FROM json_each(?2))
+         AND CASE WHEN d.event IN ('message.sent', 'message.failed') AND d.webhook_id <> ?4
+                  AND (unseal(d.url) LIKE 'http://%' OR unseal(d.url) LIKE 'https://%')
+             THEN NOT EXISTS (SELECT 1 FROM deliveries earlier INDEXED BY deliveries_result_retry
+                 WHERE earlier.webhook_id = d.webhook_id AND earlier.device_id = d.device_id AND earlier.seq < d.seq
+                 AND earlier.event IN ('message.sent', 'message.failed')
+                 AND iif(json_valid(earlier.body), earlier.body ->> '$.payload.id', NULL)
+                   = iif(json_valid(d.body), d.body ->> '$.payload.id', NULL)
+                 AND earlier.attempts > 0 AND earlier.next_at < ?3 AND unseal(earlier.url) = unseal(d.url))
+             ELSE NOT EXISTS (SELECT 1 FROM deliveries earlier INDEXED BY deliveries_retry
+                 WHERE earlier.webhook_id = d.webhook_id AND earlier.device_id = d.device_id AND earlier.seq < d.seq
+                 AND earlier.attempts > 0 AND earlier.next_at < ?3 AND unseal(earlier.url) = unseal(d.url)
+                 AND (earlier.event NOT IN ('message.sent', 'message.failed') OR d.webhook_id = ?4
+                    OR (unseal(d.url) NOT LIKE 'http://%' AND unseal(d.url) NOT LIKE 'https://%')
+                    OR (d.event = 'message.ack' AND iif(json_valid(earlier.body), earlier.body ->> '$.payload.id', NULL) IN
+                        (SELECT value FROM json_each(iif(json_valid(d.body), d.body, NULL), '$.payload.ids')))))
+         END
          ORDER BY next_at, seq LIMIT 512",
     )?;
-    let mut rows = rows.query(params![now(), busy])?;
+    let mut rows = rows.query(params![now(), busy, NEVER, RECEIVER])?;
     while let Some(r) = rows.next()? {
         let parcel = Parcel { seq: r.get(0)?, request_id: r.get(1)?, body: r.get(2)?, attempts: r.get(3)? };
         lanes.entry((r.get(4)?, r.get(5)?, r.get(6)?)).or_default().push(parcel);
@@ -824,11 +855,12 @@ fn due(c: &Connection, busy: &str) -> rusqlite::Result<BTreeMap<Lane, Vec<Parcel
     Ok(lanes)
 }
 
-/// One lane per webhook and device: events of one device arrive in order, and a slow receiver holds up only itself.
+/// One active request per webhook, address and device. A slow receiver holds up only itself.
 pub async fn deliver(core: Arc<Core>) {
     let mut busy: HashSet<String> = HashSet::new();
     let mut working: JoinSet<String> = JoinSet::new();
-    loop {
+    let mut closing = core.closing.subscribe();
+    while !*closing.borrow() {
         if working.len() < LANES {
             let taken = serde_json::to_string(&busy).unwrap_or_else(|_| "[]".into());
             let lanes = core.store.read(move |c| due(c, &taken)).await.unwrap_or_else(|e| {
@@ -840,14 +872,20 @@ pub async fn deliver(core: Arc<Core>) {
                 busy.insert(lane.clone());
                 let core = core.clone();
                 working.spawn(async move {
-                    if guard::task(core.serve_receiver(&webhook, &url, &device, parcels)).await.is_err() {
-                        tokio::time::sleep(Duration::from_secs(30)).await;
+                    match guard::task(core.serve_receiver(&webhook, &url, &device, parcels)).await {
+                        Ok(Ok(())) => {}
+                        Ok(Err(e)) => {
+                            tracing::error!(device, error = %e, "could not record a webhook delivery");
+                            tokio::time::sleep(Duration::from_secs(2)).await;
+                        }
+                        Err(_) => tokio::time::sleep(Duration::from_secs(30)).await,
                     }
                     lane
                 });
             }
         }
         tokio::select! {
+            _ = closing.changed() => break,
             () = core.hooks_due.notified() => {}
             () = tokio::time::sleep(Duration::from_secs(2)) => {}
             Some(done) = working.join_next() => match done {
@@ -856,6 +894,7 @@ pub async fn deliver(core: Arc<Core>) {
             }
         }
     }
+    while working.join_next().await.is_some() {}
 }
 
 fn state(done: Option<i64>, next: Option<i64>) -> &'static str {
@@ -1019,8 +1058,11 @@ pub fn check(wish: &Wish) -> Result<(), ApiError> {
 }
 
 impl Core {
-    async fn serve_receiver(&self, webhook: &str, url: &str, device: &str, parcels: Vec<Parcel>) {
+    async fn serve_receiver(&self, webhook: &str, url: &str, device: &str, parcels: Vec<Parcel>) -> anyhow::Result<()> {
         for parcel in parcels {
+            if *self.closing.borrow() {
+                break;
+            }
             let (seq, attempts, start, at) = (parcel.seq, parcel.attempts, Instant::now(), now());
             let answer = if webhook == RECEIVER {
                 match self.webhooks.chatwoot.wish(device).filter(|w| w.url == url && !w.paused) {
@@ -1030,7 +1072,11 @@ impl Core {
                     None => None,
                 }
             } else {
-                match self.webhooks.wish(webhook).filter(|w| urls(&w.url).any(|u| u == url)) {
+                let wish = {
+                    let _edit = self.webhooks.editing.lock().await;
+                    self.webhooks.wish(webhook).filter(|w| urls(&w.url).any(|u| u == url))
+                };
+                match wish {
                     Some(wish) => {
                         let parcel = self.with_file(device, &wish, parcel).await;
                         Some((self.tell_receiver(url, &wish, parcel).await, wish))
@@ -1039,12 +1085,16 @@ impl Core {
                 }
             };
             let Some(((status, error), wish)) = answer else {
-                let sql = "UPDATE deliveries SET next_at = NULL, error = ?3 WHERE seq = ?1 AND unseal(url) = ?2";
+                let sql = "UPDATE deliveries SET next_at = NULL, error = ?3 WHERE seq = ?1 AND unseal(url) = ?2 AND next_at IS NOT NULL";
                 let gone = url.to_owned();
-                let _ = self.store.write(move |c| c.execute(sql, params![seq, gone, REMOVED])).await;
+                self.store.write(move |c| c.execute(sql, params![seq, gone, REMOVED])).await?;
                 continue;
             };
             let took = start.elapsed().as_millis() as i64;
+            // An old receiver's late answer says nothing about delivery to its replacement.
+            if webhook != RECEIVER && !self.webhooks.wish(webhook).is_some_and(|w| urls(&w.url).any(|u| u == url)) {
+                break;
+            }
             let failed = error.is_some();
             let health = &self.health;
             Counts::add(if failed { &health.webhooks_refused } else { &health.webhooks_delivered }, 1);
@@ -1055,28 +1105,29 @@ impl Core {
                 Some(pause) => Some(pause.next_at),
                 None => wish.wait(attempts).filter(|_| failed).map(|w| now() + w),
             };
-            let id = webhook.to_owned();
+            let (id, address) = (webhook.to_owned(), url.to_owned());
             let done = (!failed).then(now);
             let saved = self.store.write(move |c| {
                 let there = c.prepare_cached(
                     // The tries of a paused webhook use up none of its event.
                     "UPDATE deliveries SET attempts = iif(?7, max(attempts, 1), attempts + 1), status = ?2, error = ?3,
-                        took_ms = ?4, next_at = iif(next_at IS NULL, NULL, ?5), done_at = ?6 WHERE seq = ?1",
+                        took_ms = ?4, next_at = ?5, done_at = ?6
+                     WHERE seq = ?1 AND next_at IS NOT NULL AND unseal(url) = ?8 AND attempts = ?9",
                 )?
-                .execute(params![seq, status, error, took, next, done, paused])?;
-                // It may have been deleted while the receiver took its time.
-                if there > 0 {
-                    tried(c, seq, at, (status, error.as_deref()), took)?;
+                .execute(params![seq, status, error, took, next, done, paused, address, attempts])?;
+                if there == 0 {
+                    return Ok(false);
                 }
+                tried(c, seq, at, (status, error.as_deref()), took)?;
                 if paused {
                     c.prepare_cached(PARK)?.execute(params![id, seq, NEVER])?;
                     c.prepare_cached(WAITED_ENOUGH)?.execute(params![now() - 7 * 86_400, NEVER])?;
                 } else if may_pause && !failed {
                     c.prepare_cached(GO_ON)?.execute(params![id, now(), NEVER])?;
                 }
-                Ok(())
+                Ok(true)
             });
-            let saved = saved.await.is_ok();
+            let saved = saved.await?;
             if saved && (!failed || next.is_none()) && self.webhooks.has(webhook, |w| w.once) {
                 let _ = self.end_webhook(webhook).await;
             }
@@ -1084,6 +1135,7 @@ impl Core {
                 break;
             }
         }
+        Ok(())
     }
 
     /// One event of ours can be several requests in the form of another gateway. All of them come again when one is refused.
@@ -1213,7 +1265,12 @@ impl Core {
         self.webhooks.wish(id).ok_or_else(|| missing(id))
     }
 
-    pub async fn save_webhook(&self, id: String, device: Option<String>, mut wish: Wish) -> Result<Webhook, ApiError> {
+    pub async fn save_webhook(&self, id: String, device: Option<String>, wish: Wish) -> Result<Webhook, ApiError> {
+        let core = self.arc();
+        self.finish(async move { core.write_webhook(id, device, wish).await }).await
+    }
+
+    async fn write_webhook(&self, id: String, device: Option<String>, mut wish: Wish) -> Result<Webhook, ApiError> {
         fixed(&id)?;
         let Wish { url: before, headers, .. } = self.webhooks.wish(&id).unwrap_or_default();
         // A client that sends back what it read has only this word for them.
@@ -1226,6 +1283,9 @@ impl Core {
         // An empty secret takes the own secret away. Signing with an empty key would protect nothing.
         wish.secret = wish.secret.filter(|s| !s.is_empty());
         let text = serde_json::to_string(&wish).map_err(anyhow::Error::from)?;
+        // Resolve the address before taking the lock so a slow lookup delays no other receiver.
+        let editing = self.webhooks.editing.lock().await;
+        let before = self.webhooks.wish(&id).unwrap_or_default().url;
         let (row, owner, at) = (id.clone(), device.clone(), now());
         let after = wish.url.clone();
         self.store
@@ -1240,7 +1300,6 @@ impl Core {
             })
             .await?;
         self.webhooks.go_on(&id);
-        self.hooks_due.notify_one();
         let shared = device.is_none();
         {
             let mut all = self.webhooks.all.write();
@@ -1249,6 +1308,8 @@ impl Core {
                 None => all.push(Webhook::new(id.clone(), device, wish, at)),
             }
         }
+        drop(editing);
+        self.hooks_due.notify_one();
         if shared {
             cluster::whole::shared_changed().await;
         }
@@ -1264,6 +1325,12 @@ impl Core {
     }
 
     pub async fn remove_webhook(&self, id: &str) -> Result<(), ApiError> {
+        let (core, id) = (self.arc(), id.to_owned());
+        self.finish(async move { core.delete_webhook(&id).await }).await
+    }
+
+    async fn delete_webhook(&self, id: &str) -> Result<(), ApiError> {
+        let editing = self.webhooks.editing.lock().await;
         fixed(id)?;
         self.webhook(id)?;
         let row = id.to_owned();
@@ -1274,6 +1341,7 @@ impl Core {
             })
             .await?;
         self.webhooks.all.write().retain(|w| w.id != id);
+        drop(editing);
         cluster::whole::shared_changed().await;
         Ok(())
     }
@@ -1436,6 +1504,39 @@ fn shown(mut w: Webhook) -> Webhook {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[tokio::test]
+    async fn http_results_wait_for_their_own_message_and_queues_keep_their_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = crate::store::Store::open(&dir.path().join("wavepost.db")).unwrap();
+        store.write(|c| {
+            c.execute("INSERT INTO devices (id, session, created_at) VALUES ('shop', 1, 1)", [])?;
+            let add = |hook: &str, url: &str, event: &str, payload: Value, failed: bool| {
+                let body = json!({ "event": event, "payload": payload }).to_string();
+                let next = if failed { now() + 300 } else { now() };
+                c.execute("INSERT INTO deliveries (request_id, webhook_id, url, device_id, event, body, attempts, next_at, created_at)
+                   VALUES ('test', ?1, seal(?2), 'shop', ?3, ?4, ?5, ?6, 1)", params![hook, url, event, body, failed, next])
+            };
+            for (hook, url) in [("results", "https://example.org"), (RECEIVER, "https://desk.example.org"),
+                                ("queue", "sqs://sqs.example.org/orders.fifo")] {
+                add(hook, url, "message.sent", json!({"id": "A"}), true)?;
+                add(hook, url, "message.failed", json!({"id": "A"}), false)?;
+                add(hook, url, "message.ack", json!({"ids": ["A", "C"]}), false)?;
+                add(hook, url, "message.sent", json!({"id": "B"}), false)?;
+                add(hook, url, "message.ack", json!({"ids": ["B"]}), false)?;
+            }
+            let ready = due(c, "[]")?;
+            assert_eq!(ready.len(), 1);
+            let ((hook, _, _), packets) = ready.into_iter().next().unwrap();
+            assert_eq!(hook, "results");
+            assert_eq!(packets.iter().map(|p| p.seq).collect::<Vec<_>>(), [4, 5]);
+            // A damaged older result must not prevent an upgrade or block other messages.
+            c.execute_batch("UPDATE deliveries SET body = '{' WHERE seq = 1; REINDEX deliveries_result_retry;")?;
+            let after = due(c, "[]")?;
+            assert!(after.values().flatten().any(|p| p.seq == 5));
+            Ok(())
+        }).await.unwrap();
+    }
 
     #[test]
     fn the_waits_are_the_ones_that_were_asked_for() {

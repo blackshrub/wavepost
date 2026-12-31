@@ -128,6 +128,17 @@ async fn a_file_moves_to_the_bucket_and_comes_back() {
     // The copy on the disk is gone. Reading it and sending it bring it back.
     let path = api.core.media.path(&id).unwrap();
     std::fs::remove_file(&path).unwrap();
+    // A bad response must not remove the good local or remote file with that content.
+    let other = b"the second file";
+    let second = api.core.media.put(other).await.unwrap();
+    until("both files are in the bucket", async || bucket.has(&second).await.unwrap()).await;
+    server.files.lock().insert(id.clone(), other.to_vec());
+    assert_eq!(api.core.media.here(&id).await.unwrap_err().status, 502);
+    assert!(!path.exists());
+    assert!(api.core.media.path(&second).unwrap().is_file());
+    assert!(bucket.has(&second).await.unwrap());
+    server.files.lock().insert(id.clone(), text.as_bytes().to_vec());
+
     let get = || api.http.get(format!("{}/v1/media/{id}", api.base)).bearer_auth("owner").send();
     assert_eq!(get().await.unwrap().text().await.unwrap(), text);
     assert!(path.is_file());

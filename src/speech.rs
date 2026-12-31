@@ -152,13 +152,13 @@ impl Core {
             return Err(failed(service::refused(answer).await));
         }
         let pieces = answer.bytes_stream().map(|piece| piece.map_err(|e| failed(service::unreachable(&e))));
-        let id = self.media.receive(pieces).await?;
-        let path = self.media.path(&id).unwrap_or_default();
-        let kind = crate::media::kind(&path).await?.filter(|k| k.starts_with("audio/"));
+        let (part, id) = self.media.receive_part(pieces).await?;
+        let kind = crate::media::kind(&part.0).await?.filter(|k| k.starts_with("audio/"));
         let Some(mime) = kind else {
-            self.media.remove(&id).await?;
             return Err(failed("it answered with something that is no sound".into()));
         };
+        let id = self.media.keep(part, id).await?;
+        let path = self.media.path(&id).unwrap_or_default();
         Ok(Media { id: Some(id), mime: Some(mime.into()), file: Some(path), ..Media::default() })
     }
 

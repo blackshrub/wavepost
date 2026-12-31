@@ -79,6 +79,37 @@ async fn a_request_that_comes_again_with_its_key_is_done_once() {
 }
 
 #[tokio::test]
+async fn shutdown_keeps_the_answer_to_a_request_after_the_client_leaves() {
+    let api = Api::start().await;
+    let core = api.core.clone();
+    let (started, working) = tokio::sync::oneshot::channel();
+    let (resume, paused) = tokio::sync::oneshot::channel();
+    let client = tokio::spawn(async move {
+        let request = wavepost::repeat::Request { name: "once".into(), asked: vec![1], secret: None };
+        core.once(request, async move {
+            started.send(()).unwrap();
+            paused.await.unwrap();
+            Ok(json!({"saved": true}))
+        })
+        .await
+    });
+    tokio::time::timeout(Duration::from_secs(3), working).await.unwrap().unwrap();
+    client.abort();
+    assert!(client.await.unwrap_err().is_cancelled());
+    let mut end = std::pin::pin!(api.core.hang_up());
+    assert!(tokio::time::timeout(Duration::from_millis(100), &mut end).await.is_err());
+    resume.send(()).unwrap();
+    assert!(tokio::time::timeout(Duration::from_secs(3), end).await.unwrap());
+    let answer: String = api
+        .core
+        .store
+        .read(|c| c.query_row("SELECT unseal(answer) FROM repeats WHERE name = 'once'", [], |r| r.get(0)))
+        .await
+        .unwrap();
+    assert_eq!(answer, r#"{"saved":true}"#);
+}
+
+#[tokio::test]
 async fn nothing_empty_is_sent() {
     let mut api = Api::linked().await;
     for text in ["", " ", "\n\n"] {

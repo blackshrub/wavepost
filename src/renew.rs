@@ -3,7 +3,7 @@
 //! start hands over to it. One that does not come up is left behind, and the version before goes on. So does one with which
 //! the numbers do not come back. A release that only follows WhatsApp is installed without anybody pressing the button.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Weak;
 use std::time::{Duration, Instant};
@@ -71,16 +71,23 @@ struct State {
 }
 
 impl State {
-    fn read(data: &Path) -> Self {
-        let text = std::fs::read(data.join(FOLDER).join(STATE)).unwrap_or_default();
-        serde_json::from_slice(&text).unwrap_or_default()
+    fn read(data: &Path) -> Result<Self> {
+        let path = data.join(FOLDER).join(STATE);
+        match std::fs::read(&path) {
+            Ok(text) => serde_json::from_slice(&text).with_context(|| format!("cannot read {}", path.display())),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e.into()),
+        }
     }
 
     fn write(&self, data: &Path) -> Result<()> {
         let to = data.join(FOLDER).join(STATE);
         let new = to.with_extension("new");
-        std::fs::write(&new, serde_json::to_vec(self)?)?;
-        Ok(std::fs::rename(new, to)?)
+        let mut file = std::fs::File::create(&new)?;
+        file.write_all(&serde_json::to_vec(self)?)?;
+        file.sync_all()?;
+        std::fs::rename(new, to)?;
+        Ok(crate::store::sync_dir(&data.join(FOLDER))?)
     }
 }
 
@@ -104,7 +111,7 @@ pub fn is_possible(core: &Core) -> bool {
 }
 
 pub fn failed(data: &Path) -> Option<Failed> {
-    State::read(data).failed
+    State::read(data).ok()?.failed
 }
 
 /// The next piece of the way SSH writes: four bytes with the length, then the piece.
@@ -175,62 +182,76 @@ fn is_whole(data: &Path, version: &str) -> Result<PathBuf> {
 
 /// The newer program that has to run in place of this one. `starting` is false for a command such as `backup`, which works
 /// beside a gateway that runs.
-pub fn successor(data: &Path, starting: bool) -> Option<PathBuf> {
-    if !data.join(FOLDER).join(STATE).exists() {
-        return None;
-    }
-    let mut state = State::read(data);
+pub fn successor(data: &Path, starting: bool) -> Result<Option<PathBuf>> {
+    let mut state = State::read(data)?;
     if starting && state.trying && state.started && state.now.as_deref() != Some(running()) {
         // Docker or systemd started this one again, because the new one ended before it was ready.
-        go_back(data, &mut state);
+        go_back(data, &mut state)?;
     }
-    let version = state.now.clone().filter(|version| newer(version, running()))?;
+    let Some(version) = state.now.clone().filter(|version| newer(version, running())) else { return Ok(None) };
     let program = match is_whole(data, &version) {
         Ok(program) => program,
         Err(e) => {
             eprintln!("WavePost {version} in the folder \"{FOLDER}\" is left out: {e:#}. {} goes on.", running());
-            return None;
+            return Ok(None);
         }
     };
     if starting && state.trying {
+        // Also covers an external restart between preparing the update and starting it here.
+        if let Err(e) = copy_first(data) {
+            eprintln!("The database could not be copied, so the update waits: {e:#}");
+            go_back(data, &mut state)?;
+            return Ok(None);
+        }
         state.started = true;
-        state.write(data).ok()?;
+        state.write(data)?;
     }
-    Some(program)
+    Ok(Some(program))
 }
 
 /// The successor could not even begin. Whether it was an update, which is taken back now.
-pub fn did_not_start(data: &Path) -> bool {
-    let mut state = State::read(data);
+pub fn did_not_start(data: &Path) -> Result<bool> {
+    let mut state = State::read(data)?;
     let trying = state.trying;
     if trying {
-        go_back(data, &mut state);
+        go_back(data, &mut state)?;
     }
-    trying
+    Ok(trying)
 }
 
 /// The program to start after an update was taken back while it ran.
 pub fn way_back(data: &Path) -> Option<PathBuf> {
-    let mut state = State::read(data);
+    let mut state = State::read(data).ok()?;
     let by = state.by.take().filter(|_| !state.trying && state.failed.is_some())?;
     state.write(data).ok()?;
     Some(by)
 }
 
-fn go_back(data: &Path, state: &mut State) {
-    let version = state.now.take().unwrap_or_default();
-    let copy = data.join(FOLDER).join(COPY);
-    // Nothing ran since the copy was made but the one that never got ready.
-    if state.copies && copy.exists() {
-        let put_back = former::database(data).and_then(|file| {
-            for end in ["-wal", "-shm"] {
-                let _ = std::fs::remove_file(file.with_extension(format!("db{end}")));
+fn go_back(data: &Path, state: &mut State) -> Result<()> {
+    let version = state.now.take().context("The update has no version to roll back.")?;
+    // A failed copy may have left only part of a database. Until the new program starts,
+    // the original is still authoritative and no file belonging to it may be replaced.
+    if state.copies && state.started {
+        let copy = data.join(FOLDER).join(COPY);
+        ensure!(copy.metadata()?.len() > 0, "The database from before the update is empty.");
+        let before = Connection::open_with_flags(&copy, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let check: String = before.query_row("PRAGMA quick_check(1)", [], |r| r.get(0))?;
+        ensure!(check == "ok", "The database from before the update is damaged.");
+        drop(before);
+        let file = former::database(data)?;
+        let restoring = file.with_extension("db.restoring");
+        // Leave the rollback copy in place until the state file is durable, so this step can be retried.
+        std::fs::copy(&copy, &restoring)?;
+        std::fs::File::options().write(true).open(&restoring)?.sync_all()?;
+        for end in ["-wal", "-shm"] {
+            if let Err(e) = std::fs::remove_file(file.with_extension(format!("db{end}")))
+                && e.kind() != std::io::ErrorKind::NotFound
+            {
+                return Err(e.into());
             }
-            Ok(std::fs::rename(&copy, file)?)
-        });
-        if let Err(e) = put_back {
-            eprintln!("The database of before the update could not be put back, it is {}: {e:#}", copy.display());
         }
+        std::fs::rename(restoring, file)?;
+        crate::store::sync_dir(data)?;
     }
     eprintln!("WavePost {version} did not work here. The version before goes on with everything it had.");
     *state = State {
@@ -239,23 +260,33 @@ fn go_back(data: &Path, state: &mut State) {
         by: state.by.take(),
         ..State::default()
     };
-    if let Err(e) = state.write(data) {
-        eprintln!("This could not be written down: {e:#}");
-    }
+    state.write(data)?;
     let _ = std::fs::remove_dir_all(place(data, &version));
+    Ok(())
 }
 
-/// The gateway is ready. If it is an update, it stays, and what was kept for going back goes. True when its numbers have to
-/// connect first, which `watch` waits for. A version that changed the tables stays at once: the database of before would
-/// not have the messages that came since.
+/// The old program would put its own copy of the database back after an interrupted
+/// migration. Commit this decision before a connection or a queue can accept new work.
+pub(crate) fn before_connect(data: &Path) -> Result<()> {
+    let state = State::read(data)?;
+    if state.trying && state.copies && state.now.as_deref() == Some(running()) {
+        settle(data, state).context("Cannot confirm the database update before connecting")?;
+    }
+    Ok(())
+}
+
+/// True when the numbers of the previous version have to reconnect first, which `watch` waits for.
 pub fn is_ready(data: &Path) -> bool {
     if !data.join(FOLDER).exists() {
         return false;
     }
-    let state = State::read(data);
+    let Ok(state) = State::read(data) else {
+        tracing::warn!("The update state could not be read. The previous program and backup have been kept.");
+        return false;
+    };
     let waits = state.trying && !state.copies && !state.connected.is_empty() && state.now.as_deref() == Some(running());
-    if !waits {
-        settle(data, state);
+    if !waits && let Err(e) = settle(data, state) {
+        tracing::warn!("The update folder could not be tidied: {e:#}");
     }
     waits
 }
@@ -268,35 +299,50 @@ pub async fn watch(core: Weak<Core>) {
         tokio::time::sleep(Duration::from_millis(500)).await;
         let Some(core) = core.upgrade() else { return };
         let data = &core.store.folder;
-        let mut state = State::read(data);
-        // A number that was removed since is not missed.
-        let away = core
-            .devices()
-            .await
-            .map(|all| all.iter().filter(|d| d.state != "logged_in" && state.connected.contains(&d.id)).count());
+        let Ok(mut state) = State::read(data) else { return };
+        if !state.trying || state.now.as_deref() != Some(running()) {
+            return;
+        }
+        // A number that was removed or stopped since is not missed.
+        let away = core.devices().await.map(|all| {
+            all.iter()
+                .filter(|d| !matches!(d.state, "logged_in" | "stopped") && state.connected.contains(&d.id))
+                .count()
+        });
         if matches!(away, Ok(0)) {
-            return settle(data, state);
+            if let Err(e) = settle(data, state) {
+                tracing::warn!("The update could not be confirmed: {e:#}");
+                continue;
+            }
+            return;
         }
         if Instant::now() < until {
             continue;
         }
         let away = away.map_or_else(|_| "The".into(), |n| format!("{n} of {}", state.connected.len()));
         tracing::warn!("{away} numbers did not connect again with WavePost {}.", running());
-        go_back(data, &mut state);
+        if let Err(e) = go_back(data, &mut state) {
+            tracing::error!(error = %e, "The previous version could not be restored");
+            return;
+        }
         core.again.notify_one();
         return;
     }
 }
 
-fn settle(data: &Path, mut state: State) {
+fn settle(data: &Path, mut state: State) -> Result<()> {
     let folder = data.join(FOLDER);
+    let mut previous = None;
     if state.now.as_deref() == Some(running()) && state.trying {
-        let before = state.before.take().map_or_else(|| "The one before".into(), |v| format!("WavePost {v}"));
-        tracing::info!("Updated to WavePost {}. {before} is not needed any more.", running());
+        previous = Some(state.before.take().map_or_else(|| "The one before".into(), |v| format!("WavePost {v}")));
         state = State { now: state.now, ..State::default() };
     } else if state.now.as_deref().is_some_and(|version| newer(running(), version)) {
         // Somebody updated the program itself, for example with a newer image.
         state = State::default();
+    }
+    state.write(data)?;
+    if let Some(before) = previous {
+        tracing::info!("Updated to WavePost {}. {before} is not needed any more.", running());
     }
     let kept = [state.now.as_deref(), state.before.as_deref(), Some(STATE)];
     for file in std::fs::read_dir(&folder).into_iter().flatten().flatten() {
@@ -304,14 +350,12 @@ fn settle(data: &Path, mut state: State) {
             let _ = std::fs::remove_file(file.path()).or_else(|_| std::fs::remove_dir_all(file.path()));
         }
     }
-    if let Err(e) = state.write(data) {
-        tracing::warn!("The folder {} could not be tidied: {e:#}", folder.display());
-    }
+    Ok(())
 }
 
 /// The last thing before the new version starts, when nothing works with the data any more.
-pub fn copy_first(data: &Path) -> Result<()> {
-    let state = State::read(data);
+fn copy_first(data: &Path) -> Result<()> {
+    let state = State::read(data)?;
     if state.trying && !state.started && state.copies {
         copy(&former::database(data)?, &data.join(FOLDER).join(COPY))?;
     }
@@ -320,10 +364,16 @@ pub fn copy_first(data: &Path) -> Result<()> {
 
 /// A database as it is at this moment, also while somebody writes to it.
 fn copy(from: &Path, to: &Path) -> Result<()> {
-    let _ = std::fs::remove_file(to);
+    let temporary = to.with_extension("db.new");
+    let _ = std::fs::remove_file(&temporary);
     let open = Connection::open_with_flags(from, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     open.busy_timeout(Duration::from_secs(20))?;
-    open.execute("VACUUM INTO ?1", [to.to_string_lossy()])?;
+    open.execute("VACUUM INTO ?1", [temporary.to_string_lossy()])?;
+    std::fs::File::options().write(true).open(&temporary)?.sync_all()?;
+    std::fs::rename(temporary, to)?;
+    if let Some(parent) = to.parent() {
+        crate::store::sync_dir(parent)?;
+    }
     Ok(())
 }
 
@@ -435,7 +485,7 @@ async fn prepare(data: &Path, release: &Release, same_tables: bool) -> Result<()
     written.await??;
     let program = is_whole(data, version)?;
     // Until it has shown that it works with the copy.
-    let mut state = State::read(data);
+    let mut state = State::read(data)?;
     state.refused = Some(version.clone());
     state.write(data)?;
     let run = tokio::process::Command::new(&program).arg("check").arg(&trial).kill_on_drop(true).output();
@@ -508,7 +558,7 @@ impl Core {
     /// The same without anybody who asked for it. False when this release is not one to take alone.
     async fn renew_alone(&self, release: &Release) -> Result<bool, ApiError> {
         let Ok(_only) = self.renewing.try_lock() else { return Ok(false) };
-        let state = State::read(&self.store.folder);
+        let state = State::read(&self.store.folder)?;
         let tried = [state.refused.as_deref(), state.failed.as_ref().map(|f| f.version.as_str())];
         if tried.contains(&Some(release.version.as_str())) {
             return Ok(false);
@@ -536,7 +586,7 @@ impl Core {
     }
 
     async fn remember_connected(&self) -> Result<(), ApiError> {
-        let mut state = State::read(&self.store.folder);
+        let mut state = State::read(&self.store.folder)?;
         state.connected = self.connected().await?;
         Ok(state.write(&self.store.folder)?)
     }
@@ -620,26 +670,85 @@ mod tests {
         std::fs::create_dir_all(data.path().join(FOLDER)).unwrap();
         let old = r#"{"now":"1.3.1","before":null,"trying":true,"started":true,"copies":false,"failed":null}"#;
         std::fs::write(data.path().join(FOLDER).join(STATE), old).unwrap();
-        let state = State::read(data.path());
+        let state = State::read(data.path()).unwrap();
         assert!(state.now.as_deref() == Some("1.3.1") && state.trying && state.connected.is_empty());
     }
 
     #[test]
     fn a_program_that_was_changed_does_not_run() {
         let data = tempfile::tempdir().unwrap();
-        assert!(successor(data.path(), true).is_none());
+        assert!(successor(data.path(), true).unwrap().is_none());
         let folder = place(data.path(), "99.0.0");
         std::fs::create_dir_all(&folder).unwrap();
         std::fs::write(folder.join(PROGRAM), "#!/bin/sh\n").unwrap();
         std::fs::write(folder.join(SUMS), TEXT).unwrap();
         std::fs::write(folder.join(SEAL), GOOD).unwrap();
         State { now: Some("99.0.0".into()), ..State::default() }.write(data.path()).unwrap();
-        assert!(successor(data.path(), true).is_none(), "the key of the tests is not ours");
+        assert!(successor(data.path(), true).unwrap().is_none(), "the key of the tests is not ours");
         // An older one in the folder is not wanted either, after somebody took a newer image.
         State { now: Some("0.0.1".into()), ..State::default() }.write(data.path()).unwrap();
-        assert!(successor(data.path(), true).is_none());
+        assert!(successor(data.path(), true).unwrap().is_none());
         is_ready(data.path());
         assert!(!folder.exists());
+    }
+
+    #[tokio::test]
+    async fn a_migration_is_confirmed_before_the_first_number_connects() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let data = dir.path();
+        let folder = data.join(FOLDER);
+        std::fs::create_dir(&folder)?;
+        let store = crate::store::Store::open(&data.join(DATABASE))?;
+        let engine = std::sync::Arc::new(crate::engine::fake::Fake::default());
+        store
+            .write(|c| {
+                c.execute(
+            "INSERT INTO devices (id, session, jid, created_at) VALUES ('shop', 1, '15550000001@s.whatsapp.net', 0)",
+            [],
+        )
+            })
+            .await?;
+        copy(&data.join(DATABASE), &folder.join(COPY))?;
+        State { now: Some(running().into()), trying: true, copies: true, started: true, ..State::default() }
+            .write(data)?;
+        let blocked = folder.join(STATE).with_extension("new");
+        std::fs::create_dir(&blocked)?;
+        assert!(Core::start(store.clone(), engine.clone(), Default::default()).await.is_err());
+        assert!(engine.opened.lock().is_empty());
+        assert!(State::read(data)?.trying && folder.join(COPY).exists());
+        std::fs::remove_dir(blocked)?;
+        let gateway = Core::start(store, engine.clone(), Default::default()).await?;
+        assert_eq!(engine.opened.lock().get("shop"), Some(&1));
+        assert!(!State::read(data)?.trying && !folder.join(COPY).exists());
+        assert!(gateway.hang_up().await);
+        Ok(())
+    }
+
+    #[test]
+    fn an_incomplete_update_copy_never_replaces_the_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let data = dir.path();
+        let file = data.join(DATABASE);
+        Connection::open(&file).unwrap().execute_batch("PRAGMA user_version = 42").unwrap();
+        let folder = data.join(FOLDER);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join(COPY), b"partial").unwrap();
+        for started in [true, false] {
+            let state = State { now: Some("99.0.0".into()), trying: true, started, copies: true, ..State::default() };
+            state.write(data).unwrap();
+            if started {
+                assert!(successor(data, true).is_err());
+                assert!(State::read(data).unwrap().trying);
+            } else {
+                assert!(did_not_start(data).unwrap());
+                assert!(!State::read(data).unwrap().trying);
+            }
+            assert_eq!(tables(&file).unwrap(), 42);
+        }
+        std::fs::write(folder.join(STATE), b"{").unwrap();
+        assert!(successor(data, true).is_err());
+        assert_eq!(std::fs::read(folder.join(STATE)).unwrap(), b"{");
+        assert_eq!(tables(&file).unwrap(), 42);
     }
 
     /// The version before could not read tables of the new one, so it gets back the database of the moment in between.
@@ -661,17 +770,17 @@ mod tests {
         .unwrap();
         copy_first(data).unwrap();
         run("DROP TABLE kept; PRAGMA user_version = 9;");
-        let state = State { started: true, ..State::read(data) };
+        let state = State { started: true, ..State::read(data).unwrap() };
         state.write(data).unwrap();
         // The one before it lies in the folder too, and is not whole here, so this program goes on.
-        assert!(successor(data, true).is_none());
+        assert!(successor(data, true).unwrap().is_none());
         let words: String =
             Connection::open(&file).unwrap().query_row("SELECT words FROM kept", [], |r| r.get(0)).unwrap();
         assert_eq!((words.as_str(), tables(&file).unwrap()), ("from before", 0));
-        let state = State::read(data);
+        let state = State::read(data).unwrap();
         assert_eq!((state.now.as_deref(), state.trying), (Some("98.0.0"), false));
         assert_eq!(failed(data).unwrap().version, "99.0.0");
         assert!(!place(data, "99.0.0").exists());
-        assert!(!did_not_start(data), "there is nothing more to take back");
+        assert!(!did_not_start(data).unwrap(), "there is nothing more to take back");
     }
 }

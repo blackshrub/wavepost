@@ -239,7 +239,11 @@ fn it_listens_where_the_settings_say_and_ends_in_order() {
     let (panel, own) = (free_port(), free_port());
     let port = [("PORT", panel.as_str())];
     assert!(!health(&data, &port), "nobody is there yet");
+    std::fs::create_dir_all(&data).unwrap();
+    std::fs::write(data.join("api-key.part"), "partial").unwrap();
     let (child, log) = started(&data, &port);
+    let key = std::fs::read(data.join("api-key")).unwrap();
+    assert!(key.starts_with(b"wavepost_") && !data.join("api-key.part").exists());
     assert!(log.contains(&format!("{}:{panel}", ANY.1)) && log.contains("#start="), "{log}");
     assert!(health(&data, &port));
     stop(child);
@@ -249,6 +253,7 @@ fn it_listens_where_the_settings_say_and_ends_in_order() {
     let own = format!("127.0.0.1:{own}");
     let both = [("PORT", panel.as_str()), ("WAVEPOST_LISTEN", own.as_str()), ("WAVEPOST_BASE_PATH", "/wa")];
     let (child, log) = started(&data, &both);
+    assert_eq!(std::fs::read(data.join("api-key")).unwrap(), key);
     assert!(log.contains(&format!("{own}/wa/dashboard/#start=")), "{log}");
     assert!(health(&data, &both) && !health(&data, &port));
     stop(child);
@@ -349,6 +354,7 @@ fn it_says_why_it_cannot_start() {
     let data = dir.path().join("own");
     let refused = wavepost(&data, &[("WAVEPOST_LISTEN", at.as_str())]).arg("--demo").output().unwrap();
     assert!(!refused.status.success() && told(&refused).contains(&at), "{}", told(&refused));
+    assert!(!data.join("running").exists(), "a busy port must not look like a gateway crash");
 
     let refused = wavepost(&data, &[("PORT", "eighty")]).arg("--demo").output().unwrap();
     assert!(!refused.status.success() && told(&refused).contains("PORT is a number"), "{}", told(&refused));

@@ -314,6 +314,36 @@ async fn an_older_copy_never_replaces_a_newer_folder() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_failed_download_does_not_make_an_old_copy_newer_than_the_original_folder() {
+    let (dir, (bucket, at)) = (tempfile::tempdir().unwrap(), bucket().await);
+    let mut a = start(&dir.path().join("a"), &at, &[]);
+    a.says("/dashboard/").await;
+    copied(&bucket, &a).await;
+    bucket.full.store(true, Ordering::Relaxed);
+    a.link("latest").await;
+    a.says("the copy in the bucket is not up to date").await;
+    a.program.0.kill().unwrap();
+    a.program.0.wait().unwrap();
+
+    // The next machine has the lease but cannot download the databases.
+    let before = *bucket.copies.lock();
+    let parts: Vec<_> = bucket.files.lock().extract_if(|name, _| name.starts_with("takeover/parts/")).collect();
+    assert!(!parts.is_empty());
+    let mut b = start(&dir.path().join("b"), &at, &[]);
+    b.says("the copy in the bucket cannot be used").await;
+    assert!(!b.program.0.wait().unwrap().success());
+    assert_eq!(*bucket.copies.lock(), before);
+
+    bucket.files.lock().extend(parts);
+    bucket.full.store(false, Ordering::Relaxed);
+    let mut a = start(&a.data, &at, &[]);
+    a.says("/dashboard/").await;
+    a.is_linked("latest").await;
+    assert!(a.replaced().is_empty());
+    a.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn one_that_was_killed_before_its_first_copy_is_no_obstacle() {
     let (dir, (bucket, at)) = (tempfile::tempdir().unwrap(), bucket().await);
     // The bucket took the first file but had no room for the next one.

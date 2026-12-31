@@ -161,6 +161,43 @@ async fn two_linked_numbers_write_to_each_other() {
     town.reads("ana", BUDI, "Until six.").await;
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn a_reconnect_waits_for_the_old_session_to_let_go_of_storage() {
+    let town = two().await;
+    let previous = town.core.online_link("ana").await.unwrap();
+    let mut again = std::pin::pin!(town.core.reconnect("ana"));
+    assert!(tokio::time::timeout(Duration::from_millis(200), &mut again).await.is_err());
+    drop(previous);
+    tokio::time::timeout(Duration::from_secs(6), again).await.unwrap().unwrap();
+    town.until("ana", "devices.get", json!({}), |a| a["state"] == "logged_in").await;
+    let sent = town.send("ana", BUDI, "Back in the shop").await;
+    assert_eq!(town.reads("budi", ANA, "Back in the shop").await["id"], sent);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pairing_saved_before_the_first_connected_event_survives_a_restart() {
+    let mut town = two().await;
+    town.call("budi", "devices.stop", json!({})).await;
+    town.call("new", "devices.create", json!({ "id": "new" })).await;
+    assert!(town.core.hang_up().await);
+    // The phone accepted the pairing, but the process ended before the gateway recorded it.
+    town.core
+        .store
+        .write(|c| c.execute("UPDATE devices SET jid = NULL, linked_at = NULL WHERE id = 'ana'", []))
+        .await
+        .unwrap();
+    let engine = Linked::open(&town._dir.path().join("keys.db")).await.unwrap().on(town.realm.clone());
+    town.core = Core::start(town.core.store.clone(), Arc::new(engine), town.core.settings.clone()).await.unwrap();
+    town.until("ana", "devices.get", json!({}), |a| a["state"] == "logged_in").await;
+    assert_eq!(town.call("budi", "devices.get", json!({})).await["state"], "stopped");
+    assert_eq!(town.call("new", "devices.get", json!({})).await["state"], "disconnected");
+    town.call("budi", "devices.start", json!({})).await;
+    let sent = town.send("ana", BUDI, "After restart").await;
+    let got = town.reads("budi", ANA, "After restart").await;
+    assert_eq!(got["id"], sent);
+    town.stands("ana", &sent, "delivered").await;
+}
+
 /// The library says that its codes are used up and closes in the same moment. Whoever asks later gets new ones.
 #[tokio::test(flavor = "multi_thread")]
 async fn a_device_shows_new_codes_after_nobody_scanned_the_old_ones() {

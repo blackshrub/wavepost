@@ -121,16 +121,22 @@ impl Core {
                 let Some(via) = crate::rules::settings(c, &row)?.important_via else { return Ok(false) };
                 let sql =
                     "SELECT chat FROM messages WHERE device_id = ?1 AND id = ?2 AND from_me = 1 AND state IN (0, 1)
-                    AND extras ->> '$.important' AND extras ->> '$.via' IS NULL AND chat LIKE '%@s.whatsapp.net'";
+                    AND iif(json_valid(extras), extras ->> '$.important' AND extras ->> '$.via' IS NULL, 0)
+                    AND chat LIKE '%@s.whatsapp.net'";
                 let chat: Option<String> =
                     c.prepare_cached(sql)?.query_row([&row, &wanted], |r| r.get(0)).optional()?;
-                let Some(chat) = chat else { return Ok(false) };
+                let Some(chat) = chat else {
+                    // Another copy of this refusal may already have moved the message.
+                    return c
+                        .prepare_cached("SELECT 1 FROM carried WHERE device_id = ?1 AND id = ?2")?
+                        .exists([&row, &wanted]);
+                };
                 if !note(c, &row, &wanted, &chat, &via, true)? {
                     return Ok(false);
                 }
-                let sql = "UPDATE messages SET state = 0, attempts = 0, not_before = 0, updated_at = ?3
+                let sql = "UPDATE messages SET state = 1, attempts = 0, not_before = 0, updated_at = 0
                     WHERE device_id = ?1 AND id = ?2 AND from_me = 1";
-                c.prepare_cached(sql)?.execute(params![row, wanted, now()])?;
+                c.prepare_cached(sql)?.execute(params![row, wanted])?;
                 Ok(true)
             })
             .await?;
@@ -163,14 +169,13 @@ impl Core {
         due: &mut Due,
         template: Option<ImportantTemplate>,
     ) -> Result<Result<(), SendFailure>> {
-        let link = match self.line(via) {
-            Ok(line) if line.online.load(std::sync::atomic::Ordering::Relaxed) => line.link.lock().await.clone(),
-            _ => None,
-        };
-        let Some(link) = link else {
+        let offline = || {
             let reason = format!("The device \"{via}\", which carries the important messages, is not connected.");
-            return Ok(Err(SendFailure::Retry(reason)));
+            Ok(Err(SendFailure::Retry(reason)))
         };
+        let Ok(line) = self.line(via) else { return offline() };
+        let mut interrupted = line.interrupted.subscribe();
+        let Ok(link) = self.online_link(via).await else { return offline() };
         // What counts is whether the person wrote to the official number, and that one is always here.
         let sql = "SELECT EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2 AND last_in_at > ?3)";
         let free = self.store.read_now(|c| {
@@ -180,7 +185,11 @@ impl Core {
         if let Err(reason) = if free { Ok(()) } else { fit_window(template, due) } {
             return Ok(Err(SendFailure::Permanent { code: "NEEDS_TEMPLATE", reason }));
         }
-        self.hand_over(link.as_ref(), due).await
+        tokio::select! {
+            biased;
+            _ = interrupted.changed() => offline(),
+            done = self.hand_over(link.as_ref(), due) => done,
+        }
     }
 }
 

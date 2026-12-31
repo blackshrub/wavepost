@@ -101,9 +101,13 @@ pub(super) async fn create(mut ask: Ask) -> Answer {
     ask.device = Some(made.id.clone());
     keep_address(&ask.core, &made.id, &ask.base, &Value::Null).await?;
     if ask.fields.get("config").is_some_and(|c| c["autoRejectCalls"] == true) {
-        let mut habits = ask.core.device_settings(&made.id)?;
-        habits.reject_calls = true;
-        ask.core.set_device_settings(&made.id, habits).await?;
+        ask.core
+            .edit_device_settings(&made.id, |old| {
+                let mut habits = old.clone();
+                habits.reject_calls = true;
+                Ok(habits)
+            })
+            .await?;
     }
     found(&ask).await
 }

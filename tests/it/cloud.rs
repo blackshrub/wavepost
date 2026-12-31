@@ -67,6 +67,9 @@ async fn answer(State(meta): State<Shared>, verb: Method, uri: Uri, headers: Hea
         }),
         "/messages" if said["status"].is_null() => {
             if let Some((status, error)) = meta.refuse.lock().pop() {
+                if status == 200 {
+                    return (StatusCode::OK, error.to_string()).into_response();
+                }
                 return (StatusCode::from_u16(status).unwrap(), json!({ "error": error }).to_string()).into_response();
             }
             let count = meta.messages().len();
@@ -222,6 +225,11 @@ async fn a_message_goes_through_the_official_api_until_it_is_read() {
     assert_eq!((&out["messaging_product"], &out["biz_opaque_callback_data"]), (&json!("whatsapp"), &sent["id"]));
 
     let status = |what: &str| json!({ "statuses": [{ "id": "wamid.1", "status": what, "timestamp": "1798361201", "recipient_id": FRIEND }] });
+    let block = "CREATE TRIGGER no_receipt BEFORE INSERT ON receipts BEGIN SELECT raise(ABORT, 'full'); END";
+    api.core.store.write(move |c| c.execute_batch(block)).await.unwrap();
+    assert_eq!(knock(&api, SECRET, "messages", status("delivered")).await, 500);
+    api.core.store.write(|c| c.execute_batch("DROP TRIGGER no_receipt")).await.unwrap();
+    assert_eq!(api.core.message("shop", sent["id"].as_str().unwrap()).await.unwrap().state, "accepted");
     for state in ["delivered", "read"] {
         assert_eq!(knock(&api, SECRET, "messages", status(state)).await, 200);
         state_of(&mut api, &sent["id"], state).await;
@@ -267,6 +275,18 @@ async fn what_meta_refuses_says_why_and_never_goes_out_twice() {
         assert_eq!((&sent["state"], &sent["error_code"]), (&json!("failed"), &json!(ours)), "{sent}");
         assert_eq!(meta.messages().len(), before + 1, "it was tried once");
     }
+    // A successful HTTP exchange without an id leaves the outcome uncertain until Meta confirms it.
+    *meta.refuse.lock() = vec![(200, json!({ "messages": [] }))];
+    let before = meta.messages().len();
+    let uncertain = api.call("messages.send_text", send.clone()).await;
+    assert_eq!(uncertain["error_code"], "CLOUD_NO_ANSWER", "{uncertain}");
+    let late = json!({ "statuses": [{
+        "id": "wamid.late", "status": "delivered", "recipient_id": FRIEND, "biz_opaque_callback_data": uncertain["id"]
+    }] });
+    assert_eq!(knock(&api, SECRET, "messages", late).await, 200);
+    state_of(&mut api, &uncertain["id"], "delivered").await;
+    assert_eq!(meta.messages().len(), before + 1);
+
     // Busy is no refusal: the same message goes out again.
     *meta.refuse.lock() = vec![(429, json!({ "message": "Slow down.", "code": 130429 }))];
     let sent = api.call("messages.send_text", send.clone()).await;

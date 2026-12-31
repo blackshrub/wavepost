@@ -87,6 +87,7 @@ async fn words_become_sound_and_sound_becomes_words() {
     assert_eq!(said["mime"], "audio/wav");
     let asked: Value = serde_json::from_slice(&heard.lock().last().unwrap().1).unwrap();
     assert_eq!((&asked["voice"], &asked["input"]), (&json!("alloy"), &json!("Your order is ready")));
+    let existing = api.core.media.put(b"<html>").await.unwrap();
     for (body, status, code) in [
         (json!({ "text": " " }), 400, "VALIDATION_ERROR"),
         (json!({ "text": "a", "speed": 9 }), 400, "VALIDATION_ERROR"),
@@ -95,6 +96,8 @@ async fn words_become_sound_and_sound_becomes_words() {
         let (got, no) = api.ask("owner", "POST", "/v1/speech", body).await;
         assert_eq!((got, no["error"]["code"].as_str()), (status, Some(code)), "{no}");
     }
+
+    assert!(api.core.media.here(&existing).await.unwrap().is_some());
 
     // What somebody says is written down next to the message.
     let id = api.core.media.put(&sound()).await.unwrap();

@@ -315,7 +315,12 @@ impl Core {
         Ok(self.store.read_now(|c| has_own_way(c, device))?)
     }
 
-    pub async fn connect_relay(&self, device: &str, mut wish: RelayWish) -> Result<Relay, ApiError> {
+    pub async fn connect_relay(&self, device: &str, wish: RelayWish) -> Result<Relay, ApiError> {
+        let (core, device) = (self.arc(), device.to_owned());
+        self.finish(async move { core.set_relay(&device, wish).await }).await
+    }
+
+    async fn set_relay(&self, device: &str, mut wish: RelayWish) -> Result<Relay, ApiError> {
         for text in [&mut wish.name, &mut wish.secret, &mut wish.gateway] {
             *text = text.take().map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
         }
@@ -332,8 +337,9 @@ impl Core {
             return Err(wrong("number: write a phone number with country code."));
         }
         let line = self.line(device)?;
+        let _change = self.change(device, &line).await?;
         let before = self.relay_of(device)?;
-        if before.is_none() && self.is_linked(device)? {
+        if before.is_none() && (self.is_linked(device)? || line.pairing.load(Ordering::Relaxed)) {
             let text = "This device has a number already. Log it out first, or make another device for your program.";
             return Err(ApiError::new(409, "DEVICE_LINKED", text));
         }
@@ -354,7 +360,7 @@ impl Core {
             .await?;
         self.close(device, &line, "another program", false).await?;
         self.allow(device, &line).await?;
-        self.connect(device, &line).await?;
+        self.open_line(device, &line).await?;
         Ok(Relay { secret: Some(secret), ..self.relay(device)? })
     }
 
@@ -483,7 +489,7 @@ impl Core {
         let at = wish.at.unwrap_or_else(now).min(now());
         for (id, chat) in wish.ids.into_iter().zip(chats) {
             let from = wish.from.as_ref().map_or_else(|| chat.clone(), |who| who.0.clone());
-            self.event(device, LinkEvent::Receipt { ids: vec![id], chat, from, lid: None, mark, at }).await;
+            self.handle(device, LinkEvent::Receipt { ids: vec![id], chat, from, lid: None, mark, at }).await?;
         }
         Ok(())
     }

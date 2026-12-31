@@ -169,6 +169,30 @@ async fn the_log_says_which_key_did_what() {
 }
 
 #[tokio::test]
+async fn the_log_retries_a_failed_write_before_later_entries() {
+    let mut api = Api::linked().await;
+    api.core.write_audit().await.unwrap();
+    api.core
+        .store
+        .write(|c| {
+            c.execute_batch(
+                "CREATE TRIGGER no_log BEFORE INSERT ON audit BEGIN SELECT RAISE(ABORT, 'temporary error'); END;",
+            )
+        })
+        .await
+        .unwrap();
+    let first = api.call("keys.create", json!({ "name": "One", "permissions": ["read"] })).await;
+    assert!(api.core.write_audit().await.is_err());
+    api.core.store.write(|c| c.execute_batch("DROP TRIGGER no_log")).await.unwrap();
+    let second = api.call("keys.create", json!({ "name": "Two", "permissions": ["read"] })).await;
+    let log = api.call("server.audit", json!({ "operation": "keys.create" })).await;
+    let entries = log["entries"].as_array().unwrap();
+    assert_eq!(entries.len(), 2);
+    assert_eq!(entries[0]["about"], second["id"]);
+    assert_eq!(entries[1]["about"], first["id"]);
+}
+
+#[tokio::test]
 async fn the_log_has_lines_that_are_still_being_written() {
     let mut api = Api::linked().await;
     api.call("keys.create", json!({ "name": "Till", "permissions": ["read"] })).await;

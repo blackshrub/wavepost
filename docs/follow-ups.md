@@ -37,7 +37,7 @@ says “there” when you know none. Give a person values of their own with `var
 | What happens | The state of the person |
 | --- | --- |
 | They write, react, vote or answer an event | `answered` |
-| The last message went out | `completed`, and `answered` when they still answer within 30 days |
+| WhatsApp accepted the last message | `completed`, and `answered` when they still answer within 30 days |
 | They ask for no more messages, such as with STOP | `opted_out` |
 | You stop it for them | `stopped` |
 | A message could not be sent | `failed`, with the reason |
@@ -47,6 +47,7 @@ Your program hears of it with the events [`follow_up.answered` and `follow_up.en
 ## Good to know
 
 - Messages wait for the [sending hours](settings.md) of the number, and go out with a few seconds between two people.
+- While WhatsApp has yet to confirm a message, the person stays `waiting` with no `next_at`. Confirmation increases `sent` and starts the wait for the next step.
 - Somebody who is in the middle of a follow-up does not get it twice. After it ended you can start it again.
 - A change of the text counts for everyone who has not got that message yet.
 - One follow-up has up to 20 messages, with a minute to a year between two.

@@ -121,6 +121,40 @@ fn texts(api: &Api) -> Vec<(String, String)> {
 }
 
 #[tokio::test]
+async fn a_newer_setting_survives_a_rollback_without_resetting_existing_limits() {
+    let mut api = Api::linked().await;
+    let save = "UPDATE devices SET settings = json_object('new_chats_per_day', 3, 'ignore_groups', json('true'),
+        'future_option', json_object('level', 2)) WHERE id = 'shop'";
+    api.core.store.write(move |c| c.execute(save, [])).await.unwrap();
+    let settings = api.call("devices.change_settings", json!({ "reconnect_tries": 4 })).await;
+    assert_eq!(settings["new_chats_per_day"], 3);
+    assert_eq!(settings["ignore_groups"], true);
+    assert_eq!(settings["reconnect_tries"], 4);
+    let read = "SELECT json_extract(settings, '$.future_option.level') FROM devices WHERE id = 'shop'";
+    assert_eq!(api.core.store.read_now(|c| c.query_row(read, [], |r| r.get::<_, i64>(0))).unwrap(), 2);
+
+    let bad = "UPDATE devices SET settings = json_set(settings, '$.new_chats_per_day', 'broken') WHERE id = 'shop'";
+    api.core.store.write(move |c| c.execute(bad, [])).await.unwrap();
+    assert!(api.core.device_settings("shop").is_err(), "a damaged limit cannot mean the defaults");
+}
+
+#[tokio::test]
+async fn simultaneous_settings_edits_do_not_undo_one_another() {
+    let api = Api::linked().await;
+    let change = |patch| api.ask("owner", "PATCH", "/v1/devices/shop/settings", patch);
+    let (a, b, c) = tokio::join!(
+        change(json!({ "self_test_hours": 6 })),
+        change(json!({ "reconnect_tries": 4 })),
+        change(json!({ "new_chats_per_day": 16 })),
+    );
+    assert_eq!((a.0, b.0, c.0), (200, 200, 200));
+    let settings = api.core.device_settings("shop").unwrap();
+    assert_eq!(settings.self_test_hours, 6);
+    assert_eq!(settings.reconnect_tries, Some(4));
+    assert_eq!(settings.new_chats_per_day, Some(16));
+}
+
+#[tokio::test]
 async fn rules_answer_once_and_opting_out_is_remembered() {
     let mut api = Api::linked().await;
     api.call("devices.change_settings", json!({ "opt_out_reply": "You get no more news." })).await;
@@ -140,6 +174,8 @@ async fn rules_answer_once_and_opting_out_is_remembered() {
     until("the opt-out answer", async || texts(&api).len() == 2).await;
     let old = Inbound { at: now() - 3600, ..received("R4", words("price"), None) };
     whatsapp.deliver("shop", old).await.unwrap();
+    let late = Inbound { at: now() - 60, ..received("R0", words("start"), None) };
+    whatsapp.deliver("shop", late).await.unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
     let sent: Vec<String> = texts(&api).into_iter().map(|(_, text)| text).collect();
     assert_eq!(sent, ["Hi Ana, it is 5.", "You get no more news."]);
@@ -148,6 +184,46 @@ async fn rules_answer_once_and_opting_out_is_remembered() {
     assert_eq!(api.call("rules.list", json!({})).await[0]["hits"], 1);
     say("R5", "start").await;
     assert_eq!(api.call("opt_outs.list", json!({})).await, json!([]));
+}
+
+#[tokio::test]
+async fn a_broken_plan_cannot_stop_the_clock_or_hide_other_schedules() {
+    let mut api = Api::linked().await;
+    let mut plan =
+        json!({ "to": "6281200000004", "content": { "type": "text", "text": "Once" }, "first_at": now() + 600 });
+    let id = api.call("schedules.create", plan.clone()).await["id"].as_str().unwrap().to_owned();
+    api.core.store.write(|c| c.execute("UPDATE schedules SET plan = '{}', next_run_at = 1", [])).await.unwrap();
+    plan["first_at"] = json!(now());
+    api.call("schedules.create", plan).await;
+    until("the other schedule", async || texts(&api).len() == 1).await;
+    let broken = api.core.schedule("shop", &id).unwrap();
+    assert_eq!((broken.status.as_str(), broken.next_run_at), ("failed", None));
+    assert!(broken.last_error.is_some());
+    assert_eq!(api.core.schedules("shop", None).await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_single_run_waits_for_the_outbox_to_be_writable() {
+    let mut api = Api::linked().await;
+    let fail = "CREATE TRIGGER unavailable BEFORE INSERT ON messages BEGIN SELECT raise(ABORT, 'busy'); END";
+    api.core.store.write(move |c| c.execute_batch(fail)).await.unwrap();
+    let soon = json!({ "to": "6281200000004", "content": { "type": "text", "text": "Once" }, "first_at": now() });
+    let id = api.call("schedules.create", soon).await["id"].as_str().unwrap().to_owned();
+    until("the attempt", async || api.core.schedule("shop", &id).unwrap().last_error.is_some()).await;
+    let waiting = api.core.schedule("shop", &id).unwrap();
+    assert_eq!((waiting.status.as_str(), waiting.runs), ("active", 0));
+    assert!(waiting.next_run_at.unwrap() > now());
+    assert!(texts(&api).is_empty());
+    api.core.store.write(|c| c.execute_batch("DROP TRIGGER unavailable")).await.unwrap();
+    api.call("schedules.pause", json!({ "id": id })).await;
+    api.call("schedules.resume", json!({ "id": id })).await;
+    until("the retry", async || {
+        api.core.schedule("shop", &id).unwrap().status == "completed" && texts(&api).len() == 1
+    })
+    .await;
+    let after = api.core.schedule("shop", &id).unwrap();
+    assert_eq!((after.runs, after.last_error), (1, None));
+    assert_eq!(texts(&api)[0].1, "Once");
 }
 
 #[tokio::test]

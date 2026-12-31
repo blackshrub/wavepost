@@ -33,6 +33,8 @@ const STAYS: &[&str] = &[
     "plugin_kept",
     "plugins",
     "self_tests",
+    // The import's start option decides this on the new gateway, including after its next restart.
+    "stopped",
 ];
 /// Tables that name their device through another one: the table, its column, and where that points.
 const THROUGH: &[(&str, &str, &str)] = &[
@@ -194,6 +196,7 @@ impl Core {
     pub async fn hand_out(&self, id: &str, password: &str, files: bool) -> Result<PathBuf, ApiError> {
         backup::strong(password)?;
         let line = self.line(id)?;
+        let change = self.change(id, &line).await?;
         let scratch = Scratch::new(&self.store.folder).map_err(internal)?;
         let session = line.session.load(std::sync::atomic::Ordering::Relaxed);
         self.engine().hand_out(session, &scratch.0.join(backup::SESSIONS)).await?;
@@ -216,6 +219,7 @@ impl Core {
                 crate::keep::files_of(&from, &own)
             })
             .await?;
+        drop(change);
         let mut found = Vec::new();
         for file in needed.into_iter().filter(|_| files) {
             // One that WhatsApp never gave us, or that was removed since, is no reason to leave the number here.
@@ -223,14 +227,13 @@ impl Core {
                 found.push((format!("media/{}/{file}", &file[..2]), path));
             }
         }
-        let (part, password) = (self.media.part(), password.to_owned());
-        let to = part.clone();
+        let (part, password) = (crate::media::Unfinished(self.media.part()), password.to_owned());
         let made = tokio::task::spawn_blocking(move || {
-            let out = BufWriter::new(std::fs::File::create(&to)?);
-            backup::pack(&scratch.0, out, &password, WORK, files, &found)
+            let out = BufWriter::new(std::fs::File::create(&part.0)?);
+            backup::pack(&scratch.0, out, &password, WORK, files, &found)?;
+            Ok::<_, anyhow::Error>(part)
         });
-        made.await.map_err(|e| internal(e.into()))??;
-        Ok(part)
+        Ok(made.await.map_err(|e| internal(e.into()))??.take())
     }
 
     /// Brings one number in from such a file. Its connection opens with `start`.
@@ -268,6 +271,16 @@ impl Core {
         let from =
             Connection::open_with_flags(place, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(|e| internal(e.into()))?;
         self.store.seal_of(&from).map_err(refused)?.teach(&from).map_err(|e| internal(e.into()))?;
+        // A failed file copy must leave the id available for a retry. Identical files share their content hash.
+        let mut files = 0;
+        for file in backup::media(&scratch.0).map_err(internal)? {
+            let expected = file.file_name().unwrap_or_default().to_owned();
+            let id = self.media.adopt(file).await?;
+            if expected != id.as_str() {
+                return Err(refused(anyhow::anyhow!("A media file in this backup is damaged.")));
+            }
+            files += 1;
+        }
         let sessions = scratch.0.join(backup::SESSIONS);
         let session = self.engine().take_in(sessions.is_file().then_some(sessions.as_path())).await?;
         let (old, new) = (old.clone(), name.clone());
@@ -286,14 +299,8 @@ impl Core {
             self.engine().remove(session).await?;
             return Err(ApiError::new(409, "NUMBER_NOT_TAKEN", format!("The number did not come in: {e:#}")));
         }
-        let mut files = 0;
-        for file in backup::media(&scratch.0).map_err(internal)? {
-            self.media.adopt(file).await?;
-            files += 1;
-        }
         // Before its queue starts to run.
-        let line = self.add_line(&name, session);
-        line.stopped.store(!start, std::sync::atomic::Ordering::Relaxed);
+        let line = self.add_line(&name, session, !start);
         self.know_webhooks(&name).await?;
         if start && phone.is_some() {
             self.connect(&name, &line).await?;

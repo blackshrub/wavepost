@@ -309,6 +309,7 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
             return Ok(());
         }
     }
+    let _alone = crate::store::alone(data).context("stop WavePost first, because it may still use these numbers")?;
     let core = Core::start(Store::open(&former::database(data)?)?, engine, settings).await?;
     println!();
     let mut failed = 0;
@@ -366,6 +367,7 @@ pub async fn moving(args: &[String], data: &Path, engine: Arc<dyn Engine>, setti
             }
         }
     }
+    anyhow::ensure!(core.hang_up().await, "Some connections did not finish saving their state after the move");
     settings::keep(data, &old.settings)?;
     if failed > 0 {
         bail!("{} not moved", counted(failed, "number"));

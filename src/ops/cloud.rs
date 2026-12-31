@@ -953,9 +953,9 @@ fn templates() -> Vec<Op> {
             "Download a file that Meta keeps. The files of messages are here already.",
             |cx, i: OneCloudFile| async move {
                 let (graph, _) = cx.core.graph(&cx.device)?;
-                let part = cx.core.media.part();
-                graph.save(meta_id(&i.media)?, &part).await?;
-                let id = cx.core.media.adopt(part).await?;
+                let part = crate::media::Unfinished(cx.core.media.part());
+                graph.save(meta_id(&i.media)?, &part.0).await?;
+                let id = cx.core.media.adopt(part.take()).await?;
                 super::gateway::described(&cx, Media { id: Some(id), ..Media::default() }).await
             },
         )

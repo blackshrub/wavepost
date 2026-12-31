@@ -512,6 +512,9 @@ async fn answers_changes_and_votes_belong_to_their_message() {
 
     let change = |change: Change| received("C1", words(""), Some(change));
     deliver(change(Change::Edit { target: "Q1".into(), content: Box::new(words("Are you open now?")) })).await;
+    let mut late = change(Change::Edit { target: "Q1".into(), content: Box::new(words("A previous edit")) });
+    late.at -= 60;
+    deliver(late).await;
     let edited = api.call("messages.get", json!({ "id": "Q1" })).await;
     assert_eq!(edited["text"], "Are you open now?");
     assert!(edited["edited_at"].is_i64());
@@ -528,6 +531,9 @@ async fn answers_changes_and_votes_belong_to_their_message() {
     let reactions = api.call("messages.reactions", json!({ "id": "Q1" })).await;
     assert_eq!(reactions.as_array().unwrap().len(), 2, "{reactions}");
     deliver(change(Change::Reaction { target: "Q1".into(), emoji: String::new() })).await;
+    let mut late = change(Change::Reaction { target: "Q1".into(), emoji: "🎉".into() });
+    late.at -= 60;
+    deliver(late).await;
     let reactions = api.call("messages.reactions", json!({ "id": "Q1" })).await;
     assert_eq!((reactions.as_array().unwrap().len(), &reactions[0]["emoji"]), (1, &json!("👍")));
     let all = api.call("messages.list", json!({})).await;
@@ -540,13 +546,49 @@ async fn answers_changes_and_votes_belong_to_their_message() {
         // A second vote of the same person replaces the first.
         deliver(change(Change::Vote { target: target.clone(), sealed: picked, nonce: Vec::new() })).await;
     }
+    let mut late = change(Change::Vote { target: target.clone(), sealed: vec![0], nonce: Vec::new() });
+    late.at -= 60;
+    deliver(late).await;
     let votes = api.call("messages.votes", json!({ "id": target })).await;
     assert_eq!((&votes[0]["count"], &votes[1]["count"]), (&json!(0), &json!(1)));
     assert_eq!(votes[1]["voters"][0], FRIEND_JID);
 
     deliver(change(Change::Revoke { target: "Q1".into(), by_admin: false })).await;
+    deliver(change(Change::Edit { target: "Q1".into(), content: Box::new(words("Too late")) })).await;
     let gone = api.call("messages.get", json!({ "id": "Q1" })).await;
     assert!(gone["text"].is_null() && gone["content"].is_null() && gone["deleted_at"].is_i64(), "{gone}");
+}
+
+#[tokio::test]
+async fn a_live_message_that_arrives_after_its_edit_or_deletion_never_announces_the_old_words() {
+    let mut api = Api::linked().await;
+    let whatsapp = api.whatsapp.clone();
+    let deliver = async |message: Inbound| whatsapp.deliver("shop", message).await.unwrap();
+    let edit = Change::Edit { target: "A1".into(), content: Box::new(words("Updated")) };
+    deliver(received("E1", words(""), Some(edit))).await;
+    deliver(received("A1", words("Old"), None)).await;
+    assert_eq!(api.call("messages.get", json!({ "id": "A1" })).await["text"], "Updated");
+
+    let revoke = Change::Revoke { target: "A2".into(), by_admin: false };
+    deliver(received("R2", words(""), Some(revoke))).await;
+    deliver(received("A2", words("Removed"), None)).await;
+    let gone = api.call("messages.get", json!({ "id": "A2" })).await;
+    assert!(gone["deleted_at"].is_i64() && gone["text"].is_null());
+    let news = crate::people::told(&mut api, "message").await;
+    assert_eq!(news.len(), 1);
+    assert_eq!(news[0]["body"], "Updated");
+    assert_eq!(crate::people::told(&mut api, "message.revoked").await.len(), 1);
+
+    // An edit saved by a different version must never be interpreted as a deletion.
+    let edit = Change::Edit { target: "A3".into(), content: Box::new(words("Edited")) };
+    deliver(received("E3", words(""), Some(edit))).await;
+    api.core
+        .store
+        .write(|c| c.execute("UPDATE late_changes SET content = '{}' WHERE message = 'A3'", []))
+        .await
+        .unwrap();
+    deliver(received("A3", words("Original"), None)).await;
+    assert_eq!(api.call("messages.get", json!({ "id": "A3" })).await["text"], "Original");
 }
 
 #[tokio::test]

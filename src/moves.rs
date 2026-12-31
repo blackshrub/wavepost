@@ -656,7 +656,8 @@ impl Core {
         let sent = number.past.messages.iter().filter(|m| m.from_me && m.at > 0).map(|m| m.at).min();
         let linked_at = number.linked_at.map(|at| sent.map_or(at, |sent| sent.min(at))).filter(|_| !number.unlinked);
         let business = number.business;
-        self.store
+        let saved = self
+            .store
             .write(move |c| {
                 c.execute(
                     "INSERT INTO devices (id, session, jid, name, proxy, business, linked_at, created_at)
@@ -664,8 +665,9 @@ impl Core {
                     params![row.0, session, row.1, row.2, row.3, business, linked_at, now()],
                 )
             })
-            .await?;
-        self.add_line(&number.id, session);
+            .await;
+        self.keep_session(session, saved).await?;
+        self.add_line(&number.id, session, false);
         if let Some(webhook) = number.webhook {
             self.save_webhook(webhook::own(&number.id), Some(number.id.clone()), webhook).await?;
         }

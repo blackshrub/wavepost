@@ -72,14 +72,14 @@ fn each(list: &Value) -> impl Iterator<Item = &Value> {
 }
 
 /// Reactions, edits and answers name our own messages with Meta's id, and everybody here knows them by ours.
-fn renamed(ids: &Ids, mut m: Inbound) -> Inbound {
+fn renamed(ids: &Ids, mut m: Inbound) -> anyhow::Result<Inbound> {
     if let Some(Change::Reaction { target, .. } | Change::Edit { target, .. } | Change::Revoke { target, .. }) =
         &mut m.change
     {
-        *target = ids.ours(target);
+        *target = ids.ours(target)?;
     }
-    m.reply_to = m.reply_to.map(|id| ids.ours(&id));
-    m
+    m.reply_to = m.reply_to.map(|id| ids.ours(&id)).transpose()?;
+    Ok(m)
 }
 
 impl Core {
@@ -90,9 +90,9 @@ impl Core {
                 let mut batch = Vec::new();
                 for m in each(&value["messages"]) {
                     if let Some(news) = read::new_number(m) {
-                        self.event(device, news).await;
+                        self.handle(device, news).await?;
                     } else if let Some(one) = read::message(m, &value["contacts"], None) {
-                        batch.push(renamed(&ids, one));
+                        batch.push(renamed(&ids, one)?);
                     }
                 }
                 if !batch.is_empty() {
@@ -108,7 +108,7 @@ impl Core {
             "smb_message_echoes" => {
                 let to = |m: &Value| read::person(&m["to"], &m["to_user_id"]);
                 let one = |m: &Value| read::message(m, &Value::Null, Some(&to(m)?)).map(|m| renamed(&ids, m));
-                let batch: Vec<Inbound> = each(&value["message_echoes"]).filter_map(one).collect();
+                let batch = each(&value["message_echoes"]).filter_map(one).collect::<anyhow::Result<Vec<_>>>()?;
                 if !batch.is_empty() {
                     self.inbound(device, batch).await?;
                 }
@@ -117,19 +117,19 @@ impl Core {
                 let own = read::person(&value["metadata"]["display_phone_number"], &Value::Null).unwrap_or_default();
                 for part in each(&value["history"]) {
                     if part["errors"].is_array() {
-                        self.event(device, LinkEvent::PastLost).await;
+                        self.handle(device, LinkEvent::PastLost).await?;
                     } else {
-                        self.event(device, LinkEvent::Past(read::past(part, &own))).await;
+                        self.handle(device, LinkEvent::Past(read::past(part, &own))).await?;
                     }
                 }
             }
-            "smb_app_state_sync" => self.event(device, LinkEvent::People(read::people(value))).await,
+            "smb_app_state_sync" => self.handle(device, LinkEvent::People(read::people(value))).await?,
             "account_update" => {
                 for limit in each(&value["restriction_info"]) {
                     if limit["restriction_type"] == "RESTRICTED_BIZ_INITIATED_MESSAGING" {
                         let reason = Some("Meta does not let this number write to people first.".into());
                         let until = limit["expiration"].as_i64();
-                        self.event(device, LinkEvent::Restricted { until, reason }).await;
+                        self.handle(device, LinkEvent::Restricted { until, reason }).await?;
                     }
                 }
                 self.cloud_news(device, about, value).await?;
@@ -151,7 +151,7 @@ impl Core {
                 ids.keep(ours, theirs).await?;
                 ours.to_owned()
             }
-            None => ids.ours(theirs),
+            None => ids.ours(theirs)?,
         };
         if s["status"] == "failed" {
             let SendFailure::Permanent { code, reason } = Refusal::told(&s["errors"][0]) else { return Ok(()) };
@@ -159,7 +159,7 @@ impl Core {
             return Ok(self.fail_late(device, &ours, code, &reason).await?);
         }
         if let Some(news) = read::status(s, ours) {
-            self.event(device, news).await;
+            self.handle(device, news).await?;
         }
         Ok(())
     }

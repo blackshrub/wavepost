@@ -598,10 +598,10 @@ impl Stand {
         }
     }
 
-    /// Decides between the folder and the copy, and makes the copy this server's own before anything else happens.
+    /// Decides between the folder and the copy before opening the numbers.
     async fn bring(&self, term: u64) -> Result<bool> {
         let found = self.copy().await?;
-        let filled = former::database(&self.data)?.is_file();
+        let filled = former::database(&self.data)?.try_exists()?;
         let old = mark(&self.data);
         let take = match (&found, &old) {
             (None, _) => false,
@@ -626,16 +626,14 @@ impl Stand {
                 true
             }
         };
-        if !take {
-            write_mark(&self.data, term)?;
-        }
         let mut sender = self.sender.lock().await;
         let (copy, tag) = found.map_or((Copy::default(), None), |(copy, tag)| (copy, Some(tag)));
+        ensure!(copy.term < term, "another server has taken the copy");
         let complete = copy.complete;
         *sender = Sender { copy: Copy { term, complete: false, ..copy }, tag, ..Sender::default() };
-        // From here on a server that had the lease before and hung cannot change the copy any more.
-        self.publish(&mut sender).await?;
         if !take {
+            write_mark(&self.data, term)?;
+            self.publish(&mut sender).await?;
             return Ok(false);
         }
         let begun = Instant::now();
@@ -644,7 +642,16 @@ impl Stand {
         let report = backup::ready(&scratch.0, false).await.context("the copy in the bucket cannot be used")?;
         std::fs::remove_file(scratch.0.join(backup::ABOUT))?;
         let settings = settings::adopt(&self.data, &scratch.0)?;
+        // Claim only a usable copy. A failed download must not make it look newer than the last server's folder.
+        self.publish(&mut sender).await?;
         put_in_place(&self.data, &scratch.0, term)?;
+        if report.bot_requests > 0 || report.follow_ups > 0 {
+            tracing::warn!(
+                pending_bot_requests = report.bot_requests,
+                overdue_follow_ups = report.follow_ups,
+                "Check the affected chats before sending again. The previous server may already have answered."
+            );
+        }
         tracing::info!(
             "This server took over: {} numbers and {} messages, copied {} seconds ago, in place after {:.1} s.{}",
             report.numbers.len(),
@@ -716,7 +723,8 @@ impl Stand {
                 return Ok(());
             }
             match self.copy().await? {
-                Some((copy, tag)) if copy.term <= sender.copy.term => sender.tag = Some(tag),
+                // Retry a lost reply to our own write. Never overwrite a copy that changed during a download.
+                Some((copy, tag)) if copy.term == sender.copy.term => sender.tag = Some(tag),
                 _ => break,
             }
         }

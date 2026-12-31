@@ -673,33 +673,41 @@ impl Core {
     pub async fn delete_recording(&self, device: &str, call: &str) -> Result<(), ApiError> {
         let gone = || ApiError::new(404, "NO_RECORDING", "This call has no finished recording.");
         let id = self.call(device, call)?.recording_id.ok_or_else(gone)?;
-        if let Ok(live) = self.talk(device, call) {
-            live.now.lock().about.recording_id = None;
+        let (row, one, media) = (device.to_owned(), call.to_owned(), id.clone());
+        let sql = "UPDATE calls SET recording = NULL WHERE device_id = ?1 AND id = ?2 AND recording = ?3";
+        if self.store.write(move |c| c.execute(sql, params![row, one, media])).await? == 0 {
+            return Err(gone());
         }
-        let (row, call) = (device.to_owned(), call.to_owned());
-        let sql = "UPDATE calls SET recording = NULL WHERE device_id = ?1 AND id = ?2";
-        self.store.write(move |c| c.execute(sql, params![row, call])).await?;
-        self.media.remove(&id).await?;
+        if let Ok(live) = self.talk(device, call) {
+            let mut now = live.now.lock();
+            if now.about.recording_id.as_ref() == Some(&id) {
+                now.about.recording_id = None;
+            }
+        }
+        self.drop_files([id].into()).await?;
         Ok(())
     }
 }
 
 /// Writes a recording while it is made, so a long one takes no memory.
 async fn keep_tape(core: &Core, device: &str, live: &Live, mut frames: mpsc::Receiver<Vec<i16>>) -> Result<()> {
-    let part = core.media.part();
-    let mut file = tokio::io::BufWriter::new(tokio::fs::File::create(&part).await?);
+    let part = crate::media::Unfinished(core.media.part());
+    let mut file = tokio::io::BufWriter::new(tokio::fs::File::create(&part.0).await?);
     file.write_all(&header(0)).await?;
     let mut size = 0u32;
     while let Some(frame) = frames.recv().await {
         let data = bytes(&frame);
         file.write_all(&data).await?;
-        size += data.len() as u32;
+        size = size
+            .checked_add(data.len() as u32)
+            .filter(|n| *n <= u32::MAX - 36)
+            .ok_or_else(|| anyhow::anyhow!("the recording exceeds the WAV file size limit"))?;
     }
     file.seek(SeekFrom::Start(0)).await?;
     file.write_all(&header(size)).await?;
     file.flush().await?;
     drop(file);
-    let id = core.media.adopt(part).await.map_err(|e| anyhow::anyhow!(e.message))?;
+    let id = core.media.adopt(part.take()).await.map_err(|e| anyhow::anyhow!(e.message))?;
     let call = live.about().id;
     let (row, one, media) = (device.to_owned(), call.clone(), id.clone());
     let sql = "UPDATE calls SET recording = ?3 WHERE device_id = ?1 AND id = ?2";

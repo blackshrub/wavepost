@@ -126,7 +126,7 @@ impl Bound {
 /// The messages of an album wait and go together.
 const TOGETHER: &str =
     "device_id = ?1 AND from_me = 1 AND state IN (0, 1) AND state = 0 AND error_code = 'WAITS_FOR_APPROVAL'
-    AND (id = ?2 OR extras ->> '$.album[0]' = ?2)";
+    AND (id = ?2 OR iif(json_valid(extras), extras ->> '$.album[0]', NULL) = ?2)";
 
 impl Core {
     /// What waits for a person on these devices, the oldest first.
@@ -135,7 +135,7 @@ impl Core {
             "SELECT {MESSAGE}, (SELECT k.name FROM key_sends s JOIN keys k ON k.id = s.key_id
                 WHERE s.device_id = messages.device_id AND s.message_id = messages.id)
              FROM messages WHERE from_me = 1 AND state IN (0, 1) AND not_before = {NEVER} AND error_code = '{WAITS}'
-                AND device_id IN (SELECT value FROM json_each(?1)) AND extras ->> '$.album[0]' IS NULL
+                AND device_id IN (SELECT value FROM json_each(?1)) AND iif(json_valid(extras), extras ->> '$.album[0]', NULL) IS NULL
              ORDER BY seq LIMIT {SHOWN}"
         );
         let devices = json!(devices).to_string();

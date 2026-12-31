@@ -528,6 +528,75 @@ async fn an_event_says_how_each_of_its_tries_went() {
 }
 
 #[tokio::test]
+async fn shutdown_saves_the_active_answer_and_leaves_the_next_delivery_for_restart() {
+    let mut api = Api::linked().await;
+    let heard = Heard::default();
+    let (record, release) = (heard.clone(), Arc::new(tokio::sync::Notify::new()));
+    let reply = release.clone();
+    let app = axum::Router::new().route(
+        "/",
+        post(async move |body: axum::Json<Value>| {
+            let first = body["payload"]["id"] == "A";
+            record.lock().push(body.0);
+            if first {
+                release.notified().await;
+            }
+        }),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", socket.local_addr().unwrap());
+    tokio::spawn(async { axum::serve(socket, app).await });
+    api.call("webhooks.create", json!({ "url": url, "events": ["message"] })).await;
+    api.whatsapp.deliver("shop", received("A", words("one"), None)).await.unwrap();
+    until("the first delivery has started", async || ids(&heard) == ["A"]).await;
+    api.whatsapp.deliver("shop", received("B", words("two"), None)).await.unwrap();
+
+    let mut end = std::pin::pin!(api.core.hang_up());
+    assert!(tokio::time::timeout(std::time::Duration::from_millis(100), &mut end).await.is_err());
+    reply.notify_one();
+    assert!(tokio::time::timeout(std::time::Duration::from_secs(3), end).await.unwrap());
+    assert_eq!(ids(&heard), ["A"]);
+    let after = Arc::new(Fake::remembering(&api.whatsapp));
+    let next = wavepost::core::Core::start(api.core.store.clone(), after, crate::common::settings()).await.unwrap();
+    until("only the pending delivery resumes", async || ids(&heard) == ["A", "B"]).await;
+    assert!(next.hang_up().await);
+}
+
+#[tokio::test]
+async fn a_late_failure_cannot_undo_delivery_at_the_new_address() {
+    let mut api = Api::linked().await;
+    let (waiting, reply) = (Arc::new(tokio::sync::Notify::new()), Arc::new(tokio::sync::Notify::new()));
+    let (old, release) = (waiting.clone(), reply.clone());
+    let app = axum::Router::new().route(
+        "/",
+        post(async move || {
+            old.notify_one();
+            release.notified().await;
+            axum::http::StatusCode::BAD_GATEWAY
+        }),
+    );
+    let socket = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/", socket.local_addr().unwrap());
+    tokio::spawn(async { axum::serve(socket, app).await });
+    let hook =
+        api.call("webhooks.create", json!({ "url": url, "events": ["message"], "pause_after_failures": 1 })).await;
+    api.whatsapp.deliver("shop", received("A", words("one"), None)).await.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(5), waiting.notified()).await.unwrap();
+    let (heard, replacement) = receiver().await;
+    api.call("webhooks.update", json!({ "id": hook["id"], "url": replacement })).await;
+    let log = format!("/v1/webhooks/{}/deliveries", hook["id"].as_str().unwrap());
+    let all = async || api.ask("owner", "GET", &log, Value::Null).await.1;
+    until("the new address took it", async || all().await[0]["state"] == "delivered").await;
+    reply.notify_one();
+    api.whatsapp.deliver("shop", received("B", words("two"), None)).await.unwrap();
+    until("delivery continues", async || ids(&heard) == ["A", "B"]).await;
+    let deliveries = all().await;
+    assert_eq!(deliveries[1]["attempts"], 1);
+    assert_eq!(deliveries[1]["state"], "delivered");
+    assert_eq!(deliveries[1]["status"], 200);
+}
+
+#[tokio::test]
 async fn a_webhook_that_keeps_failing_pauses_and_goes_on_by_itself() {
     use axum::http::StatusCode;
     use std::sync::atomic::{AtomicBool, Ordering};
@@ -593,4 +662,22 @@ async fn a_webhook_that_keeps_failing_pauses_and_goes_on_by_itself() {
     works.store(true, Ordering::Relaxed);
     api.call("webhooks.update", json!({ "id": hook["id"], "paused": false })).await;
     until("it came at once", async || ids(&heard).iter().filter(|id| *id == "F").count() == 2).await;
+
+    // Erasing the contact whose event tests the receiver must not strand another contact's events.
+    api.call("webhooks.update", json!({ "id": hook["id"], "pause_after_failures": 1 })).await;
+    works.store(false, Ordering::Relaxed);
+    api.whatsapp.deliver("shop", received("G", words("one"), None)).await.unwrap();
+    let path = format!("/v1/webhooks/{}", hook["id"].as_str().unwrap());
+    until("the receiver paused again", async || {
+        api.ask("owner", "GET", &path, Value::Null).await.1.get("paused_by_failures").is_some()
+    })
+    .await;
+    let mut other = received("H", words("two"), None);
+    other.chat = "6281234567891@s.whatsapp.net".into();
+    other.sender.clone_from(&other.chat);
+    api.whatsapp.deliver("shop", other).await.unwrap();
+    works.store(true, Ordering::Relaxed);
+    api.core.erase("shop", "6281234567890@s.whatsapp.net").await.unwrap();
+    until("the next event was tried without a new message", async || ids(&heard).last().is_some_and(|i| i == "H"))
+        .await;
 }

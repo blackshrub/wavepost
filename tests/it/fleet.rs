@@ -172,6 +172,7 @@ async fn one_number_moves_to_another_gateway_in_one_file() {
 
     let short = json!({ "password": "too short" });
     assert_eq!(old.ask("owner", "POST", "/v1/devices/shop/export", short).await.0, 400);
+    old.call("devices.stop", json!({})).await;
     let (name, bytes) = old.file("devices.export", "/export", json!({ "password": "correct horse battery" })).await;
     assert!(name.contains("shop.tar.gz.age"), "{name}");
     assert!(bytes.starts_with(b"age-encryption.org/v1"));
@@ -182,7 +183,7 @@ async fn one_number_moves_to_another_gateway_in_one_file() {
     let wrong = json!({ "file": there, "password": "another password" });
     let (status, no) = new.ask("owner", "POST", "/v1/devices/import", wrong).await;
     assert_eq!((status, &no["error"]["code"]), (400, &json!("NOT_A_NUMBER_FILE")), "{no}");
-    let ask = json!({ "file": there, "password": "correct horse battery", "id": "shop-2" });
+    let ask = json!({ "file": there, "password": "correct horse battery", "id": "shop-2", "start": true });
     let moved = new.call("devices.import", ask.clone()).await;
     assert_eq!(
         (&moved["id"], &moved["messages"], &moved["files"]),
@@ -209,12 +210,15 @@ async fn one_number_moves_to_another_gateway_in_one_file() {
     assert_eq!(of("/settings").await["tags"], json!(["north"]));
     assert_eq!(of("/rules").await[0]["name"], "All");
     assert_eq!(of("/webhook").await["url"], "http://127.0.0.1:9/hook");
+    let sql = "SELECT count(*) FROM stopped WHERE device_id = 'shop-2'";
+    assert_eq!(new.core.store.read(|c| c.query_row(sql, [], |r| r.get::<_, i64>(0))).await.unwrap(), 0);
     for _ in 0..200 {
         if of("").await["state"] == "logged_in" {
-            break;
+            return;
         }
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
+    panic!("the imported device did not start");
 }
 
 #[tokio::test]

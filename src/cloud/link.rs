@@ -150,7 +150,7 @@ impl Official {
 
     /// Meta shows "typing" only as an answer to a message, and marks that message as read with it.
     async fn seen(&self, message: &str, typing: bool) -> Result<Value, ApiError> {
-        let mut told = json!({ "status": "read", "message_id": self.ids.theirs(message) });
+        let mut told = json!({ "status": "read", "message_id": self.ids.theirs(message)? });
         if typing {
             told["typing_indicator"] = json!({ "type": "text" });
         }
@@ -176,7 +176,8 @@ impl Link for Official {
         // Meta gives this back with every status, so a status that overtakes the answer still finds its message.
         whole["biz_opaque_callback_data"] = m.id.clone().into();
         if let Some(asked) = &m.reply {
-            whole["context"] = json!({ "message_id": self.ids.theirs(&asked.id) });
+            let quoted = self.ids.theirs(&asked.id).map_err(|e| SendFailure::Retry(e.to_string()))?;
+            whole["context"] = json!({ "message_id": quoted });
         }
         Ok(whole.to_string().into_bytes())
     }
@@ -203,9 +204,8 @@ impl Link for Official {
         }
         match self.say(body).await {
             Ok(answer) => {
-                if let Some(theirs) = answer["messages"][0]["id"].as_str() {
-                    self.ids.keep(&m.id, theirs).await.map_err(|_| unsure())?;
-                }
+                let theirs = answer["messages"][0]["id"].as_str().filter(|id| !id.is_empty()).ok_or_else(unsure)?;
+                self.ids.keep(&m.id, theirs).await.map_err(|_| unsure())?;
                 self.sink.event(&self.ids.device, LinkEvent::Ack { id: m.id.clone(), refused: None }).await;
                 Ok(())
             }
@@ -237,7 +237,7 @@ impl Link for Official {
         let done = json!({ "ok": true });
         match action {
             Action::React(wish) => {
-                let target = self.ids.theirs(&wish.key.id);
+                let target = self.ids.theirs(&wish.key.id)?;
                 let mut told = place(&wish.key.chat);
                 told["type"] = "reaction".into();
                 told["reaction"] = json!({ "message_id": target, "emoji": wish.emoji });

@@ -52,7 +52,11 @@ pub(crate) fn light(content: &Content) -> Value {
     serde_json::to_value(content).unwrap_or_default()
 }
 
-fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Option<Told>> {
+const SET_VOTE: &str = "INSERT INTO votes (device_id, message, voter, options, at) VALUES (?1, ?2, ?3, ?4, ?5)
+    ON CONFLICT DO UPDATE SET options = excluded.options, at = excluded.at
+    WHERE excluded.at > at OR (excluded.at = at AND excluded.options <> options)";
+
+fn new_message(c: &Connection, device: &str, m: &mut Inbound) -> rusqlite::Result<Option<Told>> {
     let text = m.content.text();
     let extras = Extras { mentions: m.mentions.clone(), origin: m.origin.clone(), ..Extras::default() };
     let new = c
@@ -80,7 +84,7 @@ fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Op
     let words = new == 0 && !known && c
         .prepare_cached(
             "UPDATE messages SET kind = ?3, body = ?4, content = ?5, extras = ?6, reply_to = ?7, raw = ?8, updated_at = ?9
-             WHERE device_id = ?1 AND id = ?2 AND kind = 'unreadable'",
+             WHERE device_id = ?1 AND id = ?2 AND kind = 'unreadable' AND deleted_at IS NULL",
         )?
         .execute(params![
             device,
@@ -97,6 +101,25 @@ fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Op
     if new == 0 && !words {
         return Ok(None);
     }
+    // Just like imported history, a live message can follow its own edits or deletion.
+    // Apply those before anyone sees the original or a bot acts on it.
+    let mut edited = false;
+    for later in late_votes::waited(c, device, m)? {
+        let Some(change) = &later.change else { continue };
+        match changed(c, device, &later, change, &[])? {
+            Some(revoked @ ("message.revoked", _, _)) => return Ok(Some(revoked)),
+            Some(("message.edited", _, _)) => edited = true,
+            _ => {}
+        }
+    }
+    if edited {
+        let sql = "SELECT content FROM messages WHERE device_id = ?1 AND id = ?2";
+        let kept: String = c.prepare_cached(sql)?.query_row([device, &m.id], |r| r.get(0))?;
+        if let Ok(content) = serde_json::from_str(&kept) {
+            m.content = content;
+        }
+    }
+    let text = m.content.text();
     let username = m.username.as_deref().map(|u| u.trim_start_matches('@')).filter(|u| !u.is_empty());
     if !m.from_me && (!m.name.is_empty() || username.is_some()) && !m.sender.is_empty() {
         // The hidden id too, because the same person may write under either of them.
@@ -105,34 +128,39 @@ fn new_message(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<Op
             "INSERT INTO people (device_id, id, own_name, updated_at, lid, username) VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT DO UPDATE SET own_name = coalesce(?3, own_name), updated_at = ?4, lid = coalesce(?5, lid),
                 username = coalesce(?6, username)
-                WHERE own_name IS NOT coalesce(?3, own_name) OR lid IS NOT coalesce(?5, lid)
-                    OR username IS NOT coalesce(?6, username)",
+                WHERE updated_at <= ?4 AND (own_name IS NOT coalesce(?3, own_name) OR lid IS NOT coalesce(?5, lid)
+                    OR username IS NOT coalesce(?6, username))",
         )?
         .execute(params![device, m.sender, Some(&m.name).filter(|n| !n.is_empty()), m.at, lid, username])?;
     }
-    let sql = "SELECT NOT EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2 AND last_at IS NOT NULL)";
-    let first: bool = c.prepare_cached(sql)?.query_row([device, &m.chat], |r| r.get(0))?;
+    let sql = "SELECT last_at FROM chats WHERE device_id = ?1 AND chat = ?2";
+    let last: Option<i64> = c.prepare_cached(sql)?.query_row([device, &m.chat], |r| r.get(0)).optional()?.flatten();
+    let first = last.is_none();
+    let latest = last.is_none_or(|at| at <= m.at);
     // In a group the name belongs to the writer, not to the chat.
     let named = !m.from_me && !m.chat.ends_with("@g.us") && !m.name.is_empty();
-    let name = named.then_some(&m.name);
+    let name = (named && latest).then_some(&m.name);
     c.prepare_cached(
         "INSERT INTO chats (device_id, chat, name, last_in_at, last_out_at, first_out_at, last_at, unread)
          VALUES (?1, ?2, ?3, iif(?5, NULL, ?4), iif(?5, ?4, NULL), iif(?5, ?4, NULL), ?4, NOT ?5)
-         ON CONFLICT DO UPDATE SET last_in_at = coalesce(excluded.last_in_at, last_in_at),
-            last_out_at = coalesce(excluded.last_out_at, last_out_at), last_at = max(coalesce(last_at, 0), ?4),
-            first_out_at = coalesce(first_out_at, excluded.first_out_at),
-            name = coalesce(?3, name), unread = iif(?5, 0, unread + ?6)",
+         ON CONFLICT DO UPDATE SET
+            last_in_at = coalesce(max(last_in_at, excluded.last_in_at), last_in_at, excluded.last_in_at),
+            last_out_at = coalesce(max(last_out_at, excluded.last_out_at), last_out_at, excluded.last_out_at),
+            first_out_at = coalesce(min(first_out_at, excluded.first_out_at), first_out_at, excluded.first_out_at),
+            last_at = max(coalesce(last_at, 0), ?4), name = coalesce(?3, name),
+            unread = iif(?5, iif(last_in_at > ?4, unread, 0), unread + ?6)",
     )?
     // The place of a message without its words was counted when it came.
     .execute(params![device, m.chat, name, m.at, m.from_me, !words])?;
-    if !m.from_me {
+    if !m.from_me && latest && !words {
         let sql = "UPDATE chats SET archived = 0 WHERE device_id = ?1 AND chat = ?2 AND archived
             AND (muted_until IS NULL OR (muted_until > 0 AND muted_until < ?3))
             AND EXISTS (SELECT 1 FROM devices_more WHERE device_id = ?1 AND unarchives)";
         c.prepare_cached(sql)?.execute(params![device, m.chat, now()])?;
     }
     // Every message in such a chat says how long it stays, so a timer set before the number was linked is known too.
-    if let Some(seconds) = m.origin.as_ref().and_then(|o| o.expiration)
+    if latest
+        && let Some(seconds) = m.origin.as_ref().and_then(|o| o.expiration)
         && m.chat != "status@broadcast"
     {
         crate::people::set_timer(c, device, &m.chat, seconds)?;
@@ -233,12 +261,12 @@ fn changed(
     Ok(match change {
         Change::Nothing => None,
         Change::Reaction { target, emoji } => {
-            if emoji.is_empty() {
-                c.prepare_cached("DELETE FROM reactions WHERE device_id = ?1 AND message = ?2 AND sender = ?3")?
-                    .execute([device, target, &m.sender])?;
-            } else {
-                c.prepare_cached("INSERT OR REPLACE INTO reactions (device_id, message, sender, emoji, at) VALUES (?1, ?2, ?3, ?4, ?5)")?
-                    .execute(params![device, target, m.sender, emoji, m.at])?;
+            // An empty reaction remembers when it was taken back, so a late copy cannot restore it.
+            let sql = "INSERT INTO reactions (device_id, message, sender, emoji, at) VALUES (?1, ?2, ?3, ?4, ?5)
+                ON CONFLICT DO UPDATE SET emoji = excluded.emoji, at = excluded.at
+                WHERE excluded.at > at OR (excluded.at = at AND excluded.emoji <> emoji)";
+            if c.prepare_cached(sql)?.execute(params![device, target, m.sender, emoji, m.at])? == 0 {
+                return Ok(None);
             }
             tell("message.reaction", target, json!({ "reaction": emoji, "reacted_message_id": target }))
         }
@@ -269,10 +297,14 @@ fn changed(
             let caption =
                 |mut kept: Content| (wordless || content.text().is_some_and(|t| kept.set_caption(t))).then_some(kept);
             let after = old.and_then(caption).unwrap_or_else(|| Content::clone(content));
-            c.prepare_cached(
-                "UPDATE messages SET body = ?4, content = ?5, edited_at = ?6 WHERE device_id = ?1 AND id = ?2 AND chat = ?3",
-            )?
-            .execute(params![device, target, m.chat, after.text(), text_of(&after), m.at])?;
+            let sql = "UPDATE messages SET body = ?4, content = ?5, edited_at = ?6
+                WHERE device_id = ?1 AND id = ?2 AND chat = ?3 AND deleted_at IS NULL
+                AND (edited_at IS NULL OR edited_at <= ?6)";
+            if c.prepare_cached(sql)?.execute(params![device, target, m.chat, after.text(), text_of(&after), m.at])?
+                == 0
+            {
+                return Ok(None);
+            }
             if let Some(complete) = complete {
                 let sql = "UPDATE messages SET extras = json_patch(extras, ?4) WHERE device_id = ?1 AND id = ?2 AND chat = ?3";
                 let origin = json!({ "origin": { "complete": complete } }).to_string();
@@ -291,10 +323,13 @@ fn changed(
             }
             let kept =
                 if rules::settings(c, device)?.keep_deleted { "" } else { "body = NULL, content = NULL, raw = NULL," };
-            c.prepare_cached(&format!(
-                "UPDATE messages SET {kept} deleted_at = ?4 WHERE device_id = ?1 AND id = ?2 AND chat = ?3"
-            ))?
-            .execute(params![device, target, m.chat, m.at])?;
+            let sql = format!(
+                "UPDATE messages SET {kept} deleted_at = ?4
+                WHERE device_id = ?1 AND id = ?2 AND chat = ?3 AND deleted_at IS NULL"
+            );
+            if c.prepare_cached(&sql)?.execute(params![device, target, m.chat, m.at])? == 0 {
+                return Ok(None);
+            }
             let from_me = found.is_some_and(|(_, from_me)| from_me);
             let more = json!({ "revoked_message_id": target, "revoked_from_me": from_me, "revoked_chat": m.chat });
             tell("message.revoked", target, more)
@@ -309,10 +344,11 @@ fn changed(
             if !plan.call_off() {
                 return Ok(None);
             }
-            c.prepare_cached(
-                "UPDATE messages SET content = ?4, edited_at = ?5 WHERE device_id = ?1 AND id = ?2 AND chat = ?3",
-            )?
-            .execute(params![device, target, m.chat, text_of(&plan), m.at])?;
+            let sql = "UPDATE messages SET content = ?4, edited_at = ?5 WHERE device_id = ?1 AND id = ?2 AND chat = ?3
+                AND deleted_at IS NULL AND (edited_at IS NULL OR edited_at <= ?5)";
+            if c.prepare_cached(sql)?.execute(params![device, target, m.chat, text_of(&plan), m.at])? == 0 {
+                return Ok(None);
+            }
             let more = json!({ "original_message_id": target, "body": plan.text(), "content": light(&plan) });
             tell("message.edited", target, more)
         }
@@ -353,10 +389,9 @@ fn changed(
             if matches!(&poll, Some(Content::Poll { ends_at: Some(end), .. }) if m.at > *end) {
                 return Ok(None);
             }
-            c.prepare_cached(
-                "INSERT OR REPLACE INTO votes (device_id, message, voter, options, at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            )?
-            .execute(params![device, target, m.sender, text_of(&votes), m.at])?;
+            if c.prepare_cached(SET_VOTE)?.execute(params![device, target, m.sender, text_of(&votes), m.at])? == 0 {
+                return Ok(None);
+            }
             if matches!(change, Change::Vote { .. }) {
                 let (question, options) = match poll {
                     Some(Content::Poll { question, options, .. } | Content::Quiz { question, options, .. }) => {
@@ -423,7 +458,7 @@ fn store_one(
     c: &Connection,
     hooks: &Webhooks,
     device: &str,
-    m: &Inbound,
+    m: &mut Inbound,
     votes: &[String],
     settings: &DeviceSettings,
 ) -> rusqlite::Result<Option<Told>> {
@@ -520,9 +555,10 @@ fn only_noted(c: &Connection, device: &str, m: &Inbound) -> rusqlite::Result<()>
     c.prepare_cached(
         "INSERT INTO chats (device_id, chat, last_in_at, last_out_at, first_out_at)
          VALUES (?1, ?2, iif(?4, NULL, ?3), iif(?4, ?3, NULL), iif(?4, ?3, NULL))
-         ON CONFLICT DO UPDATE SET last_in_at = coalesce(excluded.last_in_at, last_in_at),
-            last_out_at = coalesce(excluded.last_out_at, last_out_at),
-            first_out_at = coalesce(first_out_at, excluded.first_out_at)",
+         ON CONFLICT DO UPDATE SET
+            last_in_at = coalesce(max(last_in_at, excluded.last_in_at), last_in_at, excluded.last_in_at),
+            last_out_at = coalesce(max(last_out_at, excluded.last_out_at), last_out_at, excluded.last_out_at),
+            first_out_at = coalesce(min(first_out_at, excluded.first_out_at), first_out_at, excluded.first_out_at)",
     )?
     .execute(params![device, m.chat, m.at, m.from_me])
     .map(drop)
@@ -631,9 +667,21 @@ impl Core {
 
     /// Returns only after everything is on disk.
     pub(crate) async fn receive(&self, device: &str, batch: Arc<Vec<Inbound>>) -> Result<()> {
+        let check = batch.iter().any(|m| {
+            matches!(m.content, Content::Poll { .. } | Content::Quiz { .. } | Content::Event { .. })
+                || matches!(m.change, Some(Change::Vote { .. } | Change::Answer { .. }))
+        });
+        self.receive_batch(device, batch, false).await?;
+        if check {
+            self.count_late(device).await?;
+        }
+        Ok(())
+    }
+
+    pub(crate) async fn receive_batch(&self, device: &str, batch: Arc<Vec<Inbound>>, waiting: bool) -> Result<()> {
         let mut opened: BTreeMap<usize, Vec<String>> = BTreeMap::new();
         // Votes that do not open although their poll is here.
-        let mut closed = Vec::new();
+        let mut closed = std::collections::BTreeSet::new();
         let batch = self.with_open_edits(device, batch).await?;
         for (index, m) in batch.iter().enumerate() {
             let is_vote = matches!(m.change, Some(Change::Vote { .. } | Change::Answer { .. }));
@@ -642,7 +690,7 @@ impl Core {
                     Some(votes) => _ = opened.insert(index, votes),
                     None if is_vote => {
                         tracing::warn!(device, id = m.id, "a vote does not open with the key of its poll");
-                        closed.push(index);
+                        closed.insert(index);
                     }
                     None => {}
                 },
@@ -656,7 +704,18 @@ impl Core {
             .write(move |c| {
                 let settings = rules::settings(c, &row)?;
                 let (mut stored, mut fresh, mut signs) = (Vec::new(), Vec::new(), Vec::new());
-                for (index, m) in batch.iter().enumerate() {
+                for (index, mut message) in Arc::unwrap_or_clone(batch).into_iter().enumerate() {
+                    let m = &mut message;
+                    let votes = opened.get(&index);
+                    let sealed = matches!(m.change, Some(Change::Vote { .. } | Change::Answer { .. }));
+                    let ready = votes.is_some() || closed.contains(&index);
+                    if waiting && !ready {
+                        // The connection ended or the poll was removed again.
+                        continue;
+                    }
+                    if sealed && ready && !late_votes::take(c, &row, m)? && waiting {
+                        continue;
+                    }
                     let ignored = (settings.ignore_groups && m.chat.ends_with("@g.us"))
                         || (settings.ignore_channels && m.chat.ends_with("@newsletter"))
                         || (settings.ignore_statuses
@@ -664,30 +723,39 @@ impl Core {
                     if ignored {
                         continue;
                     }
-                    end_follow_ups(c, &hooks, &row, m)?;
                     // What this number itself changes through an operation still counts.
                     if settings.only_send && !(m.from_me && m.change.is_some()) {
+                        if !waiting {
+                            end_follow_ups(c, &hooks, &row, m)?;
+                        }
                         if m.change.is_none() && m.chat != STATUS {
                             only_noted(c, &row, m)?;
                             wishes(c, &hooks, &row, m, &settings)?;
                         }
                         continue;
                     }
-                    let sealed = matches!(m.change, Some(Change::Vote { .. } | Change::Answer { .. }));
-                    let votes = opened.get(&index);
                     if sealed && votes.is_none() {
-                        match closed.contains(&index) {
-                            true => stored.extend(unopened(c, &hooks, &row, m)?),
-                            false => late_votes::keep(c, &row, m)?,
+                        let first = if closed.contains(&index) {
+                            stored.extend(unopened(c, &hooks, &row, m)?);
+                            true
+                        } else {
+                            late_votes::keep(c, &row, m)?
+                        };
+                        if first && !waiting {
+                            end_follow_ups(c, &hooks, &row, m)?;
                         }
                         continue;
                     }
                     let told = store_one(c, &hooks, &row, m, votes.map_or(&[], Vec::as_slice), &settings)?;
-                    if told.is_some() && m.change.is_none() {
-                        fresh.push(m.clone());
+                    // A replay can have the same timestamp as a new follow-up. Only a new answer ends it.
+                    if told.is_some() && !waiting {
+                        end_follow_ups(c, &hooks, &row, m)?;
                     }
-                    if told.is_some() && !m.from_me {
+                    if told.as_ref().is_some_and(|(event, _, _)| *event != "message.revoked") && !m.from_me {
                         signs.extend(sign(m, votes.map_or(&[], Vec::as_slice)));
+                    }
+                    if matches!(told, Some(("message" | "message.unreadable", _, _))) && m.change.is_none() {
+                        fresh.push(message);
                     }
                     stored.extend(told);
                 }
@@ -705,7 +773,6 @@ impl Core {
         }
         self.hooks_due.notify_one();
         self.line(device).ok().inspect(|line| line.wake.notify_one());
-        self.count_late(device, &fresh).await?;
         let (core, device) = (self.arc(), device.to_owned());
         let mut groups: Vec<String> =
             fresh.iter().filter(|m| m.chat.ends_with("@g.us")).map(|m| m.chat.clone()).collect();
@@ -763,18 +830,13 @@ impl Core {
     pub async fn note_answer(&self, device: &str, id: &str, options: &[String]) -> Result<(), ApiError> {
         let own = self.device(device).await?.jid.unwrap_or_default();
         let (device, id, options) = (device.to_owned(), id.to_owned(), text_of(&options));
-        let note = move |c: &Connection| {
-            c.prepare_cached(
-                "INSERT OR REPLACE INTO votes (device_id, message, voter, options, at) VALUES (?1, ?2, ?3, ?4, ?5)",
-            )?
-            .execute(params![device, id, own, options, now()])
-        };
+        let note = move |c: &Connection| c.prepare_cached(SET_VOTE)?.execute(params![device, id, own, options, now()]);
         self.store.write(note).await?;
         Ok(())
     }
 
     pub fn reactions(&self, device: &str, id: &str) -> Result<Vec<Reaction>, ApiError> {
-        let sql = "SELECT sender, emoji, at FROM reactions WHERE device_id = ?1 AND message = ?2 ORDER BY at, sender";
+        let sql = "SELECT sender, emoji, at FROM reactions WHERE device_id = ?1 AND message = ?2 AND emoji <> '' ORDER BY at, sender";
         let read = |r: &rusqlite::Row| Ok(Reaction { sender: r.get(0)?, emoji: r.get(1)?, at: r.get(2)? });
         Ok(self.store.read_now(|c| c.prepare_cached(sql)?.query_map([device, id], read)?.collect())?)
     }
@@ -791,7 +853,7 @@ impl Core {
             }
             let (row, chat, number) = (device.to_owned(), channel.clone(), post["server_id"].as_i64());
             let sql = "SELECT id, content FROM messages WHERE device_id = ?1 AND chat = ?2 AND kind IN ('poll', 'quiz')
-                AND json_extract(extras, '$.origin.server_id') = ?3";
+                AND iif(json_valid(extras), json_extract(extras, '$.origin.server_id'), NULL) = ?3";
             let found: Option<(String, Option<String>)> = self
                 .store
                 .read(move |c| {

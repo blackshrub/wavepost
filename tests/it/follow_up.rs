@@ -31,6 +31,106 @@ async fn state(api: &mut Api, id: &Value, n: u8) -> Value {
 }
 
 #[tokio::test]
+async fn an_unreadable_follow_up_is_not_started_and_does_not_hold_up_the_next_one() {
+    let mut api = Api::linked().await;
+    let wish = json!({ "name": "Quote", "steps": [{ "after_seconds": 600, "content": text("Your quote") }] });
+    let id = api.call("follow_ups.create", wish).await["id"].clone();
+    api.call("follow_ups.start", json!({ "id": id, "people": [{ "to": jid(1) }] })).await;
+    api.core
+        .store
+        .write(|c| c.execute_batch("UPDATE follow_ups SET wish = '{}'; UPDATE follow_up_people SET next_at = 1;"))
+        .await
+        .unwrap();
+    let path = format!("/v1/devices/shop/follow-ups/{}/start", id.as_str().unwrap());
+    let (status, _) = api.ask("owner", "POST", &path, json!({ "people": [{ "to": jid(2) }] })).await;
+    assert_eq!(status, 400);
+    let good = json!({ "name": "Reminder", "steps": [{ "after_seconds": 0, "content": text("Hello") }] });
+    let next = api.call("follow_ups.create", good).await["id"].clone();
+    api.call("follow_ups.start", json!({ "id": next, "people": [{ "to": jid(2) }] })).await;
+    until("the broken one stopped", async || state(&mut api, &id, 1).await["status"] == "failed").await;
+    until("the next one ran", async || state(&mut api, &next, 2).await["status"] == "completed").await;
+    assert_eq!(sent(&api).len(), 1);
+}
+
+#[tokio::test]
+async fn the_last_step_waits_for_whatsapp_and_a_refusal_never_counts_as_sent() {
+    let mut api = Api::linked().await;
+    api.whatsapp.lose_answers.store(true, std::sync::atomic::Ordering::Relaxed);
+    let wish = json!({ "name": "Quote", "steps": [{ "after_seconds": 0, "content": text("Your quote") }] });
+    let id = api.call("follow_ups.create", wish).await["id"].clone();
+    for n in [1, 2] {
+        api.call("follow_ups.start", json!({ "id": id, "people": [{ "to": jid(n) }] })).await;
+        until("WhatsApp has the message", async || {
+            let waiting = state(&mut api, &id, n).await;
+            waiting["message_id"].as_str().is_some_and(|m| api.whatsapp.seen.lock().contains_key(m))
+        })
+        .await;
+        let waiting = state(&mut api, &id, n).await;
+        assert_eq!(waiting["status"], "waiting", "{waiting}");
+        assert_eq!(waiting["sent"], 0);
+        assert!(waiting["ended_at"].is_null() && waiting["next_at"].is_null());
+        let message = waiting["message_id"].as_str().unwrap().to_owned();
+        let failed = n == 1;
+        let event = LinkEvent::Ack { id: message, refused: failed.then(|| "403".to_owned()) };
+        api.whatsapp.tell("shop", event).await;
+        let expected = if failed { "failed" } else { "completed" };
+        until("WhatsApp's answer", async || state(&mut api, &id, n).await["status"] == expected).await;
+        let ended = state(&mut api, &id, n).await;
+        assert_eq!(ended["sent"], i64::from(!failed));
+        assert!(ended["ended_at"].is_number());
+        if failed {
+            assert!(ended["error"].as_str().unwrap().contains("403"));
+        }
+        let events = crate::people::told(&mut api, "follow_up.ended").await;
+        assert_eq!(events.len(), usize::from(n));
+        let event = events.iter().find(|e| e["chat_id"] == jid(n)).unwrap();
+        assert_eq!(event["status"], expected);
+        assert_eq!(event["sent"], ended["sent"]);
+    }
+}
+
+#[tokio::test]
+async fn a_new_follow_up_never_reuses_the_previous_run_in_the_same_second() {
+    let mut api = Api::linked().await;
+    let wish = json!({ "name": "Quote", "steps": [{ "after_seconds": 0, "content": text("Your quote") }] });
+    let id = api.call("follow_ups.create", wish).await["id"].clone();
+    let who = json!({ "id": id, "people": [{ "to": jid(1) }] });
+    api.call("follow_ups.start", who.clone()).await;
+    until("the first run", async || state(&mut api, &id, 1).await["status"] == "completed").await;
+    let before = state(&mut api, &id, 1).await;
+    let at = before["started_at"].as_i64().unwrap();
+    // Give both starts the same timestamp regardless of the clock on the test machine.
+    let trigger = format!(
+        "CREATE TRIGGER same_second AFTER UPDATE OF started_at ON follow_up_people WHEN new.started_at <> {at}
+        BEGIN UPDATE follow_up_people SET started_at = {at} WHERE rowid = new.rowid; END"
+    );
+    api.core.store.write(move |c| c.execute_batch(&trigger)).await.unwrap();
+    api.call("follow_ups.start", who).await;
+    until("the next run", async || state(&mut api, &id, 1).await["status"] == "completed").await;
+    let after = state(&mut api, &id, 1).await;
+    assert_eq!(before["started_at"], after["started_at"]);
+    assert_ne!(before["message_id"], after["message_id"]);
+    until("a new message", async || sent(&api).len() == 2).await;
+}
+
+#[tokio::test]
+async fn a_replayed_message_cannot_end_a_follow_up_started_in_the_same_second() {
+    let mut api = Api::linked().await;
+    let first = from(1, received("original", words("Can you send me a quote?"), None));
+    api.whatsapp.deliver("shop", first.clone()).await.unwrap();
+    let wish = json!({ "name": "Quote", "steps": [{ "after_seconds": 86400, "content": text("Any questions?") }] });
+    let id = api.call("follow_ups.create", wish).await["id"].clone();
+    api.call("follow_ups.start", json!({ "id": id, "people": [{ "to": jid(1) }] })).await;
+    let start = first.at;
+    api.core.store.write(move |c| c.execute("UPDATE follow_up_people SET started_at = ?1", [start])).await.unwrap();
+    api.whatsapp.deliver("shop", first).await.unwrap();
+    assert_eq!(state(&mut api, &id, 1).await["status"], "waiting");
+    let next = Inbound { at: start, ..from(1, received("answer", words("Thank you."), None)) };
+    api.whatsapp.deliver("shop", next).await.unwrap();
+    assert_eq!(state(&mut api, &id, 1).await["status"], "answered");
+}
+
+#[tokio::test]
 async fn a_follow_up_ends_when_the_person_answers() {
     let mut api = Api::linked().await;
     api.call("opt_outs.add", json!({ "contact": "6281200000004" })).await;
@@ -49,6 +149,7 @@ async fn a_follow_up_ends_when_the_person_answers() {
     assert_eq!(sent(&api)[1], (jid(2), "Hi there, here is your quote.".into()));
     let again = api.call("follow_ups.start", people(&[1])).await;
     assert_eq!((&again["started"], &again["already"]), (&json!(0), &json!(1)));
+    until("the first message was accepted", async || state(&mut api, &id, 1).await["sent"] == 1).await;
     let waits = state(&mut api, &id, 1).await;
     assert!(waits["next_at"].as_i64().unwrap() > now() + 86_000, "{waits}");
 

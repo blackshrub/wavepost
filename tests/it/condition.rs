@@ -111,6 +111,26 @@ async fn a_number_says_how_it_is_doing() {
 }
 
 #[tokio::test]
+async fn a_late_test_timeout_leaves_a_replacement_connection_alone() {
+    let api = quick().await;
+    api.whatsapp.lose_answers.store(true, Ordering::Relaxed);
+    let core = api.core.clone();
+    let test = tokio::spawn(async move { core.test_device("shop").await });
+    tokio::time::timeout(Duration::from_secs(3), async {
+        while api.whatsapp.seen.lock().is_empty() {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    })
+    .await
+    .unwrap();
+    api.core.reconnect("shop").await.unwrap();
+    let result = test.await.unwrap();
+    assert!(matches!(result, Err(e) if e.code == "DEVICE_CHANGED"));
+    assert_eq!(api.whatsapp.opened.lock()["shop"], 2);
+    assert!(api.core.is_online("shop"));
+}
+
+#[tokio::test]
 async fn a_dead_connection_is_found_and_replaced() {
     let mut api = quick().await;
     // WhatsApp takes everything and says nothing, over the first connection and over the next one.

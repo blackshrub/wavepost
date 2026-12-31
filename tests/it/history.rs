@@ -235,6 +235,33 @@ async fn a_vote_that_comes_before_its_poll_counts_once_the_poll_is_here() {
 }
 
 #[tokio::test]
+async fn reconnect_finishes_a_vote_interrupted_after_the_poll_reached_disk() {
+    let mut api = Api::linked().await;
+    let change = Change::Vote { target: "P1".into(), sealed: vec![1], nonce: vec![] };
+    let vote = Inbound { change: Some(change), ..past("V1", ANA, 0) };
+    api.whatsapp.deliver("shop", vote).await.unwrap();
+    let fail = "CREATE TRIGGER stop_count BEFORE INSERT ON votes BEGIN SELECT raise(ABORT, 'interrupted'); END";
+    api.core.store.write(move |c| c.execute_batch(fail)).await.unwrap();
+    let content = serde_json::from_value(json!({
+        "type": "poll", "question": "Lunch?", "options": ["Rice", "Noodles"], "choices": 1,
+    }))
+    .unwrap();
+    let poll = Inbound { content, ..past("P1", ANA, 0) };
+    assert!(api.whatsapp.deliver("shop", poll).await.is_err());
+    api.core.store.write(|c| c.execute_batch("DROP TRIGGER stop_count")).await.unwrap();
+    assert_eq!(api.core.message("shop", "P1").await.unwrap().id, "P1");
+    let pending = || {
+        api.core.store.read_now(|c| c.query_row("SELECT count(*) FROM late_votes", [], |r| r.get::<_, i64>(0))).unwrap()
+    };
+    assert_eq!(pending(), 1);
+    api.core.reconnect("shop").await.unwrap();
+    crate::automation::until("the waiting vote is counted", async || pending() == 0).await;
+    let news = told(&mut api, "message.poll_vote").await;
+    assert_eq!(news.len(), 1);
+    assert_eq!(news[0]["options"], json!(["Noodles"]));
+}
+
+#[tokio::test]
 async fn a_vote_after_the_end_of_a_poll_does_not_count() {
     let mut api = Api::linked().await;
     let end = now() - 60;

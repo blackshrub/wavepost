@@ -18,7 +18,8 @@ fn random_secret() -> String {
 
 /// Reads a secret from the data folder, or makes one that only this user can read.
 fn kept_secret(path: &Path, prefix: &str) -> Result<(String, bool)> {
-    if let Ok(found) = std::fs::read_to_string(path) {
+    if path.try_exists()? {
+        let found = std::fs::read_to_string(path)?;
         let found = found.trim().to_owned();
         anyhow::ensure!(
             !found.is_empty(),
@@ -32,7 +33,21 @@ fn kept_secret(path: &Path, prefix: &str) -> Result<(String, bool)> {
     options.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
-    std::io::Write::write_all(&mut options.open(path)?, made.as_bytes())?;
+    // The folder lock covers creation. A cut may leave a partial file, never a partial key in use.
+    let part = path.with_extension("part");
+    match std::fs::remove_file(&part) {
+        Ok(()) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => return Err(e.into()),
+    }
+    let mut file = options.open(&part)?;
+    std::io::Write::write_all(&mut file, made.as_bytes())?;
+    file.sync_all()?;
+    drop(file);
+    std::fs::rename(&part, path)?;
+    if let Some(parent) = path.parent() {
+        wavepost::store::sync_dir(parent)?;
+    }
     Ok((made, true))
 }
 
@@ -65,28 +80,31 @@ All settings and the documentation: https://github.com/blackshrub/wavepost";
 
 /// Starts the newer program in the data folder in place of this one, when there is one. It comes back only without.
 #[cfg(unix)]
-fn hand_over() {
+fn hand_over() -> Result<()> {
     let command = std::env::args().nth(1);
     // `health` only knocks at the door, `setup` installs the program that was downloaded, and the program that runs asks itself for the picture of a document.
     if matches!(command.as_deref(), Some("health" | "setup" | wavepost::pdf::COMMAND)) {
-        return;
+        return Ok(());
     }
     let (data, starting) = (wavepost::cli::data(), matches!(command.as_deref(), None | Some("--demo")));
-    while let Some(program) = wavepost::renew::successor(&data, starting) {
+    // An unfinished update can replace the database. Never roll it back under another process.
+    let _alone = (starting && data.is_dir()).then(|| wavepost::store::alone(&data)).transpose()?;
+    while let Some(program) = wavepost::renew::successor(&data, starting)? {
         let why = std::os::unix::process::CommandExt::exec(
             std::process::Command::new(&program).args(std::env::args_os().skip(1)),
         );
         eprintln!("{} could not be started: {why}", program.display());
-        if !starting || !wavepost::renew::did_not_start(&data) {
-            return;
+        if !starting || !wavepost::renew::did_not_start(&data)? {
+            break;
         }
     }
+    Ok(())
 }
 
 fn main() -> Result<()> {
     wavepost::store::count_no_memory();
     #[cfg(unix)]
-    hand_over();
+    hand_over()?;
     match std::env::args().nth(1).as_deref() {
         None
         | Some(
@@ -169,10 +187,6 @@ fn main() -> Result<()> {
 /// as it does.
 fn start_again() -> Result<()> {
     let data = wavepost::cli::data();
-    if let Err(e) = wavepost::renew::copy_first(&data) {
-        eprintln!("The database could not be copied, so the update waits: {e:#}");
-        wavepost::renew::did_not_start(&data);
-    }
     let program = std::env::current_exe()?;
     // Linux says so when a newer file has taken its place, and that one is meant.
     let program = program.to_str().and_then(|p| p.strip_suffix(" (deleted)")).map_or(program.clone(), Into::into);
@@ -252,8 +266,20 @@ async fn run() -> Result<bool> {
     let demo = std::env::args().any(|a| a == "--demo");
     let data = wavepost::cli::data();
     wavepost::doctor::take_folder(&data)?;
+    if moving {
+        let args: Vec<String> = std::env::args().skip(2).filter(|a| a != "--demo").collect();
+        if args.iter().any(|s| s == "--help" || s == "-h")
+            || (args.first().is_none_or(|s| s != "back") && args.iter().any(|s| s == "--dry-run"))
+        {
+            // Inspecting another gateway needs neither our phone sessions nor new credentials.
+            return wavepost::cli::moving(&args, &data, Arc::new(Fake::default()), Default::default())
+                .await
+                .map(|()| false);
+        }
+    }
     // Before any database is opened, because opening one can change its tables.
-    let _alone = (!moving).then(|| wavepost::store::alone(&data)).transpose()?;
+    let _alone = wavepost::store::alone(&data)?;
+    wavepost::store::use_temp_folder(&data)?;
     if let (false, Some(address)) = (moving, wavepost::cluster::wanted()?) {
         anyhow::ensure!(
             env(&["WAVEPOST_HTTPS"]).is_none(),
@@ -295,6 +321,8 @@ async fn run() -> Result<bool> {
     };
     let Some(opened) = opened else {
         let args: Vec<String> = std::env::args().skip(2).filter(|a| a != "--demo").collect();
+        // The command takes the lock for the actual move after asking for confirmation.
+        drop(_alone);
         return wavepost::cli::moving(&args, &data, engine, settings).await.map(|()| false);
     };
     // It goes when this run ends in order. One that is still here tells of a run that did not.
@@ -306,12 +334,6 @@ async fn run() -> Result<bool> {
              Messages that waited go out now."
         );
     }
-    std::fs::write(&mark, "")?;
-    let core = Core::start(opened.await??, engine, settings).await?;
-    if let Some(stand) = &stand {
-        tokio::spawn(stand.clone().send());
-    }
-
     for name in wavepost::settings::unknown() {
         tracing::warn!("There is no setting {name}. https://wavepost.dev/docs/settings lists all of them.");
     }
@@ -335,7 +357,6 @@ async fn run() -> Result<bool> {
     }
     let socket = tokio::net::TcpListener::bind(&listen).await.with_context(|| format!("listen on {listen}"))?;
     let port = socket.local_addr()?.port();
-    wavepost::cluster::answers_at(&data, port)?;
     // With port 0 the system picks one, and nobody finds it when the log says 0.
     let listen = listen.strip_suffix(":0").map_or(listen.clone(), |host| format!("{host}:{port}"));
     let look_every = std::time::Duration::from_secs(60);
@@ -343,6 +364,14 @@ async fn run() -> Result<bool> {
         None => (Some(socket), None),
         Some(files) => (None, Some(wavepost::https::Listener::new(socket, files, look_every)?)),
     };
+    // A port or TLS setup error must not let a new version consume messages before it can serve them.
+    let store = opened.await??;
+    std::fs::write(&mark, "")?;
+    let core = Core::start(store, engine, settings).await?;
+    wavepost::cluster::answers_at(&data, port)?;
+    if let Some(stand) = &stand {
+        tokio::spawn(stand.clone().send());
+    }
     let mut own = None;
     if let Some((wish, at)) = wish {
         match own_address(wish, &at, data.join("certificates")).await {
@@ -384,21 +413,19 @@ async fn run() -> Result<bool> {
         async move { core.store.read(|c| c.query_row("SELECT 1", [], |_| Ok(()))).await.is_ok() }
     });
     // Built once here. Given as a plain router, axum copies and rebuilds every route for each new connection.
-    let told = Arc::new(tokio::sync::Notify::new());
-    let stop = told.clone();
     let (again, asked) = (core.again.clone(), Arc::new(std::sync::atomic::AtomicBool::new(false)));
     let once_more = asked.clone();
-    let (close, closing) = tokio::sync::watch::channel(false);
+    let (close, closing) = tokio::sync::watch::channel(None);
+    let told = closing.clone();
     tokio::spawn(async move {
         tokio::select! {
             () = stopped => {}
             () = again.notified() => once_more.store(true, std::sync::atomic::Ordering::Relaxed),
         }
-        stop.notify_one();
-        let _ = close.send(true);
+        let _ = close.send(Some(tokio::time::Instant::now()));
     });
-    let closed = |mut closing: tokio::sync::watch::Receiver<bool>| async move {
-        let _ = closing.wait_for(|now| *now).await;
+    let closed = |mut closing: tokio::sync::watch::Receiver<Option<tokio::time::Instant>>| async move {
+        let _ = closing.wait_for(Option::is_some).await;
     };
     let app = router(core).with_state(());
     let serve = async move {
@@ -416,23 +443,39 @@ async fn run() -> Result<bool> {
     };
     // A live stream of events never ends by itself, and Docker kills a program that takes ten seconds.
     let patience = async {
-        told.notified().await;
+        closed(told.clone()).await;
         tokio::time::sleep(std::time::Duration::from_secs(3)).await;
     };
     tokio::select! {
         ended = serve => { ended?; }
         () = patience => {}
     }
-    let mut all_there = true;
+    let began = told.borrow().unwrap_or_else(tokio::time::Instant::now);
+    let deadline = began + std::time::Duration::from_secs(9);
+    // Give the connections any time left over from serving HTTP. Reserve time for the last copy.
+    let save_by = if stand.is_some() { began + std::time::Duration::from_secs(6) } else { deadline };
+    let quiet = tokio::time::timeout_at(save_by, gateway.hang_up()).await.unwrap_or(false);
+    if quiet {
+        let _ = std::fs::remove_file(mark);
+    } else {
+        tracing::warn!("Some connections or pending writes did not finish before shutdown");
+    }
     if let Some(stand) = stand {
         // Nothing may change the keys after the last copy. Without that the next server waits until the lease ends.
-        let quiet = tokio::time::timeout(std::time::Duration::from_secs(3), gateway.hang_up()).await.is_ok();
-        all_there = quiet && stand.finish().await;
-    }
-    let _ = std::fs::remove_file(mark);
-    if !all_there && wavepost::cluster::shard().is_some() {
-        // Its parent keeps the shard then, instead of giving it to a machine with an older copy.
-        anyhow::bail!("The last changes of this shard are only in its own folder.");
+        let all_there = if !quiet {
+            false
+        } else if wavepost::cluster::shard().is_some() {
+            stand.finish().await
+        } else {
+            tokio::time::timeout_at(deadline, stand.finish()).await.unwrap_or_else(|_| {
+                tracing::warn!("The final standby copy or lease release did not finish before shutdown");
+                false
+            })
+        };
+        if !all_there && wavepost::cluster::shard().is_some() {
+            // Its parent keeps the shard then, instead of giving it to a machine with an older copy.
+            anyhow::bail!("The last changes of this shard are only in its own folder.");
+        }
     }
     Ok(asked.load(std::sync::atomic::Ordering::Relaxed))
 }
