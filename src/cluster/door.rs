@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::pin::Pin;
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, OnceLock};
 use std::task::{Context, Poll};
 use std::time::{Duration, Instant};
 
@@ -42,23 +42,29 @@ const NOTHING: Duration = Duration::from_secs(10);
 const QUIET: Duration = Duration::from_secs(3);
 
 /// Asks without the proxy of the environment, because the other machines are close.
-pub(super) fn plain() -> reqwest::Client {
-    let client = reqwest::Client::builder().no_proxy().connect_timeout(Duration::from_secs(2));
+pub(super) fn plain() -> reqwest::Result<&'static reqwest::Client> {
+    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
+    if let Some(client) = CLIENT.get() {
+        return Ok(client);
+    }
+    // Even for local HTTP, reqwest needs the same TLS provider as the rest of the gateway.
+    let client = crate::tls::client(crate::tls::trusting()).no_proxy().connect_timeout(Duration::from_secs(2));
     let client = client.tcp_keepalive(QUIET).tcp_keepalive_interval(QUIET).tcp_keepalive_retries(3);
     #[cfg(target_os = "linux")]
     let client = client.tcp_user_timeout(NOTHING);
-    client.build().unwrap_or_default()
+    let client = client.build()?;
+    Ok(CLIENT.get_or_init(|| client))
 }
 
 /// What the door needs to pass requests on.
 pub(crate) struct Way {
-    pub plain: reqwest::Client,
+    pub plain: &'static reqwest::Client,
     client: Client<HttpConnector, Body>,
     asked: tokio::sync::Mutex<Option<Instant>>,
 }
 
-impl Default for Way {
-    fn default() -> Self {
+impl Way {
+    pub(super) fn new() -> Result<Self> {
         let mut connector = HttpConnector::new();
         connector.set_connect_timeout(Some(Duration::from_secs(2)));
         connector.set_nodelay(true);
@@ -68,11 +74,9 @@ impl Default for Way {
         #[cfg(target_os = "linux")]
         connector.set_tcp_user_timeout(Some(NOTHING));
         let client = Client::builder(TokioExecutor::new()).pool_idle_timeout(Duration::from_secs(20)).build(connector);
-        Self { plain: plain(), client, asked: tokio::sync::Mutex::default() }
+        Ok(Self { plain: plain()?, client, asked: tokio::sync::Mutex::default() })
     }
-}
 
-impl Way {
     /// Asks a shard for `/inside/WHAT`, or gives it something when there is a body.
     pub async fn inside<T: Serialize + ?Sized>(
         &self,

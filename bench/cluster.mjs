@@ -29,13 +29,20 @@ function run(folder, port, extra, args) {
   }
 }
 const gone = (child) => (child.exitCode ?? child.signalCode) !== null || new Promise((resolve) => child.once('exit', resolve));
+function checkRunning(child, name) {
+  const code = child.exitCode ?? child.signalCode;
+  if (code !== null) throw new Error(`${name} stopped (${code}). See ${path.join(root, name, 'log')}`);
+}
 
 /** Practice numbers have no keys. A gateway that never had a number makes the empty files for them. */
 async function empty() {
   const folder = path.join(root, 'empty');
   fs.mkdirSync(folder);
   const child = run(folder, 18890, {}, []);
-  while (!(await fetch('http://127.0.0.1:18890/health').then((r) => r.ok, () => false))) await sleep(50);
+  while (!(await fetch('http://127.0.0.1:18890/health').then((r) => r.ok, () => false))) {
+    checkRunning(child, 'empty');
+    await sleep(50);
+  }
   child.kill('SIGTERM');
   await gone(child);
   return fs.readdirSync(folder).filter((f) => f.startsWith('sessions.db')).map((f) => path.join(folder, f));
@@ -54,6 +61,7 @@ async function call(machine, method, route, body, wait = 90_000) {
 const held = (m) => children(m).length;
 /** The kernel lists a child under the thread that started it, and that can be any of them. */
 function children(m) {
+  checkRunning(m.child, m.name);
   const all = `/proc/${m.child.pid}/task`;
   return fs.readdirSync(all).flatMap((t) => { try { return fs.readFileSync(`${all}/${t}/children`, 'utf8').split(' ').filter(Boolean); } catch { return []; } });
 }
@@ -74,6 +82,7 @@ function begin(name, files) {
 }
 async function answers(m) {
   for (;;) {
+    checkRunning(m.child, m.name);
     if (await call(m, 'GET', '/v1/devices').then(() => true, () => false)) return;
     await sleep(50);
   }

@@ -350,7 +350,7 @@ impl Cluster {
             changed: watch::Sender::new(0),
             leaving: AtomicBool::new(false),
             copying: tokio::sync::Mutex::default(),
-            door: door::Way::default(),
+            door: door::Way::new()?,
         });
         here.meet().await?;
         Ok(here)

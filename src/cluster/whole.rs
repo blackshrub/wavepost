@@ -22,7 +22,6 @@ static PARENT: LazyLock<(String, u16)> = LazyLock::new(|| {
     let read = |name: &str| std::env::var(name).unwrap_or_default();
     (read("WAVEPOST_SHARD_DOOR"), read("WAVEPOST_SHARDS").parse().unwrap_or(1))
 });
-static CLIENT: LazyLock<reqwest::Client> = LazyLock::new(super::door::plain);
 /// Events of another shard may be a moment late, and a client names one number for all of them.
 const LATE: i64 = 5_000_000;
 /// The list of events ends this long ago, so that nothing comes later with a smaller number.
@@ -121,7 +120,7 @@ async fn send(
 ) -> Result<reqwest::Response, ApiError> {
     let (door, _) = &*PARENT;
     let url = format!("http://{door}/inside/to/{to}/{what}");
-    let mut ask = CLIENT.request(verb, url).header(TOKEN, token().unwrap_or_default());
+    let mut ask = super::door::plain().map_err(away)?.request(verb, url).header(TOKEN, token().unwrap_or_default());
     if let Some(body) = body {
         ask = ask.json(body);
     }
@@ -316,7 +315,11 @@ async fn tell(what: &str) {
         return;
     }
     let (door, _) = &*PARENT;
-    let told = CLIENT.post(format!("http://{door}/inside/{what}")).header(TOKEN, token().unwrap_or_default());
+    let client = match super::door::plain() {
+        Ok(client) => client,
+        Err(e) => return tracing::warn!("The other shards hear of a change a little later: {e}"),
+    };
+    let told = client.post(format!("http://{door}/inside/{what}")).header(TOKEN, token().unwrap_or_default());
     match told.timeout(Duration::from_secs(10)).send().await.and_then(reqwest::Response::error_for_status) {
         Ok(_) => {}
         // The parent looks every second, so it only takes longer.

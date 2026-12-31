@@ -28,6 +28,7 @@ pub struct Bucket {
     copies: Mutex<usize>,
     down: AtomicBool,
     simple: AtomicBool,
+    refuse_copy: AtomicBool,
     /// It takes small files and no parts of a database any more.
     pub full: AtomicBool,
     stop_at_part: AtomicUsize,
@@ -52,6 +53,9 @@ async fn serve(
         eprintln!("the bucket was asked for {method} {uri}");
         return say(StatusCode::NOT_FOUND, String::new(), vec![]);
     };
+    if method == Method::PUT && name == "takeover/copy" && here.refuse_copy.load(Ordering::Relaxed) {
+        return say(StatusCode::FORBIDDEN, String::new(), b"<Code>QuotaExceeded</Code>".into());
+    }
     if method == Method::PUT && name.contains("/parts/") {
         if here.stop_at_part.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| n.checked_sub(1)) == Ok(1) {
             here.full.store(true, Ordering::Relaxed);
@@ -336,11 +340,53 @@ async fn a_failed_download_does_not_make_an_old_copy_newer_than_the_original_fol
 
     bucket.files.lock().extend(parts);
     bucket.full.store(false, Ordering::Relaxed);
+
+    // A successful download is not a handoff if the standby cannot install it.
+    std::fs::create_dir(b.data.join("takeover.json.new")).unwrap();
+    let mut b = start(&b.data, &at, &[]);
+    assert!(!b.program.0.wait().unwrap().success());
+    assert!(!b.is_ready());
+    let copies = *bucket.copies.lock();
+
     let mut a = start(&a.data, &at, &[]);
     a.says("/dashboard/").await;
+    let devices = a.ask(Method::GET, "/devices", Value::Null).await;
+    eprintln!(
+        "Published copies before: {before}, after: {copies}, devices on original server: {}",
+        devices.as_array().unwrap().len()
+    );
+    assert_eq!(devices.as_array().unwrap().len(), 1);
+    assert_eq!(copies, before);
     a.is_linked("latest").await;
     assert!(a.replaced().is_empty());
     a.stop();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unpublished_installation_checks_for_a_later_copy_from_the_same_server() {
+    let (dir, (bucket, at)) = (tempfile::tempdir().unwrap(), bucket().await);
+    let mut a = start(&dir.path().join("a"), &at, &[]);
+    a.says("/dashboard/").await;
+    copied(&bucket, &a).await;
+    let early = bucket.files.lock().clone();
+    a.link("latest").await;
+    a.stop();
+    let later = bucket.files.lock().clone();
+
+    // The standby has installed the earlier copy, but its own publication never gets through.
+    *bucket.files.lock() = early;
+    bucket.refuse_copy.store(true, Ordering::Relaxed);
+    let mut b = start(&dir.path().join("b"), &at, &[]);
+    assert!(!b.program.0.wait().unwrap().success());
+    assert!(!b.is_ready() && b.data.join("wavepost.db").is_file());
+
+    // The first server's last upload now appears. Both copies were made under the same lease.
+    bucket.files.lock().extend(later.into_iter().filter(|(name, _)| name != "takeover/lease.json"));
+    bucket.refuse_copy.store(false, Ordering::Relaxed);
+    let mut b = start(&b.data, &at, &[]);
+    b.says("/dashboard/").await;
+    b.is_linked("latest").await;
+    b.stop();
 }
 
 #[tokio::test(flavor = "multi_thread")]

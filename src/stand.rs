@@ -276,7 +276,9 @@ fn put_in_place(data: &Path, from: &Path, term: u64) -> Result<()> {
     for name in brought.iter().filter(|n| *n != DATABASE) {
         std::fs::rename(from.join(name), data.join(name))?;
     }
-    write_mark(data, term)?;
+    // No lease has term zero. If we stop before the bucket accepts this handoff,
+    // a restart must check out the current copy again, even if its term did not change.
+    write_mark(data, 0)?;
     std::fs::rename(from.join(DATABASE), data.join(DATABASE))?;
     Ok(crate::store::sync_dir(data)?)
 }
@@ -642,9 +644,10 @@ impl Stand {
         let report = backup::ready(&scratch.0, false).await.context("the copy in the bucket cannot be used")?;
         std::fs::remove_file(scratch.0.join(backup::ABOUT))?;
         let settings = settings::adopt(&self.data, &scratch.0)?;
-        // Claim only a usable copy. A failed download must not make it look newer than the last server's folder.
-        self.publish(&mut sender).await?;
+        // A failed installation must not make an old copy look newer than the last server's folder.
         put_in_place(&self.data, &scratch.0, term)?;
+        self.publish(&mut sender).await?;
+        write_mark(&self.data, term)?;
         if report.bot_requests > 0 || report.follow_ups > 0 {
             tracing::warn!(
                 pending_bot_requests = report.bot_requests,
