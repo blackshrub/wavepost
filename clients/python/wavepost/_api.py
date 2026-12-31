@@ -1459,7 +1459,7 @@ class CodesApi(Methods):
         app: The name of your app, for the text.
         digits: How many digits, 4 to 8. 6 when left out.
         minutes: How long it works, 1 to 60 minutes. 5 when left out.
-        text: Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too.
+        text: Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too. From a number on the official API people get the words of Meta's template in its place.
         """
         return self._gateway.call("POST", "/v1/devices/{device}/codes", locals())
 
@@ -1774,11 +1774,12 @@ class DevicesApi(Methods):
         """
         return self._gateway.call("GET", "/v1/devices/{device}/bucket", locals())
 
-    def change_settings(self, *, device: str, allow_other_number: bool = UNSET, fetch_files_mb: int = UNSET, fields: Dict[str, Any] = UNSET, history_days: int | None = UNSET, history_mb: int | None = UNSET, icon_on_phone: Icon = UNSET, ignore_channels: bool = UNSET, ignore_groups: bool = UNSET, ignore_statuses: bool = UNSET, important_template: ImportantTemplate | None = UNSET, important_via: str | None = UNSET, keep_deleted: bool = UNSET, keep_per_chat: int | None = UNSET, link_previews: bool = UNSET, mark_read: bool = UNSET, name_on_phone: str | None = UNSET, new_chats_per_day: int | None = UNSET, new_chats_per_minute: int | None = UNSET, only_send: bool = UNSET, opt_in_words: List[str] = UNSET, opt_out_reply: str | None = UNSET, opt_out_words: List[str] = UNSET, read_on_answer: bool = UNSET, reconnect_tries: int | None = UNSET, refused_files: List[str] = UNSET, reject_call_reply: str | None = UNSET, reject_calls: bool = UNSET, self_test_hours: int = UNSET, send_hours: Hours | None = UNSET, show_online: bool = UNSET, tags: List[str] = UNSET, tell_offline_after: int = UNSET, idempotency_key: str | None = None) -> DeviceSettings:
+    def change_settings(self, *, device: str, allow_other_number: bool = UNSET, code_template: CodeTemplate | None = UNSET, fetch_files_mb: int = UNSET, fields: Dict[str, Any] = UNSET, history_days: int | None = UNSET, history_mb: int | None = UNSET, icon_on_phone: Icon = UNSET, ignore_channels: bool = UNSET, ignore_groups: bool = UNSET, ignore_statuses: bool = UNSET, important_template: ImportantTemplate | None = UNSET, important_via: str | None = UNSET, keep_deleted: bool = UNSET, keep_per_chat: int | None = UNSET, link_previews: bool = UNSET, mark_read: bool = UNSET, name_on_phone: str | None = UNSET, new_chats_per_day: int | None = UNSET, new_chats_per_minute: int | None = UNSET, only_send: bool = UNSET, opt_in_words: List[str] = UNSET, opt_out_reply: str | None = UNSET, opt_out_words: List[str] = UNSET, read_on_answer: bool = UNSET, reconnect_tries: int | None = UNSET, refused_files: List[str] = UNSET, reject_call_reply: str | None = UNSET, reject_calls: bool = UNSET, self_test_hours: int = UNSET, send_hours: Hours | None = UNSET, show_online: bool = UNSET, tags: List[str] = UNSET, tell_offline_after: int = UNSET, idempotency_key: str | None = None) -> DeviceSettings:
         """Change how a device behaves. Only the fields you send change.
 
         device: The id of a device, or `default` for the only one there is.
         allow_other_number: Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix.
+        code_template: For a number on the official API: the template at Meta that carries its login codes. Meta takes codes in no other message. It is of the category `AUTHENTICATION`, with a button that copies the code.
         fetch_files_mb: Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
         fields: Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them.
         history_days: How many days of earlier messages the phone hands over when the number is linked, up to 1095. 0 takes none, and left out WhatsApp chooses. It counts the next time the number is linked.

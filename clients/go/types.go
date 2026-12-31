@@ -1022,6 +1022,14 @@ type CodeSent struct {
 	To string `json:"to"`
 }
 
+// A template at Meta for login codes.
+type CodeTemplate struct {
+	// The language of the template as Meta writes it, such as `en` or `pt_BR`.
+	Language string `json:"language"`
+
+	Name string `json:"name"`
+}
+
 type Collection struct {
 	ID *string `json:"id"`
 
@@ -1763,6 +1771,9 @@ type DeviceSettings struct {
 	// Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix.
 	AllowOtherNumber bool `json:"allow_other_number"`
 
+	// For a number on the official API: the template at Meta that carries its login codes. Meta takes codes in no other message. It is of the category `AUTHENTICATION`, with a button that copies the code.
+	CodeTemplate *CodeTemplate `json:"code_template"`
+
 	// Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
 	FetchFilesMb int64 `json:"fetch_files_mb"`
 
@@ -1964,6 +1975,9 @@ type Extras struct {
 
 	// A person wrote it, so the bots leave the chat to them.
 	ByPerson *bool `json:"by_person,omitempty"`
+
+	// The login code in its text. On the official API it goes out in a template for codes.
+	Code *string `json:"code,omitempty"`
 
 	DisappearingSeconds *int64 `json:"disappearing_seconds,omitempty"`
 
@@ -3264,7 +3278,7 @@ type NewLoginCode struct {
 	// How long it works, 1 to 60 minutes. 5 when left out.
 	Minutes *int64 `json:"minutes,omitempty"`
 
-	// Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too.
+	// Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too. From a number on the official API people get the words of Meta's template in its place.
 	Text *string `json:"text,omitempty"`
 
 	// The phone number with its country code.
@@ -11737,7 +11751,7 @@ type CodesSend struct {
 	// How long it works, 1 to 60 minutes. 5 when left out.
 	Minutes *int64 `json:"minutes,omitempty"`
 
-	// Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too.
+	// Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too. From a number on the official API people get the words of Meta's template in its place.
 	Text *string `json:"text,omitempty"`
 
 	// The phone number with its country code.
@@ -12141,6 +12155,9 @@ type DevicesChangeSettings struct {
 
 	// Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix.
 	AllowOtherNumber *bool `json:"allow_other_number,omitempty"`
+
+	// For a number on the official API: the template at Meta that carries its login codes. Meta takes codes in no other message. It is of the category `AUTHENTICATION`, with a button that copies the code.
+	CodeTemplate *CodeTemplate `json:"code_template,omitempty"`
 
 	// Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files.
 	FetchFilesMb *int64 `json:"fetch_files_mb,omitempty"`

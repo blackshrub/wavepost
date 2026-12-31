@@ -55,7 +55,7 @@ curl -X PATCH http://localhost:3000/v1/devices/main/settings -H "Authorization: 
 
 | The second device | Good to know |
 | --- | --- |
-| A number on the [official API](official-api.md) | Meta charges for templates. Somebody who did not write to that number in the last 24 hours gets only a template. Make one at Meta with a single blank, and WavePost puts the whole text in it |
+| A number on the [official API](official-api.md) | Meta charges for templates. Somebody who did not write to that number in the last 24 hours gets only a template. Make one at Meta with a single blank, and WavePost puts the whole text in it. [Login codes](login-codes.md#from-a-number-on-the-official-api) that WavePost makes need a template for codes |
 | [A program of yours](relay.md), for SMS for example | It gets the message like any other, with the `device` that carries it |
 
 - It works for people, not for groups.

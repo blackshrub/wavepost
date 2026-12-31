@@ -72,6 +72,7 @@ namespace WavePost;
  * @phpstan-type CodeBy 'sms'|'voice'
  * @phpstan-type CodeChecked array{ok: bool, reason?: string|null, tries_left: int}
  * @phpstan-type CodeSent array{again_at: int, expires_at: int, message_id: string, to: string}
+ * @phpstan-type CodeTemplate array{language: string, name: string}
  * @phpstan-type Collection array{id: string|null, more: bool, name: string|null, products: list<Product>}
  * @phpstan-type CollectionState array{id: string, review: string|null}
  * @phpstan-type Collections array{collections: list<Collection>, next: string|null}
@@ -97,7 +98,7 @@ namespace WavePost;
  * @phpstan-type Device array{about?: string|null, connection: string, created_at: int, id: string, is_business: bool, jid: string|null, lid: string|null, logged_out_at?: int|null, name: string|null, picture_url?: string|null, restricted_reason: string|null, restricted_until: int|null, state: string, tags?: list<string>, waiting: int}
  * @phpstan-type DeviceMetrics array{failed: int, id: string, linked: bool, online: bool, received: int, restricted: bool, sent: int, stopped: bool, unreadable: int, waiting: int}
  * @phpstan-type DeviceResync array{only_new?: bool}
- * @phpstan-type DeviceSettings array{allow_other_number: bool, fetch_files_mb: int, fields: array<string, mixed>, history_days: int|null, history_mb: int|null, icon_on_phone: Icon, ignore_channels: bool, ignore_groups: bool, ignore_statuses: bool, important_template: ImportantTemplate|null, important_via: string|null, keep_deleted: bool, keep_per_chat: int|null, link_previews: bool, mark_read: bool, name_on_phone: string|null, new_chats_per_day: int|null, new_chats_per_minute: int|null, only_send: bool, opt_in_words: list<string>, opt_out_reply: string|null, opt_out_words: list<string>, read_on_answer: bool, reconnect_tries: int|null, refused_files: list<string>, reject_call_reply: string|null, reject_calls: bool, self_test_hours: int, send_hours: HoursAnswer|null, show_online: bool, tags: list<string>, tell_offline_after: int}
+ * @phpstan-type DeviceSettings array{allow_other_number: bool, code_template: CodeTemplate|null, fetch_files_mb: int, fields: array<string, mixed>, history_days: int|null, history_mb: int|null, icon_on_phone: Icon, ignore_channels: bool, ignore_groups: bool, ignore_statuses: bool, important_template: ImportantTemplate|null, important_via: string|null, keep_deleted: bool, keep_per_chat: int|null, link_previews: bool, mark_read: bool, name_on_phone: string|null, new_chats_per_day: int|null, new_chats_per_minute: int|null, only_send: bool, opt_in_words: list<string>, opt_out_reply: string|null, opt_out_words: list<string>, read_on_answer: bool, reconnect_tries: int|null, refused_files: list<string>, reject_call_reply: string|null, reject_calls: bool, self_test_hours: int, send_hours: HoursAnswer|null, show_online: bool, tags: list<string>, tell_offline_after: int}
  * @phpstan-type DifyApp 'workflow'|'completion'|'chat'
  * @phpstan-type Directory array{channels: list<Channel>, next: string|null}
  * @phpstan-type Done array{ok: bool}
@@ -107,7 +108,7 @@ namespace WavePost;
  * @phpstan-type Erased array{calls: int, events: int, files: int, messages: int, reactions: int, votes: int}
  * @phpstan-type Exit array{address: string, country: string|null}
  * @phpstan-type ExportDevice array{password: string, with_files?: bool}
- * @phpstan-type Extras array{album?: list<mixed>|null, any_hour?: bool, audience?: list<Address>, by_person?: bool, disappearing_seconds?: int|null, forwarded?: bool, from_channel?: FromChannel|null, group_status?: bool, important?: bool, mention_all?: bool, mentions?: list<Address>, origin?: Origin|null, reshare?: bool, secret?: string|null, style?: Style|null, typing_seconds?: int|null, via?: string|null}
+ * @phpstan-type Extras array{album?: list<mixed>|null, any_hour?: bool, audience?: list<Address>, by_person?: bool, code?: string|null, disappearing_seconds?: int|null, forwarded?: bool, from_channel?: FromChannel|null, group_status?: bool, important?: bool, mention_all?: bool, mentions?: list<Address>, origin?: Origin|null, reshare?: bool, secret?: string|null, style?: Style|null, typing_seconds?: int|null, via?: string|null}
  * @phpstan-type Fact array{about: string, at: int|null, next: string|null, state: Mood, text: string}
  * @phpstan-type Facts array{animated?: bool, height?: int|null, pages?: int|null, seconds?: int|null, sha256?: string|null, size: int, thumbnail?: string|null, waveform?: string|null, width?: int|null}
  * @phpstan-type Failed array{at: int, version: string}

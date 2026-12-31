@@ -807,6 +807,14 @@ class CodeSent(TypedDict):
     to: str
 
 
+class CodeTemplate(TypedDict):
+    "A template at Meta for login codes."
+
+    language: str
+    "The language of the template as Meta writes it, such as `en` or `pt_BR`."
+    name: str
+
+
 class Collection(TypedDict):
     id: str | None
     more: bool
@@ -1988,6 +1996,8 @@ class DeviceSettings(TypedDict):
 
     allow_other_number: bool
     "Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix."
+    code_template: CodeTemplate | None
+    "For a number on the official API: the template at Meta that carries its login codes. Meta takes codes in no other message. It is of the category `AUTHENTICATION`, with a button that copies the code."
     fetch_files_mb: int
     "Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files."
     fields: Dict[str, Any]
@@ -2145,6 +2155,8 @@ class Extras(TypedDict, total=False):
     "Who can see a status update."
     by_person: bool
     "A person wrote it, so the bots leave the chat to them."
+    code: str | None
+    "The login code in its text. On the official API it goes out in a template for codes."
     disappearing_seconds: int | None
     forwarded: bool
     from_channel: FromChannel | None
@@ -3179,7 +3191,7 @@ class NewLoginCode(_NewLoginCodeRequired, total=False):
     minutes: int | None
     "How long it works, 1 to 60 minutes. 5 when left out."
     text: str | None
-    "Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too."
+    "Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too. From a number on the official API people get the words of Meta's template in its place."
 
 
 class _NewOpeningRequired(TypedDict):

@@ -37,7 +37,7 @@ final class Codes
      * @param string|null|NotGiven $app The name of your app, for the text.
      * @param int|null|NotGiven $digits How many digits, 4 to 8. 6 when left out.
      * @param int|null|NotGiven $minutes How long it works, 1 to 60 minutes. 5 when left out.
-     * @param string|null|NotGiven $text Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too.
+     * @param string|null|NotGiven $text Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too. From a number on the official API people get the words of Meta's template in its place.
      * @return CodeSent
      */
     public function send(string $device, string $to, string|null|NotGiven $app = NotGiven::Value, int|null|NotGiven $digits = NotGiven::Value, int|null|NotGiven $minutes = NotGiven::Value, string|null|NotGiven $text = NotGiven::Value, ?string $idempotencyKey = null): array

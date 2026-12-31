@@ -21,7 +21,7 @@
 | --- | --- |
 | [**Smart Blasts**](#what-you-can-build-with-it) | A spreadsheet becomes one message for each person, with a preview, pauses and a result per name |
 | [**Follow-ups**](follow-ups.md) | A few messages, one after the other. They stop as soon as the person answers |
-| [**Login Codes**](login-codes.md) | WavePost makes the code, sends it and checks it. Also for Supabase |
+| [**Login Codes**](login-codes.md) | WavePost makes the code, sends it and checks it. Also from an official number, and for Supabase |
 | [**Google Sheets**](google-sheets.md) | Every message becomes a row, and a tab becomes the list of a blast |
 | [**Double-Send Shield**](#what-you-can-build-with-it) | A request that comes twice is done once |
 | [**Form-to-Message**](webhooks.md#incoming-webhooks) | A shop or a form calls an address, and its data becomes a message |

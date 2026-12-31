@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::codes::CodeTemplate;
 use crate::content::{Content, Extras, KINDS};
 use crate::core::{ApiError, Core, NewMessage, Settings, now};
 use crate::engine::Inbound;
@@ -101,6 +102,9 @@ pub struct DeviceSettings {
     /// For `important_via` on the official API: a template at Meta with one blank, which takes the whole text. Meta wants one
     /// for people who did not write to that number in the last 24 hours.
     pub important_template: Option<ImportantTemplate>,
+    /// For a number on the official API: the template at Meta that carries its login codes. Meta takes codes in no other
+    /// message. It is of the category `AUTHENTICATION`, with a button that copies the code.
+    pub code_template: Option<CodeTemplate>,
     /// Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them.
     pub fields: Map<String, Value>,
 }
@@ -165,6 +169,7 @@ impl Default for DeviceSettings {
             keep_per_chat: None,
             important_via: None,
             important_template: None,
+            code_template: None,
             fields: Map::new(),
         }
     }
@@ -579,6 +584,9 @@ impl Core {
         }
         if old.important_via != new.important_via || old.important_template != new.important_template {
             self.check_other_way(device, &mut new).await?;
+        }
+        if old.code_template != new.code_template {
+            self.check_code_template(device, &mut new)?;
         }
         let shown = |s: &DeviceSettings| (s.name_on_phone.clone(), s.icon_on_phone, s.history_days, s.history_mb);
         let renamed = shown(&old) != shown(&new);

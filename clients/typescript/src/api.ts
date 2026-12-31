@@ -690,6 +690,12 @@ export type CodeSent = {
   message_id: string;
   to: string;
 };
+/** A template at Meta for login codes. */
+export type CodeTemplate = {
+  /** The language of the template as Meta writes it, such as `en` or `pt_BR`. */
+  language: string;
+  name: string;
+};
 export type Collection = {
   id: string | null;
   /** There may be more products than `products_limit` let through. */
@@ -1538,6 +1544,8 @@ export type DeviceResync = {
 export type DeviceSettings = {
   /** Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix. */
   allow_other_number: boolean;
+  /** For a number on the official API: the template at Meta that carries its login codes. Meta takes codes in no other message. It is of the category `AUTHENTICATION`, with a button that copies the code. */
+  code_template: CodeTemplate | null;
   /** Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files. */
   fetch_files_mb: number;
   /** Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them. */
@@ -1674,6 +1682,8 @@ export type Extras = {
   audience?: Array<Address>;
   /** A person wrote it, so the bots leave the chat to them. */
   by_person?: boolean;
+  /** The login code in its text. On the official API it goes out in a template for codes. */
+  code?: string | null;
   disappearing_seconds?: number | null;
   forwarded?: boolean;
   /** The post of a channel that a forwarded message came from. */
@@ -2533,7 +2543,7 @@ export type NewLoginCode = {
   digits?: number | null;
   /** How long it works, 1 to 60 minutes. 5 when left out. */
   minutes?: number | null;
-  /** Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too. */
+  /** Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too. From a number on the official API people get the words of Meta's template in its place. */
   text?: string | null;
   /** The phone number with its country code. */
   to: Address;
@@ -9873,6 +9883,8 @@ export interface Api {
     } & {
       /** Let another number take over this device with its chats and history. Without it, WavePost unlinks the other number again, so the chats of two numbers never mix. */
       allow_other_number?: boolean;
+      /** For a number on the official API: the template at Meta that carries its login codes. Meta takes codes in no other message. It is of the category `AUTHENTICATION`, with a button that copies the code. */
+      code_template?: CodeTemplate | null;
       /** Fetch each file that arrives at once, when it has at most so many megabytes. 0 leaves it with WhatsApp until somebody opens it, and WhatsApp removes old files. */
       fetch_files_mb?: number;
       /** Your own notes about this device, such as `{"branch": "Lisbon", "customer": 4711}`. WhatsApp never sees them. */

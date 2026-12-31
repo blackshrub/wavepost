@@ -4,7 +4,7 @@ import { ask, miss, Refusal } from '../api';
 import { id, may } from '../state';
 import type { CloudTemplate } from '../types';
 import { Icon } from '../ui/icons';
-import { Act, Field, Fold, Note, Sheet, sure, Tick, tell } from '../ui/parts';
+import { Act, Field, Fold, Note, Sheet, sofar, sure, Tick, tell } from '../ui/parts';
 import { reader } from './way';
 
 type Part = { type: string; text?: string; format?: string; buttons?: { text: string }[] };
@@ -22,7 +22,7 @@ const STATE: Record<string, [string, string]> = {
   PAUSED: ['Paused, people did not like it', 'bad'],
   DISABLED: ['Switched off by Meta', 'bad'],
 };
-const CATEGORY: Record<string, string> = { MARKETING: 'Advertising', UTILITY: 'About an order or account', AUTHENTICATION: 'Sign-in code' };
+const CATEGORY: Record<string, string> = { MARKETING: 'Advertising', UTILITY: 'About an order or account', AUTHENTICATION: 'Login code' };
 /** The languages that are asked for most. Meta knows more, and the API takes all of them. */
 const LANGUAGES = [
   ['en', 'English'],
@@ -168,20 +168,77 @@ const NewTemplate = (p: { device: string; onClose: () => void; made: () => void 
   );
 };
 
+type ForCodes = { name: string; language: string };
+
+/** Meta writes the text of a login code itself, so only the language is left to choose. */
+const CodesTemplate = (p: { device: string; onClose: () => void; made: (one: ForCodes) => Promise<void> }) => {
+  let form!: HTMLDivElement;
+  const read = reader(() => form);
+  const save = async () => {
+    const one = { name: 'login_code', language: read('language') };
+    await ask('POST /devices/{device}/cloud/templates', {
+      device: p.device,
+      ...one,
+      category: 'AUTHENTICATION',
+      components: [
+        { type: 'BODY', add_security_recommendation: true },
+        { type: 'FOOTER', code_expiration_minutes: 5 },
+        { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE' }] },
+      ],
+    });
+    await p.made(one);
+    p.onClose();
+    tell('Sent to Meta. Login codes can go out as soon as it is approved.');
+  };
+  return (
+    <Sheet
+      title="Template for login codes"
+      onClose={p.onClose}
+      foot={
+        <Act class="go" run={save}>
+          Send it to Meta
+        </Act>
+      }
+    >
+      <div class="form" ref={form}>
+        <p>Meta writes the text itself and adds a button that copies the code. A code works for 5 minutes.</p>
+        <Field label="Language">
+          <select class="in" name="language">
+            <For each={LANGUAGES}>{([code, word]) => <option value={code}>{word}</option>}</For>
+          </select>
+        </Field>
+      </div>
+    </Sheet>
+  );
+};
+
 /** The list, on the page of a number at Meta. */
 export const Templates = (p: { device: string }) => {
   const [list, { refetch }] = createResource(() => p.device, all);
-  const [making, setMaking] = createSignal(false);
+  const [forCodes, { mutate }] = createResource(
+    () => p.device,
+    async (device) => (await ask('GET /devices/{device}/settings', { device }, { quiet: true })).code_template ?? null,
+  );
+  const [making, setMaking] = createSignal<'any' | 'codes'>();
+  const isForCodes = (t: CloudTemplate) => {
+    const one = sofar(forCodes);
+    return one?.name === t.name && one.language === t.language;
+  };
+  const useForCodes = async (one: ForCodes | null) => {
+    await ask('PATCH /devices/{device}/settings', { device: p.device, code_template: one });
+    mutate(one);
+  };
   const remove = (t: CloudTemplate) => async () => {
     const text = 'Messages that already went out stay. Meta does not let you use the name again for 30 days.';
     if (!(await sure(`Delete the template ${t.name}?`, text, 'Delete it'))) return;
     await ask('DELETE /devices/{device}/cloud/templates', { device: p.device, name: t.name, template: t.id });
+    if (isForCodes(t)) await useForCodes(null);
     await refetch();
     tell('Deleted.');
   };
   const now = () => {
     if (list.error) return 'Meta does not answer';
-    const found = list();
+    const found = sofar(list);
     if (!found) return 'Looking them up';
     const ready = found.filter((t) => t.status === 'APPROVED').length;
     return found.length ? `${ready} approved${found.length > ready ? `, ${found.length - ready} not` : ''}` : 'None yet';
@@ -191,9 +248,9 @@ export const Templates = (p: { device: string }) => {
       <p class="hint">When a person wrote more than 24 hours ago, Meta only lets a template go out. It has to approve each one first.</p>
       <Show when={!list.error} fallback={<Note kind="bad">{(list.error as Error).message}</Note>}>
         <ul class="rows templates">
-          <For each={list()}>
+          <For each={sofar(list)}>
             {(t) => (
-              <li class="cells rule">
+              <li class="cells rule comes">
                 <div>
                   <b class="mono">{t.name}</b>{' '}
                   <span class={`small ${STATE[t.status ?? '']?.[1] ?? 'quiet'}`}>{STATE[t.status ?? '']?.[0] ?? t.status}</span>
@@ -206,11 +263,31 @@ export const Templates = (p: { device: string }) => {
                       ? `. Why: ${t.rejected_reason.toLowerCase().replaceAll('_', ' ')}`
                       : ''}
                   </p>
+                  <Show when={isForCodes(t)}>
+                    <p class="small">
+                      {t.status === 'APPROVED'
+                        ? 'Your login codes go out with this one.'
+                        : 'No login code goes out until Meta approves this one.'}
+                    </p>
+                  </Show>
                 </div>
                 <Show when={may('manage')}>
-                  <Act class="no plain" run={remove(t)}>
-                    Delete
-                  </Act>
+                  <div class="row">
+                    <Show when={t.category === 'AUTHENTICATION' && t.status === 'APPROVED' && !isForCodes(t)}>
+                      <Act
+                        class="plain"
+                        run={async () => {
+                          await useForCodes({ name: t.name, language: t.language ?? 'en' });
+                          tell('Saved.');
+                        }}
+                      >
+                        Use for login codes
+                      </Act>
+                    </Show>
+                    <Act class="no plain" run={remove(t)}>
+                      Delete
+                    </Act>
+                  </div>
                 </Show>
               </li>
             )}
@@ -219,14 +296,28 @@ export const Templates = (p: { device: string }) => {
       </Show>
       <Show when={may('manage')}>
         <div class="row">
-          <button type="button" class="btn" onClick={() => setMaking(true)}>
+          <button type="button" class="btn" onClick={() => setMaking('any')}>
             <Icon name="plus" size={18} />
             New template
           </button>
+          <button type="button" class="btn" onClick={() => setMaking('codes')}>
+            <Icon name="key" size={18} />
+            Template for login codes
+          </button>
         </div>
       </Show>
-      <Show when={making()}>
-        <NewTemplate device={p.device} onClose={() => setMaking(false)} made={() => refetch()} />
+      <Show when={making() === 'any'}>
+        <NewTemplate device={p.device} onClose={() => setMaking()} made={() => refetch()} />
+      </Show>
+      <Show when={making() === 'codes'}>
+        <CodesTemplate
+          device={p.device}
+          onClose={() => setMaking()}
+          made={async (one) => {
+            await useForCodes(one);
+            await refetch();
+          }}
+        />
       </Show>
     </Fold>
   );

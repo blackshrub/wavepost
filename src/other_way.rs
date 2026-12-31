@@ -176,6 +176,9 @@ impl Core {
         let Ok(line) = self.line(via) else { return offline() };
         let mut interrupted = line.interrupted.subscribe();
         let Ok(link) = self.online_link(via).await else { return offline() };
+        if let Err(failure) = self.in_code_template(via, &mut due.out)? {
+            return Ok(Err(failure));
+        }
         // What counts is whether the person wrote to the official number, and that one is always here.
         let sql = "SELECT EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2 AND last_in_at > ?3)";
         let free = self.store.read_now(|c| {

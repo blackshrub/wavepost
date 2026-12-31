@@ -591,6 +591,87 @@ async fn an_important_message_goes_through_the_official_api_while_the_number_may
     assert_eq!(meta.messages()[1]["text"]["body"], "Your code:\n1234");
 }
 
+#[tokio::test]
+async fn a_login_code_leaves_an_official_number_in_the_template_for_codes() {
+    let (meta, mut api) = start().await;
+    let ask = json!({ "to": FRIEND, "app": "Bakery" });
+    let (status, no) = api.ask("owner", "POST", "/v1/devices/shop/codes", ask.clone()).await;
+    assert_eq!((status, &no["error"]["code"]), (422, &json!("NEEDS_TEMPLATE")), "{no}");
+    let template = json!({ "name": " login_code ", "language": "id" });
+    api.call("devices.change_settings", json!({ "code_template": template })).await;
+
+    // Meta wants the code in the text and behind the button that copies it.
+    let in_template = |out: &Value, code: &str| {
+        let code = json!([{ "type": "text", "text": code }]);
+        let components = json!([
+            { "type": "body", "parameters": code },
+            { "type": "button", "sub_type": "url", "index": "0", "parameters": code },
+        ]);
+        let wanted = json!({ "name": "login_code", "language": { "code": "id" }, "components": components });
+        assert_eq!((&out["type"], &out["template"]), (&json!("template"), &wanted), "{out}");
+    };
+    let made = api.call("codes.send", ask).await;
+    let sent = state_of(&mut api, &made["message_id"], "accepted").await;
+    let text = sent["text"].as_str().unwrap();
+    assert!(text.contains("is your code for Bakery"), "here it still says what it was about: {text}");
+    let code = text.split(' ').next().unwrap();
+    in_template(&meta.messages()[0], code);
+    assert_eq!(api.call("codes.check", json!({ "to": FRIEND, "code": code })).await["ok"], true);
+
+    // Somebody who just wrote gets the same, because Meta takes a code in nothing else.
+    let other = "6281234567891";
+    let made = api.call("codes.send", json!({ "to": other, "text": "Kode: {{code}}" })).await;
+    let sent = state_of(&mut api, &made["message_id"], "accepted").await;
+    in_template(&meta.messages()[1], sent["text"].as_str().unwrap().trim_start_matches("Kode: "));
+
+    // A service that makes its own codes, such as Supabase, fills the same template.
+    let place = json!([{ "type": "text", "text": "{{sms.otp}}" }]);
+    let components = json!([
+        { "type": "body", "parameters": place },
+        { "type": "button", "sub_type": "url", "index": "0", "parameters": place },
+    ]);
+    let content = json!({ "type": "template", "name": "login_code", "language": "id", "components": components });
+    let hook =
+        api.call("incoming.create", json!({ "to": "{{user.phone}}", "important": true, "content": content })).await;
+    let body = json!({ "user": { "phone": FRIEND }, "sms": { "otp": "561166" } });
+    let called =
+        api.http.post(format!("{}{}", api.base, hook["path"].as_str().unwrap())).json(&body).send().await.unwrap();
+    assert_eq!(called.status(), 200);
+    until("Meta has the third code", async || meta.messages().len() == 3).await;
+    in_template(&meta.messages()[2], "561166");
+}
+
+#[tokio::test]
+async fn a_login_code_of_a_restricted_phone_goes_in_the_template_of_the_official_number() {
+    let (meta, home) = meta().await;
+    let mut api = Api::linked().await;
+    let template = json!({ "code_template": { "name": "login_code", "language": "en" } });
+    let (status, no) = api.ask("owner", "PATCH", "/v1/devices/shop/settings", template.clone()).await;
+    assert_eq!((status, &no["error"]["code"]), (422, &json!("ONLY_ON_CLOUD_API")), "{no}");
+    api.ask("owner", "POST", "/v1/devices", json!({ "id": "official" })).await;
+    assert_eq!(api.ask("owner", "PUT", "/v1/devices/official/cloud", account(&home)).await.0, 200);
+    until("the official number is ready", async || api.core.is_online("official")).await;
+    let notice = json!({ "name": "notice", "language": "en" });
+    api.call("devices.change_settings", json!({ "important_via": "official", "important_template": notice })).await;
+    let refused = json!({ "to": "6281200000463", "text": "Hello", "wait_seconds": 5 });
+    assert_eq!(api.call("messages.send_text", refused).await["state"], "failed");
+
+    // Without a template for codes nothing goes to Meta, also not in the one for important messages.
+    let made = api.call("codes.send", json!({ "to": "6281234567891" })).await;
+    let failed = state_of(&mut api, &made["message_id"], "failed").await;
+    assert_eq!(failed["error_code"], "NEEDS_TEMPLATE", "{failed}");
+    assert_eq!(meta.messages().len(), 0);
+    assert_eq!(api.ask("owner", "PATCH", "/v1/devices/official/settings", template).await.0, 200);
+
+    let made = api.call("codes.send", json!({ "to": FRIEND })).await;
+    let sent = state_of(&mut api, &made["message_id"], "accepted").await;
+    assert_eq!(sent["via"], "official", "{sent}");
+    let out = &meta.messages()[0]["template"];
+    let code = sent["text"].as_str().unwrap().split(' ').next().unwrap();
+    assert_eq!((&out["name"], &out["components"][0]["parameters"][0]["text"]), (&json!("login_code"), &json!(code)));
+    assert_eq!(api.call("codes.check", json!({ "to": FRIEND, "code": code })).await["ok"], true);
+}
+
 /// Calls every operation about the official API once.
 pub async fn every_operation() -> BTreeSet<String> {
     let (meta, mut api) = start().await;

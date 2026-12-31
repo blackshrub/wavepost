@@ -1356,7 +1356,10 @@ impl Core {
         let hand = async {
             match (&via, link) {
                 (Some(via), _) => self.carry_through(device, via, &mut due).await,
-                (None, Some(link)) => self.hand_over(link, &mut due).await,
+                (None, Some(link)) => match self.in_code_template(device, &mut due.out)? {
+                    Ok(()) => self.hand_over(link, &mut due).await,
+                    failure => Ok(failure),
+                },
                 (None, None) => Ok(Err(SendFailure::Retry("This number is not connected.".into()))),
             }
         };

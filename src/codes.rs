@@ -10,9 +10,11 @@ use sha2::Sha256;
 
 use crate::content::{Content, Extras};
 use crate::core::{ApiError, Core, NewMessage, now};
+use crate::engine::{Outgoing, SendFailure};
 use crate::limits::Bound;
 use crate::ops::types::Address;
 use crate::ops::whatsapp::ContactCheck;
+use crate::rules::DeviceSettings;
 use crate::template::{self, Variables};
 
 /// One code for each person. A new one takes the place of the old one.
@@ -36,6 +38,34 @@ const TRIES: i64 = 5;
 const PAUSE: i64 = 30;
 const IN_AN_HOUR: i64 = 5;
 
+/// A template at Meta for login codes.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct CodeTemplate {
+    pub name: String,
+    /// The language of the template as Meta writes it, such as `en` or `pt_BR`.
+    pub language: String,
+}
+
+impl CodeTemplate {
+    /// Meta wants the code twice: in the text, and behind the button that copies it.
+    fn with(self, code: &str) -> Content {
+        let code = json!([{ "type": "text", "text": code }]);
+        let components = vec![
+            json!({ "type": "body", "parameters": code }),
+            json!({ "type": "button", "sub_type": "url", "index": "0", "parameters": code }),
+        ];
+        Content::Template { name: self.name, language: self.language, components }
+    }
+}
+
+fn no_template(device: &str) -> String {
+    format!(
+        "From an official number Meta takes a login code only in a template for codes. Name one in the setting \
+        code_template of the device \"{device}\"."
+    )
+}
+
 /// A login code to send. WavePost makes the code itself.
 #[derive(Debug, Clone, Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
@@ -45,7 +75,8 @@ pub struct NewLoginCode {
     /// The name of your app, for the text.
     #[serde(default)]
     pub app: Option<String>,
-    /// Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too.
+    /// Your own text, in any language, with `{{code}}` in it. `{{app}}` and `{{minutes}}` are filled in too. From a number
+    /// on the official API people get the words of Meta's template in its place.
     #[serde(default)]
     pub text: Option<String>,
     /// How many digits, 4 to 8. 6 when left out.
@@ -132,8 +163,15 @@ impl Core {
         }
         let code = made(digits);
         let text = new.text(&code, minutes)?;
-        // The app can take another way at once, such as SMS, in place of waiting for a code that never comes.
-        if chat.ends_with("@s.whatsapp.net") && self.is_online(device) {
+        let (official, own_way) = self
+            .store
+            .read_now(|c| Ok((crate::cloud::is_official(c, device)?, crate::relay::has_own_way(c, device)?)))?;
+        if official && self.device_settings(device)?.code_template.is_none() {
+            return Err(ApiError::new(422, "NEEDS_TEMPLATE", no_template(device)));
+        }
+        // The app can take another way at once, such as SMS, in place of waiting for a code that never comes. Only a linked
+        // phone can ask WhatsApp who is there.
+        if chat.ends_with("@s.whatsapp.net") && !own_way && self.is_online(device) {
             let known = self.act(device, ContactCheck { phones: vec![Address(chat.clone())] }).await?;
             if known.iter().all(|k| !k.on_whatsapp) {
                 return Err(ApiError::new(422, "NOT_ON_WHATSAPP", "This number is not on WhatsApp."));
@@ -177,7 +215,7 @@ impl Core {
             chat: chat.clone(),
             content: Content::Text { text, link_preview: false },
             // Somebody waits for it with the phone in the hand.
-            extras: Extras { any_hour: true, important: true, ..Extras::default() },
+            extras: Extras { any_hour: true, important: true, code: Some(code), ..Extras::default() },
             reply_to: None,
             idempotency_key: None,
             send_at: None,
@@ -185,6 +223,33 @@ impl Core {
         };
         let sent = self.send_by(bound, message).await?;
         Ok(CodeSent { to: chat, message_id: sent.id, expires_at, again_at: at + PAUSE })
+    }
+
+    pub(crate) fn check_code_template(&self, device: &str, new: &mut DeviceSettings) -> Result<(), ApiError> {
+        let Some(template) = &mut new.code_template else { return Ok(()) };
+        template.name = template.name.trim().to_owned();
+        template.language = template.language.trim().to_owned();
+        if template.name.is_empty() || template.language.is_empty() {
+            return Err(ApiError::new(400, "VALIDATION_ERROR", "code_template: name and language."));
+        }
+        if !self.store.read_now(|c| crate::cloud::is_official(c, device))? {
+            let text = "code_template: only a number on the official API has templates. cloud.connect sets one up.";
+            return Err(ApiError::new(422, "ONLY_ON_CLOUD_API", text));
+        }
+        Ok(())
+    }
+
+    /// A login code leaves an official number in the template for codes, and in nothing else. The chat keeps the text.
+    pub(crate) fn in_code_template(&self, device: &str, out: &mut Outgoing) -> anyhow::Result<Result<(), SendFailure>> {
+        let Some(code) = &out.extras.code else { return Ok(Ok(())) };
+        if !self.store.read_now(|c| crate::cloud::is_official(c, device))? {
+            return Ok(Ok(()));
+        }
+        let Some(template) = self.store.read_now(|c| crate::rules::settings(c, device))?.code_template else {
+            return Ok(Err(SendFailure::Permanent { code: "NEEDS_TEMPLATE", reason: no_template(device) }));
+        };
+        out.content = template.with(code);
+        Ok(Ok(()))
     }
 
     pub async fn check_code(&self, device: &str, to: &Address, code: &str) -> Result<CodeChecked, ApiError> {

@@ -3,6 +3,7 @@
 use serde_json::json;
 use wavepost::engine::{Known, LinkEvent};
 
+use crate::automation::until;
 use crate::common::Api;
 
 const TO: &str = "6281234567890";
@@ -67,4 +68,18 @@ async fn a_login_code_for_a_hidden_id_is_right_for_the_number_too() {
     let path = "/v1/devices/shop/codes";
     let (status, _) = api.ask("owner", "POST", path, json!({ "to": hidden })).await;
     assert_eq!(status, 429, "two names are no way around the pause between codes");
+}
+
+#[tokio::test]
+async fn a_program_of_yours_carries_a_login_code_too() {
+    let (program, url) = crate::relay::program().await;
+    let mut api = Api::start().await;
+    api.call("devices.create", json!({ "id": "shop" })).await;
+    let wish = json!({ "url": url, "number": "628111111111", "secret": crate::relay::SECRET, "gateway": api.base });
+    api.call("relay.connect", wish).await;
+    until("the program is ready", async || api.core.is_online("shop")).await;
+    api.call("codes.send", json!({ "to": TO, "text": "{{code}}" })).await;
+    until("the program has the code", async || !program.got("message").is_empty()).await;
+    let code = program.got("message")[0]["content"]["text"].clone();
+    assert_eq!(api.call("codes.check", json!({ "to": TO, "code": code })).await["ok"], true);
 }

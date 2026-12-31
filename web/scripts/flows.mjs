@@ -394,6 +394,16 @@ const FLOWS = {
     const made = await until('Meta has it', () => meta.got.find((one) => one.method === 'POST' && one.path.includes('/message_templates')));
     assert.deepEqual([made.body.name, made.body.category], ['opening_hours', 'UTILITY']);
     assert.deepEqual(made.body.components, [{ type: 'BODY', text: 'Hello {{1}}, we open at 8.', example: { body_text: [['Ana']] } }]);
+    await page.press('Template for login codes');
+    const lists = () => meta.got.filter((one) => one.method === 'GET' && one.path.includes('/message_templates')).length;
+    const before = lists();
+    await page.press('Send it to Meta');
+    const codes = await until('Meta has the one for codes', () => meta.got.find((one) => one.body?.category === 'AUTHENTICATION'));
+    assert.deepEqual([codes.body.name, codes.body.language], ['login_code', 'en']);
+    await until('codes go out with it', async () => (await ask('GET', 'devices/support/settings')).code_template?.name === 'login_code');
+    await until('the list came again', () => lists() > before);
+    await page.rest();
+    assert.ok(await page.run(() => document.querySelector('.screen').scrollTop > 0), 'the page stays where it was');
 
     await page.open(`${at}/dashboard/n/support/inbox/6281299990002@s.whatsapp.net`);
     await page.press('Choose a template');

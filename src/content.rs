@@ -211,6 +211,9 @@ pub struct Extras {
     /// The device that carried it instead of this one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub via: Option<String>,
+    /// The login code in its text. On the official API it goes out in a template for codes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code: Option<String>,
 }
 
 macro_rules! kinds {
