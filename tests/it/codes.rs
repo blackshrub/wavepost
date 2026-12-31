@@ -54,20 +54,23 @@ pub async fn every_operation(api: &mut Api) {
 
 #[tokio::test]
 async fn a_login_code_for_a_hidden_id_is_right_for_the_number_too() {
-    let mut api = Api::linked().await;
     let (jid, hidden) = (format!("{TO}@s.whatsapp.net"), "99887766554433@lid");
-    let code = async |api: &mut Api, to: &str| {
-        let made = api.call("codes.send", json!({ "to": to, "text": "{{code}}" })).await;
-        api.call("messages.get", json!({ "id": made["message_id"] })).await["text"].as_str().unwrap().to_owned()
-    };
-    // The number comes out only after the code went.
-    let first = code(&mut api, hidden).await;
-    let known = Known { id: jid, lid: Some(hidden.into()), ..Known::default() };
-    api.whatsapp.tell("shop", LinkEvent::People(vec![known])).await;
-    assert_eq!(api.call("codes.check", json!({ "to": TO, "code": first })).await["ok"], true);
-    let path = "/v1/devices/shop/codes";
-    let (status, _) = api.ask("owner", "POST", path, json!({ "to": hidden })).await;
-    assert_eq!(status, 429, "two names are no way around the pause between codes");
+    // The number comes out only after the code went, and maybe before WhatsApp answered for the message.
+    for no_answer in [false, true] {
+        let mut api = Api::linked().await;
+        api.whatsapp.lose_answers.store(no_answer, std::sync::atomic::Ordering::Relaxed);
+        let made = api.call("codes.send", json!({ "to": hidden, "text": "{{code}}" })).await;
+        let about = json!({ "id": made["message_id"] });
+        let code = api.call("messages.get", about.clone()).await["text"].clone();
+        let known = Known { id: jid.clone(), lid: Some(hidden.into()), ..Known::default() };
+        api.whatsapp.tell("shop", LinkEvent::People(vec![known])).await;
+        let checked = api.call("codes.check", json!({ "to": TO, "code": code })).await;
+        assert_eq!(checked["ok"], true, "no answer: {no_answer}, {checked}");
+        assert_eq!(api.call("messages.get", about).await["chat"], jid, "no answer: {no_answer}");
+        let path = "/v1/devices/shop/codes";
+        let (status, _) = api.ask("owner", "POST", path, json!({ "to": hidden })).await;
+        assert_eq!(status, 429, "two names are no way around the pause between codes");
+    }
 }
 
 #[tokio::test]

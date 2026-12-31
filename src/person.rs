@@ -119,7 +119,9 @@ pub(crate) fn same_person(c: &Connection, device: &str, id: &str, lid: &str) -> 
         OR EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2)
         OR EXISTS (SELECT 1 FROM opt_outs WHERE device_id = ?1 AND chat = ?2)
         OR EXISTS (SELECT 1 FROM follow_up_people WHERE device_id = ?1 AND chat = ?2)
-        OR EXISTS (SELECT 1 FROM blast_people p JOIN blasts b ON b.id = p.blast_id WHERE b.device_id = ?1 AND p.chat = ?2)";
+        OR EXISTS (SELECT 1 FROM blast_people p JOIN blasts b ON b.id = p.blast_id WHERE b.device_id = ?1 AND p.chat = ?2)
+        OR EXISTS (SELECT 1 FROM login_codes WHERE device_id = ?1 AND chat = ?2)
+        OR EXISTS (SELECT 1 FROM messages WHERE device_id = ?1 AND chat = ?2)";
     if id == lid || !c.prepare_cached(two)?.query_row([device, lid], |r| r.get::<_, bool>(0))? {
         return Ok(());
     }
