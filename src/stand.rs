@@ -733,10 +733,7 @@ impl Stand {
         bail!("another server writes the copy")
     }
 
-    /// Keep both snapshots close together. No upload or network wait falls between them.
-    async fn stage(&self, sender: &mut Sender) -> Result<()> {
-        let key = self.key().await?;
-        let scratch = Scratch::new(&self.data)?;
+    fn snapshots(&self, sender: &mut Sender, folder: &Path) -> Result<Vec<(&'static str, i64, PathBuf)>> {
         let mut snapshots = Vec::new();
         for name in [SESSIONS, DATABASE] {
             let file = former::place(&self.data, name)?;
@@ -756,11 +753,19 @@ impl Stand {
             let sent = sender.sent.get(name).context("missing database connection")?;
             let version = version(&sent.watch)?;
             if version != sent.version {
-                let whole = scratch.0.join(name);
-                tokio::task::block_in_place(|| snapshot(&sent.watch, &whole))?;
+                let whole = folder.join(name);
+                snapshot(&sent.watch, &whole)?;
                 snapshots.push((name, version, whole));
             }
         }
+        Ok(snapshots)
+    }
+
+    /// Keep both snapshots close together. No upload or network wait falls between them.
+    async fn stage(&self, sender: &mut Sender) -> Result<()> {
+        let key = self.key().await?;
+        let (scratch, snapshots) =
+            tokio::task::block_in_place(|| backup::together(&self.data, |folder| self.snapshots(sender, folder)))?;
         let part = scratch.0.join("part");
         for (name, version, whole) in snapshots {
             let sent = sender.sent.get_mut(name).context("missing database connection")?;

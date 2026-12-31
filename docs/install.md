@@ -308,6 +308,9 @@ wavepost restore wavepost-2026-12-27.tar.gz.age   # on the new server, into an e
 One file holds the numbers with their keys, the messages, the settings and the files. WavePost can keep running while you make it. After
 `restore` nobody scans a QR code again. Stop the old WavePost for good first, because WhatsApp ends a link that two programs use at once.
 
+If the new server stops while putting the verified files in place, start WavePost or repeat the restore command.
+It finishes the interrupted move before opening the numbers. A second backup stays unopened.
+
 Check the restore summary before sending again. The old server may have sent messages after the backup.
 WavePost marks those uncertain messages as `RESTORED`, pauses blasts that were under way and skips missed schedule runs.
 If a follow-up step was already due, it stops for that person. Future steps for other people keep their dates.

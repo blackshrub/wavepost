@@ -463,7 +463,9 @@ fn reader(path: &Path, seal: &Seal) -> rusqlite::Result<Connection> {
 /// The folder is free again when the returned files are closed, also after a crash.
 pub fn alone(folder: &Path) -> Result<Vec<std::fs::File>> {
     let names = std::iter::once(PASSING[0]).chain(former::lock(folder)?);
-    names.map(|name| locked(folder, name)).collect()
+    let locks = names.map(|name| locked(folder, name)).collect::<Result<_>>()?;
+    crate::backup::finish_restore(folder)?;
+    Ok(locks)
 }
 
 fn locked(folder: &Path, name: &str) -> Result<std::fs::File> {

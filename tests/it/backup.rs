@@ -72,8 +72,24 @@ async fn a_backup_brings_everything_back_and_repeats_nothing() {
     assert_eq!(done.bot_requests, 1);
     let mut names: Vec<_> = std::fs::read_dir(new.path()).unwrap().map(|f| f.unwrap().file_name()).collect();
     names.sort();
-    assert_eq!(names, ["api-key", "media", "sessions.db", "wavepost.db"]);
+    assert_eq!(names, ["api-key", "media", "sessions.db", "wavepost.db", "wavepost.lock"]);
     assert_eq!(std::fs::read(new.path().join("media/ab/abcdef")).unwrap(), b"a picture");
+
+    // Reproduce a cut with the sessions already installed but the media and main database still waiting.
+    let lock = wavepost::store::alone(new.path()).unwrap();
+    let staged = new.path().join(".wavepost-restoring");
+    std::fs::create_dir(&staged).unwrap();
+    for name in ["media", "wavepost.db"] {
+        std::fs::rename(new.path().join(name), staged.join(name)).unwrap();
+    }
+    assert!(wavepost::store::alone(new.path()).is_err());
+    assert!(!new.path().join("wavepost.db").exists());
+    drop(lock);
+    let resumed = wavepost::store::alone(new.path()).unwrap();
+    assert!(!staged.exists());
+    assert_eq!(std::fs::read(new.path().join("media/ab/abcdef")).unwrap(), b"a picture");
+    assert!(new.path().join("sessions.db").is_file());
+    drop(resumed);
 
     let store = Store::open(&new.path().join("wavepost.db")).unwrap();
     store

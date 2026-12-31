@@ -240,6 +240,6 @@ mod tests {
         let mut names: Vec<_> =
             std::fs::read_dir(new.path()).unwrap().map(|f| f.unwrap().file_name().into_string().unwrap()).collect();
         names.sort();
-        assert_eq!(names, ["api-key", backup::DATABASE]);
+        assert_eq!(names, ["api-key", backup::DATABASE, "wavepost.lock"]);
     }
 }

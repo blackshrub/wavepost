@@ -44,6 +44,7 @@ it as well.";
 pub(crate) const DATABASE: &str = "wavepost.db";
 pub(crate) const SESSIONS: &str = "sessions.db";
 pub(crate) const ABOUT: &str = "wavepost.json";
+const RESTORING: &str = ".wavepost-restoring";
 /// Shorter ones can be guessed by a program that tries them all.
 const SHORTEST: usize = 12;
 
@@ -96,6 +97,32 @@ fn copy(from: &Path, to: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Only a change of link matters here. Ordinary traffic must not keep a busy server from making a copy.
+fn links(file: &Path) -> Result<Vec<(String, i32, Option<String>)>> {
+    let db = Connection::open_with_flags(file, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    db.busy_timeout(Duration::from_secs(5))?;
+    let mut read = db.prepare("SELECT id, session, jid FROM devices ORDER BY session")?;
+    Ok(read.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect::<rusqlite::Result<_>>()?)
+}
+
+/// A number linked between the two snapshots would be announced by the second without keys in the first.
+/// Compare the list before the keys with the one in the actual copy, before publishing any part of it.
+pub(crate) fn together<T>(data: &Path, mut capture: impl FnMut(&Path) -> Result<T>) -> Result<(Scratch, T)> {
+    let db = former::database(data)?;
+    let keys = data.join(SESSIONS);
+    for _ in 0..3 {
+        let scratch = Scratch::new(data)?;
+        let before = keys.try_exists()?.then(|| links(&db)).transpose()?;
+        let result = capture(&scratch.0)?;
+        let copied = scratch.0.join(DATABASE);
+        // A standby may only have new session pages. It checks the main database version second.
+        if !copied.try_exists()? || before == keys.try_exists()?.then(|| links(&copied)).transpose()? {
+            return Ok((scratch, result));
+        }
+    }
+    bail!("The linked numbers kept changing while the backup was being made. Try again when linking is finished.")
+}
+
 /// Everything in the folder besides the databases, with its name inside it.
 fn others(folder: &Path, under: &str, found: &mut Vec<(String, PathBuf)>) -> Result<()> {
     for entry in std::fs::read_dir(folder)? {
@@ -111,7 +138,11 @@ fn others(folder: &Path, under: &str, found: &mut Vec<(String, PathBuf)>) -> Res
             continue;
         }
         // A file can be gone again by now.
-        let Ok(about) = std::fs::metadata(entry.path()) else { continue };
+        let about = match std::fs::metadata(entry.path()) {
+            Ok(about) => about,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(e).with_context(|| format!("cannot read {}", entry.path().display())),
+        };
         let inside = if under.is_empty() { name } else { format!("{under}/{name}") };
         if about.is_dir() {
             others(&entry.path(), &inside, found)?;
@@ -155,8 +186,9 @@ pub(crate) fn pack(
     let about = about.to_string();
     add(&mut to, ABOUT, about.len() as u64, about.as_bytes())?;
     for name in [SESSIONS, DATABASE] {
-        if folder.join(name).is_file() {
-            add_file(&mut to, name, &folder.join(name))?;
+        let file = folder.join(name);
+        if name == DATABASE || file.try_exists()? {
+            add_file(&mut to, name, &file)?;
         }
     }
     for (name, path) in files {
@@ -196,20 +228,24 @@ pub(crate) fn strong(password: &str) -> Result<(), crate::core::ApiError> {
 
 /// Writes a backup and says how many files of messages are in it.
 pub fn make<W: Write>(data: &Path, to: W, password: &str, work: u8, media: bool) -> Result<(W, usize)> {
-    let scratch = Scratch::new(data)?;
     let mut to = archive(Sealer::new(to, password, work)?);
     let about = json!({ "made_by": concat!("wavepost ", env!("CARGO_PKG_VERSION")), "made_at": now(), "files": media });
     let about = about.to_string();
     add(&mut to, ABOUT, about.len() as u64, about.as_bytes())?;
-    // The sessions first. A message that comes in between is then known, and WhatsApp may bring it again.
-    for name in [SESSIONS, DATABASE] {
-        let (from, copied) = (former::place(data, name)?, scratch.0.join(name));
-        if name == SESSIONS && !from.is_file() {
-            continue;
+    let (scratch, ()) = together(data, |folder| {
+        // The sessions first. A message that comes in between is then known, and WhatsApp may bring it again.
+        let keys = data.join(SESSIONS);
+        if keys.try_exists()? {
+            copy(&keys, &folder.join(SESSIONS))?;
         }
-        copy(&from, &copied)?;
-        add_file(&mut to, name, &copied)?;
-        std::fs::remove_file(copied)?;
+        copy(&former::database(data)?, &folder.join(DATABASE))
+    })?;
+    for name in [SESSIONS, DATABASE] {
+        let copied = scratch.0.join(name);
+        if name == DATABASE || copied.try_exists()? {
+            add_file(&mut to, name, &copied)?;
+            std::fs::remove_file(copied)?;
+        }
     }
     let files = add_others(&mut to, data, media, false)?;
     Ok((to.into_inner()?.finish()?.finish()?, files))
@@ -301,25 +337,55 @@ pub async fn restore(data: &Path, from: impl BufRead, password: &str, look: bool
     if look {
         return Ok(report);
     }
-    let at = |name: &str| scratch.0.join(name);
-    std::fs::remove_file(at(ABOUT))?;
-    let mut names: Vec<_> =
-        std::fs::read_dir(&scratch.0)?.map(|f| Ok(f?.file_name())).collect::<std::io::Result<_>>()?;
-    for name in &names {
-        ensure!(!data.join(name).exists(), "{} is there already. Choose an empty folder.", data.join(name).display());
+    let _alone = crate::store::alone(data)?;
+    for path in [former::database(data)?, data.join(SESSIONS)] {
+        ensure!(!path.try_exists()?, "{} is there already. Choose an empty folder.", path.display());
+    }
+    std::fs::remove_file(scratch.0.join(ABOUT))?;
+    for item in std::fs::read_dir(&scratch.0)? {
+        let name = item?.file_name();
+        let target = data.join(&name);
+        ensure!(
+            name != RESTORING && !target.try_exists()?,
+            "{} is there already. Choose an empty folder.",
+            target.display()
+        );
     }
     #[cfg(unix)]
     rustix::fs::sync();
-    // The database last: with it the folder counts as filled, and until then this can start again.
+    // Only a complete, checked copy gets this name. With the folder lock held, the next process can finish the move.
+    std::fs::rename(&scratch.0, data.join(RESTORING))?;
+    crate::store::sync_dir(data)?;
+    finish_restore(data)?;
+    Ok(report)
+}
+
+/// Called under the data folder lock before the gateway can create an empty database or new session keys.
+pub(crate) fn finish_restore(data: &Path) -> Result<()> {
+    let staged = data.join(RESTORING);
+    if !staged.try_exists()? {
+        return Ok(());
+    }
+    let mut names: Vec<_> = std::fs::read_dir(&staged)?.map(|f| Ok(f?.file_name())).collect::<std::io::Result<_>>()?;
+    let installed = former::database(data)?.try_exists()?;
+    ensure!(
+        (installed && names.is_empty()) || (!installed && staged.join(DATABASE).is_file()),
+        "Cannot finish the interrupted restore in {}. The database and the remaining files disagree.",
+        data.display()
+    );
     names.sort_by_key(|name| name == DATABASE);
     for name in names {
+        let target = data.join(&name);
+        ensure!(!target.try_exists()?, "{} is there already. The restore has stopped.", target.display());
         if name == DATABASE {
+            crate::store::sync_dir(&staged)?;
             crate::store::sync_dir(data)?;
         }
-        std::fs::rename(at(&name.to_string_lossy()), data.join(&name))?;
+        std::fs::rename(staged.join(&name), target)?;
     }
+    std::fs::remove_dir(staged)?;
     crate::store::sync_dir(data)?;
-    Ok(report)
+    Ok(())
 }
 
 /// Checks an opened backup and makes its numbers ready to go on in another place.
@@ -587,6 +653,11 @@ pub async fn run(command: &str, args: &[String], data: &Path) -> Result<()> {
 }
 
 async fn put_back(data: &Path, file: &str, look: bool) -> Result<()> {
+    if !look && data.join(RESTORING).try_exists()? {
+        let _alone = crate::store::alone(data)?;
+        println!("Finished the earlier restore in {}. No other backup was opened.", data.display());
+        return Ok(());
+    }
     let filled = former::database(data)?.exists() || data.join(SESSIONS).exists();
     ensure!(look || !filled, "There is a WavePost in {} already. Choose an empty folder.", data.display());
     let password = if file == "-" {
@@ -641,6 +712,73 @@ async fn put_back(data: &Path, file: &str, look: bool) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_number_linked_during_a_backup_gets_the_matching_session() -> Result<()> {
+        let data = tempfile::tempdir()?;
+        let db = data.path().join(DATABASE);
+        let keys = data.path().join(SESSIONS);
+        let main = Connection::open(&db)?;
+        main.execute_batch(
+            "CREATE TABLE devices (id TEXT, session INTEGER, jid TEXT);
+             INSERT INTO devices VALUES ('shop',1,'first');
+             CREATE TABLE messages (n INTEGER);",
+        )?;
+        let sessions = Connection::open(&keys)?;
+        sessions.execute_batch("CREATE TABLE device (id INTEGER); INSERT INTO device VALUES (1);")?;
+        let mut rounds = 0;
+        let (scratch, ()) = together(data.path(), |dir| {
+            rounds += 1;
+            copy(&keys, &dir.join(SESSIONS))?;
+            if rounds == 1 {
+                sessions.execute("INSERT INTO device VALUES (2)", [])?;
+                main.execute("UPDATE devices SET session=2,jid='second'", [])?;
+            }
+            main.execute("INSERT INTO messages VALUES (1)", [])?;
+            copy(&db, &dir.join(DATABASE))
+        })?;
+        assert_eq!(rounds, 2);
+        assert_eq!(links(&scratch.0.join(DATABASE))?, [("shop".into(), 2, Some("second".into()))]);
+        let saved = Connection::open(scratch.0.join(SESSIONS))?;
+        assert!(saved.prepare("SELECT 1 FROM device WHERE id=2")?.exists([])?);
+        drop(saved);
+        drop(scratch);
+
+        let mut attempts = 0;
+        let moving = together(data.path(), |dir| {
+            attempts += 1;
+            copy(&keys, &dir.join(SESSIONS))?;
+            main.execute("UPDATE devices SET session=session+1", [])?;
+            copy(&db, &dir.join(DATABASE))
+        });
+        assert!(moving.is_err());
+        assert_eq!(attempts, 3);
+        assert!(std::fs::read_dir(data.path())?.all(|item| !item.unwrap().path().is_dir()));
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn an_interrupted_restore_never_replaces_a_file_and_can_finish_after_the_last_rename() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let data = dir.path();
+        let staged = data.join(RESTORING);
+        std::fs::create_dir(&staged)?;
+        std::fs::write(staged.join(DATABASE), "saved")?;
+        std::fs::write(staged.join(SESSIONS), "saved sessions")?;
+        std::fs::write(data.join(SESSIONS), "already here")?;
+        assert!(crate::store::alone(data).is_err());
+        assert_eq!(std::fs::read(data.join(SESSIONS))?, b"already here");
+        assert!(!data.join(DATABASE).exists());
+        std::fs::remove_file(data.join(SESSIONS))?;
+        put_back(data, "unopened.age", false).await?;
+        assert_eq!(std::fs::read(data.join(SESSIONS))?, b"saved sessions");
+        assert_eq!(std::fs::read(data.join(DATABASE))?, b"saved");
+        assert!(!staged.exists());
+        std::fs::create_dir(&staged)?;
+        let _alone = crate::store::alone(data)?;
+        assert!(!staged.exists());
+        Ok(())
+    }
 
     #[test]
     fn a_second_backup_cannot_truncate_the_first() {

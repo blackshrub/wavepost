@@ -78,8 +78,7 @@ Settings come from the environment or from settings.env in the data folder:
 
 All settings and the documentation: https://github.com/blackshrub/wavepost";
 
-/// Starts the newer program in the data folder in place of this one, when there is one. It comes back only without.
-#[cfg(unix)]
+/// Finish an interrupted restore before reading settings. On Unix, also start the newer program when there is one.
 fn hand_over() -> Result<()> {
     let command = std::env::args().nth(1);
     // `health` only knocks at the door, `setup` installs the program that was downloaded, and the program that runs asks itself for the picture of a document.
@@ -89,6 +88,7 @@ fn hand_over() -> Result<()> {
     let (data, starting) = (wavepost::cli::data(), matches!(command.as_deref(), None | Some("--demo")));
     // An unfinished update can replace the database. Never roll it back under another process.
     let _alone = (starting && data.is_dir()).then(|| wavepost::store::alone(&data)).transpose()?;
+    #[cfg(unix)]
     while let Some(program) = wavepost::renew::successor(&data, starting)? {
         let why = std::os::unix::process::CommandExt::exec(
             std::process::Command::new(&program).args(std::env::args_os().skip(1)),
@@ -103,7 +103,6 @@ fn hand_over() -> Result<()> {
 
 fn main() -> Result<()> {
     wavepost::store::count_no_memory();
-    #[cfg(unix)]
     hand_over()?;
     match std::env::args().nth(1).as_deref() {
         None
