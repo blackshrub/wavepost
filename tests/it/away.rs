@@ -373,6 +373,16 @@ async fn many_numbers_connect_one_after_another_when_the_program_starts() {
         api.ask("owner", "GET", &format!("/v1/devices/{id}/qr"), Value::Null).await;
         until("online", || api.core.is_online(&id)).await;
     }
+    assert!(api.core.hang_up().await);
+    // A shard can move while some of its connections are still waiting for their turn.
+    let first =
+        Core::start(api.core.store.clone(), Arc::new(Fake::remembering(&api.whatsapp)), settings()).await.unwrap();
+    let ended = Arc::downgrade(&first);
+    assert!(first.hang_up().await);
+    drop(first);
+    tokio::time::timeout(Duration::from_millis(600), until("the old gateway to let go", || ended.upgrade().is_none()))
+        .await
+        .unwrap();
     let after = Arc::new(Fake::remembering(&api.whatsapp));
     let core = Core::start(api.core.store.clone(), after.clone(), settings()).await.unwrap();
     assert!(after.opened.lock().len() <= 11, "all at once");

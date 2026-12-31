@@ -286,16 +286,19 @@ impl Line {
 
 /// What one connection reports to. Closing a connection takes a moment, and the next one may be open by then.
 struct Ear {
-    core: Arc<Core>,
+    // An engine can still hold a callback after a connection or a whole shard has ended.
+    core: Weak<Core>,
     line: Weak<Line>,
     session: i32,
     turn: u64,
 }
 
 impl Ear {
-    fn same_session(&self, device: &str, line: &Arc<Line>) -> bool {
-        line.session.load(Ordering::Relaxed) == self.session
-            && self.core.line(device).is_ok_and(|current| Arc::ptr_eq(line, &current))
+    fn current(&self, device: &str, line: &Arc<Line>) -> Option<Arc<Core>> {
+        let core = self.core.upgrade()?;
+        (line.session.load(Ordering::Relaxed) == self.session
+            && core.line(device).is_ok_and(|current| Arc::ptr_eq(line, &current)))
+        .then_some(core)
     }
 }
 
@@ -323,17 +326,18 @@ impl Sink for Ear {
         );
         let Some(line) = self.line.upgrade() else { return };
         let _change = if own { Some(line.changing.lock().await) } else { None };
-        if self.same_session(device, &line) && (!own || line.turn.load(Ordering::Relaxed) == self.turn) {
-            self.core.event(device, event).await;
+        if (!own || line.turn.load(Ordering::Relaxed) == self.turn)
+            && let Some(core) = self.current(device, &line)
+        {
+            core.event(device, event).await;
         }
     }
 
     async fn inbound(&self, device: &str, batch: Vec<Inbound>) -> Result<()> {
-        anyhow::ensure!(
-            self.line.upgrade().is_some_and(|line| self.same_session(device, &line)),
-            "The message belongs to a previous session."
-        );
-        self.core.inbound(device, batch).await
+        let Some(core) = self.line.upgrade().and_then(|line| self.current(device, &line)) else {
+            anyhow::bail!("The message belongs to a previous session.");
+        };
+        core.inbound(device, batch).await
     }
 }
 
@@ -948,7 +952,7 @@ impl Core {
             line.away.lock().trying();
             let turn = line.turn.fetch_add(1, Ordering::Relaxed) + 1;
             let session = line.session.load(Ordering::Relaxed);
-            let ear = Ear { core: self.arc(), line: Arc::downgrade(line), turn, session };
+            let ear = Ear { core: self.me.clone(), line: Arc::downgrade(line), turn, session };
             let proxy = self.proxy(id)?;
             *line.opened_with.lock() = proxy.as_ref().map(crate::pool::id_of);
             if let Some(account) = self.cloud_account(id)? {

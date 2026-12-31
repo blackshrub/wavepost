@@ -175,6 +175,24 @@ async fn a_reconnect_waits_for_the_old_session_to_let_go_of_storage() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn closing_after_logout_waits_for_the_ended_session_to_be_removed() {
+    let town = two().await;
+    let old = town.core.line("ana").unwrap().session.load(std::sync::atomic::Ordering::Relaxed);
+    let previous = town.core.online_link("ana").await.unwrap();
+    town.call("ana", "devices.logout", json!({})).await;
+    let mut stop = std::pin::pin!(town.core.hang_up());
+    assert!(tokio::time::timeout(Duration::from_millis(200), &mut stop).await.is_err());
+    drop(previous);
+    assert!(tokio::time::timeout(Duration::from_secs(6), stop).await.unwrap());
+    let db = rusqlite::Connection::open_with_flags(
+        town._dir.path().join("keys.db"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .unwrap();
+    assert!(!db.prepare("SELECT 1 FROM device WHERE id = ?1").unwrap().exists([old]).unwrap());
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_pairing_saved_before_the_first_connected_event_survives_a_restart() {
     let mut town = two().await;
     town.call("budi", "devices.stop", json!({})).await;

@@ -29,8 +29,6 @@ const LONGEST: i64 = 3600;
 const HELD: i64 = 600;
 /// Pushed out twice within this time means that two programs use one login, and neither would ever keep it.
 const TWICE: i64 = 3600;
-/// What an old connection still writes while it closes must not bring its keys back.
-const CLOSING: Duration = Duration::from_secs(5);
 /// WhatsApp ends the link of a device that looks forgotten, and only one that shows itself as online counts as used.
 /// The phone is silent while it does, so it is short.
 const SHOWN_EVERY: i64 = 24 * 3600;
@@ -202,10 +200,13 @@ impl Core {
         *line.away.lock() = Away::default();
         let (old, core) = (line.session.swap(session, Ordering::Relaxed), self.arc());
         self.space_on_proxies();
+        // The engine waits for the old connection to finish saving before removing it.
+        // This can be its last event, so let the callback return while shutdown waits.
+        let clearing = self.closing.subscribe();
         tokio::spawn(async move {
-            tokio::time::sleep(CLOSING).await;
+            let _clearing = clearing;
             if let Err(e) = core.engine().remove(old).await {
-                tracing::debug!(error = %format!("{e:#}"), "the old keys were gone already");
+                tracing::warn!(error = %format!("{e:#}"), "could not clear an ended WhatsApp session");
             }
         });
         Ok(())
@@ -417,10 +418,14 @@ impl Core {
         for (id, line) in waiting.by_ref().take(TOGETHER) {
             open(self, &id, &line).await;
         }
-        let core = self.arc();
+        let (core, mut closing) = (self.me.clone(), self.closing.subscribe());
         tokio::spawn(async move {
             for (id, line) in waiting {
-                tokio::time::sleep(APART).await;
+                tokio::select! {
+                    _ = closing.wait_for(|end| *end) => return,
+                    () = tokio::time::sleep(APART) => {}
+                }
+                let Some(core) = core.upgrade() else { return };
                 open(&core, &id, &line).await;
             }
         });

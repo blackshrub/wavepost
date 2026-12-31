@@ -10,6 +10,7 @@
 //               Tables newer than the ones we know are merged like the protocol tables
 //
 // WATCH_STATE   folder for the state, the reports and bin/gateway + bin/whatspec + bin/protoc
+//               optional bin/run-build runs a command with the host's build limits
 // WATCH_SCRATCH folder for builds, may be emptied at any time
 // WATCH_NOTIFY  command that gets a level (OK, WARN, CRIT) and a message
 // WATCH_PUBLIC  file that gets the checks of the last 30 days, for a page such as https://wavepost.dev/today
@@ -19,6 +20,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 import * as gowa from './try-move.mjs';
+import { candidate, checkRelease } from './watch-build.mjs';
 
 const repo = path.resolve(import.meta.dirname, '..');
 const state = path.resolve(process.env.WATCH_STATE ?? path.join(repo, 'data/watch'));
@@ -27,7 +29,17 @@ const bin = (name) => path.join(state, 'bin', name);
 const memoryFile = path.join(state, 'state.json');
 fs.mkdirSync(path.join(state, 'reports'), { recursive: true });
 fs.mkdirSync(scratch, { recursive: true });
-const memory = fs.existsSync(memoryFile) ? JSON.parse(fs.readFileSync(memoryFile, 'utf8')) : {};
+function previousChecks() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(memoryFile, 'utf8'));
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
+  } catch (e) {
+    if (e.code === 'ENOENT') return {};
+  }
+  return null;
+}
+const previous = previousChecks();
+const memory = previous ?? {};
 const TABLES = 'Protocol tables of WhatsApp Web';
 const MOVES = 'Tables of';
 // The gateways people move from. `versions` are the tables with their version numbers, in the order of TESTED in the reader.
@@ -52,7 +64,9 @@ const fetchText = async (url) => {
 function connect(program) {
   const out = run(program, ['check'], { timeout: 90_000 });
   try {
-    return JSON.parse(out.stdout.trim().split('\n').at(-1));
+    const report = JSON.parse(out.stdout.trim().split('\n').at(-1));
+    if (report.ok === false || (report.ok === true && out.status === 0)) return report;
+    return { ok: false, problem: 'the connection check did not finish cleanly' };
   } catch {
     return { ok: false, problem: (out.error?.message ?? out.stderr ?? '').trim().split('\n').at(-1) || 'no answer' };
   }
@@ -72,15 +86,16 @@ async function connection() {
   keep(memory.connection);
 }
 
+function write(to, what, indent) {
+  fs.writeFileSync(`${to}.new`, `${JSON.stringify(what, null, indent)}\n`, { flush: true });
+  fs.renameSync(`${to}.new`, to);
+}
+
 /** Every check goes into checks.json. The public file has the last 30 days and the sums since the first check. */
 function keep({ at, ok, live_version: version, qr_after_ms: ms }) {
   const file = path.join(state, 'checks.json');
   const all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : [];
   all.push({ at: `${at.slice(0, 16)}Z`, ok, ...(version && { version }), ...(ok && { ms }) });
-  const write = (to, what) => {
-    fs.writeFileSync(`${to}.new`, `${JSON.stringify(what)}\n`);
-    fs.renameSync(`${to}.new`, to);
-  };
   write(file, all);
   if (!process.env.WATCH_PUBLIC) return;
   const from = new Date(Date.now() - 30 * 86_400_000).toISOString();
@@ -136,9 +151,24 @@ function protocol() {
   memory.protocol = { version, on: today };
 }
 
-const buildEnv = { ...process.env, PATH: `${path.join(state, 'bin')}:${process.env.PATH}`, WATCH_SCRATCH: scratch, CARGO_BUILD_JOBS: '16' };
+const buildEnv = { ...process.env, PATH: `${path.join(state, 'bin')}:${process.env.PATH}`, WATCH_SCRATCH: scratch, CARGO_BUILD_JOBS: '8' };
+const runner = bin('run-build');
+const build = (cmd, args, options) => fs.existsSync(runner) ? run(runner, [cmd, ...args], options) : run(cmd, args, options);
 const cargo = (tree, ...args) =>
-  run('cargo', args, { cwd: tree, env: { ...buildEnv, CARGO_TARGET_DIR: path.join(scratch, 'target') } });
+  build('cargo', args, { cwd: tree, env: { ...buildEnv, CARGO_TARGET_DIR: path.join(scratch, 'target') } });
+
+function testAndConnect(tree, log, release) {
+  const web = build('./scripts/build.sh', ['dashboard'], { cwd: tree, env: buildEnv });
+  fs.appendFileSync(log, `${web.stdout}\n${web.stderr}\n`);
+  if (web.status !== 0 || !['index.html', 'link.html'].every((file) => fs.existsSync(path.join(tree, 'web/dist', file)))) {
+    return { ok: false, problem: 'the dashboard could not be built' };
+  }
+  const test = cargo(tree, 'test', ...(release ? [] : ['--locked']), '--', '--test-threads=6');
+  fs.appendFileSync(log, `${test.stdout}\n${test.stderr}\n`);
+  if (test.status !== 0) return { ok: false, problem: test.error?.message ?? 'the tests fail' };
+  if (release) checkRelease(fs.readFileSync(path.join(tree, 'Cargo.lock'), 'utf8'), release);
+  return connect(path.join(scratch, 'target/debug/wavepost'));
+}
 
 /** Gives the job a copy of main to change. */
 async function onMain(job) {
@@ -155,12 +185,7 @@ async function onMain(job) {
 
 /** Puts what is staged in this copy into main, when every test passes and it connects. */
 function merge(tree, message, log) {
-  // A fresh copy has no packages yet, and the tests of the dashboard need them.
-  const packages = run('npx', ['--yes', 'pnpm@12.23.0', 'install', '--frozen-lockfile', '--silent'], { cwd: path.join(tree, 'web'), env: buildEnv });
-  if (packages.status !== 0) throw new Error(`the packages of the dashboard could not be installed: ${packages.stderr}`);
-  const test = cargo(tree, 'test');
-  fs.appendFileSync(log, `${test.stdout}\n${test.stderr}\n`);
-  const answer = test.status === 0 ? connect(path.join(scratch, 'target/debug/wavepost')) : { ok: false, problem: 'the tests fail' };
+  const answer = testAndConnect(tree, log);
   if (!answer.ok) throw new Error(`"${message}" does not work: ${answer.problem}. Log: ${log}`);
   git(tree, 'commit', '-q', '-m', message);
   git(repo, 'merge', '-q', '--ff-only', git(tree, 'rev-parse', 'HEAD'));
@@ -185,7 +210,7 @@ async function tables() {
   fetchAt(reviewed, lock.repo, lock.rev);
   await onMain((tree) => {
     const script = path.join(tree, 'scripts/protocol-tables.mjs');
-    const made = run('node', [script, checkout, live, path.join(reviewed, 'generated'), path.join(tree, 'vendor')], { env: buildEnv });
+    const made = build('node', [script, checkout, live, path.join(reviewed, 'generated'), path.join(tree, 'vendor')], { env: buildEnv });
     fs.writeFileSync(log, `${made.stdout}\n${made.stderr}\n`);
     if (made.status !== 0) throw new Error(`the tables could not be made. Log: ${log}`);
     const { version } = JSON.parse(made.stdout);
@@ -219,24 +244,33 @@ function publish() {
 async function library() {
   const newest = JSON.parse(await fetchText('https://crates.io/api/v1/crates/whatsapp-rust')).crate.max_stable_version;
   const ours = fs.readFileSync(path.join(repo, 'Cargo.lock'), 'utf8').match(/name = "whatsapp-rust"\nversion = "([^"]+)"/)[1];
-  if (newest === ours || memory.library?.tested === newest) {
-    memory.library = { ...memory.library, on: today };
+  const before = memory.library;
+  if (newest === ours || (before?.ok && before.tested === newest && before.revision === git(repo, 'rev-parse', 'main'))) {
+    memory.library = newest === ours ? { current: ours, on: today } : { ...before, on: today };
     return console.log(`whatsapp-rust ${ours}, newest ${newest}`);
   }
   const copy = path.join(scratch, 'candidate');
   fs.rmSync(copy, { recursive: true, force: true });
-  execFileSync('git', ['clone', '-q', '--local', '--no-hardlinks', repo, copy]);
+  execFileSync('git', ['clone', '-q', '--local', '--no-hardlinks', '--branch', 'main', repo, copy]);
+  const revision = git(copy, 'rev-parse', 'HEAD');
   const manifest = path.join(copy, 'Cargo.toml');
-  fs.writeFileSync(manifest, fs.readFileSync(manifest, 'utf8').replace(/^(whatsapp-rust = )"[^"]+"/m, `$1"${newest}"`));
+  fs.writeFileSync(manifest, candidate(fs.readFileSync(manifest, 'utf8'), newest));
   const log = path.join(state, 'reports', `${today}-whatsapp-rust-${newest}.txt`);
-  const test = run('cargo', ['test', '-j', '16'], { cwd: copy, env: { ...process.env, CARGO_TARGET_DIR: path.join(scratch, 'target') } });
-  fs.writeFileSync(log, `${test.stdout}\n${test.stderr}`);
-  const live = test.status === 0 ? connect(path.join(scratch, 'target/debug/wavepost')) : { ok: false, problem: 'the tests fail' };
+  fs.writeFileSync(log, `${revision} with whatsapp-rust ${newest}\n`);
+  let live;
+  try {
+    live = testAndConnect(copy, log, newest);
+  } catch (e) {
+    live = { ok: false, problem: e.message };
+  } finally {
+    fs.rmSync(copy, { recursive: true, force: true });
+  }
   fs.appendFileSync(log, `\n${JSON.stringify(live)}\n`);
-  if (live.ok) say('OK', `WhatsApp gateway: whatsapp-rust ${newest} passes every test and connects. We use ${ours}, ready to merge.`);
-  else say('WARN', `WhatsApp gateway: whatsapp-rust ${newest} is out but does not work here yet: ${live.problem}. Log: ${log}`);
-  fs.rmSync(copy, { recursive: true, force: true });
-  memory.library = { tested: newest, ok: live.ok, on: today };
+  if (before?.tested !== newest || before.ok !== live.ok || before.problem !== live.problem) {
+    if (live.ok) say('OK', `WhatsApp gateway: whatsapp-rust ${newest} passes the test suite and connects. We use ${ours}, ready for review.`);
+    else say('WARN', `WhatsApp gateway: whatsapp-rust ${newest} is out but does not work here yet: ${live.problem}. Log: ${log}`);
+  }
+  memory.library = { tested: newest, ok: live.ok, problem: live.problem, revision, on: today };
 }
 
 async function parity() {
@@ -275,7 +309,7 @@ async function tryMove(gateway, version, program, folder) {
       return `${start}${higher.join(', ')}]`;
     });
     fs.writeFileSync(path.join(tree, reader), raised);
-    const test = cargo(tree, 'test', '-p', 'wavepost', '--lib', '--test', 'it', 'move');
+    const test = cargo(tree, 'test', '--locked', '-p', 'wavepost', '--lib', '--test', 'it', 'move', '--', '--test-threads=6');
     const said = `${test.stdout}\n${test.stderr}`;
     fs.appendFileSync(log, said);
     if (test.status !== 0) {
@@ -329,8 +363,13 @@ const step = async (name, job) => {
   if (memory.errors) delete memory.errors[name];
 };
 await step('connection', connection);
-for (const [name, job] of Object.entries({ protocol, tables, library, parity, moves }))
-  if (memory[name]?.on !== today || process.argv.includes('--all')) await step(name, job);
-await step('push', publish);
-fs.writeFileSync(memoryFile, `${JSON.stringify(memory, null, 2)}\n`);
+if (previous) {
+  for (const [name, job] of Object.entries({ protocol, tables, library, parity, moves }))
+    if (memory[name]?.on !== today || process.argv.includes('--all')) await step(name, job);
+  await step('push', publish);
+  write(memoryFile, memory, 2);
+} else {
+  failed = true;
+  say('WARN', `WhatsApp gateway: cannot read ${memoryFile}. Only the connection check ran. Restore the file to resume updates.`);
+}
 process.exitCode = failed ? 1 : 0;
