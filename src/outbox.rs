@@ -1425,7 +1425,8 @@ impl Core {
             }
         }
         let wait = Duration::from_secs(self.settings.answer_within.max(1) as u64);
-        Ok(timeout(wait, link.send(&due.out))
+        let sending = if due.attempts == 0 { link.send(&due.out) } else { link.send_again(&due.out) };
+        Ok(timeout(wait, sending)
             .await
             .unwrap_or_else(|_| Err(SendFailure::Retry("The connection did not finish sending in time.".into()))))
     }

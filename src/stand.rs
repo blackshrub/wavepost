@@ -648,6 +648,12 @@ impl Stand {
         put_in_place(&self.data, &scratch.0, term)?;
         self.publish(&mut sender).await?;
         write_mark(&self.data, term)?;
+        if !complete {
+            tracing::warn!(
+                copy_age_seconds = now().saturating_sub(report.made_at).max(0),
+                "The last copy may be missing recent messages and idempotency keys. Check delivery records before sending again."
+            );
+        }
         if report.bot_requests > 0 || report.follow_ups > 0 {
             tracing::warn!(
                 pending_bot_requests = report.bot_requests,

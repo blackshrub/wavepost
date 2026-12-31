@@ -480,6 +480,10 @@ pub trait Link: Send + Sync {
     /// Uploads the files of a message and returns WhatsApp's own form of it.
     async fn prepare(&self, message: &Outgoing) -> Result<Vec<u8>, SendFailure>;
     async fn send(&self, message: &Outgoing) -> Result<(), SendFailure>;
+    /// Retries keep the message ID and may need a fresh list of the recipient's devices.
+    async fn send_again(&self, message: &Outgoing) -> Result<(), SendFailure> {
+        self.send(message).await
+    }
     /// Fetches the file of a message into `to`. When WhatsApp no longer has it, the phone is asked for the message `of`.
     async fn download(&self, raw: &[u8], of: Option<Key>, to: PathBuf) -> Result<(), ApiError>;
     /// The chosen options of a vote, or `going`, `not_going` or `maybe` for an event.

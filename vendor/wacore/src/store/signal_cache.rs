@@ -1030,15 +1030,19 @@ impl SessionEntry {
         }
     }
 
+    // Restoring a backup archives the last session. Keep it for late
+    // deliveries, but let a send request a new session. An empty record
+    // being set up for the first time still counts as present.
+    fn counts_as_present(record: &SessionRecord) -> bool {
+        record.session_state().is_some() || record.previous_session_count() == 0
+    }
+
     fn exists(&self) -> bool {
-        matches!(
-            self,
-            Self::Present(_)
-                | Self::CheckedOut {
-                    had_session: true,
-                    ..
-                }
-        )
+        match self {
+            Self::Present(record) => Self::counts_as_present(record),
+            Self::CheckedOut { had_session, .. } => *had_session,
+            Self::Absent => false,
+        }
     }
 }
 
@@ -2386,7 +2390,7 @@ impl SignalStoreCache {
             }
             return Ok(self
                 .install_loaded_session(&mut state, key, backend_result.as_deref())
-                .is_some());
+                .is_some_and(|record| SessionEntry::counts_as_present(&record)));
         }
 
         // Repeatedly raced. Read under the lock, which cannot be raced at all.
@@ -2397,7 +2401,7 @@ impl SignalStoreCache {
         let backend_result = backend.get_session(key).await?;
         Ok(self
             .install_loaded_session(&mut state, key, backend_result.as_deref())
-            .is_some())
+            .is_some_and(|record| SessionEntry::counts_as_present(&record)))
     }
 
     /// Fault a send's candidate session addresses into the cache in one backend

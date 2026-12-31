@@ -196,6 +196,8 @@ a start the whole database goes up once. A large one is copied less often, so th
 
 **What happens if the machine and its disk are lost?** The next server has the last completed copy.
 The gap is usually 5 to 10 seconds and can be longer if the database is large or the bucket was offline.
+When the previous server did not finish a final copy, look for `The last copy may be missing recent messages`
+in the new server's log. The age of the copy includes the time it took to take over.
 
 - Messages that arrived then may be missing. WhatsApp does not send again what the lost server had confirmed. They are still on the phone.
 - A send you queued after the last copy can be missing even if the API returned an ID. Its idempotency key
@@ -209,7 +211,8 @@ The gap is usually 5 to 10 seconds and can be longer if the database is large or
 - A file that had not reached the bucket yet is gone.
 
 **A server that comes back** waits like any other. When its turn comes and the copy is newer, it takes the copy and moves its old files into a folder
-`replaced-<time>.wavepost` beside them. Nothing deletes that folder, so remove it when you no longer need it. A folder that is newer than the copy stays.
+`replaced-<time>-<term>.wavepost` beside them. Keep that folder until you have checked recent messages
+against your delivery records. WavePost leaves it in place. A folder that is newer than the copy stays.
 
 ## Many numbers over several gateways
 

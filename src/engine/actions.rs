@@ -106,6 +106,15 @@ pub(super) fn jid(text: &str) -> Result<Jid, ApiError> {
     text.parse().map_err(|_| ApiError::new(400, "INVALID_JID", format!("\"{text}\" is not a WhatsApp address.")))
 }
 
+/// A missing answer or an error for one contact is not a negative registration check.
+pub(super) async fn check_contacts(client: &Arc<Client>, phones: &[Jid]) -> Result<Vec<IsOnWhatsAppResult>, ApiError> {
+    let list = client.contacts().is_on_whatsapp(phones).await.map_err(failed)?;
+    if list.len() != phones.len() || list.iter().any(|person| person.contact_error.is_some()) {
+        return Err(ApiError::new(502, "WA_REFUSED", "WhatsApp did not finish checking the numbers. Try again."));
+    }
+    Ok(list)
+}
+
 pub(super) fn jids(list: &[Address]) -> Result<Vec<Jid>, ApiError> {
     list.iter().map(|a| jid(&a.0)).collect()
 }
@@ -735,7 +744,7 @@ pub async fn run(client: &Arc<Client>, action: Action) -> Answer {
             if a.phones.len() > 500 {
                 return Err(ApiError::new(400, "VALIDATION_ERROR", "phones: at most 500 numbers at a time."));
             }
-            let list = client.contacts().is_on_whatsapp(&jids(&a.phones)?).await.map_err(failed)?;
+            let list = check_contacts(client, &jids(&a.phones)?).await?;
             let one = |c: &IsOnWhatsAppResult| t::Checked {
                 id: text(&c.jid),
                 on_whatsapp: c.is_registered,

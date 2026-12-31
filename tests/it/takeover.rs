@@ -214,6 +214,7 @@ async fn after_a_crash_the_other_one_goes_on_with_the_same_numbers() {
 
     b.says("This server took over: 1 numbers").await;
     b.says("/dashboard/").await;
+    assert!(b.log().contains("The last copy may be missing recent messages"));
     // Nobody asks for a code here.
     b.is_linked("shop").await;
     let key = |m: &Machine| std::fs::read_to_string(m.data.join("api-key")).unwrap();
@@ -255,6 +256,7 @@ async fn two_at_once_take_turns() {
     one.stop();
     two.says("/dashboard/").await;
     assert!(!two.log().contains("on their way out"), "nothing is unknown after an orderly end");
+    assert!(!two.log().contains("The last copy may be missing recent messages"));
     two.is_linked("early").await;
     two.link("late").await;
 

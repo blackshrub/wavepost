@@ -41,8 +41,17 @@ pub struct Realm {
     no_codes: AtomicBool,
 }
 
+#[derive(Clone, Copy)]
+enum ContactProblem {
+    Busy,
+    Omitted,
+    Unknown,
+    NoUser,
+}
+
 #[derive(Default)]
 struct World {
+    contact_problem: Option<ContactProblem>,
     /// QR codes that are shown right now, and the connection that shows them.
     codes: HashMap<String, Arc<Wire>>,
     people: BTreeMap<String, Person>,
@@ -747,8 +756,15 @@ fn usync(world: &World, node: &Node) -> Node {
         .flatten()
         .map(|n| n.tag.to_string())
         .collect();
+    let ignore_first =
+        matches!(world.contact_problem, Some(ContactProblem::NoUser)) && query.iter().any(|part| part == "contact");
     let mut users = Vec::new();
-    for user in asked.get_optional_child("list").into_iter().flat_map(|l| l.get_children_by_tag("user")) {
+    for user in asked
+        .get_optional_child("list")
+        .into_iter()
+        .flat_map(|l| l.get_children_by_tag("user"))
+        .skip(usize::from(ignore_first))
+    {
         let phone = String::from_utf8(bytes(user.get_optional_child("contact"))).unwrap().replace('+', "");
         let named = attr(user, "jid");
         let whom = if named.is_empty() { Jid::pn(phone.as_str()) } else { jid(&named) };
@@ -756,6 +772,15 @@ fn usync(world: &World, node: &Node) -> Node {
         let told = query.iter().filter_map(|part| match (part.as_str(), person) {
             ("devices", Some(p)) => Some(p.device_list()),
             ("lid", Some(p)) => Some(NodeBuilder::new("lid").attr("val", p.hidden(0)).build()),
+            ("contact", _) if matches!(world.contact_problem, Some(ContactProblem::Busy)) => Some(
+                NodeBuilder::new("contact")
+                    .children([NodeBuilder::new("error").attr("code", "503").attr("text", "unavailable").build()])
+                    .build(),
+            ),
+            ("contact", _) if matches!(world.contact_problem, Some(ContactProblem::Omitted)) => None,
+            ("contact", _) if matches!(world.contact_problem, Some(ContactProblem::Unknown)) => {
+                Some(NodeBuilder::new("contact").attr("type", "unknown").build())
+            }
             ("contact", p) => Some(
                 NodeBuilder::new("contact")
                     .attr("type", if p.is_some() { "in" } else { "out" })

@@ -250,9 +250,9 @@ pub enum UsyncProjectionError {
     },
     #[error("device-list response has unvalidated companions for {0}")]
     UnvalidatedCompanions(Jid),
-    #[error("username lookup answered without a contact result")]
+    #[error("contact lookup answered without a contact result")]
     MissingContact,
-    #[error("username lookup answered with an unknown contact type: {0}")]
+    #[error("contact lookup answered with an unknown contact type: {0}")]
     UnknownContactType(CompactString),
     #[error("device-list response omitted user {0}")]
     MissingUser(Jid),
@@ -522,12 +522,24 @@ impl IqSpec for IsOnWhatsAppSpec {
             };
             let (is_registered, contact_error) = match user.protocol(UsyncProtocolKind::Contact) {
                 Some(UsyncProtocolResult::Contact(UsyncOutcome::Value(contact))) => {
+                    if contact.contact_type != CONTACT_TYPE_IN
+                        && contact.contact_type != CONTACT_TYPE_OUT
+                    {
+                        return Err(UsyncProjectionError::UnknownContactType(
+                            contact.contact_type.clone(),
+                        )
+                        .into());
+                    }
                     (contact.contact_type == CONTACT_TYPE_IN, None)
                 }
                 Some(UsyncProtocolResult::Contact(UsyncOutcome::Error(error))) => {
                     (false, Some((**error).clone()))
                 }
-                _ => (jid.server.is_lid_family(), None),
+                // Only LID lookups omit the contact protocol by design.
+                _ if self.query_type == IsOnWhatsAppQueryType::Lid => {
+                    (jid.server.is_lid_family(), None)
+                }
+                _ => return Err(UsyncProjectionError::MissingContact.into()),
             };
             let (lid, lid_error) = project_lid(&user);
             let (is_business, verified_name, business_error, business_pn) = project_business(&user);

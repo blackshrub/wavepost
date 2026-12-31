@@ -32,12 +32,33 @@ impl Town {
         // RUST_LOG=whatsapp_rust=debug shows what the engine does.
         let filter = tracing_subscriber::EnvFilter::from_default_env();
         let _ = tracing_subscriber::fmt().with_env_filter(filter).with_test_writer().try_init();
-        let (realm, dir) = (Realm::new(), tempfile::tempdir().unwrap());
-        let engine = Linked::open(&dir.path().join("keys.db")).await.unwrap().on(realm.clone());
+        Self::open(Realm::new(), tempfile::tempdir().unwrap()).await
+    }
+
+    async fn open(realm: Arc<Realm>, dir: TempDir) -> Self {
+        let engine = Linked::open(&dir.path().join(crate::backup::SESSIONS)).await.unwrap().on(realm.clone());
         let store = Store::open(&dir.path().join("wavepost.db")).unwrap();
         let settings = Settings { new_chats_per_minute: 1000, answer_within: 30, ..Default::default() };
         let core = Core::start(store, Arc::new(engine), settings).await.unwrap();
         Self { realm, core, ops: all(), _dir: dir }
+    }
+
+    async fn backup(self) -> (Arc<Realm>, Vec<u8>, String) {
+        assert!(self.core.hang_up().await);
+        let password = uuid::Uuid::new_v4().to_string();
+        let (copy, _) = crate::backup::make(self._dir.path(), Vec::new(), &password, 4, false).unwrap();
+        (self.realm, copy, password)
+    }
+
+    async fn restore(realm: Arc<Realm>, copy: Vec<u8>, password: &str) -> Self {
+        let dir = tempfile::tempdir().unwrap();
+        let report = crate::backup::restore(dir.path(), copy.as_slice(), password, false).await.unwrap();
+        assert_eq!(report.numbers.len(), 2);
+        let town = Self::open(realm, dir).await;
+        for device in ["ana", "budi"] {
+            town.until(device, "devices.get", json!({}), |a| a["state"] == "logged_in").await;
+        }
+        town
     }
 
     async fn ask(&self, device: &str, name: &str, mut input: Value) -> Result<Value, String> {
@@ -185,7 +206,7 @@ async fn closing_after_logout_waits_for_the_ended_session_to_be_removed() {
     drop(previous);
     assert!(tokio::time::timeout(Duration::from_secs(6), stop).await.unwrap());
     let db = rusqlite::Connection::open_with_flags(
-        town._dir.path().join("keys.db"),
+        town._dir.path().join(crate::backup::SESSIONS),
         rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
     )
     .unwrap();
@@ -204,7 +225,7 @@ async fn a_pairing_saved_before_the_first_connected_event_survives_a_restart() {
         .write(|c| c.execute("UPDATE devices SET jid = NULL, linked_at = NULL WHERE id = 'ana'", []))
         .await
         .unwrap();
-    let engine = Linked::open(&town._dir.path().join("keys.db")).await.unwrap().on(town.realm.clone());
+    let engine = Linked::open(&town._dir.path().join(crate::backup::SESSIONS)).await.unwrap().on(town.realm.clone());
     town.core = Core::start(town.core.store.clone(), Arc::new(engine), town.core.settings.clone()).await.unwrap();
     town.until("ana", "devices.get", json!({}), |a| a["state"] == "logged_in").await;
     assert_eq!(town.call("budi", "devices.get", json!({})).await["state"], "stopped");
@@ -214,6 +235,51 @@ async fn a_pairing_saved_before_the_first_connected_event_survives_a_restart() {
     let got = town.reads("budi", ANA, "After restart").await;
     assert_eq!(got["id"], sent);
     town.stands("ana", &sent, "delivered").await;
+}
+
+/// Restored history remains readable, but a new send needs a fresh session for every device.
+#[tokio::test(flavor = "multi_thread")]
+async fn restored_numbers_can_write_to_each_other_without_pairing_again() {
+    let town = two().await;
+    let first = town.send("ana", BUDI, "Before the backup").await;
+    town.reads("budi", ANA, "Before the backup").await;
+    town.shows(BUDI, "Before the backup").await;
+    town.stands("ana", &first, "delivered").await;
+    let (realm, copy, password) = town.backup().await;
+    let town = Town::restore(realm, copy, &password).await;
+    assert_eq!(town.reads("budi", ANA, "Before the backup").await["id"], first);
+    let sent = town.send("ana", BUDI, "After the backup").await;
+    let result = town.core.settle("ana", &sent, Duration::from_secs(30)).await.unwrap();
+    assert!(matches!(result.state, "accepted" | "delivered"), "{} {:?}", result.state, result.error_code);
+    let got = town.reads("budi", ANA, "After the backup").await;
+    assert_eq!(got["id"], sent);
+    assert_eq!(town.shows(BUDI, "After the backup").await.id, sent);
+    town.stands("ana", &sent, "delivered").await;
+    let reply = town.send("budi", ANA, "Reply after the backup").await;
+    assert_eq!(town.reads("ana", BUDI, "Reply after the backup").await["id"], reply);
+    town.stands("budi", &reply, "delivered").await;
+}
+
+/// A phone writes while the gateway is down. Its queued delivery and an existing group must still work.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_restored_number_reads_a_late_message_and_writes_to_an_existing_group() {
+    let town = two().await;
+    town.realm.person(CITRA, "Citra");
+    let group = town.call("ana", "groups.create", json!({ "name": "Support", "participants": [BUDI, CITRA] })).await;
+    let chat = group["id"].as_str().unwrap();
+    town.send("ana", chat, "Before closing").await;
+    town.reads("budi", chat, "Before closing").await;
+    town.shows(CITRA, "Before closing").await;
+    let to = format!("{ANA}@{SERVER}");
+    town.realm.types(CITRA, &to, &text("First question"));
+    town.reads("ana", CITRA, "First question").await;
+    let (realm, copy, password) = town.backup().await;
+    let pending = realm.types(CITRA, &to, &text("While away"));
+    let town = Town::restore(realm, copy, &password).await;
+    assert_eq!(town.reads("ana", CITRA, "While away").await["id"], pending);
+    let id = town.send("ana", chat, "After reopening").await;
+    assert_eq!(town.reads("budi", chat, "After reopening").await["id"], id);
+    assert_eq!(town.shows(CITRA, "After reopening").await.id, id);
 }
 
 /// The library says that its codes are used up and closes in the same moment. Whoever asks later gets new ones.
@@ -311,4 +377,70 @@ async fn two_devices_of_one_number_have_the_same_messages() {
     town.send("budi", ANA, "Thanks").await;
     tokio::join!(town.reads("ana", BUDI, "Thanks"), town.reads("office", BUDI, "Thanks"));
     assert_eq!(town.realm.sent(ANA, "message").len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_registered_recipient_keeps_the_message_until_their_device_list_is_available() {
+    check_recipient(None).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_busy_contact_service_cannot_rule_out_a_registered_recipient() {
+    check_recipient(Some(super::ContactProblem::Busy)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_missing_contact_answer_cannot_rule_out_a_registered_recipient() {
+    check_recipient(Some(super::ContactProblem::Omitted)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unknown_registration_status_cannot_rule_out_a_registered_recipient() {
+    check_recipient(Some(super::ContactProblem::Unknown)).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_short_list_of_contacts_cannot_rule_out_a_registered_recipient() {
+    check_recipient(Some(super::ContactProblem::NoUser)).await;
+}
+
+async fn check_recipient(problem: Option<super::ContactProblem>) {
+    let town = two().await;
+    town.realm.person(CITRA, "Citra");
+    town.realm.power(CITRA, false);
+    let devices = std::mem::take(&mut town.realm.world.lock().people.get_mut(CITRA).unwrap().devices);
+    town.realm.world.lock().contact_problem = problem;
+    let check = town.ask("ana", "contacts.check", json!({ "phones": [CITRA, BUDI] })).await;
+    let before = town.realm.sent(ANA, "message").len();
+    let id = town.send("ana", CITRA, "Waiting for your phone").await;
+    let first = town
+        .until("ana", "messages.get", json!({ "id": id }), |m| {
+            m["error_code"].is_string() || !matches!(m["state"].as_str(), Some("sending" | "queued"))
+        })
+        .await;
+    town.realm.world.lock().contact_problem = None;
+    town.realm.world.lock().people.get_mut(CITRA).unwrap().devices = devices;
+    town.realm.power(CITRA, true);
+    if problem.is_some() {
+        let registered = check.as_ref().ok().and_then(|v| v[0]["on_whatsapp"].as_bool());
+        assert_eq!((registered, first["error_code"].as_str()), (None, Some("TRIED_AGAIN")));
+        assert!(check.is_err());
+    } else {
+        assert_eq!(check.unwrap()[0]["on_whatsapp"], true);
+    }
+    assert_eq!(first["error_code"], "TRIED_AGAIN");
+    assert_eq!(town.shows(CITRA, "Waiting for your phone").await.id, id);
+    town.stands("ana", &id, "delivered").await;
+    assert_eq!(town.realm.sent(ANA, "message").len(), before + 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unregistered_recipient_fails_without_claiming_the_message_was_sent() {
+    let town = two().await;
+    let before = town.realm.sent(ANA, "message").len();
+    let id = town.send("ana", CITRA, "An unknown number").await;
+    let result = town.core.settle("ana", &id, Duration::from_secs(15)).await.unwrap();
+    assert_eq!(result.state, "failed");
+    assert_eq!(result.error_code.as_deref(), Some("NOT_ON_WHATSAPP"));
+    assert_eq!(town.realm.sent(ANA, "message").len(), before);
 }

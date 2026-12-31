@@ -28,7 +28,7 @@ use whatsapp_rust::wacore::store::device::default_history_sync_config;
 use whatsapp_rust::wacore::version::WA_WEB_VERSION_STR;
 use whatsapp_rust::waproto::whatsapp as wa;
 use whatsapp_rust::waproto::whatsapp::device_props::PlatformType;
-use whatsapp_rust::{CacheConfig, InboundDurabilityHook, Jid, PresencePolicy, StoreRelease};
+use whatsapp_rust::{CacheConfig, Freshness, InboundDurabilityHook, Jid, PresencePolicy, StoreRelease};
 use whatsapp_rust_tokio_transport::TokioWebSocketTransportFactory;
 
 use crate::content::Content;
@@ -721,6 +721,56 @@ impl Linked {
     }
 }
 
+impl Session {
+    async fn send_to(&self, message: &Outgoing, devices: Freshness) -> Result<(), SendFailure> {
+        let permanent = |code, reason: String| SendFailure::Permanent { code, reason };
+        let to: Jid = message.chat.parse().map_err(|_| permanent("INVALID_JID", "The address is not valid.".into()))?;
+        let id =
+            message.id.clone().try_into().map_err(|_| permanent("INVALID_ID", "The message id is empty.".into()))?;
+        let body = match &message.raw {
+            Some(raw) => wa::Message::decode_from_slice(raw).map_err(|e| permanent("BROKEN_MESSAGE", e.to_string()))?,
+            None => {
+                let named = super::groups::for_hidden(&self.client, message).await;
+                compose(&self.client, &self.uploaded, named.as_ref().unwrap_or(message)).await?
+            }
+        };
+        if message.chat.ends_with("@newsletter") && !message.content.clone().files().is_empty() {
+            return super::channel::send(&self.client, &self.uploaded, message, to, body).await;
+        }
+        if message.chat == "status@broadcast" {
+            return super::channel::status(&self.client, message, body).await;
+        }
+        let direct = to.is_pn() || to.is_lid();
+        let mut options = SendOptions::default().with_message_id(id);
+        if direct {
+            options = options.with_device_freshness(devices);
+        }
+        if let Some(seconds) = message.extras.disappearing_seconds.filter(|s| *s > 0) {
+            options = options.with_ephemeral_expiration(seconds);
+        }
+        let request = SendRequest::new(&to, body).with_options(options);
+        match self.client.send(request).await {
+            Ok(_) => Ok(()),
+            // A missing or unreachable device says nothing about registration. None of these
+            // errors put the message on the wire. Let the outbox retry with the same ID.
+            Err(
+                SendError::NoRecipientDevice(_) | SendError::RecipientNoLid(_) | SendError::PrimaryDeviceRejected(_),
+            ) if direct => {
+                if let Ok(found) = super::actions::check_contacts(&self.client, std::slice::from_ref(&to)).await
+                    && matches!(found.as_slice(), [one] if !one.is_registered && one.jid == to.to_non_ad())
+                {
+                    return Err(permanent("NOT_ON_WHATSAPP", "This number is not on WhatsApp.".into()));
+                }
+                Err(SendFailure::Retry("WhatsApp could not reach a device for this number yet.".into()))
+            }
+            Err(e @ (SendError::InvalidRequest(_) | SendError::PrimaryDeviceRejected(_))) => {
+                Err(permanent("WA_REFUSED", e.to_string()))
+            }
+            Err(e) => Err(SendFailure::Retry(e.to_string())),
+        }
+    }
+}
+
 #[async_trait]
 impl Link for Session {
     async fn prepare(&self, message: &Outgoing) -> Result<Vec<u8>, SendFailure> {
@@ -741,36 +791,11 @@ impl Link for Session {
     }
 
     async fn send(&self, message: &Outgoing) -> Result<(), SendFailure> {
-        let permanent = |code, reason: String| SendFailure::Permanent { code, reason };
-        let to: Jid = message.chat.parse().map_err(|_| permanent("INVALID_JID", "The address is not valid.".into()))?;
-        let id =
-            message.id.clone().try_into().map_err(|_| permanent("INVALID_ID", "The message id is empty.".into()))?;
-        let body = match &message.raw {
-            Some(raw) => wa::Message::decode_from_slice(raw).map_err(|e| permanent("BROKEN_MESSAGE", e.to_string()))?,
-            None => {
-                let named = super::groups::for_hidden(&self.client, message).await;
-                compose(&self.client, &self.uploaded, named.as_ref().unwrap_or(message)).await?
-            }
-        };
-        if message.chat.ends_with("@newsletter") && !message.content.clone().files().is_empty() {
-            return super::channel::send(&self.client, &self.uploaded, message, to, body).await;
-        }
-        if message.chat == "status@broadcast" {
-            return super::channel::status(&self.client, message, body).await;
-        }
-        let mut options = SendOptions::default().with_message_id(id);
-        if let Some(seconds) = message.extras.disappearing_seconds.filter(|s| *s > 0) {
-            options = options.with_ephemeral_expiration(seconds);
-        }
-        let request = SendRequest::new(&to, body).with_options(options);
-        match self.client.send(request).await {
-            Ok(_) => Ok(()),
-            Err(e @ SendError::NoRecipientDevice(_)) => Err(permanent("NOT_ON_WHATSAPP", e.to_string())),
-            Err(e @ (SendError::InvalidRequest(_) | SendError::PrimaryDeviceRejected(_))) => {
-                Err(permanent("WA_REFUSED", e.to_string()))
-            }
-            Err(e) => Err(SendFailure::Retry(e.to_string())),
-        }
+        self.send_to(message, Freshness::CachePreferred).await
+    }
+
+    async fn send_again(&self, message: &Outgoing) -> Result<(), SendFailure> {
+        self.send_to(message, Freshness::Refresh).await
     }
 
     async fn act(&self, action: Action) -> Result<Value, ApiError> {
