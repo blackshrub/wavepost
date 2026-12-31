@@ -1237,6 +1237,7 @@
   "Template for login codes": "Plantilla para códigos de acceso",
   "Meta writes the text itself and adds a button that copies the code. A code works for 5 minutes.": "Meta escribe el texto y añade un botón que copia el código. Cada código vale 5 minutos.",
   "Sent to Meta. Login codes can go out as soon as it is approved.": "Enviada a Meta. Los códigos de acceso podrán salir en cuanto la apruebe.",
+  "Sent to Meta. Your codes go out with the old one until you choose this one.": "Enviada a Meta. Tus códigos salen con la anterior hasta que elijas esta.",
   "Your login codes go out with this one.": "Tus códigos de acceso salen con esta plantilla.",
   "No login code goes out until Meta approves this one.": "Ningún código de acceso sale hasta que Meta apruebe esta plantilla.",
   "Use for login codes": "Usar para códigos de acceso",

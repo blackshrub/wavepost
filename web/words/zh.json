@@ -1237,6 +1237,7 @@
   "Template for login codes": "登录验证码模板",
   "Meta writes the text itself and adds a button that copies the code. A code works for 5 minutes.": "文字由 Meta 撰写，并附带一个复制验证码的按钮。验证码 5 分钟内有效。",
   "Sent to Meta. Login codes can go out as soon as it is approved.": "已提交给 Meta。审核通过后即可发送登录验证码。",
+  "Sent to Meta. Your codes go out with the old one until you choose this one.": "已提交给 Meta。在您选用此模板之前，验证码仍使用原来的模板发送。",
   "Your login codes go out with this one.": "您的登录验证码使用此模板发送。",
   "No login code goes out until Meta approves this one.": "Meta 批准此模板后，才能发送登录验证码。",
   "Use for login codes": "用于登录验证码",

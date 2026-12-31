@@ -404,6 +404,20 @@ const FLOWS = {
     await until('the list came again', () => lists() > before);
     await page.rest();
     assert.ok(await page.run(() => document.querySelector('.screen').scrollTop > 0), 'the page stays where it was');
+    // A second one waits for Meta, and the first one goes on working.
+    templates.push({ id: '504', name: 'login_code', language: 'en', status: 'APPROVED', category: 'AUTHENTICATION', components: [] });
+    await page.open(`${at}/dashboard/n/support/number`);
+    await page.press('Templates', false);
+    await page.press('Template for login codes');
+    await page.run(() => {
+      document.querySelector('dialog[open] select[name=language]').value = 'id';
+    });
+    await page.press('Send it to Meta');
+    await until('Meta has the second one', () =>
+      meta.got.some((one) => one.body?.category === 'AUTHENTICATION' && one.body.language === 'id'),
+    );
+    await page.rest();
+    assert.equal((await ask('GET', 'devices/support/settings')).code_template.language, 'en');
 
     await page.open(`${at}/dashboard/n/support/inbox/6281299990002@s.whatsapp.net`);
     await page.press('Choose a template');

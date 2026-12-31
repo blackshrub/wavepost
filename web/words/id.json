@@ -1237,6 +1237,7 @@
   "Template for login codes": "Template kode masuk",
   "Meta writes the text itself and adds a button that copies the code. A code works for 5 minutes.": "Teksnya ditulis oleh Meta, lengkap dengan tombol untuk menyalin kode. Satu kode berlaku 5 menit.",
   "Sent to Meta. Login codes can go out as soon as it is approved.": "Terkirim ke Meta. Kode masuk bisa dikirim begitu template ini disetujui.",
+  "Sent to Meta. Your codes go out with the old one until you choose this one.": "Terkirim ke Meta. Kode masuk tetap memakai template lama sampai Anda memilih yang ini.",
   "Your login codes go out with this one.": "Kode masuk Anda dikirim dengan template ini.",
   "No login code goes out until Meta approves this one.": "Kode masuk baru bisa dikirim setelah Meta menyetujui template ini.",
   "Use for login codes": "Pakai untuk kode masuk",

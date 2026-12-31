@@ -171,7 +171,7 @@ const NewTemplate = (p: { device: string; onClose: () => void; made: () => void 
 type ForCodes = { name: string; language: string };
 
 /** Meta writes the text of a login code itself, so only the language is left to choose. */
-const CodesTemplate = (p: { device: string; onClose: () => void; made: (one: ForCodes) => Promise<void> }) => {
+const CodesTemplate = (p: { device: string; onClose: () => void; made: (one: ForCodes) => Promise<string> }) => {
   let form!: HTMLDivElement;
   const read = reader(() => form);
   const save = async () => {
@@ -186,9 +186,9 @@ const CodesTemplate = (p: { device: string; onClose: () => void; made: (one: For
         { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE' }] },
       ],
     });
-    await p.made(one);
+    const said = await p.made(one);
     p.onClose();
-    tell('Sent to Meta. Login codes can go out as soon as it is approved.');
+    tell(said);
   };
   return (
     <Sheet
@@ -314,8 +314,13 @@ export const Templates = (p: { device: string }) => {
           device={p.device}
           onClose={() => setMaking()}
           made={async (one) => {
-            await useForCodes(one);
+            // The one in use works until Meta has looked at the new one, so codes never stop.
+            const works = sofar(list)?.some((t) => isForCodes(t) && t.status === 'APPROVED');
+            if (!works) await useForCodes(one);
             await refetch();
+            return works
+              ? 'Sent to Meta. Your codes go out with the old one until you choose this one.'
+              : 'Sent to Meta. Login codes can go out as soon as it is approved.';
           }}
         />
       </Show>

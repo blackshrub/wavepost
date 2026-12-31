@@ -66,7 +66,7 @@ Clerk and other services that sign with a `whsec_` secret work the same way.
 
 Your app sends the same two requests. Meta takes a login code only in a template of its own kind, so the number needs one first. In the
 dashboard open the number, **Templates**, **Template for login codes**, and choose the language. WavePost hands it to Meta and uses it
-as soon as Meta approves it.
+as soon as Meta approves it. When you make another one later, the first stays in use until you press **Use for login codes** at the new one.
 
 With the API these are two requests:
 
