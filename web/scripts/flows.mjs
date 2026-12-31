@@ -543,7 +543,20 @@ const FLOWS = {
   /** A shop gets an address and calls it, and the screen says that the message went out. */
   async incoming(browser) {
     const page = await enter(browser, DESKTOP, 'incoming');
+    // Older browsers have no checkVisibility. Keep it available to the driver until it clicks.
+    await page.run(() => {
+      window.addEventListener(
+        'click',
+        () => Object.defineProperty(HTMLSelectElement.prototype, 'checkVisibility', { value: undefined, configurable: true }),
+        { once: true, capture: true },
+      );
+    });
     await page.press('New incoming webhook');
+    const focused = await page.run(() => {
+      Reflect.deleteProperty(HTMLSelectElement.prototype, 'checkVisibility');
+      return document.activeElement?.matches('dialog[open] .body select');
+    });
+    assert.equal(focused, true);
     await page.write('Name', 'Till');
     await page.write('Message', 'Order {{id}} is paid.');
     await page.press('Make the address');

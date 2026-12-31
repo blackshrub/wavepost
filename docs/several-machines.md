@@ -161,8 +161,9 @@ disk to one machine at a time. Do not add `ports:` without a firewall: Swarm ope
 
 ## A second server that takes over
 
-Two servers, one bucket. The first one runs. The second one waits, and goes on with the same numbers, messages and API key when the first one is
-lost. Nobody scans a QR code. Neither of them needs a disk that outlives it, because the bucket has a copy of everything.
+Two servers share a bucket. The first one runs. The second one waits. If the first server is lost, the second starts with the numbers,
+messages and API key in the last completed copy. Numbers in that copy stay linked. Recent changes can still be on the first server alone.
+When you plan a move, stop the first server normally so it can finish the last copy. Keep the original disk until you have checked the new server.
 
 Give both the same settings:
 

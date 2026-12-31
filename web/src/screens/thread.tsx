@@ -451,7 +451,7 @@ export const Thread = (p: { chat: string; known?: Chat; focus?: string; changed:
                           </li>
                         </Show>
                         <li class="line" classList={{ mine: m.from_me, follows: follows(), chosen: p.focus === m.id }}>
-                          {/* biome-ignore lint/a11y/noStaticElementInteractions lint/a11y/useKeyWithClickEvents: the button beside it does the same. */}
+                          {/* biome-ignore lint/a11y/useKeyWithClickEvents: the button beside it does the same. */}
                           <div
                             class="bubble"
                             classList={{

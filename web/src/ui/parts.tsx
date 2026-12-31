@@ -248,9 +248,12 @@ export const Sheet = (p: ParentProps<{ title: string; onClose: () => void; foot?
   const begin = () => {
     const at = document.activeElement;
     if (!at || at === document.body || at === box || at.closest('dialog > header')) {
-      const field = matchMedia('(pointer: fine)').matches && box.querySelector<HTMLElement>('.body :is(input, textarea, select):enabled');
-      const seen = field && field.checkVisibility() && field.getBoundingClientRect().bottom < innerHeight;
-      (seen ? field : box).focus({ preventScroll: true });
+      const field = matchMedia('(pointer: fine)').matches
+        ? box.querySelector<HTMLElement>('.body :is(input, textarea, select):enabled')
+        : null;
+      const visible = field?.checkVisibility?.() ?? !!field?.getClientRects().length;
+      const target = field && visible && field.getBoundingClientRect().bottom < innerHeight ? field : box;
+      target.focus({ preventScroll: true });
     }
   };
   // What is inside may still wait for an answer. The window is there at once, and so is the page behind it.
