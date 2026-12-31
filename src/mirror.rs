@@ -272,11 +272,15 @@ impl Table {
     /// The row of a key, or nothing when it is gone.
     fn row(&self, c: &Connection, key: &str) -> rusqlite::Result<Option<Value>> {
         let read: Vec<_> = self.columns.iter().map(|c| c.1).collect();
-        let find: Vec<_> = self.columns[..self.key]
+        let mut find: Vec<_> = self.columns[..self.key]
             .iter()
             .enumerate()
             .map(|(n, column)| format!("{} = json_extract(?1, '$[{n}]')", column.1))
             .collect();
+        // One that was taken back stays here without its emoji, and is gone there.
+        if self.name == "reactions" {
+            find.push("emoji <> ''".into());
+        }
         let sql = format!("SELECT {} FROM {} WHERE {}", read.join(", "), self.here, find.join(" AND "));
         c.prepare_cached(&sql)?
             .query_row([key], |r| {
@@ -852,7 +856,9 @@ mod tests {
         sql(&store, r#"INSERT INTO messages (device_id, id, chat, from_me, kind, body, content, state, created_at, updated_at)
             VALUES ('d', 'm', 'c', 1, 'text', 'it''s \''' || char(0) || '; DROP', '{"a\u0000":"\\u0000 \u0000x"}', 3, 1700000000, 0);
             INSERT INTO chats (device_id, chat, muted_until) VALUES ('d', 'c', -1), ('d', 'gone', 0);
-            DELETE FROM chats WHERE chat = 'gone'"#)
+            DELETE FROM chats WHERE chat = 'gone';
+            INSERT INTO reactions VALUES ('d', 'm', 'p', '👍', 5), ('d', 'm', 'q', '👍', 5);
+            UPDATE reactions SET emoji = '' WHERE sender = 'p'"#)
         .await;
         let Batch { sql, last, full } = mirror.batch().unwrap().unwrap();
         assert!(!full && last == waiting(&store).last().unwrap().0);
@@ -865,9 +871,11 @@ mod tests {
             r#""muted_until":"infinity""#,
             r#"DELETE FROM "a""b".chats t USING json_populate_recordset(NULL::"a""b".chats, E'[{"device_id":"d","id":"gone"}]') k WHERE t.device_id = k.device_id AND t.id = k.id;"#,
             "ON CONFLICT (device_id, id) DO UPDATE SET name = EXCLUDED.name",
+            r#".reactions, E'[{"device_id":"d","message":"m","sender":"p"}]') k WHERE"#,
         ] {
             assert!(sql.contains(part), "{part}\nis not in\n{sql}");
         }
+        assert_eq!(sql.matches("👍").count(), 1, "{sql}");
         assert!(sql.starts_with("BEGIN;") && sql.ends_with("COMMIT"));
     }
 
