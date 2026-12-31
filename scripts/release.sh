@@ -44,9 +44,7 @@ build() {
 
   # Programs that run on every Linux since 2019: Debian 10, Ubuntu 20.04, Red Hat 8. All three at once, because the
   # last step of each takes ten to twenty minutes on a single core. Together they need about 25 GB of memory. The full link-time optimisation of Cargo.toml takes minutes longer than "thin" and makes the program 18 MB smaller.
-  if [ ! -f web/dist/index.html ] || [ -n "$(find web/src web/public web/index.html web/package.json -newer web/dist/index.html)" ]; then
-    (cd web && npx --yes pnpm@12.23.0 install --frozen-lockfile --silent && npx pnpm@12.23.0 run --silent build)
-  fi
+  ./scripts/build.sh dashboard
   make() {
     # Link-time optimization of the whole on one core took most of an hour for this one, and 13 GB. In parts it uses every core.
     [ "$2" != armv7 ] || export CARGO_PROFILE_RELEASE_LTO=thin CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
