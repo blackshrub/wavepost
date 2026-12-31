@@ -129,6 +129,7 @@ func TestALostStreamGoesOnAfterTheLastEvent(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		asked = append(asked, r.URL.String())
 		fmt.Fprintf(w, ": ready\n\ndata: {\"id\": %d, \"event\": \"message\", \"data\": {}}\n\n", len(asked))
+		fmt.Fprint(w, "data: {\"id\": ")
 	}))
 	defer server.Close()
 	var ids []int64

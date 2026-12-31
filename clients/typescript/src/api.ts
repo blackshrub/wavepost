@@ -1697,7 +1697,7 @@ export type Extras = {
   via?: string | null;
 };
 export type Fact = {
-  /** Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults`, `version`, `update`, `messages` or `webhooks`. */
+  /** Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults`, `version`, `update`, `certificate`, `messages` or `webhooks`. */
   about: string;
   /** The moment the text speaks of: since when, or until when for a restriction. */
   at: number | null;
@@ -6060,6 +6060,8 @@ export type ServerInfo = {
   can_speak: boolean;
   /** Whether `server.update` works here. It needs Linux on a 64-bit Intel, AMD or ARM processor or on 32-bit ARM. */
   can_update: boolean;
+  /** The address with a certificate of its own, from `WAVEPOST_HTTPS`, once that works. */
+  https_address: string | null;
   /** The largest file it takes, in bytes. */
   max_file_bytes: number;
   /** The same for a day. Nothing means that it grows with the age of the number: 20 on the first day, 400 after two weeks, no limit after a month. 0 means no limit. */

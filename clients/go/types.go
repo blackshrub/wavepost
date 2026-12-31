@@ -2001,7 +2001,7 @@ type Extras struct {
 }
 
 type Fact struct {
-	// Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults`, `version`, `update`, `messages` or `webhooks`.
+	// Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults`, `version`, `update`, `certificate`, `messages` or `webhooks`.
 	About string `json:"about"`
 
 	// The moment the text speaks of: since when, or until when for a restriction.
@@ -6735,6 +6735,9 @@ type ServerInfo struct {
 
 	// Whether `server.update` works here. It needs Linux on a 64-bit Intel, AMD or ARM processor or on 32-bit ARM.
 	CanUpdate bool `json:"can_update"`
+
+	// The address with a certificate of its own, from `WAVEPOST_HTTPS`, once that works.
+	HttpsAddress *string `json:"https_address"`
 
 	// The largest file it takes, in bytes.
 	MaxFileBytes int64 `json:"max_file_bytes"`

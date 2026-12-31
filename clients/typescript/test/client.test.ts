@@ -74,12 +74,28 @@ test('a lost stream goes on after the last event', async () => {
   const asked: Array<string | undefined> = [];
   const place = await listen((request, answer) => {
     asked.push(request.url);
-    answer.end(`: ready\n\ndata: {"id": ${asked.length}, "event": "message", "data": {}}\n\n`);
+    answer.end(`: ready\n\ndata: {"id": ${asked.length}, "event": "message", "data": {}}\n\ndata: {"id": `);
   });
   const ids = [];
   for await (const event of new WavePost({ url: place, key }).follow({ events: ['message', 'call.*'] })) if (ids.push(event.id) === 2) break;
   assert.deepEqual(ids, [1, 2]);
   assert.deepEqual(asked, ['/v1/events?events=message%2Ccall.*', '/v1/events?events=message%2Ccall.*&after=1']);
+});
+
+test('cancelling a disconnected stream also stops the retry', async () => {
+  const abort = new AbortController();
+  let connections = 0;
+  const place = await listen((_, answer) => {
+    connections++;
+    answer.end('data: {"id": 1, "event": "message", "data": {}}\n\n');
+  });
+  const live = new WavePost({ url: place, key }).follow({ signal: abort.signal });
+  assert.equal((await live.next()).done, false);
+  const next = live.next();
+  await sleep(50);
+  abort.abort();
+  assert.equal((await next).done, true);
+  assert.equal(connections, 1);
 });
 
 test('a webhook is believed only with the right signature', async () => {

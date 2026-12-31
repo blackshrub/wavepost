@@ -92,6 +92,7 @@ class ClientTest(unittest.TestCase):
             request.send_response(200)
             request.end_headers()
             request.wfile.write(b': ready\n\ndata: {"id": %d, "event": "message", "data": {}}\n\n' % len(asked))
+            request.wfile.write(b'data: {"id": ')
 
         live = WavePost(self.listen(answer), KEY).follow(events=["message", "call.*"])
         self.assertEqual([next(live)["id"], next(live)["id"]], [1, 2])

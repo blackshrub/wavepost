@@ -6,6 +6,7 @@ import re
 import selectors
 import threading
 import uuid
+import weakref
 from http.client import HTTPConnection, HTTPResponse, HTTPSConnection
 from itertools import chain
 from pathlib import Path
@@ -21,6 +22,14 @@ class WavePostError(Exception):
     def __init__(self, status: int, code: str, message: str) -> None:
         super().__init__(f"{message} ({code})")
         self.status, self.code, self.message = status, code, message
+
+
+class _KeepAlive:
+    """Release this thread's connection when the thread or the client goes away."""
+
+    def __init__(self, line: HTTPConnection) -> None:
+        self.line = line
+        weakref.finalize(self, line.close)
 
 
 class Gateway:
@@ -78,7 +87,9 @@ class Gateway:
             line = self._open(timeout)
             headers["Connection"] = "close"
         else:
-            line = self._mine.line = getattr(self._mine, "line", None) or self._open()
+            if not hasattr(self._mine, "connection"):
+                self._mine.connection = _KeepAlive(self._open())
+            line = self._mine.connection.line
             if line.sock and _ended(line.sock):
                 line.close()
         try:

@@ -42,6 +42,8 @@ class WavePost(Api):
                 with self._gateway.call("GET", "/v1/events", fields, file=True, timeout=60) as answer:
                     is_open, wait = True, 1
                     for line in answer:
+                        if not line.endswith(b"\n"):
+                            break  # The connection ended mid-event. Resume at the last complete one.
                         if line.startswith(b"data:"):
                             event: Any = json.loads(line[5:])
                             after = after if event["id"] is None else event["id"]

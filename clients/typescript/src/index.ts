@@ -88,7 +88,17 @@ export class WavePost {
         clearTimeout(timer);
         dead.abort();
       }
-      await new Promise((done) => setTimeout(done, wait));
+      if (signal?.aborted) return;
+      await new Promise<void>((done) => {
+        const finish = () => {
+          clearTimeout(timer);
+          signal?.removeEventListener('abort', finish);
+          done();
+        };
+        timer = setTimeout(finish, wait);
+        signal?.addEventListener('abort', finish, { once: true });
+      });
+      if (signal?.aborted) return;
     }
   }
 

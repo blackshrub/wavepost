@@ -2170,7 +2170,7 @@ class Extras(TypedDict, total=False):
 
 class Fact(TypedDict):
     about: str
-    "Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults`, `version`, `update`, `messages` or `webhooks`."
+    "Of a number: `connection`, `restriction`, `queue`, `messages`, `new_chats`, `whatsapp_limit`, `answers`, `self_test` or `webhooks`. Of the server: `disk`, `bucket`, `postgres`, `memory`, `numbers`, `faults`, `version`, `update`, `certificate`, `messages` or `webhooks`."
     at: int | None
     "The moment the text speaks of: since when, or until when for a restriction."
     next: str | None
@@ -7326,6 +7326,8 @@ class ServerInfo(TypedDict):
     "Whether a speech server is set, for `speech.say` and for writing down what people say."
     can_update: bool
     "Whether `server.update` works here. It needs Linux on a 64-bit Intel, AMD or ARM processor or on 32-bit ARM."
+    https_address: str | None
+    "The address with a certificate of its own, from `WAVEPOST_HTTPS`, once that works."
     max_file_bytes: int
     "The largest file it takes, in bytes."
     new_chats_per_day: int | None
