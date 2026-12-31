@@ -1,7 +1,7 @@
 // Who is signed in, which numbers there are, and which one is chosen.
 import { createEffect, createMemo, createSignal, untrack } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
-import { address, ask, kept, lookAtDoor, raw, setSignedOut } from './api';
+import { address, ask, kept, lookAtDoor, Refusal, raw, setSignedOut } from './api';
 import { forget } from './drafts';
 import { follow, listen, onReturn, stop } from './live';
 import { parts } from './route';
@@ -146,8 +146,12 @@ export async function signIn(wish: { key?: string; code?: string }) {
   }
 }
 export async function signOut() {
+  try {
+    await raw('DELETE', '/session', undefined, { quiet: true });
+  } catch (e) {
+    if (!(e instanceof Refusal && e.status === 401)) throw e;
+  }
   stop();
-  await raw('DELETE', '/session', undefined, { quiet: true }).catch(() => {});
   forget();
   setMe(null);
 }

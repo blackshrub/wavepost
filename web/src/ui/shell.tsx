@@ -317,7 +317,7 @@ export const Shell = (p: ParentProps<{ above?: JSX.Element }>) => {
             <Icon name="info" />
             Help
           </a>
-          <button type="button" onClick={signOut}>
+          <button type="button" onClick={() => signOut().catch(wrong)}>
             <Icon name="out" />
             Sign out
           </button>

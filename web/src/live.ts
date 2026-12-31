@@ -59,29 +59,44 @@ let again: ReturnType<typeof setTimeout> | undefined;
 let waits = 1000;
 
 export function follow() {
+  stop();
+  connect();
+}
+function connect() {
   clearTimeout(again);
   source?.close();
-  source = new EventSource(`${root}events${last ? `?after=${last}` : ''}`);
-  source.onopen = () => {
+  const stream = new EventSource(`${root}events${last ? `?after=${last}` : ''}`);
+  source = stream;
+  stream.onopen = () => {
+    if (source !== stream) return;
     if (!connected()) for (const f of returned) f();
     setConnected(true);
     waits = 1000;
   };
-  source.onerror = () => {
+  stream.onerror = () => {
+    if (source !== stream) return;
     // The browser would try again by itself, but gives up for good after some answers of a proxy.
-    source?.close();
+    stream.close();
     setConnected(false);
-    again = setTimeout(follow, waits);
+    again = setTimeout(connect, waits);
     waits = Math.min(waits * 2, 15_000);
   };
   const tell = (e: MessageEvent) => {
+    if (source !== stream) return;
     if (e.lastEventId) last = e.lastEventId;
     const happened = JSON.parse(e.data) as Happened;
     for (const f of listeners) f(happened);
   };
-  for (const name of NAMES) source.addEventListener(name, tell);
+  for (const name of NAMES) stream.addEventListener(name, tell);
 }
 export function stop() {
+  clearTimeout(hidden);
+  asleep = false;
+  last = undefined;
+  waits = 1000;
+  disconnect();
+}
+function disconnect() {
   clearTimeout(again);
   source?.close();
   source = undefined;
@@ -96,7 +111,7 @@ export const awakeWhile = (f: () => boolean) => {
 };
 const sleep = () => {
   if (!source) return;
-  stop();
+  disconnect();
   asleep = true;
 };
 const wake = () => {
@@ -104,7 +119,7 @@ const wake = () => {
   asleep = false;
   // Without an event to go on from, everything is read again as soon as the stream is there.
   if (!last) setConnected(false);
-  follow();
+  connect();
 };
 document.addEventListener('visibilitychange', () => {
   clearTimeout(hidden);

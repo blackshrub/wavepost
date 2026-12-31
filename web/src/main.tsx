@@ -1,4 +1,4 @@
-import { createSignal, lazy, Match, onMount, Show, Suspense, Switch } from 'solid-js';
+import { createEffect, createSignal, lazy, Match, onMount, Show, Suspense, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import './styles/base.css';
 import './styles/shell.css';
@@ -6,6 +6,7 @@ import './styles/inbox.css';
 import './styles/work.css';
 import './styles/bots.css';
 import { book, signedOut } from './api';
+import { stop } from './live';
 import { parts } from './route';
 import { Inbox } from './screens/inbox';
 import { Connect, Link } from './screens/link';
@@ -44,6 +45,9 @@ addEventListener('unhandledrejection', (e) => (e.preventDefault(), wrong(e.reaso
 const App = () => {
   const [why, setWhy] = createSignal('');
   const [down, setDown] = createSignal(false);
+  createEffect(() => {
+    if (signedOut()) stop();
+  });
   onMount(() => begin(window.early).catch((e) => (me() === null ? setWhy(e.message) : setDown(true))));
   return (
     <>

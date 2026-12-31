@@ -60,6 +60,15 @@ const FLOWS = {
   /** A wrong key says so, the right one opens the door, and who signs out is out. */
   async door(browser) {
     const page = await browser.page(DESKTOP);
+    await page.before(() => {
+      window.streams = [];
+      window.EventSource = class extends EventSource {
+        constructor(...args) {
+          super(...args);
+          window.streams.push(this);
+        }
+      };
+    });
     await page.open(`${at}/dashboard/`);
     await page.write('API key', 'not-a-key');
     await page.press('Sign in');
@@ -68,9 +77,40 @@ const FLOWS = {
     await page.write('API key', key);
     await page.press('Sign in');
     await until('the inbox is there', () => page.run(() => document.querySelector('h1')?.textContent === 'Inbox'));
+    await until('the event stream is open', () => page.run(() => window.streams.at(-1)?.readyState === EventSource.OPEN));
+    await page.run(() => {
+      const stream = window.streams.at(-1);
+      const data = JSON.stringify({ device: 'old', event: 'device.qr_expired', data: {} });
+      stream.dispatchEvent(new MessageEvent('device.qr_expired', { data, lastEventId: '72' }));
+      stream.dispatchEvent(new Event('error'));
+    });
+    await until('the stream resumes from the last event', () =>
+      page.run(() => {
+        const stream = window.streams.at(-1);
+        return stream.readyState === EventSource.OPEN && new URL(stream.url).searchParams.get('after') === '72';
+      }),
+    );
+    await page.run(() => window.streams.at(-2).dispatchEvent(new Event('error')));
+    assert.equal(await page.run(() => window.streams.at(-1).readyState), 1);
+    // Lose the connection once. The user can retry without reloading the page.
+    await page.run(() => {
+      const send = window.fetch;
+      window.fetch = (url, ask) => {
+        if (ask?.method === 'DELETE' && String(url).endsWith('/v1/session')) {
+          window.fetch = send;
+          return Promise.reject(new TypeError('Offline'));
+        }
+        return send(url, ask);
+      };
+    });
+    await page.press('Your sign-in and the look of this page');
+    await page.press('Sign out');
+    await until('the connection error', () => page.run(() => document.body.textContent.includes('The gateway does not answer')));
+    assert.equal(await page.run(() => document.querySelector('h1')?.textContent), 'Inbox');
     await page.press('Your sign-in and the look of this page');
     await page.press('Sign out');
     await until('the door is there again', () => page.run(() => document.querySelector('h1')?.textContent === 'Sign in to WavePost'));
+    assert.equal(await page.run(() => window.streams.every((s) => s.readyState === EventSource.CLOSED)), true);
   },
 
   /** The menu and the title count what is new, and the browser tells about it when somebody wants that. */
