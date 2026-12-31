@@ -175,6 +175,80 @@ async fn a_follow_up_ends_when_the_person_answers() {
 }
 
 #[tokio::test]
+async fn a_blast_waits_for_the_last_answer_and_keeps_its_result_when_history_expires() {
+    let keep = wavepost::keep::Keep::days(30, 90, None, false);
+    let mut api = Api::set(Default::default(), |s| s.keep = keep).await.link().await;
+    api.whatsapp.lose_answers.store(true, std::sync::atomic::Ordering::Relaxed);
+    let wish = json!({
+        "name": "Quote", "content": text("Your quote"), "recipients": [{ "to": jid(1) }], "interval_seconds": 1,
+    });
+    let blast = api.call("blasts.create", wish).await;
+    let id = blast["id"].as_str().unwrap();
+    until("the clock checked the last recipient", async || {
+        !api.whatsapp.seen.lock().is_empty()
+            && api
+                .core
+                .store
+                .read_now(|c| {
+                    c.prepare("SELECT 1 FROM blasts WHERE status = 'completed' OR next_at >= unixepoch() + 3")?
+                        .exists([])
+                })
+                .unwrap()
+    })
+    .await;
+    let waiting = api.core.blast("shop", id).unwrap();
+    assert_eq!(waiting.status, "running");
+    assert_eq!((waiting.counts.sent, waiting.counts.sending), (0, 1));
+    assert!(crate::people::told(&mut api, "blast.completed").await.is_empty());
+    let message = api.whatsapp.seen.lock().keys().next().unwrap().clone();
+    api.whatsapp.tell("shop", LinkEvent::Ack { id: message, refused: None }).await;
+    until("all the answers", async || api.core.blast("shop", id).unwrap().status == "completed").await;
+    assert_eq!(crate::people::told(&mut api, "blast.completed").await, [json!({ "id": id })]);
+    assert_eq!(api.core.sweep(now() + 91 * 86_400).await.unwrap().messages, 1);
+    let counts = api.core.blast("shop", id).unwrap().counts;
+    assert_eq!((counts.sent, counts.sending), (1, 0));
+}
+
+#[tokio::test]
+async fn combining_a_number_and_a_hidden_id_keeps_the_last_request_to_stop() {
+    let mut api = Api::linked().await;
+    let hidden = "99887766554431@lid";
+    let at = now();
+    let stop = Inbound { at: at - 60, ..from(1, received("S1", words("stop"), None)) };
+    api.whatsapp.deliver("shop", stop).await.unwrap();
+    let recent = Inbound { at, chat: hidden.into(), sender: hidden.into(), ..received("S2", words("stop"), None) };
+    api.whatsapp.deliver("shop", recent).await.unwrap();
+    let person = Known { id: jid(1), lid: Some(hidden.into()), ..Known::default() };
+    api.whatsapp.tell("shop", LinkEvent::People(vec![person])).await;
+    let delayed = Inbound { at: at - 30, ..from(1, received("S3", words("start"), None)) };
+    api.whatsapp.deliver("shop", delayed).await.unwrap();
+    let stopped = api.call("opt_outs.list", json!({})).await;
+    assert_eq!(stopped, json!([{ "chat": jid(1), "source": "message", "at": at }]));
+}
+
+#[tokio::test]
+async fn a_blast_sends_once_when_two_recipients_turn_out_to_be_the_same_person() {
+    const HIDDEN: &str = "99887766554431@lid";
+    let mut api = Api::linked().await;
+    let wish = json!({
+        "name": "News", "content": text("News"), "recipients": [{ "to": HIDDEN }, { "to": jid(1) }],
+        "starts_at": now() + 3600, "interval_seconds": 1,
+    });
+    let blast = api.call("blasts.create", wish).await;
+    let id = blast["id"].as_str().unwrap();
+    assert_eq!(blast["counts"]["pending"], 2);
+    api.call("blasts.pause", json!({ "id": id })).await;
+    let person = Known { id: jid(1), lid: Some(HIDDEN.into()), ..Known::default() };
+    api.whatsapp.tell("shop", LinkEvent::People(vec![person])).await;
+    until("the two addresses became one", async || api.core.blast("shop", id).unwrap().counts.skipped == 1).await;
+    api.core.store.write(|c| c.execute("UPDATE blasts SET starts_at = 1", [])).await.unwrap();
+    api.call("blasts.resume", json!({ "id": id })).await;
+    until("the blast ended", async || api.core.blast("shop", id).unwrap().status == "completed").await;
+    assert_eq!(api.core.blast("shop", id).unwrap().counts.sent, 1);
+    assert_eq!(sent(&api), [(jid(1), "News".to_owned())]);
+}
+
+#[tokio::test]
 async fn a_blast_to_a_label_starts_a_follow_up() {
     let mut api = Api::linked().await;
     api.whatsapp.deliver("shop", from(1, received("H1", words("Hello"), None))).await.unwrap();

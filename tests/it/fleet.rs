@@ -82,6 +82,68 @@ async fn a_device_can_be_deleted_without_a_word_to_whatsapp() {
 }
 
 #[tokio::test]
+async fn the_proxy_list_and_connection_follow_the_committed_change_when_the_caller_leaves() {
+    let api = Api::linked().await;
+    let opened = api.whatsapp.opened.lock()["shop"];
+    let mut request = Box::pin(api.core.keep_proxy(None, "http://10.0.0.1:3128", None));
+    assert!(futures_util::poll!(&mut request).is_pending());
+    drop(request);
+    crate::automation::until("the number took the saved route", async || {
+        api.whatsapp.opened.lock()["shop"] > opened && api.core.is_online("shop")
+    })
+    .await;
+    let list = api.core.proxy_list().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].devices, ["shop"]);
+    assert_eq!(api.whatsapp.routes.lock()["shop"], list[0].address);
+
+    let id = &list[0].id;
+    let (a, b) = tokio::join!(
+        api.core.keep_proxy(Some(id), "http://10.0.0.2:3128", None),
+        api.core.keep_proxy(Some(id), "http://10.0.0.3:3128", None)
+    );
+    let chosen = match (a, b) {
+        (Ok(saved), Err(old)) | (Err(old), Ok(saved)) if old.status == 404 => saved,
+        _ => panic!("only one edit can replace the original address"),
+    };
+    let list = api.core.proxy_list().unwrap();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].id, chosen.id);
+    crate::automation::until("the connection follows the last edit", async || {
+        api.whatsapp.routes.lock()["shop"] == chosen.address && api.core.is_online("shop")
+    })
+    .await;
+    let saved: String =
+        api.core.store.read_now(|c| c.query_row("SELECT group_concat(id) FROM proxies", [], |r| r.get(0))).unwrap();
+    assert_eq!(saved, chosen.id);
+}
+
+#[tokio::test]
+async fn freeing_a_limited_proxy_also_moves_the_other_number_that_can_use_it() {
+    use wavepost::engine::Proxy;
+    let mut api = Api::linked().await;
+    let choices = ["http://10.0.0.1:3128", "http://10.0.0.2:3128"].map(|s| Proxy::parse(s).unwrap());
+    let preferred = |id: &str| Proxy::of(&choices, id).unwrap().shown();
+    let first = preferred("shop");
+    let other = (1..100).map(|n| format!("office{n}")).find(|id| preferred(id) == first).unwrap();
+    for proxy in &choices {
+        api.core.keep_proxy(None, proxy.whole(), Some(1)).await.unwrap();
+    }
+    api.call("devices.create", json!({ "id": other })).await;
+    api.core.login(&other).await.unwrap();
+    crate::automation::until("both numbers online", async || {
+        api.core.is_online(&other) && api.core.is_online("shop") && api.whatsapp.routes.lock()["shop"] == first
+    })
+    .await;
+    assert_ne!(api.whatsapp.routes.lock()[&other], first);
+    api.call("devices.set_proxy", json!({ "proxy": "direct" })).await;
+    crate::automation::until("the second number uses the free place", async || {
+        api.whatsapp.routes.lock()[&other] == first && api.core.is_online(&other)
+    })
+    .await;
+}
+
+#[tokio::test]
 async fn proxies_are_shared_through_the_api() {
     let mut api = Api::linked().await;
     let added = api.call("proxies.add", json!({ "address": "socks5://me:pass@10.0.0.1:1080" })).await;

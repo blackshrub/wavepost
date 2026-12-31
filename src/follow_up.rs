@@ -82,7 +82,7 @@ pub struct Counts {
     /// More messages will go to them.
     pub waiting: i64,
     pub answered: i64,
-    /// Got every message and did not answer.
+    /// WhatsApp accepted every message and the person has not answered.
     pub completed: i64,
     /// Ended by you, or because the person wants no such messages.
     pub stopped: i64,
@@ -110,7 +110,7 @@ pub struct FollowUpPerson {
     pub name: Option<String>,
     /// `waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`.
     pub status: String,
-    /// Messages they got.
+    /// Messages WhatsApp accepted.
     pub sent: i64,
     pub next_at: Option<i64>,
     pub message_id: Option<String>,
@@ -188,7 +188,7 @@ fn counts(c: &Connection, id: &str) -> rusqlite::Result<Counts> {
 pub(crate) fn settle(c: &Connection, hooks: &webhook::Webhooks, device: &str, message: &str) -> rusqlite::Result<()> {
     let sql = "SELECT p.rowid, p.follow_up_id, p.chat, p.sent, f.wish, m.state, m.error
         FROM follow_up_people p JOIN follow_ups f ON f.id = p.follow_up_id
-        LEFT JOIN messages m ON m.device_id = p.device_id AND m.id = p.message_id
+        LEFT JOIN messages m ON m.device_id = p.device_id AND m.id = p.message_id AND m.from_me = 1
         WHERE p.device_id = ?1 AND p.message_id = ?2 AND p.status = 'waiting' AND p.next_at IS NULL";
     let mut find = c.prepare_cached(sql)?;
     let mut rows = find.query([device, message])?;

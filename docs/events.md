@@ -787,7 +787,7 @@ A part of the old messages could not be read or stored. The rest still comes in.
 
 ### `blast.completed`
 
-A campaign has written to everybody.
+The campaign has finished. No message is waiting for WhatsApp to answer. Check the recipient counts for failures or skipped entries.
 
 | Field | Kind | What it says |
 | --- | --- | --- |
@@ -810,7 +810,7 @@ A person answered, so the rest of a follow-up stays unsent. A reaction and a vot
 | --- | --- | --- |
 | `id` | text | The follow-up |
 | `chat_id` | text | The person |
-| `sent` | number | How many messages they had by then |
+| `sent` | number | How many messages WhatsApp had accepted by then |
 
 ### `follow_up.ended`
 
@@ -821,7 +821,7 @@ A follow-up ended for a person without an answer.
 | `id` | text | The follow-up |
 | `chat_id` | text | The person |
 | `status` | text | `completed` after the last message, `failed` or `opted_out` |
-| `sent` | number | How many messages they got |
+| `sent` | number | How many messages WhatsApp accepted |
 
 ### `bot.started`
 

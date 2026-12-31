@@ -75,6 +75,48 @@ async fn state(core: &Core, id: &str) -> &'static str {
 }
 
 #[tokio::test]
+async fn two_simultaneous_requests_cannot_assign_one_message_id_to_different_chats() {
+    let dir = tempfile::tempdir().unwrap();
+    let core = open(&dir, Arc::default(), settings()).await;
+    linked(&core).await;
+    for key in [None, Some("order")] {
+        let id = wavepost::outbox::new_message_id();
+        let make = |chat| NewMessage {
+            id: Some(id.clone()),
+            idempotency_key: key.map(str::to_owned),
+            ..to(chat, "Order confirmation")
+        };
+        let store = core.store.clone();
+        let (writing, blocked) = tokio::sync::oneshot::channel();
+        let (resume, wait) = std::sync::mpsc::channel();
+        let writer = tokio::spawn(async move {
+            store
+                .write(move |_| {
+                    writing.send(()).unwrap();
+                    wait.recv_timeout(Duration::from_secs(5)).unwrap();
+                    Ok(())
+                })
+                .await
+                .unwrap();
+        });
+        blocked.await.unwrap();
+        let mut first = std::pin::pin!(core.send(make("6281200000001")));
+        let mut other = std::pin::pin!(core.send(make("6281200000002")));
+        assert!(futures_util::poll!(&mut first).is_pending());
+        assert!(futures_util::poll!(&mut other).is_pending());
+        resume.send(()).unwrap();
+        writer.await.unwrap();
+        let result = tokio::join!(first, other);
+        let error = match result {
+            (Ok(message), Err(error)) | (Err(error), Ok(message)) if message.id == id => error,
+            _ => panic!("only one request should have won"),
+        };
+        assert_eq!(error.status, 409);
+        assert_eq!(error.code, if key.is_some() { "IDEMPOTENCY_KEY_REUSED" } else { "ID_TAKEN" });
+    }
+}
+
+#[tokio::test]
 async fn a_message_is_followed_until_it_is_read() {
     let dir = tempfile::tempdir().unwrap();
     let core = open(&dir, Arc::default(), settings()).await;

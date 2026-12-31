@@ -113,6 +113,39 @@ const FLOWS = {
     assert.equal(await page.run(() => window.streams.every((s) => s.readyState === EventSource.CLOSED)), true);
   },
 
+  /** One of the two messages has an answer. A person who is waiting can still have made progress. */
+  async progress(browser) {
+    const page = await enter(browser, PHONE, 'n/shop/blasts');
+    await until('the blast totals', () => page.run(() => document.querySelector('.how .sending b')?.textContent));
+    const bar = () =>
+      page.run(() => ({
+        counts: [...document.querySelectorAll('.how li')].map((n) => [n.className, n.textContent.trim()]),
+        overflow: document.documentElement.scrollWidth - innerWidth,
+      }));
+    const expected = {
+      counts: [
+        ['sent', 'Sent 1'],
+        ['sending', 'Sending 1'],
+      ],
+      overflow: 0,
+    };
+    assert.deepEqual(await bar(), expected);
+    await page.press('Arrival', false);
+    await until('the recipients', () => page.run(() => !!document.querySelector('.up')));
+    assert.deepEqual(await bar(), expected);
+    const step = (after_seconds, text) => ({ after_seconds, content: { type: 'text', text } });
+    const flow = await ask('POST', 'devices/shop/follow-ups', {
+      name: 'Visit',
+      steps: [step(4, 'Your visit'), step(3600, 'Anything else?')],
+    });
+    await ask('POST', `devices/shop/follow-ups/${flow.id}/start`, { people: [{ to: '6281200000003' }] });
+    await page.open(`${at}/dashboard/n/shop/follow-ups/${flow.id}`);
+    const sent = () => page.run(() => document.querySelector('.cells.follows small')?.textContent ?? '');
+    await until('the first message is scheduled', async () => (await sent()).startsWith('Sent 0 of 2'));
+    await until('the second message is scheduled', async () => (await sent()).startsWith('Sent 1 of 2, next'));
+    assert.deepEqual(page.faults, []);
+  },
+
   /** The menu and the title count what is new, and the browser tells about it when somebody wants that. */
   async news(browser) {
     const page = await enter(browser, DESKTOP, 'n/shop/outbox', () => {

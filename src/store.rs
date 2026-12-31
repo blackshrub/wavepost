@@ -283,6 +283,16 @@ CREATE TABLE IF NOT EXISTS blast_people (
     PRIMARY KEY (blast_id, n)
 ) STRICT, WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS blast_waiting ON blast_people (blast_id, n) WHERE status = 'pending';
+CREATE INDEX IF NOT EXISTS blast_chat ON blast_people (chat, blast_id);
+-- Keep the confirmed result when retention removes the original message.
+CREATE TRIGGER IF NOT EXISTS blast_result AFTER DELETE ON messages
+WHEN old.from_me = 1 AND old.state IN (-1, 2, 3, 4) AND old.metadata IS NOT NULL BEGIN
+    UPDATE blast_people SET status = CASE old.state
+        WHEN 2 THEN 'sent' WHEN 3 THEN 'delivered' WHEN 4 THEN 'read' ELSE 'failed' END
+    WHERE status = 'handed' AND chat = old.chat AND message_id = old.id
+        AND blast_id IN (SELECT id FROM blasts WHERE device_id = old.device_id
+            AND id = iif(json_valid(old.metadata), old.metadata ->> '$.blast', NULL));
+END;
 CREATE TABLE IF NOT EXISTS opt_outs (
     device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
     chat TEXT NOT NULL,

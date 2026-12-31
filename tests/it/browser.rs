@@ -98,6 +98,28 @@ async fn a_browser_signs_in_and_out_and_says_when_a_key_is_wrong() {
 }
 
 #[tokio::test]
+async fn the_dashboard_separates_sent_from_waiting_and_refreshes_between_steps() {
+    let mut api = Api::set(Default::default(), |s| s.answer_within = 120).await.link().await;
+    api.whatsapp.lose_answers.store(true, std::sync::atomic::Ordering::Relaxed);
+    let wish = json!({
+        "name": "Arrival", "content": { "type": "text", "text": "The order is here" }, "interval_seconds": 1,
+        "recipients": [{ "to": "6281200000001" }, { "to": "6281200000002" }],
+    });
+    let blast = api.call("blasts.create", wish).await;
+    let id = blast["id"].as_str().unwrap();
+    crate::automation::until("both messages went out", async || api.whatsapp.seen.lock().len() == 2).await;
+    let message = api.whatsapp.seen.lock().keys().next().unwrap().to_owned();
+    api.whatsapp.tell("shop", LinkEvent::Ack { id: message, refused: None }).await;
+    api.whatsapp.lose_answers.store(false, std::sync::atomic::Ordering::Relaxed);
+    crate::automation::until("one message was accepted", async || {
+        let counts = api.core.blast("shop", id).unwrap().counts;
+        (counts.sent, counts.sending) == (1, 1)
+    })
+    .await;
+    look(&api, "flows", "progress").await;
+}
+
+#[tokio::test]
 async fn new_messages_are_counted_and_the_browser_tells_about_them() {
     look(&gateway().await, "flows", "news").await;
 }

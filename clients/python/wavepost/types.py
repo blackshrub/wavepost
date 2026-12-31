@@ -2254,7 +2254,7 @@ class FollowUpCounts(TypedDict):
 
     answered: int
     completed: int
-    "Got every message and did not answer."
+    "WhatsApp accepted every message and the person has not answered."
     failed: int
     stopped: int
     "Ended by you, or because the person wants no such messages."
@@ -2272,7 +2272,7 @@ class _FollowUpPersonRequired(TypedDict):
     "For the next page: `before`."
     next_at: int | None
     sent: int
-    "Messages they got."
+    "Messages WhatsApp accepted."
     started_at: int
     status: str
     "`waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`."
@@ -8339,7 +8339,7 @@ class _BlastCompletedEventRequired(TypedDict):
 
 
 class BlastCompletedEvent(_BlastCompletedEventRequired, total=False):
-    "A campaign has written to everybody."
+    "The campaign has finished. No message is waiting for WhatsApp to answer. Check the recipient counts for failures or skipped entries."
 
     ids: List[str]
 
@@ -8352,7 +8352,7 @@ class _BlastCompletedWebhookRequired(TypedDict):
 
 
 class BlastCompletedWebhook(_BlastCompletedWebhookRequired, total=False):
-    "A campaign has written to everybody."
+    "The campaign has finished. No message is waiting for WhatsApp to answer. Check the recipient counts for failures or skipped entries."
 
     device_jid: str
 
@@ -9810,7 +9810,7 @@ class FollowUpAnsweredPayload(TypedDict):
     id: str
     "The follow-up"
     sent: float
-    "How many messages they had by then"
+    "How many messages WhatsApp had accepted by then"
 
 
 class _FollowUpAnsweredEventRequired(TypedDict):
@@ -9846,7 +9846,7 @@ class FollowUpEndedPayload(TypedDict):
     id: str
     "The follow-up"
     sent: float
-    "How many messages they got"
+    "How many messages WhatsApp accepted"
     status: str
     "`completed` after the last message, `failed` or `opted_out`"
 

@@ -325,6 +325,9 @@ button.cells:hover {
 .bar .sent {
   fill: var(--share-sent);
 }
+.bar .sending {
+  fill: var(--ask);
+}
 .bar .failed {
   fill: var(--bad);
 }
@@ -367,6 +370,9 @@ button.cells:hover {
 }
 .how .sent i {
   background: var(--share-sent);
+}
+.how .sending i {
+  background: var(--ask);
 }
 .how .failed i {
   background: var(--bad);

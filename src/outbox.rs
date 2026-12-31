@@ -1,6 +1,6 @@
 //! Messages on disk and the queue that brings them to WhatsApp.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Weak};
 use std::time::Duration;
@@ -433,8 +433,9 @@ impl Core {
             new.extras.secret = Some(random.map(|r| r.simple().to_string()).concat());
         }
         let by_person = new.extras.by_person;
+        let supplied = new.id.is_some();
         let first = match new.id.take() {
-            Some(id) => self.unused(&new, id)?,
+            Some(id) => Self::supplied_id(id)?,
             None => new_message_id(),
         };
         let mut rows = vec![Fresh::of(first.clone(), &new.content, &new.extras)?];
@@ -453,28 +454,34 @@ impl Core {
         let parts: Vec<String> = rows[1..].iter().map(|r| r.id.clone()).collect();
         let metadata = new.metadata.as_ref().map(json_text).transpose()?;
         let (device, key, asked_) = (new.device.clone(), new.idempotency_key.clone(), asked.clone());
-        let (bound, hooks) = (by.clone(), self.webhooks.clone());
+        let (bound, hooks) = (by, self.webhooks.clone());
         let saved = self
             .store
             .write(move |c| {
-                if let Some(key) = &new.idempotency_key {
-                    let sql = format!("SELECT {MESSAGE} FROM messages WHERE device_id = ?1 AND idempotency_key = ?2");
-                    let earlier = c.prepare_cached(&sql)?.query_row([&new.device, key], message).optional()?;
-                    if let Some(earlier) = earlier {
-                        return Ok(Some(earlier));
-                    }
+                // Another request can finish while files are prepared. Resolve its key before checking its id.
+                if let Some(key) = &new.idempotency_key
+                    && c.prepare_cached("SELECT 1 FROM messages WHERE device_id = ?1 AND idempotency_key = ?2")?
+                        .exists([&new.device, key])?
+                {
+                    return Ok(Ok(None));
+                }
+                if supplied
+                    && c.prepare_cached("SELECT 1 FROM messages WHERE device_id = ?1 AND id = ?2")?
+                        .exists([&new.device, &first])?
+                {
+                    return Ok(Err(ApiError::new(409, "ID_TAKEN", "id: there is a message with this id already.")));
                 }
                 // Preparing files or checking a number can take long enough for a cancellation or a reply.
                 if let Some(due) = due
                     && !due(c)?
                 {
-                    return Ok(None);
+                    return Ok(Err(crate::schedule::changed()));
                 }
                 let ids: Vec<String> = rows.iter().map(|r| r.id.clone()).collect();
                 if let Some(by) = &bound
                     && !by.count(c, &new.device, &ids)?
                 {
-                    return Ok(None);
+                    return Ok(Err(by.full()));
                 }
                 let not_before = bound.as_ref().map_or(new.send_at.unwrap_or(0), |by| by.not_before(new.send_at));
                 let asks = bound.as_ref().filter(|by| by.limits.approval);
@@ -517,20 +524,17 @@ impl Core {
                 if let Some(by) = asks {
                     limits::ask(c, &hooks, by, &saved)?;
                 }
-                Ok(Some(saved))
+                Ok(Ok(Some(saved)))
             })
-            .await?;
+            .await??;
         let Some(mut saved) = saved else {
-            return Err(by.map_or_else(crate::schedule::changed, |by| by.full()));
+            // The winning request may have supplied the very same id. Always compare its content too.
+            let key = key.as_deref().ok_or_else(reused)?;
+            return self.sent_before(&device, key, &asked)?.ok_or_else(reused);
         };
-        if saved.id == first {
-            saved.parts = parts;
-        } else if let Some(key) = key {
-            // Another request with this key was faster.
-            return self.sent_before(&device, &key, &asked)?.ok_or_else(reused);
-        }
+        saved.parts = parts;
         line.wake.notify_one();
-        if by_person && saved.id == first {
+        if by_person {
             let words = saved.text.as_deref().unwrap_or_default();
             if let Err(e) = self.person_wrote(&device, &saved.chat, words, now()).await {
                 tracing::warn!(device, error = e.message, "the bots were not told that a person wrote");
@@ -563,18 +567,11 @@ impl Core {
 
     /// WhatsApp's own form of a message, when it is kept.
     /// An id the caller brought along. It has to look like the ones WhatsApp's own web program makes.
-    fn unused(&self, new: &NewMessage, id: String) -> Result<String, ApiError> {
+    fn supplied_id(id: String) -> Result<String, ApiError> {
         let hex = |rest: &str| rest.len() == 18 && rest.bytes().all(|b| matches!(b, b'0'..=b'9' | b'A'..=b'F'));
         if !id.strip_prefix("3EB0").is_some_and(hex) {
             let text = "id: use one that messages.new_id made: 3EB0 and 18 more characters from 0 to 9 and A to F.";
             return Err(ApiError::new(400, "VALIDATION_ERROR", text));
-        }
-        let sql = "SELECT idempotency_key FROM messages WHERE device_id = ?1 AND id = ?2";
-        let taken: Option<Option<String>> =
-            self.store.read_now(|c| c.prepare_cached(sql)?.query_row([&new.device, &id], |r| r.get(0)).optional())?;
-        // The same request once more gets the message it made the first time.
-        if taken.is_some_and(|key| key.is_none() || key != new.idempotency_key) {
-            return Err(ApiError::new(409, "ID_TAKEN", "id: there is a message with this id already."));
         }
         Ok(id)
     }
@@ -1075,7 +1072,7 @@ enum Plan {
     GiveUp(String, Option<String>),
 }
 
-type Claimed = (Vec<(String, Vec<Plan>)>, Option<i64>);
+type Claimed = (Vec<(String, Plan)>, Option<i64>);
 
 /// Claims the next messages of a device, leaving out chats that are still busy with earlier ones. They are marked on
 /// disk before anything is sent. Without a phone only the important ones go, through another device.
@@ -1154,22 +1151,24 @@ fn claim(
             Ok(Ok((due, r.get::<_, bool>(11)?, r.get::<_, i64>(13)?)))
         })?
         .collect::<rusqlite::Result<_>>()?;
-    let mut order: Vec<(String, Vec<Plan>)> = Vec::new();
-    let mut place: HashMap<String, usize> = HashMap::new();
+    // Only the first ready message in each chat can start an attempt now.
+    // The rest stay cancellable even if the first upload takes minutes or the connection drops.
+    let mut order = Vec::new();
+    let mut claimed = HashSet::new();
     for row in rows {
+        if order.len() >= slots {
+            break;
+        }
         let chat = match &row {
             Ok((due, ..)) => &due.out.chat,
             Err((chat, _)) => chat,
         };
-        if order.len() >= slots && !place.contains_key(chat) {
+        if claimed.contains(chat) {
             continue;
         }
         let mut add = |chat: String, plan| {
-            let index = *place.entry(chat.clone()).or_insert_with(|| {
-                order.push((chat, Vec::new()));
-                order.len() - 1
-            });
-            order[index].1.push(plan);
+            claimed.insert(chat.clone());
+            order.push((chat, plan));
         };
         let (mut due, is_new, heard_at) = match row {
             Ok(row) => row,
@@ -1284,7 +1283,7 @@ pub(crate) async fn run_queue((core, device, line): (Weak<Core>, String, Weak<Li
                     if let Some(at) = next {
                         pause = Duration::from_secs((at - now()).clamp(0, 30) as u64).max(Duration::from_millis(20));
                     }
-                    for (chat, plans) in chats {
+                    for (chat, plan) in chats {
                         busy.insert(chat.clone());
                         let (core, device, link) = (core.clone(), device.clone(), link.clone());
                         let mut interrupted = interrupted.clone();
@@ -1292,7 +1291,7 @@ pub(crate) async fn run_queue((core, device, line): (Weak<Core>, String, Weak<Li
                             tokio::select! {
                                 biased;
                                 _ = interrupted.changed() => {}
-                                done = guard::task(core.serve(&device, link.as_deref(), plans)) => {
+                                done = guard::task(core.serve(&device, link.as_deref(), plan)) => {
                                     if let Err(e) = done.map_err(anyhow::Error::from).and_then(|r| r) {
                                         tracing::error!(device, error = %format!("{e:#}"), "sending stopped for a moment");
                                         tokio::time::sleep(Duration::from_secs(2)).await;
@@ -1323,73 +1322,59 @@ pub(crate) async fn run_queue((core, device, line): (Weak<Core>, String, Weak<Li
 }
 
 impl Core {
-    /// The messages of one chat, one after the other.
-    async fn serve(&self, device: &str, link: Option<&dyn Link>, plans: Vec<Plan>) -> Result<()> {
+    /// One attempt. The next message in this chat stays in the queue until this one returns.
+    async fn serve(&self, device: &str, link: Option<&dyn Link>, plan: Plan) -> Result<()> {
         let Ok(line) = self.line(device) else { return Ok(()) };
-        let mut plans = plans.into_iter();
-        while let Some(plan) = plans.next() {
-            let (mut due, via) = match plan {
-                Plan::GiveUp(id, via) => {
-                    let reason = match via {
-                        Some(via) => format!("The device \"{via}\" did not take this message. It may have arrived."),
-                        None => "WhatsApp never confirmed this message. It may have arrived.".into(),
-                    };
-                    self.fail(device, &id, "NO_ANSWER", &reason).await?;
-                    continue;
-                }
-                Plan::Refuse(id) => {
-                    let reason = "This number may not start new chats right now, so WavePost did not try. Existing chats still work.";
-                    self.fail(device, &id, "WA_REACHOUT_TIMELOCK", reason).await?;
-                    continue;
-                }
-                Plan::Unreadable(id) => {
-                    let reason = "WavePost could not read the saved message or its settings. Check the original request before trying again.";
-                    self.fail(device, &id, "UNREADABLE_MESSAGE", reason).await?;
-                    continue;
-                }
-                Plan::Send(due) => (due, None),
-                Plan::Carry(due, via) => (due, Some(via)),
-            };
-            self.tell("message.state", device, vec![due.out.id.clone()], json!({ "state": state_name(SENDING) }));
-            line.typing.lock().remove(&due.out.chat).inspect(tokio::task::AbortHandle::abort);
-            if let (Some(link), None, Some(seconds)) = (link, &via, due.out.extras.typing_seconds)
-                && due.attempts == 0
-            {
-                let seconds = seconds.min(MOST_TYPING);
-                let _ = timeout(Duration::from_secs(u64::from(seconds) + 5), line.type_first(link, &due.out, seconds))
-                    .await;
+        let (mut due, via) = match plan {
+            Plan::GiveUp(id, via) => {
+                let reason = match via {
+                    Some(via) => format!("The device \"{via}\" did not take this message. It may have arrived."),
+                    None => "WhatsApp never confirmed this message. It may have arrived.".into(),
+                };
+                return self.fail(device, &id, "NO_ANSWER", &reason).await;
             }
-            let hand = async {
-                match (&via, link) {
-                    (Some(via), _) => self.carry_through(device, via, &mut due).await,
-                    (None, Some(link)) => self.hand_over(link, &mut due).await,
-                    (None, None) => Ok(Err(SendFailure::Retry("This number is not connected.".into()))),
-                }
-            };
-            let handed = guard::task(hand)
-                .await
-                .unwrap_or_else(|broken| Ok(Err(SendFailure::Permanent { code: "FAULT", reason: broken.to_string() })));
-            match handed? {
-                Ok(()) => {}
-                Err(SendFailure::Permanent { code, reason }) => self.fail(device, &due.out.id, code, &reason).await?,
-                Err(SendFailure::Retry(reason)) => {
-                    tracing::warn!(device, reason, "a message will be tried again");
-                    let at = now() + (2 << due.attempts.clamp(0, 5));
-                    // Keep the chat in order. The rest of the batch has not had an attempt.
-                    self.store.write(move |c| {
+            Plan::Refuse(id) => {
+                let reason = "This number may not start new chats right now, so WavePost did not try. Existing chats still work.";
+                return self.fail(device, &id, "WA_REACHOUT_TIMELOCK", reason).await;
+            }
+            Plan::Unreadable(id) => {
+                let reason = "WavePost could not read the saved message or its settings. Check the original request before trying again.";
+                return self.fail(device, &id, "UNREADABLE_MESSAGE", reason).await;
+            }
+            Plan::Send(due) => (due, None),
+            Plan::Carry(due, via) => (due, Some(via)),
+        };
+        self.tell("message.state", device, vec![due.out.id.clone()], json!({ "state": state_name(SENDING) }));
+        line.typing.lock().remove(&due.out.chat).inspect(tokio::task::AbortHandle::abort);
+        if let (Some(link), None, Some(seconds)) = (link, &via, due.out.extras.typing_seconds)
+            && due.attempts == 0
+        {
+            let seconds = seconds.min(MOST_TYPING);
+            let _ =
+                timeout(Duration::from_secs(u64::from(seconds) + 5), line.type_first(link, &due.out, seconds)).await;
+        }
+        let hand = async {
+            match (&via, link) {
+                (Some(via), _) => self.carry_through(device, via, &mut due).await,
+                (None, Some(link)) => self.hand_over(link, &mut due).await,
+                (None, None) => Ok(Err(SendFailure::Retry("This number is not connected.".into()))),
+            }
+        };
+        let handed = guard::task(hand)
+            .await
+            .unwrap_or_else(|broken| Ok(Err(SendFailure::Permanent { code: "FAULT", reason: broken.to_string() })));
+        match handed? {
+            Ok(()) => {}
+            Err(SendFailure::Permanent { code, reason }) => self.fail(device, &due.out.id, code, &reason).await?,
+            Err(SendFailure::Retry(reason)) => {
+                tracing::warn!(device, reason, "a message will be tried again");
+                let at = now() + (2 << due.attempts.clamp(0, 5));
+                self.store.write(move |c| {
                         let sql = "UPDATE messages SET updated_at = ?5, not_before = ?2, error_code = 'TRIED_AGAIN', error = ?3
                             WHERE seq = ?1 AND state = 1 AND attempts = ?4";
                         c.execute(sql, params![due.seq, at, reason, due.attempts + 1, now()])?;
-                        for plan in plans {
-                            if let Plan::Send(next) | Plan::Carry(next, _) = plan {
-                                let sql = "UPDATE messages SET updated_at = 0, attempts = ?2 WHERE seq = ?1 AND state = 1";
-                                c.prepare_cached(sql)?.execute([next.seq, next.attempts])?;
-                            }
-                        }
                         Ok(())
                     }).await?;
-                    break;
-                }
             }
         }
         Ok(())
@@ -1423,7 +1408,7 @@ impl Core {
             }
             due.out.raw = Some(raw);
         } else if due.seq != 0 {
-            // An earlier attempt may have been confirmed while we waited behind another message or typed.
+            // An earlier attempt may have been confirmed while we typed or prepared this message.
             let still_due = if now() - due.claimed_at > 3 {
                 let (seq, id) = (due.seq, due.out.id.clone());
                 let sql = "UPDATE messages SET updated_at = ?2 WHERE seq = ?1 AND state = 1 AND id = ?3";

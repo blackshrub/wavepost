@@ -556,7 +556,7 @@ impl Core {
     }
 
     async fn mark_blast(&self, id: &str, to: &'static str, why: Option<String>) -> anyhow::Result<bool> {
-        let id = id.to_owned();
+        let (id, hooks) = (id.to_owned(), self.webhooks.clone());
         self.store
             .write(move |c| {
                 if to == "running" {
@@ -565,6 +565,17 @@ impl Core {
                     }
                     resume(c, &id)?;
                     return Ok(true);
+                }
+                if to == "completed" {
+                    // All recipients may have an id even though WhatsApp has not answered yet.
+                    let sql = "SELECT 1 FROM blasts b JOIN messages m ON m.device_id = b.device_id
+                        JOIN blast_people p ON p.blast_id = b.id AND p.chat = m.chat AND p.message_id = m.id
+                        WHERE b.id = ?1 AND m.from_me = 1 AND m.state IN (0, 1) AND p.status = 'handed'";
+                    if c.prepare_cached(sql)?.exists([&id])? {
+                        c.execute("UPDATE blasts SET next_at = ?2 WHERE id = ?1 AND status IN ('running','waiting')",
+                            params![id, now() + 5])?;
+                        return Ok(false);
+                    }
                 }
                 let changed = c.execute(
                     "UPDATE blasts SET status = ?2, last_error = ?3, updated_at = ?4, next_at = NULL WHERE id = ?1
@@ -580,6 +591,9 @@ impl Core {
                         "UPDATE blast_people SET status = 'cancelled' WHERE blast_id = ?1 AND status = 'pending'",
                         [id],
                     )?;
+                } else if to == "completed" {
+                    let device: String = c.query_row("SELECT device_id FROM blasts WHERE id = ?1", [&id], |r| r.get(0))?;
+                    crate::webhook::enqueue(c, &hooks, &device, "blast.completed", &json!({ "id": id }))?;
                 }
                 Ok(true)
             })
@@ -605,21 +619,6 @@ impl Core {
                 "UPDATE blasts SET next_at = ?2, status = 'running' WHERE id = ?1 AND status IN ('running', 'waiting')";
             self.store.write(move |c| c.execute(sql, params![id, now() + seconds]))
         };
-        // Nothing piles up in the queue while the number is offline.
-        if !self.is_online(device) {
-            later(15).await?;
-            return Ok(());
-        }
-        if let Ok(d) = self.device(device).await
-            && let Some(until) = d.restricted_until
-        {
-            return self.stop_blast(device, id, limited(until)).await;
-        }
-        // A whole list that waited for the morning would go out in one burst, so the blast itself rests.
-        if let Some(opens) = self.device_settings(device).ok().and_then(|own| own.opens(now())) {
-            later(opens - now()).await?;
-            return Ok(());
-        }
         type Next = (i64, String, String, String, i64, bool, Option<String>);
         let (row, key) = (id.to_owned(), device.to_owned());
         let (next, failures): (Option<Next>, i64) = self
@@ -651,10 +650,26 @@ impl Core {
             .await?;
         let Some((n, chat, variables, content, pause, check, failed)) = next else {
             if self.mark_blast(id, "completed", None).await? {
-                self.device_event(device, "blast.completed", json!({ "id": id })).await?;
+                self.tell("blast.completed", device, vec![], json!({ "id": id }));
+                self.hooks_due.notify_one();
             }
             return Ok(());
         };
+        // Nothing piles up in the queue while the number is offline.
+        if !self.is_online(device) {
+            later(15).await?;
+            return Ok(());
+        }
+        if let Ok(d) = self.device(device).await
+            && let Some(until) = d.restricted_until
+        {
+            return self.stop_blast(device, id, limited(until)).await;
+        }
+        // A whole list that waited for the morning would go out in one burst, so the blast itself rests.
+        if let Some(opens) = self.device_settings(device).ok().and_then(|own| own.opens(now())) {
+            later(opens - now()).await?;
+            return Ok(());
+        }
         if failures >= FAILURES_IN_A_ROW {
             let why = format!("The last {FAILURES_IN_A_ROW} messages failed. Look at their errors before it goes on.");
             return self.stop_blast(device, id, why).await;
@@ -688,7 +703,8 @@ impl Core {
         self.store
             .write(move |c| {
                 c.execute(
-                    "UPDATE blast_people SET status = ?3, message_id = ?4, error = ?5 WHERE blast_id = ?1 AND n = ?2 AND status = 'pending'",
+                    "UPDATE blast_people SET status = ?3, message_id = ?4, error = ?5 WHERE blast_id = ?1 AND n = ?2
+                        AND (status = 'pending' OR (status = 'cancelled' AND ?4 IS NOT NULL))",
                     params![row, n, status, message, error],
                 )?;
                 c.execute(

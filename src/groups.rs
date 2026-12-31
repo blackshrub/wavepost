@@ -104,10 +104,15 @@ impl Core {
     }
 
     /// Makes a group. When the answer gets lost, it looks whether the group is there before it speaks of a failure.
-    pub(crate) async fn new_group(&self, link: &Arc<dyn Link>, a: GroupCreate) -> Result<Value, ApiError> {
+    pub(crate) async fn new_group(
+        &self,
+        device: &str,
+        link: &Arc<dyn Link>,
+        a: GroupCreate,
+    ) -> Result<Value, ApiError> {
         let (name, wishes, from) = (a.name.clone(), a.settings.clone(), now());
         let mut made = match ask(link, Action::GroupCreate(a), 60).await {
-            Err(e) if e.code == "WA_NO_ANSWER" => made_anyway(link, &name, from).await?,
+            Err(e) if e.code == "WA_NO_ANSWER" => made_anyway(self, device, link, &name, from).await?,
             answer => answer?,
         };
         let id = made["id"].as_str().unwrap_or_default().to_owned();
@@ -226,15 +231,36 @@ impl Core {
 }
 
 /// The group that WhatsApp made although its answer never came. A second try would make a second one.
-async fn made_anyway(link: &Arc<dyn Link>, name: &str, from: i64) -> Result<Value, ApiError> {
+async fn made_anyway(
+    core: &Core,
+    device: &str,
+    link: &Arc<dyn Link>,
+    name: &str,
+    from: i64,
+) -> Result<Value, ApiError> {
     let list = GroupList { details: true, search: Some(name.to_owned()), member: None, limit: None, offset: None };
     let found = ask(link, Action::GroupList(list), 20).await.unwrap_or_default();
     // The clocks of two servers differ a little.
     let new = |g: &&Value| g["name"] == name && g["created_at"].as_i64().is_some_and(|at| at >= from - 60);
-    let newest = found.as_array().into_iter().flatten().filter(new).max_by_key(|g| g["created_at"].as_i64());
-    newest.cloned().ok_or_else(|| {
-        let text = "WhatsApp did not answer in time, and the group is not there yet. Look at groups.list before you try \
-            again, so that you do not get two.";
+    let mut possible = found.as_array().into_iter().flatten().filter(new);
+    let unsure = || {
+        let text =
+            "WhatsApp did not confirm the new group. Check groups.list before trying again to avoid a duplicate.";
         ApiError::new(504, "WA_NO_ANSWER", text)
-    })
+    };
+    // Another group can have the same name, even in the same second. Never apply the settings to that one.
+    let group = possible.next().filter(|_| possible.next().is_none()).ok_or_else(unsure)?;
+    let id = group["id"].as_str().ok_or_else(unsure)?;
+    let owner = group["owner"].as_str().ok_or_else(unsure)?;
+    let ours = core.store.read_now(|c| {
+        let known: bool =
+            c.query_row("SELECT EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2)", [device, id], |r| {
+                r.get(0)
+            })?;
+        Ok(!known && crate::person::own_ids(c, device)?.iter().any(|me| me == owner))
+    });
+    if !matches!(ours, Ok(true)) {
+        return Err(unsure());
+    }
+    Ok(group.clone())
 }

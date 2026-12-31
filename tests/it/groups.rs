@@ -129,6 +129,37 @@ async fn a_lost_answer_does_not_make_two_groups() {
 }
 
 #[tokio::test]
+async fn an_unconfirmed_group_never_changes_an_older_group_or_runs_twice() {
+    let mut api = Api::linked().await;
+    let first = api.call("groups.create", json!({ "name": "Team", "participants": [] })).await;
+    let wish = json!({ "name": "Team", "participants": [], "settings": { "only_admins_send": true } });
+    let create = async || {
+        let answer = api
+            .http
+            .post(format!("{}/v1/devices/shop/groups", api.base))
+            .bearer_auth("owner")
+            .header("idempotency-key", "second-team")
+            .json(&wish)
+            .send()
+            .await
+            .unwrap();
+        (answer.status().as_u16(), answer.json::<Value>().await.unwrap())
+    };
+    api.whatsapp.silent.lock().insert("groups.create");
+    api.whatsapp.world.lock().loses = true;
+    let (status, answer) = create().await;
+    assert_eq!((status, &answer["error"]["code"]), (504, &json!("WA_NO_ANSWER")), "{answer}");
+    api.whatsapp.silent.lock().remove("groups.create");
+    api.whatsapp.world.lock().loses = false;
+    let (status, answer) = create().await;
+    assert_eq!((status, &answer["error"]["code"]), (409, &json!("REQUEST_OUTCOME_UNKNOWN")), "{answer}");
+    let all = api.call("groups.list", json!({ "search": "Team", "details": true })).await;
+    assert_eq!(all.as_array().unwrap().len(), 1);
+    assert_eq!(all[0]["id"], first["id"]);
+    assert_ne!(all[0]["settings"]["only_admins_send"], true);
+}
+
+#[tokio::test]
 async fn a_long_list_of_groups_comes_in_pages() {
     let mut api = Api::linked().await;
     for n in 0..25 {

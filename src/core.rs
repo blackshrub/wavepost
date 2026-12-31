@@ -224,6 +224,8 @@ pub(crate) struct Line {
     /// Serializes device changes with connection events, without blocking message receipts.
     pub(crate) changing: tokio::sync::Mutex<()>,
     pub(crate) link: tokio::sync::Mutex<Option<Arc<dyn Link>>>,
+    /// The id of the proxy in use, without its credentials.
+    pub(crate) opened_with: Mutex<Option<String>>,
     pub(crate) online: AtomicBool,
     pub(crate) interrupted: tokio::sync::watch::Sender<()>,
     /// Somebody stopped it.
@@ -360,6 +362,7 @@ pub struct Core {
     pub mirror: Option<Arc<crate::mirror::Mirror>>,
     pub access: Access,
     pub(crate) proxies: RwLock<Vec<crate::pool::Shared>>,
+    pub(crate) changing_proxies: tokio::sync::Mutex<()>,
     pub(crate) bucket_troubles: crate::own_bucket::Troubles,
     /// Tells the program to end in order and start once more.
     pub again: Arc<Notify>,
@@ -487,6 +490,7 @@ impl Core {
             plugins: crate::plugins::Desk::new(guard.clone()),
             bots: crate::bot::Desk::new(guard),
             proxies,
+            changing_proxies: Default::default(),
             bucket_troubles: Default::default(),
             again: Arc::default(),
             renewing: tokio::sync::Mutex::default(),
@@ -595,6 +599,7 @@ impl Core {
             pairing: AtomicBool::new(false),
             changing: Default::default(),
             link: tokio::sync::Mutex::new(None),
+            opened_with: Mutex::default(),
             online: AtomicBool::new(false),
             stopped: AtomicBool::new(stopped),
             interrupted: tokio::sync::watch::Sender::new(()),
@@ -754,7 +759,7 @@ impl Core {
         };
         let answer = match action {
             Action::GroupGet(a) => self.one_group(device, &link, a).await,
-            Action::GroupCreate(a) => self.new_group(&link, a).await,
+            Action::GroupCreate(a) => self.new_group(device, &link, a).await,
             action => crate::groups::ask(&link, action, patience).await,
         };
         let about_groups = name.starts_with("groups.") || name.starts_with("communities.");
@@ -945,6 +950,7 @@ impl Core {
             let session = line.session.load(Ordering::Relaxed);
             let ear = Ear { core: self.arc(), line: Arc::downgrade(line), turn, session };
             let proxy = self.proxy(id)?;
+            *line.opened_with.lock() = proxy.as_ref().map(crate::pool::id_of);
             if let Some(account) = self.cloud_account(id)? {
                 *link = Some(crate::cloud::open(self.store.clone(), &account, proxy.as_ref(), Arc::new(ear))?);
                 return Ok(());
@@ -991,20 +997,25 @@ impl Core {
     }
 
     pub(crate) async fn set_proxy(&self, id: &str, proxy: Option<&str>) -> Result<bool, ApiError> {
-        let line = self.line(id)?;
         let address = match proxy.map(str::trim).filter(|p| !p.is_empty()) {
             Some(crate::pool::DIRECT) => Some(crate::pool::DIRECT.to_owned()),
             Some(given) => Some(Proxy::parse(given)?.whole().to_owned()),
             None => None,
         };
-        let row = id.to_owned();
-        let sql = "UPDATE devices SET proxy = seal(?2) WHERE id = ?1 AND unseal(proxy) IS NOT ?2";
-        let changed = self.store.write(move |c| c.execute(sql, params![row, address])).await? > 0;
-        let open = line.link.lock().await.is_some();
-        if changed && open {
-            self.reconnect_for(id, "proxy").await?;
-        }
-        Ok(changed && open)
+        self.change_device(id, |core, id, line| async move {
+            let row = id.clone();
+            let sql = "UPDATE devices SET proxy = seal(?2) WHERE id = ?1 AND unseal(proxy) IS NOT ?2";
+            let changed = core.store.write(move |c| c.execute(sql, params![row, address])).await? > 0;
+            let open = line.link.lock().await.is_some();
+            if changed {
+                core.space_on_proxies();
+                if open {
+                    core.reopen(&id, &line, "proxy").await?;
+                }
+            }
+            Ok(changed && open)
+        })
+        .await
     }
 
     /// Once the writer has a request it may commit even if the caller disconnects.
@@ -1426,6 +1437,7 @@ impl Core {
         });
         let files = files.await?;
         self.lines.write().remove(id);
+        self.space_on_proxies();
         self.arc().tell_removed(id);
         self.forget_webhooks_of(id);
         self.tell("device.removed", id, vec![], json!({}));

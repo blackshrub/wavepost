@@ -42,7 +42,8 @@ const Bar = (p: { of: Blast }) => {
     [
       ['read', c().read, 'Read'],
       ['delivered', c().delivered - c().read, 'Delivered'],
-      ['sent', c().sent - c().delivered + c().sending, 'Sent'],
+      ['sent', c().sent - c().delivered, 'Sent'],
+      ['sending', c().sending, 'Sending'],
       ['failed', c().failed, 'Failed'],
       ['skipped', c().skipped + c().cancelled, 'Left out'],
       ['pending', c().pending, 'Not yet'],

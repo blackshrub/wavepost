@@ -87,6 +87,8 @@ impl Core {
         self.store.write(move |c| c.execute(reserve, params![key, asked, now()])).await?;
         let answer = match work.await {
             Ok(answer) => answer,
+            // A lost reply to a change is not a refusal. Retrying it can create a second group, for example.
+            Err(error) if error.code == "WA_NO_ANSWER" => return Err(error),
             Err(error) => {
                 // An ordinary refusal can be retried, including with corrected input.
                 self.store.write(move |c| c.execute("DELETE FROM repeats WHERE name = ?1", [name])).await?;

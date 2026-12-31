@@ -13,6 +13,7 @@ export { connected };
 
 const NAMES = [
   'message',
+  'message.sent',
   'message.state',
   'message.ack',
   'message.failed',

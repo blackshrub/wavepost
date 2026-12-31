@@ -201,6 +201,7 @@ impl Core {
         *line.new_chats.lock() = (0, None);
         *line.away.lock() = Away::default();
         let (old, core) = (line.session.swap(session, Ordering::Relaxed), self.arc());
+        self.space_on_proxies();
         tokio::spawn(async move {
             tokio::time::sleep(CLOSING).await;
             if let Err(e) = core.engine().remove(old).await {

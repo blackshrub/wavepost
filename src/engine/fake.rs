@@ -92,6 +92,8 @@ pub struct Fake {
     dead: Arc<Mutex<HashSet<i32>>>,
     /// How many connections were opened for each device.
     pub opened: Arc<Mutex<HashMap<String, u32>>>,
+    /// The address used at the last opening, with any credentials removed.
+    pub routes: Mutex<HashMap<String, String>>,
     /// Nobody scans a code by themselves. The test says when, with `tell`.
     pub no_hands: AtomicBool,
     /// WhatsApp cannot be reached, as when the network is down.
@@ -278,13 +280,16 @@ impl Engine for Fake {
         &self,
         device: &str,
         session: i32,
-        _proxy: Option<&Proxy>,
+        proxy: Option<&Proxy>,
         shown: &Shown,
         sink: Arc<dyn Sink>,
     ) -> Result<Arc<dyn Link>> {
         let known = self.moved.lock().get(&session).cloned();
         let scan = known.is_none();
         *self.opened.lock().entry(device.into()).or_default() += 1;
+        if !self.lively {
+            self.routes.lock().insert(device.into(), proxy.map(Proxy::shown).unwrap_or_default());
+        }
         let own = format!("1555{:07}@s.whatsapp.net", session % 10_000_000);
         let own = self.phones.lock().entry(device.into()).or_insert(own).clone();
         let (jid, name) = known.unwrap_or_else(|| (own, "Demo".to_owned()));

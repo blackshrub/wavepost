@@ -109,9 +109,13 @@ async fn a_file_that_could_not_be_uploaded_is_tried_again() {
 #[tokio::test]
 async fn stopping_during_an_upload_does_not_send_on_the_closed_connection() {
     let mut api = Api::linked().await;
+    api.call("devices.stop", json!({})).await;
     api.whatsapp.upload_ms.store(800, Ordering::Relaxed);
     let body = json!({ "to": FRIEND, "file": base64(&sample("photo.jpg")) });
     let photo = api.call("messages.send_image", body).await;
+    let next = api.call("messages.send_text", json!({ "to": FRIEND, "text": "Another size" })).await;
+    let later = next["id"].as_str().unwrap();
+    api.call("devices.start", json!({})).await;
     let id = photo["id"].as_str().unwrap();
     for _ in 0..500 {
         if api.core.message("shop", id).await.unwrap().state == "sending" {
@@ -120,6 +124,9 @@ async fn stopping_during_an_upload_does_not_send_on_the_closed_connection() {
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     assert_eq!(api.core.message("shop", id).await.unwrap().state, "sending");
+    assert_eq!(api.core.message("shop", later).await.unwrap().state, "queued");
+    let cancelled = api.call("messages.cancel", json!({ "id": later })).await;
+    assert_eq!(cancelled["error_code"], "CANCELLED");
     api.call("devices.stop", json!({})).await;
     tokio::time::sleep(Duration::from_millis(1000)).await;
     assert!(api.whatsapp.seen.lock().is_empty());
@@ -127,6 +134,7 @@ async fn stopping_during_an_upload_does_not_send_on_the_closed_connection() {
     api.call("devices.start", json!({})).await;
     let after = api.core.settle("shop", id, Duration::from_secs(5)).await.unwrap();
     assert!(matches!(after.state, "accepted" | "delivered" | "read"), "{after:?}");
+    assert!(!api.whatsapp.seen.lock().contains_key(later));
     assert_eq!(api.whatsapp.seen.lock()[id], 1);
 }
 

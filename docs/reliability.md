@@ -1,8 +1,8 @@
-# Nothing gets lost
+# Message recovery after a restart
 
 ## 10,000 messages. 100 crashes. 0 lost.
 
-We tried to break it:
+In these tests the process stops without warning and restarts with its original data folder.
 
 | What we did to it | What it lost |
 | --- | --- |
@@ -12,8 +12,12 @@ We tried to break it:
 
 [Repeat it on your machine](comparison.md#we-tried-to-break-it). One line starts each test, on the practice numbers that come with WavePost.
 
-**Your gateway says OK, and your customer gets nothing?** WavePost never says accepted before WhatsApp has answered. It follows each message
-until somebody reads it, and gives you the reason when it fails. 100% of your messages are accounted for.
+**What if the disk is lost too?** A [standby server](several-machines.md#a-second-server-that-takes-over)
+can recover through the last completed copy. Keep your order number, the request key and the message ID in
+your app. A missing ID on the standby does not tell you whether WhatsApp already got the message.
+
+WavePost records a message as accepted only after WhatsApp answers. You can follow it through delivery and
+read receipts when they arrive, or see the reason if sending fails.
 
 **You keep your numbers.** Those of Evolution API, WAHA, GOWA, OpenWA, WuzAPI and Evolution Go move in without a new QR code. Your apps get REST, webhooks, live events
 and MCP from one program.

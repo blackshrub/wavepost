@@ -1,6 +1,7 @@
 // A few messages one after the other, that end by themselves when the person answers.
-import { createEffect, createMemo, createResource, createSignal, For, Index, Show } from 'solid-js';
+import { createEffect, createMemo, createResource, createSignal, For, Index, onCleanup, Show } from 'solid-js';
 import { ask, miss, upload } from '../api';
+import { listen, onReturn, soon } from '../live';
 import { added, broken, listed, pieces, rows, unread } from '../people';
 import { go, href, parts } from '../route';
 import { id, may } from '../state';
@@ -386,10 +387,20 @@ const One = (p: { of: FollowUp; changed: () => void; change: () => void }) => {
       { device: id(), id: p.of.id, status: only() || undefined, before, limit: PAGE },
       { quiet: true },
     );
-  const [people] = createResource(
+  const [people, { refetch }] = createResource(
     () => [p.of.id, only(), JSON.stringify(p.of.counts)] as const,
     () => (setMore([]), read()),
   );
+  // Between two steps the person is still waiting, so the totals alone do not change.
+  const refresh = soon(async () => refetch());
+  onCleanup(
+    listen((e) => {
+      if (e.device !== id() || e.event !== 'message.sent') return;
+      const meta = e.data.metadata as { follow_up?: string } | undefined;
+      if (meta?.follow_up === p.of.id) refresh();
+    }),
+  );
+  onCleanup(onReturn(refresh));
   const all = () => [...(people.latest ?? []), ...more()];
   let rowsOf: HTMLUListElement | undefined;
   let stayAt: string | undefined;
@@ -500,8 +511,8 @@ const One = (p: { of: FollowUp; changed: () => void; change: () => void }) => {
                   </b>
                   <small class="cut quiet num">
                     {r.status === 'waiting' && r.next_at
-                      ? `Got ${r.sent} of ${p.of.steps.length}, next ${inText(r.next_at)}`
-                      : `Got ${r.sent} of ${p.of.steps.length}`}
+                      ? `Sent ${r.sent} of ${p.of.steps.length}, next ${inText(r.next_at)}`
+                      : `Sent ${r.sent} of ${p.of.steps.length}`}
                   </small>
                 </a>
                 <Show when={r.status !== 'waiting'}>

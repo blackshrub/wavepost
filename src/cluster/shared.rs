@@ -153,7 +153,7 @@ impl Core {
     }
 
     async fn take_shared(&self, new: Shared) -> Result<(), ApiError> {
-        let before = self.ways()?;
+        let _change = self.changing_proxies.lock().await;
         self.store
             .write(move |c| {
                 let hooks = crate::webhook::Webhooks::stored(c)?;
@@ -169,7 +169,8 @@ impl Core {
             .await?;
         self.webhooks.again(webhooks);
         *self.proxies.write() = proxies;
-        self.follow_proxies(before)
+        self.follow_proxies();
+        Ok(())
     }
 }
 

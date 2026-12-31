@@ -116,7 +116,10 @@ pub(crate) fn own_ids(c: &Connection, device: &str) -> rusqlite::Result<Vec<Stri
 /// Two rows become one when the phone number behind a hidden id comes out: everything kept under the hidden id moves over.
 pub(crate) fn same_person(c: &Connection, device: &str, id: &str, lid: &str) -> rusqlite::Result<()> {
     let two = "SELECT EXISTS (SELECT 1 FROM people WHERE device_id = ?1 AND id = ?2)
-        OR EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2)";
+        OR EXISTS (SELECT 1 FROM chats WHERE device_id = ?1 AND chat = ?2)
+        OR EXISTS (SELECT 1 FROM opt_outs WHERE device_id = ?1 AND chat = ?2)
+        OR EXISTS (SELECT 1 FROM follow_up_people WHERE device_id = ?1 AND chat = ?2)
+        OR EXISTS (SELECT 1 FROM blast_people p JOIN blasts b ON b.id = p.blast_id WHERE b.device_id = ?1 AND p.chat = ?2)";
     if id == lid || !c.prepare_cached(two)?.query_row([device, lid], |r| r.get::<_, bool>(0))? {
         return Ok(());
     }
@@ -137,7 +140,15 @@ pub(crate) fn same_person(c: &Connection, device: &str, id: &str, lid: &str) -> 
         "UPDATE OR IGNORE reactions SET sender = ?2 WHERE device_id = ?1 AND sender = ?3",
         "UPDATE OR IGNORE votes SET voter = ?2 WHERE device_id = ?1 AND voter = ?3",
         "UPDATE calls SET caller = ?2 WHERE device_id = ?1 AND caller = ?3",
-        "UPDATE OR IGNORE opt_outs SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
+        "INSERT INTO opt_outs (device_id, chat, source, at)
+            SELECT device_id, ?2, source, at FROM opt_outs WHERE device_id = ?1 AND chat = ?3
+            ON CONFLICT DO UPDATE SET source = excluded.source, at = excluded.at WHERE excluded.at > opt_outs.at",
+        // Two entries can turn out to be one person after the list was prepared.
+        "UPDATE blast_people AS p SET status = 'skipped', error = 'This person is already on the list.'
+         WHERE p.chat IN (?2, ?3) AND p.status = 'pending' AND p.blast_id IN (SELECT id FROM blasts WHERE device_id = ?1)
+            AND EXISTS (SELECT 1 FROM blast_people q WHERE q.blast_id = p.blast_id AND q.chat IN (?2, ?3)
+                AND (q.status IN ('handed', 'sent', 'delivered', 'read') OR (q.status = 'pending' AND q.n < p.n)))",
+        "UPDATE blast_people SET chat = ?2 WHERE chat = ?3 AND blast_id IN (SELECT id FROM blasts WHERE device_id = ?1)",
         "UPDATE OR IGNORE follow_up_people SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
         "UPDATE OR IGNORE login_codes SET chat = ?2 WHERE device_id = ?1 AND chat = ?3",
         "UPDATE OR IGNORE rule_uses SET chat = ?2 WHERE chat = ?3 AND rule_id IN (SELECT id FROM rules WHERE device_id = ?1)",

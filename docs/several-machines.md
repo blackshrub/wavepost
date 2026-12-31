@@ -194,11 +194,16 @@ readable, and it has no number and no secret. Files of messages are in the same 
 those are not sealed. Every 5 seconds the parts that changed go up, the keys first. A gateway where nothing happens sends only its sign of life. After
 a start the whole database goes up once. A large one is copied less often, so that copying takes at most a twentieth of the time.
 
-**What a crash can lose.** What changed in the last seconds before it, usually 5 to 10, is not in the copy:
+**What happens if the machine and its disk are lost?** The next server has the last completed copy.
+The gap is usually 5 to 10 seconds and can be longer if the database is large or the bucket was offline.
 
 - Messages that arrived then may be missing. WhatsApp does not send again what the lost server had confirmed. They are still on the phone.
+- A send you queued after the last copy can be missing even if the API returned an ID. Its idempotency key
+  can be missing too. Check the conversation and your delivery records before sending again.
 - A message that was on its way out is marked `RESTORED` and not sent by itself, because it may have gone out. The same happens after
   `wavepost restore`.
+- WavePost skips missed schedules, pauses active blasts and stops overdue follow-ups for the people affected.
+  Review pending bot conversations before replying. A clean handoff keeps pending work.
 - The keys are a few seconds old. So every chat starts with new keys for sending, or the phones would drop messages as repeats. A message that somebody
   sent under a key from those last seconds may not open at first. WavePost then asks for it again.
 - A file that had not reached the bucket yet is gone.

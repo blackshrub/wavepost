@@ -1,5 +1,7 @@
 //! The proxies that all numbers share: those the server was started with, and those added since.
 
+use std::sync::atomic::Ordering;
+
 use rusqlite::{Connection, params};
 use schemars::JsonSchema;
 use serde::Serialize;
@@ -58,7 +60,7 @@ pub struct ProxyTried {
 }
 
 /// The same for the same address, so a proxy that is added again gets its old id.
-fn id_of(proxy: &Proxy) -> String {
+pub(crate) fn id_of(proxy: &Proxy) -> String {
     Sha256::digest(proxy.whole()).iter().take(6).map(|b| format!("{b:02x}")).collect()
 }
 
@@ -143,6 +145,17 @@ impl Core {
             return Err(ApiError::new(400, "VALIDATION_ERROR", "most: at least 1. Nothing takes the limit away."));
         }
         let proxy = Proxy::parse(address)?;
+        let (core, old) = (self.arc(), old.map(str::to_owned));
+        self.finish(async move {
+            let saved = core.save_proxy(old.as_deref(), proxy, most).await?;
+            crate::cluster::whole::shared_changed().await;
+            Ok(saved)
+        })
+        .await
+    }
+
+    async fn save_proxy(&self, old: Option<&str>, proxy: Proxy, most: Option<u32>) -> Result<Listed, ApiError> {
+        let _change = self.changing_proxies.lock().await;
         let (id, at) = (id_of(&proxy), now());
         if let Some(old) = old {
             self.own_entry(old)?;
@@ -150,7 +163,6 @@ impl Core {
         if old != Some(id.as_str()) && self.proxies.read().iter().any(|s| s.id == id) {
             return Err(ApiError::new(409, "PROXY_EXISTS", "This proxy is in the list already."));
         }
-        let before = self.ways()?;
         let (row, gone) = ((id.clone(), proxy.whole().to_owned()), old.map(str::to_owned));
         self.store
             .write(move |c| {
@@ -166,20 +178,34 @@ impl Core {
             let mut all = self.proxies.write();
             all.retain(|s| Some(s.id.as_str()) != old);
             all.push(Shared { id: id.clone(), proxy, added_at: Some(at), most });
+            // Match open() when changes were saved in the same second.
+            all.sort_by(|a, b| match (a.added_at, b.added_at) {
+                (Some(a_at), Some(b_at)) => (a_at, &a.id).cmp(&(b_at, &b.id)),
+                _ => a.added_at.cmp(&b.added_at),
+            });
         }
-        self.follow_proxies(before)?;
-        crate::cluster::whole::shared_changed().await;
+        self.follow_proxies();
         self.listed(&id)
     }
 
     pub async fn remove_proxy(&self, id: &str) -> Result<(), ApiError> {
+        let (core, id) = (self.arc(), id.to_owned());
+        self.finish(async move {
+            core.drop_proxy(&id).await?;
+            crate::cluster::whole::shared_changed().await;
+            Ok(())
+        })
+        .await
+    }
+
+    async fn drop_proxy(&self, id: &str) -> Result<(), ApiError> {
+        let _change = self.changing_proxies.lock().await;
         self.own_entry(id)?;
-        let before = self.ways()?;
         let row = id.to_owned();
         self.store.write(move |c| c.execute("DELETE FROM proxies WHERE id = ?1", [row])).await?;
         self.proxies.write().retain(|s| s.id != id);
-        crate::cluster::whole::shared_changed().await;
-        self.follow_proxies(before)
+        self.follow_proxies();
+        Ok(())
     }
 
     /// Goes through one proxy to WhatsApp and to a page that says where a request came from.
@@ -204,28 +230,42 @@ impl Core {
         Ok(())
     }
 
-    /// Which way each connected number goes now.
-    pub(crate) fn ways(&self) -> Result<Vec<(String, Option<Proxy>)>, ApiError> {
-        self.line_ids().into_iter().filter(|d| self.is_online(d)).map(|d| Ok((d.clone(), self.proxy(&d)?))).collect()
+    /// A number can leave a place for another one when it leaves a proxy with a limit.
+    pub(crate) fn space_on_proxies(&self) {
+        if self.proxies.read().iter().any(|entry| entry.most.is_some()) {
+            self.follow_proxies();
+        }
     }
 
-    /// One after the other, so that a list of a hundred numbers does not come to WhatsApp at once.
-    pub(crate) fn follow_proxies(&self, before: Vec<(String, Option<Proxy>)>) -> Result<(), ApiError> {
-        let mut moved = Vec::new();
-        for (device, way) in before {
-            if self.proxy(&device)? != way {
-                moved.push(device);
-            }
-        }
+    /// One after the other. Compare the route actually opened with the latest list under the
+    /// device lock: other edits or a new connection can overtake this one while it waits.
+    pub(crate) fn follow_proxies(&self) {
         let core = self.arc();
         tokio::spawn(async move {
-            for device in moved {
-                if let Err(e) = core.reconnect_for(&device, "proxy").await {
+            for device in core.line_ids() {
+                let Ok(line) = core.line(&device) else { continue };
+                if line.stopped.load(Ordering::Relaxed) || line.link.try_lock().is_ok_and(|link| link.is_none()) {
+                    continue;
+                }
+                let Ok(_change) = core.change(&device, &line).await else { continue };
+                if line.link.lock().await.is_none() || !core.is_linked(&device).unwrap_or(false) {
+                    continue;
+                }
+                let next = match core.proxy(&device) {
+                    Ok(proxy) => proxy.as_ref().map(id_of),
+                    Err(e) => {
+                        tracing::warn!(device, error = e.message, "could not read the proxy");
+                        continue;
+                    }
+                };
+                if *line.opened_with.lock() == next {
+                    continue;
+                }
+                if let Err(e) = core.reopen(&device, &line, "proxy").await {
                     tracing::warn!(device, error = e.message, "could not connect through the other proxy");
                 }
             }
         });
-        Ok(())
     }
 }
 

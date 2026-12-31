@@ -2102,7 +2102,7 @@ type FollowUp struct {
 type FollowUpCounts struct {
 	Answered int64 `json:"answered"`
 
-	// Got every message and did not answer.
+	// WhatsApp accepted every message and the person has not answered.
 	Completed int64 `json:"completed"`
 
 	Failed int64 `json:"failed"`
@@ -2134,7 +2134,7 @@ type FollowUpPerson struct {
 
 	NextAt *int64 `json:"next_at"`
 
-	// Messages they got.
+	// Messages WhatsApp accepted.
 	Sent int64 `json:"sent"`
 
 	StartedAt int64 `json:"started_at"`
@@ -7994,7 +7994,7 @@ type Words struct {
 	Text string `json:"text"`
 }
 
-// A campaign has written to everybody.
+// The campaign has finished. No message is waiting for WhatsApp to answer. Check the recipient counts for failures or skipped entries.
 type BlastCompletedPayload struct {
 	// The campaign
 	ID string `json:"id"`
@@ -8608,7 +8608,7 @@ type FollowUpAnsweredPayload struct {
 	// The follow-up
 	ID string `json:"id"`
 
-	// How many messages they had by then
+	// How many messages WhatsApp had accepted by then
 	Sent float64 `json:"sent"`
 }
 
@@ -8620,7 +8620,7 @@ type FollowUpEndedPayload struct {
 	// The follow-up
 	ID string `json:"id"`
 
-	// How many messages they got
+	// How many messages WhatsApp accepted
 	Sent float64 `json:"sent"`
 
 	// `completed` after the last message, `failed` or `opted_out`

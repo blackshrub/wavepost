@@ -1765,7 +1765,7 @@ export type FollowUp = {
 /** How many people stand where. */
 export type FollowUpCounts = {
   answered: number;
-  /** Got every message and did not answer. */
+  /** WhatsApp accepted every message and the person has not answered. */
   completed: number;
   failed: number;
   /** Ended by you, or because the person wants no such messages. */
@@ -1785,7 +1785,7 @@ export type FollowUpPerson = {
   /** Their name, when it is known. */
   name?: string | null;
   next_at: number | null;
-  /** Messages they got. */
+  /** Messages WhatsApp accepted. */
   sent: number;
   started_at: number;
   /** `waiting`, `answered`, `completed`, `stopped`, `opted_out` or `failed`. */
@@ -6886,7 +6886,7 @@ export type Words = {
 
 /** The fields of every event, by its name. */
 export interface Events {
-  /** A campaign has written to everybody. */
+  /** The campaign has finished. No message is waiting for WhatsApp to answer. Check the recipient counts for failures or skipped entries. */
   "blast.completed": {
     /** The campaign */
     id: string;
@@ -7332,7 +7332,7 @@ export interface Events {
     chat_id: string;
     /** The follow-up */
     id: string;
-    /** How many messages they had by then */
+    /** How many messages WhatsApp had accepted by then */
     sent: number;
   };
   /** A follow-up ended for a person without an answer. */
@@ -7341,7 +7341,7 @@ export interface Events {
     chat_id: string;
     /** The follow-up */
     id: string;
-    /** How many messages they got */
+    /** How many messages WhatsApp accepted */
     sent: number;
     /** `completed` after the last message, `failed` or `opted_out` */
     status: string;
